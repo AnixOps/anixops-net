@@ -773,6 +773,7 @@ impl Backend {
     /// ([`Self::apply_mesh_routes`]).
     pub fn start_mesh_only(&mut self) -> Result<(), String> {
         let networks = mesh::with_instance_ids(self.store.dir(), mesh::load(self.store.dir())?)?;
+        let networks = mesh::with_listen_defaults(self.store.dir(), networks)?;
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;

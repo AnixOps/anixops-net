@@ -119,12 +119,26 @@ public sealed class MeshTests
         foreach (var sample in cases)
         {
             long? milliseconds = sample.GetProperty("args").TryGetProperty("latencyMs", out var value) ? value.GetInt64() : null;
-            Assert.Equal(sample.GetProperty("answer").GetString(), MeshText.ToneName(milliseconds));
+            var unreachable = sample.GetProperty("args").TryGetProperty("unreachable", out var down) && down.GetBoolean();
+            Assert.Equal(sample.GetProperty("answer").GetString(), MeshText.ToneName(milliseconds, unreachable));
         }
         Assert.Equal(MeshTone.Good, MeshText.LatencyTone(119));
         Assert.Equal(MeshTone.Warning, MeshText.LatencyTone(120));
         Assert.Equal(MeshTone.Danger, MeshText.LatencyTone(250));
         Assert.Equal(MeshTone.Neutral, MeshText.LatencyTone(null));
+        Assert.Equal(MeshTone.Neutral, MeshText.LatencyTone(null, unreachable: true));
+    }
+
+    [Fact]
+    public void AnOnlineMemberWithNoMeasuredLatencyIsADashNotATimeout()
+    {
+        // A relayed member is not probed by the kernel: no value is 「—」 in label 3 (N13), and 超时 is for the unreachable.
+        var relayed = new MeshRow("m-2", "ams-gw", false, "gateway", "online", null, null, "relay", 1, null, null, "none", null, 0, [], 0, false, []);
+        var shown = MeshShown.Row(English, relayed);
+        Assert.Equal(MeshShown.Unknown, shown.Latency);
+        Assert.Equal(MeshTone.Neutral, shown.LatencyTone);
+        Assert.Equal("Timed out", MeshText.Latency(English, null, unreachable: true));
+        Assert.Equal(MeshShown.Unknown, MeshText.Latency(English, null, unreachable: false));
     }
 
     [Fact]

@@ -218,9 +218,10 @@ struct MeshTag: View {
 }
 
 /// The latency in ms with a dot for its tone (the node list's thresholds, 120 and 250 ms); the number is not
-/// coloured. 超时 when it cannot be measured.
+/// coloured. 超时 only when `unreachable`; not measured (a relayed member) is 「—」 without a colour.
 struct MeshLatency: View {
     let milliseconds: Int?
+    var unreachable = false
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -229,14 +230,14 @@ struct MeshLatency: View {
                 .fill(color)
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
-            Text(MeshText.latency(milliseconds))
+            Text(MeshText.latency(milliseconds, unreachable: unreachable))
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(brand.text2)
         }
     }
 
     private var color: Color {
-        switch MeshView.latencyTone(milliseconds) {
+        switch MeshView.latencyTone(milliseconds, unreachable: unreachable) {
         case "fast":
             return brand.success
         case "medium":
@@ -830,7 +831,7 @@ struct MeshPage: View {
                     Text("经\(regionName(via))")
                         .font(.footnote)
                 }
-                Text(MeshText.latency(link.int("latencyMs")))
+                Text(MeshText.latency(link.int("latencyMs"), unreachable: link.string("state") == "down"))
                     .font(.footnote.monospacedDigit())
             }
             if let worst = group.object("worst") {
@@ -1329,9 +1330,13 @@ struct MeshCopyRow: View {
                     // The value alone (an address such as 10.144.144.5/24, or a domain name) is an element whose label
                     // is only digits and punctuation: the iOS accessibility audit reports it as "Label not
                     // human-readable" (net issue #621, jobs 147585778527 and 147432640697), and VoiceOver read it
-                    // without saying what it is. One element with the key gives it its name; the copy button stays
-                    // a separate element.
-                    .accessibilityElement(children: .combine)
+                    // without saying what it is. One element named by the key, with the address or domain as its
+                    // value; the copy button stays a separate element. Combining the two texts into the label
+                    // (net #622) was still reported (main 00f5fd66, job 147940322799: label 「虚拟地址、10.144.144.5/24」
+                    // is mostly digits): the label names the row, the data is the value.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(Text(verbatim: value))
                     Spacer(minLength: copySpacing)
                     copyButton
                 }
@@ -1588,7 +1593,7 @@ struct MeshMemberRow: View {
                 }
                 Spacer(minLength: 4)
                 if !row.bool("self") {
-                    MeshLatency(milliseconds: row.int("latencyMs"))
+                    MeshLatency(milliseconds: row.int("latencyMs"), unreachable: MeshText.unreachable(row))
                 }
             }
             Text(secondLine)
@@ -1838,11 +1843,11 @@ struct MeshMemberDetail: View {
     @ViewBuilder
     private func latency(_ member: MeshObject) -> some View {
         #if os(macOS)
-        Text(verbatim: MeshText.latency(member.int("latencyMs")))
+        Text(verbatim: MeshText.latency(member.int("latencyMs"), unreachable: MeshText.unreachable(member)))
             .monospacedDigit()
             .foregroundStyle(brand.text2)
         #else
-        MeshLatency(milliseconds: member.int("latencyMs"))
+        MeshLatency(milliseconds: member.int("latencyMs"), unreachable: MeshText.unreachable(member))
         #endif
     }
 
@@ -1934,7 +1939,7 @@ struct MeshSubnetRow: View {
                 }
                 Spacer(minLength: 4)
                 if row.string("state") != "refused" {
-                    MeshLatency(milliseconds: row.int("latencyMs"))
+                    MeshLatency(milliseconds: row.int("latencyMs"), unreachable: row.string("state") == "unreachable")
                 }
             }
             Text(detailLine)
@@ -2074,7 +2079,7 @@ struct MeshLinkRow: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                 Spacer(minLength: 4)
-                MeshLatency(milliseconds: link.int("latencyMs"))
+                MeshLatency(milliseconds: link.int("latencyMs"), unreachable: link.string("state") == "down")
             }
             Text(detailLine)
                 .font(.caption)

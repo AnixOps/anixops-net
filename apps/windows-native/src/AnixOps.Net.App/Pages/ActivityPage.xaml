@@ -29,7 +29,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Grid Margin="32,24,32,32" ui:UiGeometry.Role="page-content">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="960" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
                 <TextBlock

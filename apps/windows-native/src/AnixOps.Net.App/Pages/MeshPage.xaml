@@ -104,6 +104,9 @@
 
         <!-- The text of the table: a cell, a secondary cell, a number, a caption, a name. -->
         <Style x:Key="MeshCell" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+            <!-- Regular, set here and not left to inheritance: the text of a row that stands in no button (the lines under an unfolded
+                 row) took the weight of what it is drawn in, and read as bold next to the names (emphasis is never weight, H10). -->
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="NoWrap" />
@@ -121,6 +124,7 @@
         <!-- What is said besides a value (a count, a note, a hint, the name of a column): the size of the values, in label 2.
              The caption size is for badges and timestamps only (N6). -->
         <Style x:Key="MeshNote" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -233,7 +237,7 @@
          since which of them unfold is the user's choice. -->
     <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="1100" />
+            <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
