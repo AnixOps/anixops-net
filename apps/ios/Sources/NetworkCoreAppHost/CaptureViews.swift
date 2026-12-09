@@ -128,7 +128,26 @@ struct CaptureMenuItems: View {
         if let status {
             let live = tunnel.viewedCapture == nil
             if live {
-                Section { captureSwitch(status) }
+                Section {
+                    // A switch: the menu shows a check mark while capture is on.
+                    Toggle(isOn: Binding(
+                        get: { status.enabled },
+                        set: { on in
+                            Task {
+                                _ = await tunnel.control(.setCapture(on))
+                                await onChange()
+                            }
+                        }
+                    )) {
+                        Label("抓包", systemImage: "record.circle")
+                    }
+                    // The menu's own style (an item with a check mark): a `.switch` style in a menu is drawn as a view
+                    // the menu does not operate, and the item then reports itself disabled. The Mac window sets
+                    // `.toggleStyle(.switch)` on its whole content (MacRootView, NetworkCoreMacApp), which reaches this
+                    // menu too, so the automatic style is set here.
+                    .toggleStyle(.automatic)
+                    .accessibilityIdentifier("activity.capture")
+                }
             }
             if status.connections > 0 {
                 CaptureExportItems(tunnel: tunnel, connection: nil, hasRequests: true)
@@ -145,37 +164,6 @@ struct CaptureMenuItems: View {
                 .accessibilityIdentifier("activity.capture_clear")
             }
         }
-    }
-}
-
-extension CaptureMenuItems {
-    private func setCapture(_ on: Bool) {
-        Task {
-            _ = await tunnel.control(.setCapture(on))
-            await onChange()
-        }
-    }
-
-    /// The capture switch. On the iPhone and iPad the menu shows a check mark while capture is on. The Mac's menu
-    /// item says nothing of a check mark to the accessibility interface (the parity run read '' before and after it was
-    /// operated, with and without an accessibility value), so there the item names the action it does, "开始抓包" or
-    /// "停止抓包", and its name is the state the interface reads.
-    @ViewBuilder
-    private func captureSwitch(_ status: PacketCapture.Status) -> some View {
-        #if os(macOS)
-        Button {
-            setCapture(!status.enabled)
-        } label: {
-            Label(status.enabled ? "停止抓包" : "开始抓包", systemImage: status.enabled ? "stop.circle" : "record.circle")
-        }
-        .accessibilityIdentifier("activity.capture")
-        #else
-        Toggle(isOn: Binding(get: { status.enabled }, set: { setCapture($0) })) {
-            Label("抓包", systemImage: "record.circle")
-        }
-        .toggleStyle(.automatic)
-        .accessibilityIdentifier("activity.capture")
-        #endif
     }
 }
 
@@ -221,6 +209,9 @@ struct CaptureStatusLine: View {
             Image(systemName: "record.circle")
                 .foregroundStyle(brand.danger)
         }
+        // The line is there only while capture is on, so it is the page's visible sign of the capture switch.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("requests.capture_status")
     }
 }
 

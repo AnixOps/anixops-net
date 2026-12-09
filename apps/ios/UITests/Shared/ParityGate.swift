@@ -693,8 +693,7 @@ final class ParityGate {
         guard element.exists else { return nil }
         // A switch says "0" or "1" as a string on iOS and as a number on the Mac; an item of a menu says it with its
         // check mark, which is its selected state.
-        // The Mac's menu item for a start/stop command says what it does in its title, which changes with the state.
-        let state = (element.isSelected ? "#selected" : "") + (element.elementType == .menuItem ? "#" + element.title : "")
+        let state = element.isSelected ? "#selected" : ""
         if let number = element.value as? NSNumber { return number.stringValue + state }
         return ((element.value as? String) ?? "") + state
     }
@@ -791,7 +790,7 @@ final class ParityGate {
         return nil
     }
 
-    private static let stateWords = ["connected": "已连接", "disconnected": "未连接"]
+    private static let stateWords = ["connected": "已连接", "disconnected": "未连接", "capturing": "抓包中"]
 
     private func waitFor(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

@@ -6625,8 +6625,9 @@
       "kind": "switch",
       "page": "activity",
       "ack": {
-       "type": "toggle",
-       "persist": false
+       "type": "watch",
+       "target": "requests.capture_status",
+       "expect_after": "capturing"
       },
       "route": "activity",
       "mode": "debug",
