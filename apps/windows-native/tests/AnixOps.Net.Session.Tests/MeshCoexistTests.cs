@@ -207,6 +207,12 @@ public sealed class MeshCoexistTests
         Assert.NotNull(before);
 
         using var overlay = await OtherOverlay.CreateAsync(library);
+        // Windows adds the host route of the overlay's address once the address has passed duplicate address
+        // detection; the snapshot waits for it, so that it shows the overlay as it stays.
+        await MeshOnlyTests.PollAsync(
+            async () => (await RoutesAsync(OtherAdapter)).Any(line => line.StartsWith($"{OtherAddress}/32 ", StringComparison.Ordinal)),
+            () => $"the overlay adapter has no host route for {OtherAddress}",
+            TimeSpan.FromSeconds(30));
         var otherRoutes = await RoutesAsync(OtherAdapter);
         var otherAddresses = await AddressesAsync(OtherAdapter);
         var defaultRoutes = await DefaultRoutesAsync();
