@@ -13,6 +13,19 @@
 5. 负责人目前为单人（`kalijerry`）；多人后按行拆分，行为评审指派的最小单位。
 6. 路径到验证任务的映射以 `classify-changes.sh` 为准，未命中的路径运行全部任务（失败即全跑）；缩小映射前先确认没有任务读取该路径。
 
+## 代码量限制
+
+`changes` 作业里的脚本（`.github/scripts/check-file-size.py`、`check-todo-markers.py`、`pr-size.py`、`check-module-deps.py`、`check-dependency-register.py`）按 `.github/code-limits.toml` 检查下列限制；每个脚本有 `--self-test`，先自测再检查。既有的超限项登记为例外，例外只许变好，不得放宽。
+
+| 限制 | 性质 | 规则 |
+| --- | --- | --- |
+| 文件大小 | 阻塞 | 手写源文件（`.rs`、`.swift`、`.kt`、`.kts`、`.cs`、`.xaml`、`.ts`、`.js`、`.py`、`.sh`、`.ps1` 等）不超过 1500 行；测试代码计入，生成文件、`third_party/`、锁文件、夹具与快照、截图基线不计（每条排除规则在配置里写明理由）。超过的既有文件登记在 `[[oversize]]`（路径、基线行数、负责人、拆分期限 `1.4.0`）：超过基线失败，低于基线提示改记新数字，降到 1500 行以内或已不存在须移除登记。拆分用纯移动、不改行为的 PR |
+| 文件大小（提示） | 不阻塞 | PR 触及的文件超过 800 行时，对该文件给出 `::warning` 注解 |
+| 临时代码标记 | 阻塞 | `TODO`、`FIXME`、`HACK`、`XXX`（大写、整词）必须写成 `TODO(<负责人>, <移除条件>)`，例如 `// TODO(kalijerry, remove after 1.4.0): ...`。不合规的既有标记按文件登记数量在 `[[todo_baseline]]`，数量不得增加；新文件出现不合规标记即失败 |
+| PR 大小（提示） | 不阻塞 | PR 新增加删除的行数超过 800 行时给出 `::warning` 并在作业摘要建议拆分；改名、被移动的代码（新增行与同一 PR 里的删除行去除首尾空白后相同）以及生成、锁定、夹具文件不计 |
+| 模块依赖方向 | 阻塞 | 每个 Cargo 模块的内部依赖（路径 crate 与根 `Cargo.toml` 固定的内核 crate，范围为 `[dependencies]`、`[build-dependencies]` 及其 `target.*` 表，不含 `dev-dependencies`）须在本表该行的「允许依赖」里。各平台应用（Android、Apple、Linux 窗口与守护进程、Windows 应用与服务各为一个平台）的源文件不得写出指向其他平台目录的路径；既有情形登记在 `[[cross_platform]]` 并写明理由，`apps/ios/Design/` 是各平台共用的设计源，可以引用。失败时先改本表对应行（规则 2）再改依赖 |
+| 第三方依赖 | 阻塞 | 各 `Cargo.toml`、Gradle（`libs.versions.toml`、`*.gradle.kts`）、`.csproj`、Swift 包与 `package.json` 直接声明的第三方依赖，每个都在 [dependency-register.md](dependency-register.md) 有一行（生态、名称、使用方、许可证、理由）。新依赖必须写明许可证和理由；Rust 的许可证与安全公告仍由 `cargo-deny`（`rust-deps` 作业）检查 |
+
 ## 通用 CI 作业
 
 下表「CI 作业」一列写该模块改动触发的作业。通用部分如下。
@@ -61,7 +74,7 @@
 | `examples/mitm/**` | HTTPS 解密的示例插件与脚本 | 示例文件，文档引用 | 无 | 未命中路径规则，运行全部作业（见路由缺口报告） | kalijerry | 示例不得带预设规则（`docs/no-presets.md`） |
 | `docs/parity/**`、`docs/release-gate-parity.md` | 桌面与移动功能对等清单（`features.json`）与闸门说明 | `features.json`：各平台对等闸门读取；`parity_gate.py` 校验 | 无 | `parity-static`；`windows-native`、`linux-native`（读取清单） | kalijerry | 清单只增不删、不放宽（相对上一个正式版） |
 | `docs/architecture/**`、`docs/*.md`（根级）、`docs/ui-rules.json`、`docs/release-notes/**` | 架构、界面规范、网络行为、发布策略与发布说明 | 文档；`docs/ui-rules.json` 是界面规则注册表（`ui-rules` 作业读取）；`docs/network-behavior.md` 与 `outbound_hosts.py` 对照 | 无 | 只改文档不触发构建；`ui-rules`、`changes` 作业的检查始终运行 | kalijerry | 规格变更先改文档再改代码；`docs/manual-intervention.md` 只增记录 |
-| `.github/workflows/ci.yml`、`.github/scripts/classify-changes.sh`、`classify-changes.test.sh` | 主 CI 与路径分类（失败即全跑） | `changes` 作业输出的平台标记 | 无 | 改动运行全部作业（`.github/*`）；`classify-changes.test.sh` 自测 | kalijerry | 映射缩小前确认没有任务读取该路径；测试同步样例路径 |
+| `.github/workflows/ci.yml`、`.github/scripts/classify-changes.sh`、`classify-changes.test.sh`、代码量限制检查（`.github/code-limits.toml`、`code_limits.py`、`check-file-size.py`、`check-todo-markers.py`、`pr-size.py`、`check-module-deps.py`、`check-dependency-register.py`） | 主 CI、路径分类（失败即全跑）与代码量、依赖方向、第三方依赖检查 | `changes` 作业输出的平台标记 | 无 | 改动运行全部作业（`.github/*`）；`classify-changes.test.sh` 自测 | kalijerry | 映射缩小前确认没有任务读取该路径；测试同步样例路径 |
 | `.github/workflows/{release,release-tag,tidy-release,download-page,play-bundle,play-demo-video,ui-selfcheck,refresh-cargo-lock}.yml`、`.github/actions/**` 及发布脚本（`release-platforms.py`、`stable-core-pin.py`、`require-post-merge.sh`、`android-*.sh`、`play-upload.py`、`download_page.py` 等） | 发布、打包、签名与分发 | 发布产物与门禁（`docs/release-strategy.md`）；`release-platforms.json` | 无 | 改动运行全部作业；各工作流自身的路径过滤 | kalijerry | 发布门禁不接受 `schedule` 的运行；签名密钥只在声明了受保护环境的作业里出现 |
 | `.github/scripts/**` 中的平台专用脚本（Apple：`mac-*.sh`、`ios-*.sh`；Linux：`linux-*.py`；Windows：`native-msi-lifecycle.ps1`） | 各平台截图、UI 测试与端到端检查 | 脚本参数；在 `classify-changes.sh` 里逐文件登记 | 无 | 登记的文件只触发所属平台作业；未登记的脚本运行全部作业 | kalijerry | 新脚本先走全跑，确认只属一个平台后再逐文件登记 |
-| `Cargo.toml`、`Cargo.lock`、`deny.toml`、`.cargo/**`、`about.toml` | workspace 成员、版本、内核固定 `rev`、依赖锁定与许可证策略 | `[workspace.package]` 版本（`version.py` 检查各处副本一致）；`[workspace.dependencies]` 的内核 `rev` | 无 | 改动运行全部作业；`rust-deps` | kalijerry | 升级内核 `rev` 须先在内核仓库合并；不得依赖私有仓库 |
+| `Cargo.toml`、`Cargo.lock`、`deny.toml`、`.cargo/**`、`about.toml`、`docs/dependency-register.md` | workspace 成员、版本、内核固定 `rev`、依赖锁定与许可证策略 | `[workspace.package]` 版本（`version.py` 检查各处副本一致）；`[workspace.dependencies]` 的内核 `rev` | 无 | 改动运行全部作业；`rust-deps` | kalijerry | 升级内核 `rev` 须先在内核仓库合并；不得依赖私有仓库 |

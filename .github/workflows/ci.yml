@@ -114,6 +114,49 @@ jobs:
       - name: Module maintainers table
         run: python3 -I .github/scripts/check-maintainers.py
 
+      # Module dependency direction: every internal Cargo dependency is in the row's 允许依赖 of docs/MAINTAINERS.md,
+      # and no platform app names another platform's directory (exceptions: .github/code-limits.toml). The self-test
+      # checks the rules first.
+      - name: Module dependency direction
+        run: |
+          python3 -I .github/scripts/check-module-deps.py --self-test
+          python3 -I .github/scripts/check-module-deps.py
+
+      # File size: hand-written source files stay under 1500 lines (blocking; recorded exceptions may only shrink).
+      # On pull requests, files the change touched that are over 800 lines get a warning annotation (hint).
+      - name: Source file size
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/check-file-size.py --self-test
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            python3 -I .github/scripts/check-file-size.py --base "${BASE_SHA}"
+          else
+            python3 -I .github/scripts/check-file-size.py
+          fi
+
+      # Temporary-code markers carry an owner and a removal condition; the per-file count of old ones may not grow.
+      - name: Temporary code markers
+        run: |
+          python3 -I .github/scripts/check-todo-markers.py --self-test
+          python3 -I .github/scripts/check-todo-markers.py
+
+      # A new direct third-party dependency (Cargo, Gradle, NuGet, Swift, npm) needs a row with licence and reason in
+      # docs/dependency-register.md. Licence and advisory checks of the Rust crates stay with cargo-deny (rust-deps).
+      - name: Third-party dependency register
+        run: |
+          python3 -I .github/scripts/check-dependency-register.py --self-test
+          python3 -I .github/scripts/check-dependency-register.py
+
+      # Pull request size hint: never fails. Over 800 counted lines it warns and suggests a split in the job summary.
+      - name: Pull request size (hint)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/pr-size.py --self-test
+          python3 -I .github/scripts/pr-size.py --base "${BASE_SHA}"
+
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
       - name: Post-merge job gate for release tags
         run: bash .github/scripts/require-post-merge.test.sh

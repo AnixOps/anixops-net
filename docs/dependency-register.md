@@ -1,0 +1,73 @@
+# 第三方依赖登记
+
+本文登记本仓库直接声明的第三方依赖（间接依赖由包管理器解析，Rust 的许可证与安全公告由 `cargo-deny` 作业检查，见 `deny.toml`）。检查脚本 `.github/scripts/check-dependency-register.py`（`changes` 作业）读取下列清单声明的依赖，缺行即失败：
+
+- Rust：各 `Cargo.toml`（含 `[workspace.dependencies]`、`dev-dependencies`、`target.*` 表），内核 crate 与路径 crate 除外。
+- Gradle：`gradle/libs.versions.toml` 的 `libraries` 与 `plugins`，以及 `*.gradle.kts` 里直接写出的坐标与插件 id。
+- NuGet：`*.csproj`、`*.props` 的 `PackageReference`。
+- Swift：`Package.swift` 的 `.package(url:)`、`project.yml` 的 `packages` 下的 `url`、`project.pbxproj` 的 `repositoryURL`。
+- npm：`package.json` 的依赖表。
+
+## 新增依赖
+
+新增直接依赖须在同一个 PR 里在下表补一行：生态、名称（Rust 为包名，Gradle 为 `group:artifact` 或插件 id，NuGet 为包名）、使用方（模块路径）、许可证（SPDX 表达式，须与 `about.toml`、`deny.toml` 的允许范围一致）、引入理由（为什么需要它、为什么不用已有依赖或标准库）。新依赖的许可证不得写「待补」。「理由」为「既有依赖（2026-12-09 前引入）」的行是检查启用前已有的依赖，许可证可暂写「待补」，补全后改为实际值。依赖移除时删除对应行（仅残留行只给出警告）。
+
+## 登记表
+
+| 生态 | 名称 | 使用方 | 许可证 | 理由 |
+| --- | --- | --- | --- | --- |
+| cargo | base64 | crates/client-core, crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | getrandom | crates/client-core | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | gtk4 | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
+| cargo | jni | apps/android-native/rust | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
+| cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | rcgen | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | reqwest | crates/client-core, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | ring | crates/anx-license, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
+| cargo | rquickjs-sys | apps/android-native/rust | 待补 | 既有依赖（2026-12-09 前引入） |
+| cargo | serde | crates/app-log, crates/app-notifications, crates/client-cli 等 15 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | serde_json | apps/android-native/rust, apps/linux-daemon, apps/linux-native 等 20 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | sha2 | crates/client-health | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | url | crates/client-view | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | windows-sys | apps/windows-service, crates/client-cli, crates/client-core 等 7 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | x509-parser | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.activity:activity-compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.camera:camera-camera2 | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.camera:camera-lifecycle | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.camera:camera-view | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.material3:material3 | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.material3:material3-adaptive-navigation-suite | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.material:material-icons-core | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui-test-junit4 | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui-test-manifest | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui-tooling | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui-tooling-preview | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose:compose-bom | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.core:core-ktx | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.lifecycle:lifecycle-runtime-compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.lifecycle:lifecycle-viewmodel-compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.test.ext:junit | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.test:runner | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | com.android.application | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | com.android.library | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | com.google.zxing:core | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | io.github.takahirom.roborazzi | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | io.github.takahirom.roborazzi:roborazzi | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | io.github.takahirom.roborazzi:roborazzi-compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | junit:junit | apps/android-native | EPL-1.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlin.android | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlin.plugin.compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlin.plugin.serialization | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlinx:kotlinx-coroutines-android | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlinx:kotlinx-coroutines-test | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.jetbrains.kotlinx:kotlinx-serialization-json | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | org.robolectric:robolectric | apps/android-native | MIT | 既有依赖（2026-12-09 前引入） |
+| nuget | Microsoft.NET.Test.Sdk | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | MIT | 既有依赖（2026-12-09 前引入） |
+| nuget | Microsoft.WindowsAppSDK | apps/windows-native/src/AnixOps.Net.App | 待补 | 既有依赖（2026-12-09 前引入） |
+| nuget | System.Management | apps/windows-native/tests/AnixOps.Net.App.UiTests | MIT | 既有依赖（2026-12-09 前引入） |
+| nuget | xunit | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| nuget | xunit.runner.visualstudio | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | Apache-2.0 | 既有依赖（2026-12-09 前引入） |

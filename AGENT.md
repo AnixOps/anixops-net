@@ -12,6 +12,7 @@ AI 编码助手与贡献者在本仓库工作时必须遵守：
 - 无法自动完成的事项记录到 `docs/manual-intervention.md`。
 - 自 1.4.x 起新增的客户端逻辑先写在 Rust 共享层（`crates/client-core`、`crates/client-view`），平台只写界面；见 [docs/architecture.md](docs/architecture.md)「共享层优先」。
 - 模块边界、对外接口、允许依赖和评审责任见 [docs/MAINTAINERS.md](docs/MAINTAINERS.md)，兼容与过渡代码及其移除条件见 [docs/compat-register.md](docs/compat-register.md)；新增模块或兼容代码须在同一个 PR 里更新这两个文件。
+- 代码量与临时代码限制见 [docs/MAINTAINERS.md](docs/MAINTAINERS.md)「代码量限制」：手写源文件不超过 1500 行（超出的既有文件登记在 `.github/code-limits.toml`，只许缩小），PR 超过 800 行改动或触及超过 800 行的文件会有提示；临时代码标记（`TODO`、`FIXME`、`HACK`、`XXX`）必须写成 `TODO(<负责人>, <移除条件>)`，例如 `// TODO(kalijerry, remove after 1.4.0): ...`；新增直接第三方依赖须在 [docs/dependency-register.md](docs/dependency-register.md) 补一行（许可证与理由）；模块间依赖不得超出 MAINTAINERS 的「允许依赖」，各平台应用不得引用其他平台的目录。
 - 客户端 UI 只维护各平台的原生实现。停止推进非原生 UI 变更，清理现有非原生 UI 时一并移除专用依赖、资源、测试及构建和发布入口。
 - Windows 和 Linux 原生界面以 macOS 客户端为视觉参考，对齐布局、信息层级和品牌风格，交互使用各平台原生控件。
 - 清理冗余代码前核对原生客户端、共享后端、数据迁移和发布流程的调用关系，删除已无调用方及兼容用途的实现。
