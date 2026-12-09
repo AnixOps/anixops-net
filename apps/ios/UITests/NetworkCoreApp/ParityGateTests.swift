@@ -9,8 +9,12 @@ final class ParityGateTests: XCTestCase {
     }
 
     func testWalkTheManifest() throws {
-        let gate = ParityGate(platform: "ios") { mode, route in
-            let app = try AppLaunch.make(mode: mode, page: route)
+        let gate = ParityGate(platform: "ios") { mode, route, session, extra in
+            // `section` or `section:subpage` (-AnixOpsSection / -AnixOpsSubpage).
+            let parts = route.split(separator: ":").map(String.init)
+            let app = try AppLaunch.make(mode: mode, page: parts[0], session: session, subpage: parts.count > 1 ? parts[1] : nil)
+            // Developer mode on, as seven taps on the version would turn it on: its page holds the runtime status (A1).
+            app.launchArguments += ["-developerModeEnabled", "YES"] + extra
             app.launch()
             if !app.tabBars.firstMatch.waitForExistence(timeout: 30) {
                 app.terminate()

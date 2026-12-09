@@ -112,6 +112,13 @@ private struct MacNodeRow: Identifiable {
     }
 }
 
+/// The orders the 排序 pop-up of the nodes offers.
+private enum MacNodeSort: Hashable {
+    case original
+    case name
+    case delay
+}
+
 /// The delay of a node or a policy group's current member: a grade dot and the number, trailing aligned; an empty cell
 /// when there is nothing measured.
 private struct MacDelayCell: View {
@@ -342,6 +349,32 @@ private struct MacSubscriptionPage: View {
         .sorted(using: sortOrder)
     }
 
+    /// How the nodes are ordered, as the 排序 pop-up shows it; the column headers set the same order.
+    private var sortChoice: Binding<MacNodeSort> {
+        Binding(
+            get: {
+                guard let first = sortOrder.first else {
+                    return .original
+                }
+                let key = first.keyPath as AnyKeyPath
+                if key == (\MacNodeRow.name as AnyKeyPath) {
+                    return .name
+                }
+                return key == (\MacNodeRow.delay as AnyKeyPath) ? .delay : .original
+            },
+            set: { choice in
+                switch choice {
+                case .original:
+                    sortOrder = []
+                case .name:
+                    sortOrder = [KeyPathComparator(\MacNodeRow.name)]
+                case .delay:
+                    sortOrder = [KeyPathComparator(\MacNodeRow.delay)]
+                }
+            }
+        )
+    }
+
     private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
         Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \MacNodeRow.name) { (row: MacNodeRow) in
@@ -425,7 +458,6 @@ private struct MacSubscriptionPage: View {
                 testLatency()
             }
             .disabled(testing)
-            .accessibilityIdentifier("proxies.test_one")
             Button("选择最快节点") {
                 pickFastest(group)
             }
@@ -442,13 +474,11 @@ private struct MacSubscriptionPage: View {
             Button("复制分享链接") {
                 share(node)
             }
-            .accessibilityIdentifier("node.copy")
             if group.library.removal(of: node.id) != nil {
                 Divider()
                 Button("删除节点…", role: .destructive) {
                     requestDeletion([node.id], in: group)
                 }
-                .accessibilityIdentifier("node.remove")
             }
         } else if nodes.count > 1 {
             Button("测试延迟") {
@@ -468,7 +498,6 @@ private struct MacSubscriptionPage: View {
                 update(group)
             }
             .disabled(updating || !group.isUpdatable)
-            .accessibilityIdentifier("subscriptions.update")
         }
     }
 
@@ -485,6 +514,20 @@ private struct MacSubscriptionPage: View {
             .disabled(tunnel.subscriptions.activeID == group.id || group.library.nodes.isEmpty)
             .accessibilityIdentifier("subscriptions.use")
             nodeActions(group)
+            Button {
+                update(group)
+            } label: {
+                Label("立即更新", systemImage: "arrow.clockwise")
+            }
+            .disabled(updating || !group.isUpdatable)
+            .accessibilityIdentifier("subscriptions.update")
+            // The same check as Settings › 隐私 › 检查配置 (清单 P11), where the nodes are.
+            Button {
+                notice = tunnel.checkConfiguration().items.map(\.message).joined(separator: "\n")
+            } label: {
+                Label("检查配置", systemImage: "checklist")
+            }
+            .accessibilityIdentifier("proxies.check_profile")
             if group.isUpdatable {
                 Picker(selection: Binding(
                     get: { group.updateIntervalHours },
@@ -507,6 +550,15 @@ private struct MacSubscriptionPage: View {
             }
             .accessibilityIdentifier("subscriptions.rename")
             Divider()
+            Picker(selection: sortChoice) {
+                Text("订阅顺序").tag(MacNodeSort.original)
+                Text("名称").tag(MacNodeSort.name)
+                Text("延迟").tag(MacNodeSort.delay)
+            } label: {
+                Label("排序", systemImage: "arrow.up.arrow.down")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("proxies.sort")
             Button {
                 sortOrder = []
             } label: {
@@ -514,15 +566,6 @@ private struct MacSubscriptionPage: View {
             }
             .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
-            Divider()
-            Toggle(isOn: Binding(
-                get: { tunnel.autoFastest },
-                set: { tunnel.setAutoFastest($0) }
-            )) {
-                Text("每 30 分钟自动选择最快节点")
-            }
-            .toggleStyle(.switch)
-            .accessibilityIdentifier("settings.auto_fastest")
             Divider()
             nodeDeletion(group)
             Button(role: .destructive) {
@@ -555,6 +598,12 @@ private struct MacSubscriptionPage: View {
             Button("复制分享链接") {
                 share(node)
             }
+            .accessibilityIdentifier("node.copy")
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+            .accessibilityIdentifier("proxies.test_one")
             Divider()
         }
     }
@@ -570,6 +619,7 @@ private struct MacSubscriptionPage: View {
                 } label: {
                     Label("删除节点…", systemImage: "trash")
                 }
+                .accessibilityIdentifier("node.remove")
             }
         } else if chosen.count > 1 {
             Button(role: .destructive) {
@@ -1389,14 +1439,8 @@ private struct MacMyRulesPage: View {
         .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }, resetColumns: { columns = nil }))
         .sheet(isPresented: $editing) {
             NavigationStack {
+                // Its own 完成 asks before dropping changes.
                 RuleTextEditorView(tunnel: tunnel)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") {
-                                editing = false
-                            }
-                        }
-                    }
             }
             .frame(minWidth: 620, minHeight: 460)
             .brandSheet()

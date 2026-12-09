@@ -515,6 +515,8 @@ struct ThroughputPanel: View {
     let traffic: RuntimeControl.Traffic?
     let events: [DashboardEventLog.Event]
     var compact = false
+    /// The chart carries the gate's identifier also when it is not compact (the Mac's activity page).
+    var tagsChart = false
     @State private var window = ThroughputWindow.minute
     @Environment(\.brand) private var brand
 
@@ -543,7 +545,7 @@ struct ThroughputPanel: View {
                 markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? LiveClock.now),
                 height: compact ? 130 : 170
             )
-            .accessibilityID(compact ? "overview.traffic_chart" : nil)
+            .accessibilityID(compact || tagsChart ? "overview.traffic_chart" : nil)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.card.throughput")

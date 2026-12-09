@@ -19,7 +19,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
 | `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id；iOS／macOS 是 `accessibilityIdentifier`；Android 是 `testTag`，或写成 `desc:<文字>` 时按 contentDescription 找 |
-| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`） |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）和 `exit_ip_card`（启动时把出口 IP 卡片排进首页布局）） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
@@ -81,7 +81,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
   的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
   `open` 与桌面相同，是到达控件前要先按的入口。
 - **系统搜索框**：iOS／macOS 用系统的 `.searchable`（`proxies.search`、`connections.search`、`requests.filter`），SwiftUI 不能给它设 `accessibilityIdentifier`。这些入口在清单里写 `"search": "system"`（`parity_gate.py plan` 原样交给运行器），XCUITest 运行器按类型在该页找搜索框（`app.searchFields`，取第一个），不再按 `locator` 找；存在、可用、可点、有名称的检查与其他字段相同。Android 的搜索框是普通控件，仍按 `testTag`。`search` 只能写 `"system"`，只能出现在 iOS／macOS 的入口上，`parity_gate.py` 的静态校验会拒绝其他取值和其他平台。前提：一个页面只有一个系统搜索框（运行器取 `app.searchFields` 的第一个）；同一页再加第二个搜索框前，要先给运行器加按名称区分的办法，并在此更新。
-- **没有标识的入口控件**：iOS／macOS 的 `open` 步骤按 `accessibilityIdentifier` 找，控件没有标识时 XCUITest 退回按无障碍名称匹配，可以写控件的可见名称（如 `高级`）；一旦应用里补上标识，应改成标识。Android 的 `open` 只认 `testTag` 和 `desc:`。
+- **没有标识的入口控件**：iOS／macOS 的 `open` 步骤按 `accessibilityIdentifier` 找，控件没有标识时 XCUITest 退回按无障碍名称匹配，可以写控件的可见名称（如 `高级`）；`select:<标识>=<文字>` 选中标识对应列表里包含该文字的行；一旦应用里补上标识，应改成标识。Android 的 `open` 只认 `testTag` 和 `desc:`。
 - **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
 - **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，运行器按 `needs` 预置节点、订阅和策略组。
   这两点收紧之前，`needs` 里要数据的入口可能因为缺数据而失败，报告会写明。

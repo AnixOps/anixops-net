@@ -6595,6 +6595,22 @@
         }
       }
     },
+    "直连出口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct Exit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直連出口"
+          }
+        }
+      }
+    },
     "确认导入": {
       "localizations": {
         "en": {
@@ -12143,6 +12159,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增要解密的網域"
+          }
+        }
+      }
+    },
+    "抓包未开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擷取未開啟"
           }
         }
       }
@@ -29521,6 +29553,38 @@
         "stringUnit": {
           "state": "translated",
           "value": "未設定"
+        }
+      }
+    }
+  },
+  "规则文本": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Rule text"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "規則文字"
+        }
+      }
+    }
+  },
+  "抓包": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取"
         }
       }
     }

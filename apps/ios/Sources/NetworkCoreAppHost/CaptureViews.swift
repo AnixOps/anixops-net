@@ -128,15 +128,26 @@ struct CaptureMenuItems: View {
         if let status {
             let live = tunnel.viewedCapture == nil
             if live {
-                Button {
-                    Task {
-                        _ = await tunnel.control(.setCapture(!status.enabled))
-                        await onChange()
+                Section {
+                    // A switch: the menu shows a check mark while capture is on.
+                    Toggle(isOn: Binding(
+                        get: { status.enabled },
+                        set: { on in
+                            Task {
+                                _ = await tunnel.control(.setCapture(on))
+                                await onChange()
+                            }
+                        }
+                    )) {
+                        Label("抓包", systemImage: "record.circle")
                     }
-                } label: {
-                    Label(status.enabled ? LocalizedStringKey("停止抓包") : LocalizedStringKey("开始抓包"), systemImage: status.enabled ? "stop.circle" : "record.circle")
+                    // The menu's own style (an item with a check mark): a `.switch` style in a menu is drawn as a view
+                    // the menu does not operate, and the item then reports itself disabled. The Mac window sets
+                    // `.toggleStyle(.switch)` on its whole content (MacRootView, NetworkCoreMacApp), which reaches this
+                    // menu too, so the automatic style is set here.
+                    .toggleStyle(.automatic)
+                    .accessibilityIdentifier("activity.capture")
                 }
-                .accessibilityIdentifier("activity.capture")
             }
             if status.connections > 0 {
                 CaptureExportItems(tunnel: tunnel, connection: nil, hasRequests: true)
@@ -185,19 +196,26 @@ struct CaptureExportItems: View {
     }
 }
 
-/// The line under the request list's summary while capture is on.
+/// The line under the request list's summary: capture's state, and while it is on, what it holds.
 struct CaptureStatusLine: View {
     let status: PacketCapture.Status
     @Environment(\.brand) private var brand
 
     var body: some View {
         Label {
-            Text("抓包中 · \(status.connections) 个连接 · \(TrafficFormat.bytes(status.usedBytes)) / \(TrafficFormat.bytes(status.maxTotalBytes))")
-                .monospacedDigit()
+            if status.enabled {
+                Text("抓包中 · \(status.connections) 个连接 · \(TrafficFormat.bytes(status.usedBytes)) / \(TrafficFormat.bytes(status.maxTotalBytes))")
+                    .monospacedDigit()
+            } else {
+                Text("抓包未开启")
+            }
         } icon: {
-            Image(systemName: "record.circle")
-                .foregroundStyle(brand.danger)
+            Image(systemName: status.enabled ? "record.circle" : "pause.circle")
+                .foregroundStyle(status.enabled ? brand.danger : brand.text2)
         }
+        // The line is the page's visible sign of the capture switch, which sits in a menu.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("requests.capture_status")
     }
 }
 

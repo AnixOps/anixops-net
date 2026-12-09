@@ -48,3 +48,21 @@ struct CertificateFile: Transferable {
             .suggestedFileName { "\($0.name).cer" }
     }
 }
+
+#if DEBUG
+extension MitmTrustState {
+    /// `-AnixOpsSubpage trusted|untrusted`: the certificate pages of the demo show a made-up root in that state (made
+    /// in memory, never saved), so the buttons and the fingerprint of a root can be reached without a keychain. Any
+    /// other launch has no root, as before.
+    static var demoRoot: MitmTrustState? {
+        switch UserDefaults.standard.string(forKey: "AnixOpsSubpage") {
+        case "trusted":
+            return .trusted
+        case "untrusted":
+            return .notTrusted
+        default:
+            return nil
+        }
+    }
+}
+#endif

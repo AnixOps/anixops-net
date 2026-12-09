@@ -2415,6 +2415,16 @@ final class TunnelController {
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
     func toggle() {
         let connects = !isConnected
+        #if DEBUG
+        if Self.isDemo {
+            // The demo has no tunnel behind it: the switch flips the made-up state, so a UI test sees the app answer.
+            connection = connects ? .connected : .disconnected
+            vpnConnection = connection
+            connectedSince = connects ? Self.demoClock.addingTimeInterval(-4521) : nil
+            runtimeStatus = connects ? Self.demoRuntimeStatus : nil
+            return
+        }
+        #endif
         logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {
@@ -3701,7 +3711,9 @@ extension TunnelController {
                     .init(kind: "DOMAIN-SUFFIX", value: "intranet.example.com", policy: .direct),
                     .init(kind: "DOMAIN-KEYWORD", value: "tracker", policy: .reject),
                     .init(kind: "IP-CIDR", value: "203.0.113.0/24", policy: .proxy, noResolve: true),
-                ])
+                ], dataSources: [
+                    .init(name: "geoip-us", url: "https://example.com/us.txt"),
+                ], devices: ["192.168.1.30": "Apple TV"])
             }
             let group = SubscriptionGroup(
                 name: "AnixOps",
@@ -3719,6 +3731,11 @@ extension TunnelController {
             for (index, node) in group.library.nodes.enumerated() {
                 latencies[Self.latencyKey(group: group.id, node: node.id)] = .millis(delays[index % delays.count])
             }
+        }
+        // The request inspector remembers its tab, part and body view between launches; the demo starts from the
+        // defaults, so a walk or a picture does not depend on what the one before it left.
+        for key in ["capture.inspector.tab", "capture.inspector.part", "capture.inspector.body"] {
+            UserDefaults.standard.removeObject(forKey: key)
         }
         // The DNS page shows made-up servers and hosts, so its lists are not empty in the screenshot.
         if UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "dns" {
@@ -3845,8 +3862,12 @@ extension TunnelController {
         let requests = demoRequests()
         let answer: [String: Any]
         switch cmd {
-        case "capture":
-            answer = ["enabled": true, "max_total_bytes": 2_097_152, "used_bytes": 812_000, "connections": requests.count]
+        case "capture", "set_capture", "clear_capture":
+            // Capture is on, and the switch turns it off and on again; clearing empties nothing the demo shows.
+            if cmd == "set_capture" {
+                demoCaptureOn = (request["enabled"] as? Bool) ?? !demoCaptureOn
+            }
+            answer = ["enabled": demoCaptureOn, "max_total_bytes": 2_097_152, "used_bytes": 812_000, "connections": requests.count]
         case "capture_requests":
             let since = (request["since_seq"] as? NSNumber)?.intValue ?? 0
             answer = [
@@ -3866,9 +3887,36 @@ extension TunnelController {
                 "decrypted": true,
                 "upload": totals,
                 "download": totals,
-                "chunks": [Any](),
+                // One record that looks like a TLS handshake, so the raw data and the 解密此域名 button have a row; and
+                // the HTTP/2 frame headers the connection kept.
+                "chunks": [[
+                    "dir": "up",
+                    "at_ms": Int(demoClock.timeIntervalSince1970 * 1000) - 30_000,
+                    "data_base64": Data([0x16, 0x03, 0x01, 0x00, 0x05, 0x01, 0x00, 0x00, 0x01, 0x00]).base64EncodedString(),
+                ] as [String: Any]],
+                "h2_frames": ["seen": 3, "dropped": 0],
                 "http": [found.exchange],
             ]]
+        case "capture_h2_frames":
+            let at = Int(demoClock.timeIntervalSince1970 * 1000) - 30_000
+            func frame(_ index: Int, _ link: String, _ dir: String, _ type: String, stream: Int, length: Int) -> [String: Any] {
+                ["index": index, "at_ms": at + index * 20, "link": link, "dir": dir, "type": type, "flag_names": [String](), "stream": stream, "length": length]
+            }
+            answer = ["h2_frames": [
+                "seen": 3, "dropped": 0,
+                "frames": [
+                    frame(0, "app", "up", "SETTINGS", stream: 0, length: 18),
+                    frame(1, "app", "up", "HEADERS", stream: 1, length: 64),
+                    frame(2, "origin", "down", "DATA", stream: 1, length: 1_840),
+                ],
+            ] as [String: Any]]
+        case "capture_exchange":
+            let id = (request["id"] as? NSNumber)?.intValue ?? 0
+            if let found = requests.first(where: { ($0.row["connection_id"] as? Int) == id }) {
+                answer = ["exchange": found.exchange]
+            } else {
+                answer = ["exchange": NSNull()]
+            }
         case "rule_hits", "clear_rule_hits":
             // Fixed counts, so the rules page settles: without an answer the "规则命中" section shows its spinner
             // for good, and the page never stops changing.
@@ -3889,11 +3937,68 @@ extension TunnelController {
                 ],
                 "final": hit("FINAL", "Proxy", 36),
             ]
+        case "test_route":
+            // The rule test: a made-up match, so the result row shows (the real engine answers from the loaded rules).
+            answer = [
+                "mode": "rule",
+                "test": [
+                    "rule_index": 0,
+                    "rule": "DOMAIN-SUFFIX,example.com",
+                    "chain": ["Proxy"],
+                    "outbound": "香港 01",
+                    "needs_address": false,
+                ] as [String: Any],
+            ]
+        case "mitm_hosts", "clear_mitm_hosts":
+            // One domain that refused the engine's certificate, as an app that pins its certificate does, so the
+            // list of failed decryptions has a row; clearing empties it.
+            if cmd == "clear_mitm_hosts" {
+                demoMitmCleared = true
+            }
+            let at = Int(demoClock.timeIntervalSince1970 * 1000) - 5_000
+            let failing: [String: Any] = [
+                "host": "pinned.example.com", "decrypted": 0, "failed": 3,
+                "last_failure": "client_rejected_certificate", "last_failure_at_ms": at,
+                "failures": ["client_rejected_certificate": 3],
+            ]
+            let hosts: [[String: Any]] = demoMitmCleared ? [] : [failing]
+            answer = ["enabled": true, "hosts": hosts]
+        case "lan_share", "start_lan_share", "stop_lan_share":
+            // The phone-capture share, started and stopped as the engine does, so its switch has something to answer.
+            if cmd == "start_lan_share" {
+                demoLanShare = (running: true, port: (request["port"] as? NSNumber)?.intValue ?? 8899, credentials: request["username"] != nil)
+            } else if cmd == "stop_lan_share" {
+                demoLanShare.running = false
+            }
+            var share: [String: Any] = [
+                "running": demoLanShare.running,
+                "addresses": ["192.168.1.20"],
+                "page_host": "anx.setup",
+                "https_decryption": false,
+                "certificate": false,
+                "credentials": demoLanShare.credentials,
+                "active": 0,
+                "pages": 0,
+            ]
+            if demoLanShare.running {
+                share["port"] = demoLanShare.port
+                share["url"] = "http://192.168.1.20:\(demoLanShare.port)/"
+            }
+            answer = share
         default:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: answer)
     }
+
+    /// Whether the demo's failed decryptions were cleared.
+    private static var demoMitmCleared = false
+
+    /// Whether the demo's capture is on (`set_capture`).
+    private static var demoCaptureOn = true
+
+    /// The demo's phone-capture share (`lan_share` and its start and stop commands).
+    private static var demoLanShare = (running: false, port: 8899, credentials: true)
 
     private static func demoRequests() -> [(row: [String: Any], exchange: [String: Any])] {
         let items: [(method: String, url: String, status: Int?, type: String, size: Int, took: Int)] = [
@@ -3907,7 +4012,7 @@ extension TunnelController {
             ("POST", "https://events.example.com/v1/batch", 204, "", 0, 63),
             ("GET", "https://api.example.com/v2/search?q=coffee", 200, "application/json", 42_600, 288),
             ("OPTIONS", "https://api.example.com/v2/orders", 204, "", 0, 38),
-            ("GET", "https://ws.example.com/socket", nil, "", 0, 0),
+            ("GET", "https://ws.example.com/socket", 101, "", 0, 1_100),
             ("GET", "https://api.example.com/v2/config", 200, "application/json", 3_120, 95),
         ]
         let now = Int(demoClock.timeIntervalSince1970 * 1000)
@@ -3952,6 +4057,18 @@ extension TunnelController {
                 exchange["status"] = status
                 exchange["ended_at_ms"] = started + item.took
             }
+            if item.status == 101 {
+                // A WebSocket: two messages went by, so the request has its message list.
+                let hello = "{\"op\":\"subscribe\",\"topic\":\"orders\"}"
+                let reply = "{\"op\":\"subscribed\",\"topic\":\"orders\"}"
+                exchange["messages"] = [
+                    "seen": 2, "dropped": 0,
+                    "kept": [
+                        ["index": 0, "at_ms": started + 200, "dir": "up", "kind": "text", "size": hello.utf8.count, "truncated": false, "text": hello],
+                        ["index": 1, "at_ms": started + 260, "dir": "down", "kind": "text", "size": reply.utf8.count, "truncated": false, "text": reply],
+                    ] as [[String: Any]],
+                ] as [String: Any]
+            }
             if !item.type.isEmpty {
                 row["response_content_type"] = item.type
             }
@@ -3994,6 +4111,10 @@ extension TunnelController {
             }
             if row.outbound == "REJECT" {
                 entry["error"] = "rejected"
+            }
+            // Capture is on in the demo: the first connections have their data kept, so their page offers it.
+            if index < 4 {
+                entry["captured"] = true
             }
             // The details a desktop engine reports once they are on (kernel connection-details.md).
             let apps = ["Browser", "Player", "Editor"]

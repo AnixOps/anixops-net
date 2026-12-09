@@ -223,6 +223,11 @@ final class MacAppState: ObservableObject {
         #if DEBUG
         // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
         if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
+            // The settings page shows the metrics switch once the service exists (S14); the demo creates it but
+            // does not apply it, so nothing listens until the switch is turned on.
+            if metrics == nil {
+                metrics = MacMetricsService(tunnel: tunnel)
+            }
             return
         }
         #endif
@@ -312,7 +317,7 @@ final class MacAppState: ObservableObject {
             extensionsItem = .plugins
         case "mappings":
             extensionsItem = .mappings
-        case "decryption":
+        case "decryption", "trusted", "untrusted":
             extensionsItem = .decryption
         default:
             break
