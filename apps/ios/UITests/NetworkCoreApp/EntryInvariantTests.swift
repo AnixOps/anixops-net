@@ -113,7 +113,10 @@ final class EntryInvariantTests: XCTestCase {
         // the text's (user decision card 2026-12-08 19:55 London). The audit launch below stays without it.
         let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet,
                                        extraArguments: ["-AnixOpsProofNoMinHeight", "YES"])
-        let app = try launchMeshPathsDemo()
+        // The page under the sheet leaves out its header: the policy and custom paths viewport audits cover it. A header-less
+        // custom paths page left the search field resting at 9.7 pt high ("Hit area is too small", jobs 148627224856,
+        // 148656052175), so that audit keeps the header; here the page is under the sheet.
+        let app = try launchMeshPathsDemo(extraArguments: Self.auditSkipsHeader)
         defer { app.terminate() }
         openAddPathSheet(app)
         try audit(app, named: Self.addPathSheet, proofs: proofs)
@@ -324,6 +327,9 @@ final class EntryInvariantTests: XCTestCase {
             }
         }
     }
+
+    /// Launch flag of the add path sheet audit: the page under the sheet leaves out its header (DEBUG, iOS).
+    private static let auditSkipsHeader = ["-AnixOpsAuditSkipMeshHeader", "YES"]
 
     private static let policyViewport = "Mesh policy viewport"
     private static let customPathsViewport = "custom paths viewport"
