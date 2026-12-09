@@ -10,7 +10,7 @@ final class ParityGateTests: XCTestCase {
     }
 
     func testWalkTheManifest() throws {
-        let gate = ParityGate(platform: "macos") { mode, route in
+        let gate = ParityGate(platform: "macos") { mode, route, session in
             guard let terms = ProcessInfo.processInfo.environment["ANIXOPS_TERMS"] else {
                 throw ParityLaunchError("set TEST_RUNNER_ANIXOPS_TERMS")
             }
@@ -31,6 +31,9 @@ final class ParityGateTests: XCTestCase {
                 "-AppleLanguages", "(zh-Hans)",
                 "-terms-accepted-version", terms,
             ]
+            if let session {
+                app.launchArguments += ["-AnixOpsDemoSession", session]
+            }
             app.launch()
             guard app.windows.firstMatch.waitForExistence(timeout: 30) else {
                 throw ParityLaunchError("\(mode) \(route): no window appeared")

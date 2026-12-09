@@ -2415,6 +2415,16 @@ final class TunnelController {
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
     func toggle() {
         let connects = !isConnected
+        #if DEBUG
+        if Self.isDemo {
+            // The demo has no tunnel behind it: the switch flips the made-up state, so a UI test sees the app answer.
+            connection = connects ? .connected : .disconnected
+            vpnConnection = connection
+            connectedSince = connects ? Self.demoClock.addingTimeInterval(-4521) : nil
+            runtimeStatus = connects ? Self.demoRuntimeStatus : nil
+            return
+        }
+        #endif
         logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {

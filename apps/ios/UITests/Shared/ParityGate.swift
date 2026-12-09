@@ -67,12 +67,13 @@ struct ParityLaunchError: Error, CustomStringConvertible {
 
 final class ParityGate {
     let platform: String
-    /// Launches the app on a mode and a route (the `-AnixOpsSection` value, `section:subpage` on the Mac).
-    let launch: (_ mode: String, _ route: String) throws -> XCUIApplication
+    /// Launches the app on a mode and a route (the `-AnixOpsSection` value, `section:subpage` with the subpage as
+    /// `-AnixOpsSubpage`), with the demo's session when the entry needs it (`last-session`: the tunnel is off).
+    let launch: (_ mode: String, _ route: String, _ session: String?) throws -> XCUIApplication
 
     private var results: [ParityResult] = []
 
-    init(platform: String, launch: @escaping (_ mode: String, _ route: String) throws -> XCUIApplication) {
+    init(platform: String, launch: @escaping (_ mode: String, _ route: String, _ session: String?) throws -> XCUIApplication) {
         self.platform = platform
         self.launch = launch
     }
@@ -95,11 +96,16 @@ final class ParityGate {
         return (try? encoder.encode(report)) ?? Data("{\"platform\":\"\(platform)\",\"results\":[],\"harness_error\":\"the report could not be encoded\"}".utf8)
     }
 
+    /// The demo is connected when it starts; the entry that connects needs it off, so pressing it has something to do.
+    private func session(for entry: ParityEntry) -> String? {
+        entry.ack?.type == "watch" && entry.ack?.expectAfter == "connected" ? "last-session" : nil
+    }
+
     private func walk(_ entries: [ParityEntry]) {
         var groups: [String: [ParityEntry]] = [:]
         var order: [String] = []
         for entry in entries {
-            let key = [entry.mode ?? "proxy", entry.route ?? "home", (entry.open ?? []).joined(separator: ",")].joined(separator: "|")
+            let key = [entry.mode ?? "proxy", entry.route ?? "home", (entry.open ?? []).joined(separator: ","), session(for: entry) ?? ""].joined(separator: "|")
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(entry)
         }
@@ -109,16 +115,11 @@ final class ParityGate {
             var app: XCUIApplication?
             var stopped: String?
             do {
-                let launched = try launch(first.mode ?? "proxy", first.route ?? "home")
+                let launched = try launch(first.mode ?? "proxy", first.route ?? "home", session(for: first))
                 app = launched
                 for step in first.open ?? [] {
-                    let control = element(step, in: launched)
-                    guard control.waitForExistence(timeout: 20) else {
+                    guard let control = findStep(step, in: launched) else {
                         stopped = "the step '\(step)' that opens the entries could not be taken"
-                        break
-                    }
-                    guard control.exists else {
-                        stopped = "the step '\(step)' that opens the entries could not be taken: the control vanished"
                         break
                     }
                     press(control)
@@ -127,32 +128,122 @@ final class ParityGate {
             } catch {
                 stopped = "the page could not be reached: \(error)"
             }
-            for entry in members {
-                var problems: [String]
-                if let stopped {
-                    problems = [stopped]
-                } else if let app {
-                    problems = probe(entry, in: app)
-                } else {
-                    problems = ["the app did not start"]
+            if let stopped {
+                for entry in members {
+                    results.append(ParityResult(feature: entry.feature, locator: entry.locator, result: "fail", problems: [stopped]))
                 }
-                results.append(ParityResult(feature: entry.feature, locator: entry.locator, result: problems.isEmpty ? "pass" : "fail", problems: problems))
+            } else if let app {
+                walkPage(members, in: app)
+            } else {
+                for entry in members {
+                    results.append(ParityResult(feature: entry.feature, locator: entry.locator, result: "fail", problems: ["the app did not start"]))
+                }
             }
             app?.terminate()
         }
     }
 
-    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        let byIdentifier = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        #if os(macOS)
-        // The Settings window's tabs are radio buttons of a tab group, which AppKit may not give the identifier set on
-        // the tab item; they are then found by their title (`MacSettingsTab`), still by the step's name.
-        if let title = Self.settingsTabTitles[identifier], !byIdentifier.exists {
-            let tab = app.tabGroups.radioButtons[title].firstMatch
-            if tab.exists { return tab }
+    /// How many screens down a page is looked through for an entry that is not on the first one. A list that is longer
+    /// than the window keeps the rows outside it out of the accessibility tree, so an entry below the fold is found
+    /// only after the page is scrolled to it.
+    private static let scrollSteps = 8
+
+    /// Probes the entries of one page: the ones in the window now, then, scrolling down a screen at a time, the ones
+    /// that were below it. What is still not there after the last screen fails with that reason.
+    private func walkPage(_ members: [ParityEntry], in app: XCUIApplication) {
+        var pending = members
+        var step = 0
+        while !pending.isEmpty {
+            let last = step == Self.scrollSteps
+            var waiting: [ParityEntry] = []
+            for entry in pending {
+                let control = locate(entry, in: app)
+                // The first screen gets a moment to settle; below it, an element is there or it is not.
+                let there = step == 0 && entry.locator == members.first?.locator
+                    ? control.waitForExistence(timeout: 5)
+                    : control.exists
+                if there && (last || isReady(control, entry)) {
+                    record(entry, probe(entry, control: control, in: app))
+                } else if last {
+                    record(entry, [missingReason(entry)])
+                } else {
+                    waiting.append(entry)
+                }
+            }
+            pending = waiting
+            if pending.isEmpty { break }
+            scrollDown(app)
+            step += 1
         }
+    }
+
+    private func record(_ entry: ParityEntry, _ problems: [String]) {
+        results.append(ParityResult(feature: entry.feature, locator: entry.locator, result: problems.isEmpty ? "pass" : "fail", problems: problems))
+    }
+
+    private func missingReason(_ entry: ParityEntry) -> String {
+        if entry.search == "system" {
+            return "no search field (the system's .searchable) on the '\(entry.route ?? "home")' page for '\(entry.locator)'"
+        }
+        return "no control with the accessibility identifier '\(entry.locator)' on the '\(entry.route ?? "home")' page"
+    }
+
+    /// An element that is there is looked at once it can be hit, or at once when it is disabled or not operable (the
+    /// probe says why); one that is there but covered or outside the window waits for the next screen.
+    private func isReady(_ control: XCUIElement, _ entry: ParityEntry) -> Bool {
+        guard control.exists else { return false }
+        guard Self.operableKinds.contains(entry.kind), entry.kind != "shortcut", control.isEnabled else { return true }
+        return control.isHittable
+    }
+
+    private static let operableKinds = ["button", "switch", "field", "choice", "link", "shortcut"]
+
+    private func scrollDown(_ app: XCUIApplication) {
+        #if os(macOS)
+        let window = app.windows.firstMatch
+        if window.exists { window.scroll(byDeltaX: 0, deltaY: -420) }
+        #else
+        app.swipeUp(velocity: .slow)
         #endif
-        return byIdentifier
+    }
+
+    /// Finds an entry that opens the others (a row, a tab): on the first screen or below it.
+    private func findStep(_ step: String, in app: XCUIApplication) -> XCUIElement? {
+        for index in 0...Self.scrollSteps {
+            for candidate in stepCandidates(step, in: app) {
+                if index == 0 ? candidate.waitForExistence(timeout: 20) : candidate.exists {
+                    if candidate.isHittable || index == Self.scrollSteps { return candidate }
+                }
+            }
+            if index < Self.scrollSteps { scrollDown(app) }
+        }
+        return nil
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// The control a step names: by its identifier, or, when the app gives none, by its visible name.
+    private func stepCandidates(_ step: String, in app: XCUIApplication) -> [XCUIElement] {
+        var candidates = [element(step, in: app)]
+        #if os(macOS)
+        // The Settings window's tabs are items of its toolbar (or radio buttons of a tab group), which AppKit may not
+        // give the identifier set on the tab item; they are then found by their title (`MacSettingsTab`), still by the
+        // step's name.
+        if let title = Self.settingsTabTitles[step] {
+            candidates.append(app.toolbars.buttons[title].firstMatch)
+            candidates.append(app.tabGroups.radioButtons[title].firstMatch)
+            candidates.append(app.radioButtons[title].firstMatch)
+            candidates.append(app.buttons[title].firstMatch)
+        }
+        #else
+        // A row of a list has no identifier of its own: it is found by its visible name.
+        candidates.append(app.buttons[step].firstMatch)
+        candidates.append(app.cells.containing(.staticText, identifier: step).firstMatch)
+        candidates.append(app.staticTexts[step].firstMatch)
+        #endif
+        return candidates
     }
 
     private static let settingsTabTitles = [
@@ -164,26 +255,29 @@ final class ParityGate {
         "settings.tab.advanced": "高级",
     ]
 
+    /// The control an entry names: the system's search field by its type, anything else by its identifier.
+    private func locate(_ entry: ParityEntry, in app: XCUIApplication) -> XCUIElement {
+        entry.search == "system" ? app.searchFields.firstMatch : element(entry.locator, in: app)
+    }
+
     private func press(_ element: XCUIElement) {
         #if os(macOS)
         element.click()
         #else
-        element.tap()
+        // A switch's element is its whole row, and a tap in the middle of it is on the label, which does not flip it:
+        // the tap is at the switch, at the row's trailing end.
+        if element.elementType == .switch {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        } else {
+            element.tap()
+        }
         #endif
     }
 
-    private func probe(_ entry: ParityEntry, in app: XCUIApplication) -> [String] {
-        let isSystemSearch = entry.search == "system"
-        let control = isSystemSearch ? app.searchFields.firstMatch : element(entry.locator, in: app)
-        guard control.waitForExistence(timeout: 3) else {
-            if isSystemSearch {
-                return ["no search field (the system's .searchable) on the '\(entry.route ?? "home")' page for '\(entry.locator)'"]
-            }
-            return ["no control with the accessibility identifier '\(entry.locator)' on the '\(entry.route ?? "home")' page"]
-        }
+    private func probe(_ entry: ParityEntry, control: XCUIElement, in app: XCUIApplication) -> [String] {
         guard control.exists else { return ["the control '\(entry.locator)' vanished while it was probed"] }
         var problems: [String] = []
-        let operable = ["button", "switch", "field", "choice", "link", "shortcut"].contains(entry.kind)
+        let operable = Self.operableKinds.contains(entry.kind)
         if operable && !control.isEnabled && entry.enabled != "conditional" {
             problems.append("it is disabled")
         }
@@ -215,6 +309,8 @@ final class ParityGate {
 
     private func stateValue(of element: XCUIElement) -> String? {
         guard element.exists else { return nil }
+        // A switch says "0" or "1" as a string on iOS and as a number on the Mac.
+        if let number = element.value as? NSNumber { return number.stringValue }
         return (element.value as? String) ?? ""
     }
 
@@ -241,7 +337,9 @@ final class ParityGate {
         guard control.exists else { return "the control is gone before it could be operated" }
         press(control)
         let watched = element(target, in: app)
-        let seen = waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(expected) ?? false }
+        // The manifest names the state, the app says it in the language the walk runs in.
+        let said = Self.stateWords[expected] ?? expected
+        let seen = waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
         if !seen {
             if !watched.exists {
                 return "the app did not answer the command: no element with the accessibility identifier '\(target)' to watch"
@@ -251,6 +349,8 @@ final class ParityGate {
         if control.exists { press(control) }
         return nil
     }
+
+    private static let stateWords = ["connected": "已连接", "disconnected": "未连接"]
 
     private func waitFor(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
