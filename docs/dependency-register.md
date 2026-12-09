@@ -27,7 +27,7 @@
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | reqwest | crates/client-core, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | ring | crates/anx-license, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
-| cargo | rquickjs-sys | apps/android-native/rust | 待补 | 既有依赖（2026-12-09 前引入） |
+| cargo | rquickjs-sys | apps/android-native/rust | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | serde | crates/app-log, crates/app-notifications, crates/client-cli 等 15 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | serde_json | apps/android-native/rust, apps/linux-daemon, apps/linux-native 等 20 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | sha2 | crates/client-health | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
@@ -67,7 +67,7 @@
 | gradle | org.jetbrains.kotlinx:kotlinx-serialization-json | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | org.robolectric:robolectric | apps/android-native | MIT | 既有依赖（2026-12-09 前引入） |
 | nuget | Microsoft.NET.Test.Sdk | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | MIT | 既有依赖（2026-12-09 前引入） |
-| nuget | Microsoft.WindowsAppSDK | apps/windows-native/src/AnixOps.Net.App | 待补 | 既有依赖（2026-12-09 前引入） |
+| nuget | Microsoft.WindowsAppSDK | apps/windows-native/src/AnixOps.Net.App | LicenseRef-Microsoft-Software-License（微软专有许可条款，随包附带） | 既有依赖（2026-12-09 前引入） |
 | nuget | System.Management | apps/windows-native/tests/AnixOps.Net.App.UiTests | MIT | 既有依赖（2026-12-09 前引入） |
 | nuget | xunit | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | nuget | xunit.runner.visualstudio | apps/windows-native/tests/AnixOps.Net.App.UiTests, apps/windows-native/tests/AnixOps.Net.Ipc.Tests, apps/windows-native/tests/AnixOps.Net.Presentation.Tests, apps/windows-native/tests/AnixOps.Net.Session.Tests | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
