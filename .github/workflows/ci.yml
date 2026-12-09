@@ -110,6 +110,10 @@ jobs:
       - name: Path classification maps every input to the jobs that read it
         run: bash .github/scripts/classify-changes.test.sh
 
+      # Every module directory (apps/, crates/, third_party/, installer/, examples/) has a row in docs/MAINTAINERS.md.
+      - name: Module maintainers table
+        run: python3 -I .github/scripts/check-maintainers.py
+
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
       - name: Post-merge job gate for release tags
         run: bash .github/scripts/require-post-merge.test.sh

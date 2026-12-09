@@ -11,6 +11,7 @@ AI 编码助手与贡献者在本仓库工作时必须遵守：
 - 不得在本仓库依赖私有仓库（例如 anx）：本仓库公开，cargo 会解析所有依赖，包括可选依赖。
 - 无法自动完成的事项记录到 `docs/manual-intervention.md`。
 - 自 1.4.x 起新增的客户端逻辑先写在 Rust 共享层（`crates/client-core`、`crates/client-view`），平台只写界面；见 [docs/architecture.md](docs/architecture.md)「共享层优先」。
+- 模块边界、对外接口、允许依赖和评审责任见 [docs/MAINTAINERS.md](docs/MAINTAINERS.md)，兼容与过渡代码及其移除条件见 [docs/compat-register.md](docs/compat-register.md)；新增模块或兼容代码须在同一个 PR 里更新这两个文件。
 - 客户端 UI 只维护各平台的原生实现。停止推进非原生 UI 变更，清理现有非原生 UI 时一并移除专用依赖、资源、测试及构建和发布入口。
 - Windows 和 Linux 原生界面以 macOS 客户端为视觉参考，对齐布局、信息层级和品牌风格，交互使用各平台原生控件。
 - 清理冗余代码前核对原生客户端、共享后端、数据迁移和发布流程的调用关系，删除已无调用方及兼容用途的实现。

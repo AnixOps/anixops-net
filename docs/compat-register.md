@@ -1,0 +1,34 @@
+# 兼容与过渡代码登记表
+
+本表登记仓库里现存的兼容、遗留（legacy）和过渡代码：为旧版本数据、旧版本的核心或扩展、旧内核引擎或迁移期而存在的实现。每一项写明位置、存在原因和移除条件，防止兼容代码无期限累积。模块边界与评审责任见 [MAINTAINERS.md](MAINTAINERS.md)。
+
+## 规则
+
+1. 新增兼容或过渡代码（旧格式读取、旧路径回落、针对旧版本核心或内核的版本判断、迁移步骤、`#[deprecated]`、构建垫片）必须在同一个 PR 里在本表新增一行，写明位置、原因和移除条件。
+2. 移除条件写成可判断的事实：某个客户端或内核版本、某个日期、或某类旧数据与旧对端不再存在。没有依据时写「待定」，并在 PR 描述里说明为什么现在定不了；「待定」项每个小版本发布前复查一次。
+3. 移除条件满足后，删除代码、测试和本表对应行，在 `changelog.d/` 写 `removed` 片段（见 `changelog.d/README.md`）。清理冗余代码前先按 `AGENT.md` 核对调用关系。
+4. 条件已满足而代码仍在的行，状态写「已逾期」，不得悄悄延期；要延期先改本表的条件并说明原因。
+5. 本表只登记有代码或文档依据的条件；「依据」一列给出来源。
+
+## 登记
+
+| 路径 | 为什么存在 | 移除条件 | 状态 | 依据 |
+| --- | --- | --- | --- | --- |
+| `crates/client-core/src/backend/legacy_windows.rs`；`apps/windows-service/src/lib.rs`（`legacy_dir`、`legacy_windows::migrate`） | 旧 Windows Tauri 客户端（1.0.4 为最后一版）把状态存在 `%ProgramData%\AnixOps\NetworkCore`；服务首次启动时只读地把订阅、节点选择、规则、DNS、解密根搬到新存储，已有新存储时不做任何事 | 待定（文档只要求原生预览版发布后、正式切换前做一次真机核对，没有写移除条件） | 待定 | 文件头注释；`docs/architecture/desktop-native.md` 1b-2；`docs/manual-intervention.md`「Windows 旧版数据搬运的真机核对」；`docs/debug-mode.md`（Tauri 客户端已删除） |
+| `crates/client-core/src/backend/mesh.rs`（`is_legacy_plain`、`SEALED_FILE` 的读取回落） | Android 上旧版本把组网网络列表存成明文文件；新版本读取一次、用钥匙库密钥封存并删除明文 | 待定（没有写旧版本范围） | 待定 | `mesh.rs` 注释 |
+| `crates/client-core/src/backend/mesh.rs`（`default_listen`、`with_listen_defaults`） | 默认监听端口出现之前保存的网络，加入时补上端口并写回；旧形式的网络按完整节点处理，迁移可重复执行 | 待定 | 待定 | `mesh.rs` 注释与测试 `a_saved_network_from_the_old_form_becomes_a_full_node_and_the_migration_is_idempotent` |
+| `crates/desktop-dns/src/lib.rs`（`DnsPreset::Split`、`adopt_legacy_split`、`LEGACY_SPLIT_*`）；`crates/client-core/src/backend/mod.rs` 的调用 | 公开版去掉了「国内外分流」预设；保存过它的状态首次读取时转成内容相同的「自定义」DNS | 待定（文档说明首次启动转换，没有写何时不再读取旧状态） | 待定 | `desktop-dns/src/lib.rs` 注释；`docs/no-presets.md` |
+| `crates/anx-license/src/lib.rs`（`migrate`）；`apps/ios/Sources/NetworkCoreBridge/AnxLicense.swift`（`Legacy`、`fromKeychainValue`） | 2026-11-19 之前所有来源共用一个设备密钥、许可证和状态；之后每个来源一把密钥，旧状态归给最新来源，没有来源的直接删除 | 待定（注释写明是 2026-11-19 前的客户端，没有写截止） | 待定 | 两处文档注释 |
+| `crates/desktop-mitm/src/mappings.rs`（`Stored::migrate`） | 旧版映射文件只有 `hosts`，读取时转成域名列表 | 待定 | 待定 | `mappings.rs` 注释 |
+| `crates/desktop-mitm/src/capture.rs`（`remove_legacy_open_dir`） | 早期版本把打开的响应体写到 `<temp>/anixops-net-bodies`，权限宽松；新版本在属于本用户时清空并删除 | 待定 | 待定 | `capture.rs` 注释 |
+| `crates/client-health/src/crash.rs`（导出诊断时再脱敏一次） | 旧版本写的崩溃报告可能未脱敏，导出时再脱敏一次 | 待定 | 待定 | `crash.rs` 注释 |
+| `apps/ios/Sources/NetworkCoreBridge/MeshKeyStore.swift`（`legacy`、`deleteLegacy`） | core#406 之前的版本把组网私钥存在共享钥匙串；新版本首次读取时迁入专用访问组并删除共享副本，面板登记的公钥保持有效 | 待定 | 待定 | `MeshKeyStore.swift` 注释；`docs/architecture/mesh-client.md` |
+| `apps/ios/Sources/NetworkCoreBridge/SubscriptionGroup.swift`（`migrating`）；`apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift` 的调用 | 订阅分组出现之前保存的节点库，迁移成唯一且启用的分组 | 待定 | 待定 | `SubscriptionGroup.swift` 注释 |
+| `apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift`（旧引擎与旧扩展回落：旧引擎改用重启隧道、旧扩展用运行状态里的旧版组网读取、旧版本保存的非 HTTPS 分组等） | App 与网络扩展、引擎可能不是同一版本：新命令旧端不认识时退回旧做法 | 待定（随引擎与扩展版本同时升级的约束没有写成条件） | 待定 | `TunnelController.swift` 注释（多处「an older engine / extension」） |
+| `crates/client-view/src/mesh.rs`（`network.deviceManaged` 缺失按 `false`）；`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`（`names` 缺失）；`apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs`（旧服务按状态推断可用操作）；`apps/windows-native/src/AnixOps.Net.App/MainWindow.xaml.cs`（旧核心不认识的命令） | 兼容旧内核引擎与旧核心服务：字段缺失时按旧行为处理，命令失败时用文字说明 | 待定；文档记录 `deviceManaged` 缺失对应内核 0.4、0.5 的旧引擎，新内核总是给出 | 待定 | `docs/architecture/mesh-client.md`；各处注释 |
+| `apps/windows-native/src/AnixOps.Net.Presentation/CoreCompat.cs`；`apps/linux-native/src/core_compat.rs`；`apps/windows-native/tests/AnixOps.Net.Presentation.Tests/CoreCompatTests.cs`；`crates/client-cli/src/channel.rs`、`exit.rs`（旧核心不认识命令行角色） | 窗口和核心是分开的程序，可能版本不一致（旧安装的服务或守护进程在窗口更新后仍在运行）；版本不一致时明确提示，而不是让开关无效；命令行工具遇到旧核心时报协议错误 | 待定（这是长期的版本不一致保护，不是一次性迁移；若改为窗口与核心同时升级则可移除） | 长期，待定 | 各文件头注释 |
+| `.github/scripts/windres_compat.rs`、`.github/scripts/rc_compat.rs` 及 `ci.yml` 中的 windres 垫片步骤 | Windows GNU 目标构建需要的 `windres`、`rc` 垫片 | 待定 | 待定 | `ci.yml` 步骤名「windres compatibility shim」；`.github/scripts/classify-changes.test.sh`（列出 `rc_compat.rs`） |
+
+## 非代码的兼容约定（供移除时对照）
+
+- Android 原生应用沿用 Tauri 应用的包名 `io.anixops.net.android` 和数据目录 `files/anixops-net`，签名相同时可直接覆盖安装并保留数据（`apps/android-native/README.md`）。条件待定。
