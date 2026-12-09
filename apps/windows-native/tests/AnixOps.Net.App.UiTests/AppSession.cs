@@ -686,6 +686,60 @@ public sealed class AppSession : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr window);
 
+    /// <summary>Waits until the condition holds, within the usual patience.</summary>
+    public void WaitUntil(Func<bool> done, string failure) => Wait(done, failure);
+
+    /// <summary>
+    /// Clicks the element with the real mouse: the cursor is put on the middle of its bounds and a left button press and
+    /// release are sent as input, so the click goes through hit testing and the pointer events of the window like a
+    /// user's. No UI Automation pattern is used: those reach a control without its pointer input, which is how a
+    /// template that lost the parts WinUI needs for the mouse (the ToggleSwitch's thumb) passed every test.
+    /// </summary>
+    public void ClickWithMouse(string automationId)
+    {
+        var element = Find(automationId);
+        Wait(() => !element.Current.BoundingRectangle.IsEmpty, $"'{automationId}' has no bounds");
+        var bounds = element.Current.BoundingRectangle;
+        var x = (int)Math.Round(bounds.X + bounds.Width / 2);
+        var y = (int)Math.Round(bounds.Y + bounds.Height / 2);
+        var owner = Windows().FirstOrDefault(window => window.Current.BoundingRectangle.Contains(x, y)) ?? Window;
+        ForceForeground(new IntPtr(owner.Current.NativeWindowHandle));
+        Thread.Sleep(150);
+        SetCursorPos(x, y);
+        Thread.Sleep(100);
+        var inputs = new[] { MouseInput(0x0002), MouseInput(0x0004) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        Thread.Sleep(250);
+    }
+
+    private static Input MouseInput(uint flags) => new() { Type = 0, Mouse = new MouseInputData { Flags = flags } };
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInputData
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr Extra;
+    }
+
+    // INPUT is a union of mouse, keyboard and hardware input; the mouse one is the largest, so it sets the size.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public MouseInputData Mouse;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] inputs, int size);
+
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
