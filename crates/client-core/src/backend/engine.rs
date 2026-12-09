@@ -669,7 +669,27 @@ impl MeshOnly {
                 .at
                 .is_none_or(|at| now.duration_since(at) >= OVERLAP_RECHECK);
         if stale {
-            if let Some(found) = engine_embedded::mesh_host::route_conflicts(&routes) {
+            let answer = engine_embedded::mesh_host::route_conflicts(&routes);
+            if self.overlaps.asked != routes {
+                // Once per change of the routes asked about: what was asked and whether the other adapters could be
+                // read, so that a range left on (or off) the adapter can be traced in app.log.
+                write_log(
+                    &self.log,
+                    app_log::Level::Info,
+                    &match &answer {
+                        Some(found) => format!(
+                            "mesh only: other adapters checked for [{}]: {} overlap(s)",
+                            routes.join(", "),
+                            found.len()
+                        ),
+                        None => format!(
+                            "mesh only: other adapters could not be read for [{}]; the routes are applied unchecked",
+                            routes.join(", ")
+                        ),
+                    },
+                );
+            }
+            if let Some(found) = answer {
                 self.overlaps.found = found
                     .into_iter()
                     .map(|conflict| super::mesh_only::OverlapNote {
