@@ -695,14 +695,14 @@ public sealed record MeshShown(
             MeshText.LinkTone(summary.State),
             summary.State == "detour" && summary.Via is { } via ? strings.Format("mesh.link.via", MeshText.Region(strings, via)) : null,
             summary.LatencyMs is { } ms ? ms.ToString(CultureInfo.InvariantCulture) : Unknown,
-            MeshText.LatencyTone(summary.LatencyMs),
+            MeshText.LatencyTone(summary.LatencyMs, summary.State == "down"),
             detail.Count == 0 ? null : string.Join(" · ", detail),
             summary.Ranges.Select(range => new MeshRangeShown(
                 range.Display,
                 MeshText.Kind(strings, range.Kind) is { } kind ? new MeshTag(kind, MeshTone.Accent) : null,
                 range.State == "ok" ? MeshTone.Good : MeshTone.Danger,
                 range.LatencyMs is { } latency ? latency.ToString(CultureInfo.InvariantCulture) : Unknown,
-                MeshText.LatencyTone(range.LatencyMs))).ToList());
+                MeshText.LatencyTone(range.LatencyMs, range.State == "unreachable"))).ToList());
     }
 
     /// <summary>One member row.</summary>
@@ -738,7 +738,7 @@ public sealed record MeshShown(
             // This device is named in the connection column; it has no latency to itself.
             MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs, MeshText.Unreachable(row)),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,
@@ -807,22 +807,30 @@ public static class MeshText
         _ => strings["mesh.connection.unreachable"],
     };
 
-    /// <summary>The latency in milliseconds without its unit (the column header has it), or the word for no answer.</summary>
-    public static string Latency(Strings strings, long? milliseconds) =>
-        milliseconds is { } ms ? ms.ToString(CultureInfo.InvariantCulture) : strings["mesh.latency.timeout"];
+    /// <summary>Whether a member cannot be reached: its state or its connection says so. A relayed member is reachable; the
+    /// kernel just does not measure its latency.</summary>
+    public static bool Unreachable(MeshRow row) => row.State == "unreachable" || row.Connection == "unreachable";
 
-    /// <summary>The tone of a latency: fast under 120 ms, medium under 250 ms, slow from there, timeout without one. The
-    /// thresholds are the node list's and the shared layer's (<c>view.mesh_latency_tone</c>).</summary>
-    public static string ToneName(long? milliseconds) => milliseconds switch
+    /// <summary>The latency in milliseconds without its unit (the column header has it). Without a value: the word for no
+    /// answer when the member, route or link is unreachable, otherwise 「—」 (not measured, as for a relayed member, N13).</summary>
+    public static string Latency(Strings strings, long? milliseconds, bool unreachable) =>
+        milliseconds is { } ms
+            ? ms.ToString(CultureInfo.InvariantCulture)
+            : unreachable ? strings["mesh.latency.timeout"] : MeshShown.Unknown;
+
+    /// <summary>The tone of a latency: fast under 120 ms, medium under 250 ms, slow from there. Without a value it is
+    /// <c>timeout</c> when unreachable and <c>none</c> when not measured. The thresholds are the node list's and the shared
+    /// layer's (<c>view.mesh_latency_tone</c>).</summary>
+    public static string ToneName(long? milliseconds, bool unreachable = false) => milliseconds switch
     {
-        null => "timeout",
+        null => unreachable ? "timeout" : "none",
         < 120 => "fast",
         < 250 => "medium",
         _ => "slow",
     };
 
     /// <summary>The colour of a latency.</summary>
-    public static MeshTone LatencyTone(long? milliseconds) => ToneOf(ToneName(milliseconds));
+    public static MeshTone LatencyTone(long? milliseconds, bool unreachable = false) => ToneOf(ToneName(milliseconds, unreachable));
 
     /// <summary>The colour of a tone the shared layer named.</summary>
     public static MeshTone ToneOf(string? tone) => tone switch

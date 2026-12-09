@@ -69,9 +69,10 @@ public enum MeshView {
 
     // MARK: Latency
 
-    /// `fast` under 120 ms, `medium` under 250 ms, `slow` from there, `timeout` without an answer.
-    public static func latencyTone(_ milliseconds: Int?) -> String {
-        guard let milliseconds else { return "timeout" }
+    /// `fast` under 120 ms, `medium` under 250 ms, `slow` from there. Without a value it is `timeout` only when the
+    /// member, route or link is unreachable; otherwise `none` (not measured, as for a relayed member; shown as 「—」).
+    public static func latencyTone(_ milliseconds: Int?, unreachable: Bool = false) -> String {
+        guard let milliseconds else { return unreachable ? "timeout" : "none" }
         if milliseconds < 120 { return "fast" }
         if milliseconds < 250 { return "medium" }
         return "slow"
@@ -372,7 +373,7 @@ public enum MeshView {
             child["match"] = matched
             return child
         }
-        let tone: Any = text(member, "connection") == "self" ? NSNull() as Any : latencyTone(latency(member)) as Any
+        let tone: Any = text(member, "connection") == "self" ? NSNull() as Any : latencyTone(latency(member), unreachable: text(member, "state") == "unreachable" || (optText(member, "connection") ?? "unreachable") == "unreachable") as Any
         var row: [String: Any] = [
             "id": text(member, "id"),
             "name": text(member, "name"),
@@ -489,7 +490,7 @@ public enum MeshView {
         if state == "refused" { marks.append("refused") }
         let path = list(subnet, "path").compactMap { $0 as? String }.map { memberName(members, $0) }
         let region = optText(subnet, "region")
-        let tone: Any = state == "refused" ? NSNull() as Any : latencyTone(latency(subnet)) as Any
+        let tone: Any = state == "refused" ? NSNull() as Any : latencyTone(latency(subnet), unreachable: state == "unreachable") as Any
         let bridge: Any = kind == "external" ? (inUseMember(subnet).map { named(members, $0) } ?? NSNull()) : NSNull()
         var vms: [[String: Any]] = []
         if kind == "host_group" {
@@ -810,7 +811,7 @@ public enum MeshView {
                     "viaName": orNull(via.map { regionName(status, $0) }),
                     "borders": names(list(link, "borders")),
                     "latencyMs": orNull(latency(link)),
-                    "tone": latencyTone(latency(link)),
+                    "tone": latencyTone(latency(link), unreachable: optText(link, "state") == "down"),
                     "loss": orNull(((link as? [String: Any])?["loss"] as? NSNumber).flatMap { isBool($0) ? nil : $0.doubleValue }),
                     "state": optText(link, "state") ?? "ok",
                 ]

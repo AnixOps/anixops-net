@@ -132,7 +132,7 @@ public sealed record MeshPathsShown(
             link.State == "detour" && link.Via is { } via ? strings.Format("mesh.link.via", MeshText.Region(strings, via)) : null,
             link.Borders.Count == 0 ? MeshShown.Unknown : string.Join(separator, link.Borders),
             link.LatencyMs is { } ms ? ms.ToString(System.Globalization.CultureInfo.InvariantCulture) : MeshShown.Unknown,
-            MeshText.LatencyTone(link.LatencyMs),
+            MeshText.LatencyTone(link.LatencyMs, link.State == "down"),
             link.Loss is { } loss ? MeshText.Loss(loss) : MeshShown.Unknown)).ToList();
         var custom = (paths.Custom ?? new List<MeshCustomRow>()).Select(path =>
         {

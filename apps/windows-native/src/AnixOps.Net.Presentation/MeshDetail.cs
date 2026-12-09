@@ -73,7 +73,7 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
                 // Why the traffic goes direct or through a relay: nothing is added for a kernel that does not say.
                 path.AddRange(MeshDirect.Facts(strings, member));
             }
-            path.Add(new MeshFact("latency", strings["mesh.column.latency"], MeshText.Latency(strings, row.LatencyMs), null, MeshText.ToneOf(row.Tone)));
+            path.Add(new MeshFact("latency", strings["mesh.column.latency"], MeshText.Latency(strings, row.LatencyMs, MeshText.Unreachable(row)), null, MeshText.ToneOf(row.Tone)));
             sections.Add(new MeshDetailSection("path", strings["mesh.detail.path"], path));
             var hops = Hops(strings, status.Raw, element);
             if (hops.Count > 0)

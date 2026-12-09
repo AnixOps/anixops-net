@@ -596,9 +596,17 @@ enum MeshText {
         }
     }
 
-    static func latency(_ milliseconds: Int?) -> String {
+    /// Whether a member cannot be reached: its state or its connection says so. A relayed member is reachable; the
+    /// kernel just does not measure its latency.
+    static func unreachable(_ member: MeshObject) -> Bool {
+        member.string("state") == "unreachable" || (member.string("connection") ?? "unreachable") == "unreachable"
+    }
+
+    /// 超时 only for a member, route or link that is unreachable; a value the kernel did not measure (a relayed
+    /// member) is 「—」 (N13).
+    static func latency(_ milliseconds: Int?, unreachable: Bool = false) -> String {
         guard let milliseconds else {
-            return String(localized: "超时")
+            return unreachable ? String(localized: "超时") : "—"
         }
         return "\(milliseconds) ms"
     }

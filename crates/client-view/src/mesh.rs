@@ -41,15 +41,25 @@ fn latency(value: &Value) -> Option<u64> {
     value.get("latencyMs").and_then(Value::as_u64)
 }
 
-/// `fast` under 120 ms, `medium` under 250 ms, `slow` from there, `timeout` when there is no answer. The
-/// thresholds are the node list's (`mesh-ui.md`, 成员).
-pub fn latency_tone(latency_ms: Option<u64>) -> &'static str {
+/// `fast` under 120 ms, `medium` under 250 ms, `slow` from there. Without a value the tone is `timeout` only
+/// when the member, route or link is actually unreachable; otherwise it is `none` (not measured, as for a
+/// relayed member, which the kernel does not probe: written 「—」, no colour). The thresholds are the node
+/// list's (`mesh-ui.md`, 成员).
+pub fn latency_tone(latency_ms: Option<u64>, unreachable: bool) -> &'static str {
     match latency_ms {
-        None => "timeout",
+        None if unreachable => "timeout",
+        None => "none",
         Some(ms) if ms < 120 => "fast",
         Some(ms) if ms < 250 => "medium",
         Some(_) => "slow",
     }
+}
+
+/// A member that cannot be reached: its state or its connection says so. A relayed member is reachable; the
+/// kernel just does not measure its latency.
+fn member_unreachable(member: &Value) -> bool {
+    text(member, "state") == "unreachable"
+        || opt_text(member, "connection").unwrap_or("unreachable") == "unreachable"
 }
 
 /// A network in CIDR form, or a bare address as a one-address network.
@@ -471,7 +481,7 @@ fn member_row(
     let tone = if text(member, "connection") == "self" {
         Value::Null
     } else {
-        json!(latency_tone(latency(member)))
+        json!(latency_tone(latency(member), member_unreachable(member)))
     };
     let mut row = json!({
         "id": text(member, "id"),
@@ -636,7 +646,7 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
     let tone = if state == "refused" {
         Value::Null
     } else {
-        json!(latency_tone(latency(subnet)))
+        json!(latency_tone(latency(subnet), state == "unreachable"))
     };
     let bridge = if kind == "external" {
         // `bridge` is a device instance id, not a member id: the bridge shown is the advertiser in use.
@@ -1147,7 +1157,10 @@ pub fn paths(status: &Value) -> Value {
                     "viaName": via.map(|code| region_name(status, code)),
                     "borders": names(list(link, "borders")),
                     "latencyMs": latency(link),
-                    "tone": json!(latency_tone(latency(link))),
+                    "tone": json!(latency_tone(
+                        latency(link),
+                        opt_text(link, "state") == Some("down")
+                    )),
                     "loss": link.get("loss").and_then(Value::as_f64),
                     "state": opt_text(link, "state").unwrap_or("ok"),
                 })
@@ -1872,11 +1885,30 @@ mod tests {
     }
 
     #[test]
+    fn a_relayed_member_without_a_latency_is_not_a_timeout() {
+        let relayed = json!({ "state": "online", "connection": "relay", "latencyMs": null });
+        assert!(!member_unreachable(&relayed));
+        assert_eq!(
+            latency_tone(latency(&relayed), member_unreachable(&relayed)),
+            "none"
+        );
+        let down =
+            json!({ "state": "unreachable", "connection": "unreachable", "latencyMs": null });
+        assert!(member_unreachable(&down));
+        assert_eq!(
+            latency_tone(latency(&down), member_unreachable(&down)),
+            "timeout"
+        );
+    }
+
+    #[test]
     fn latency_tones_follow_the_node_list() {
-        assert_eq!(latency_tone(Some(119)), "fast");
-        assert_eq!(latency_tone(Some(120)), "medium");
-        assert_eq!(latency_tone(Some(250)), "slow");
-        assert_eq!(latency_tone(None), "timeout");
+        assert_eq!(latency_tone(Some(119), false), "fast");
+        assert_eq!(latency_tone(Some(120), false), "medium");
+        assert_eq!(latency_tone(Some(250), false), "slow");
+        // Not measured (a relayed member) is not a timeout; only an unreachable one is.
+        assert_eq!(latency_tone(None, false), "none");
+        assert_eq!(latency_tone(None, true), "timeout");
     }
 
     #[test]

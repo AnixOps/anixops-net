@@ -559,7 +559,7 @@ private fun groupSummary(group: MeshGroup): String {
     val parts = mutableListOf<String>()
     group.link?.let { link ->
         link.via?.let { parts += stringResource(R.string.mesh_via, it) }
-        parts += latencyText(link.latencyMs)
+        parts += latencyText(link.latencyMs, unreachable = link.state == "down")
     }
     group.worst?.let { worst ->
         parts += if (worst.state == "unreachable") {
@@ -1112,7 +1112,7 @@ private fun SecurityTag(security: String?) {
     }
 }
 
-/** The latency with a dot for its tone (120 and 250 ms, as the node list); the number is not coloured. */
+/** The latency with a dot for its tone (120 and 250 ms, as the node list); the number is not coloured. Tone `timeout` is unreachable, `none` not measured. */
 @Composable
 private fun Latency(milliseconds: Long?, tone: String?) {
     val palette = LocalBrandPalette.current
@@ -1129,13 +1129,15 @@ private fun Latency(milliseconds: Long?, tone: String?) {
                 .clip(CircleShape)
                 .background(color),
         )
-        Text(latencyText(milliseconds), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+        Text(latencyText(milliseconds, unreachable = tone == "timeout"), style = MaterialTheme.typography.bodySmall, color = palette.text2)
     }
 }
 
+/** 超时 only for something unreachable; a value the kernel did not measure (a relayed member) is 「—」 (N13). */
 @Composable
-private fun latencyText(milliseconds: Long?): String =
-    milliseconds?.let { stringResource(R.string.mesh_latency_ms, it.toString()) } ?: stringResource(R.string.mesh_timeout)
+private fun latencyText(milliseconds: Long?, unreachable: Boolean): String =
+    milliseconds?.let { stringResource(R.string.mesh_latency_ms, it.toString()) }
+        ?: if (unreachable) stringResource(R.string.mesh_timeout) else "—"
 
 // Words (docs/mesh-ui.md, 用词 and 状态).
 
