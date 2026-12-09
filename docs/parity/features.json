@@ -133,7 +133,7 @@
        "expect_after": "connected"
       },
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -1614,7 +1614,7 @@
       },
       "route": "nav_egress",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -6185,7 +6185,7 @@
       "page": "overview",
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "connections.search",
