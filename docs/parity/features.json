@@ -7874,6 +7874,9 @@
       "kind": "view",
       "page": "activity",
       "route": "activity",
+      "open": [
+       "流量统计"
+      ],
       "status": "unverified"
      }
     ]

@@ -11,6 +11,7 @@ struct MacActivityDashboardPage: View {
     @State private var showsEvents = false
     @State private var showsLog = false
     @State private var showsDNS = false
+    @State private var showsStats = false
 
     private var model: DashboardModel { state.dashboard }
     private var connected: Bool { tunnel.connection == .connected }
@@ -65,13 +66,18 @@ struct MacActivityDashboardPage: View {
                 }
                 HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "今日流量") {
-                        Picker("时间范围", selection: $period) {
-                            Text("今天").tag(TrafficRibbon.Period.today)
-                            Text("7 天").tag(TrafficRibbon.Period.week)
+                        HStack(spacing: 12) {
+                            quietButton("流量统计") {
+                                showsStats = true
+                            }
+                            Picker("时间范围", selection: $period) {
+                                Text("今天").tag(TrafficRibbon.Period.today)
+                                Text("7 天").tag(TrafficRibbon.Period.week)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
                     } content: {
                         if model.stats == nil {
                             placeholder("连接后开始统计")
@@ -121,6 +127,20 @@ struct MacActivityDashboardPage: View {
             }
             .frame(minWidth: 460, minHeight: 360)
             .brandSheet()
+        }
+        .sheet(isPresented: $showsStats) {
+            NavigationStack {
+                TrafficStatsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsStats = false
+                            }
+                        }
+                    }
+            }
+            .brandSheet()
+            .frame(minWidth: 520, minHeight: 520)
         }
         .sheet(isPresented: $showsDNS) {
             NavigationStack {
