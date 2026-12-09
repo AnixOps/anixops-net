@@ -698,18 +698,44 @@ public sealed class AppSession : IDisposable
     public void ClickWithMouse(string automationId)
     {
         var element = Find(automationId);
-        Wait(() => !element.Current.BoundingRectangle.IsEmpty, $"'{automationId}' has no bounds");
+        // The window the element is in (the settings window lies over the main one): brought to the front, so the click
+        // lands on it and not on a window under the same point.
+        var owner = Owner(element) ?? Window;
+        ForceForeground(new IntPtr(owner.Current.NativeWindowHandle));
+        Thread.Sleep(150);
+        // An element scrolled out of its viewport is brought into view first, as a person would scroll to it.
+        if (element.Current.IsOffscreen && element.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+            Thread.Sleep(250);
+        }
+        Wait(() => !element.Current.BoundingRectangle.IsEmpty && !element.Current.IsOffscreen, $"'{automationId}' has no bounds on screen");
         var bounds = element.Current.BoundingRectangle;
         var x = (int)Math.Round(bounds.X + bounds.Width / 2);
         var y = (int)Math.Round(bounds.Y + bounds.Height / 2);
-        var owner = Windows().FirstOrDefault(window => window.Current.BoundingRectangle.Contains(x, y)) ?? Window;
-        ForceForeground(new IntPtr(owner.Current.NativeWindowHandle));
-        Thread.Sleep(150);
         SetCursorPos(x, y);
         Thread.Sleep(100);
         var inputs = new[] { MouseInput(0x0002), MouseInput(0x0004) };
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
         Thread.Sleep(250);
+    }
+
+    // The top-level window an element belongs to: its last ancestor below the desktop.
+    private static AutomationElement? Owner(AutomationElement element)
+    {
+        var walker = TreeWalker.ControlViewWalker;
+        var root = AutomationElement.RootElement;
+        AutomationElement? current = element;
+        while (current is not null)
+        {
+            var parent = walker.GetParent(current);
+            if (parent is null || Automation.Compare(parent, root))
+            {
+                return current;
+            }
+            current = parent;
+        }
+        return null;
     }
 
     private static Input MouseInput(uint flags) => new() { Type = 0, Mouse = new MouseInputData { Flags = flags } };
