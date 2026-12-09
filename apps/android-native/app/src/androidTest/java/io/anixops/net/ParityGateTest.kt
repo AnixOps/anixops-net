@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -560,8 +561,17 @@ class ParityGateTest {
                     } else {
                         matcher(target)
                     }
-                    compose.waitUntil(TIMEOUT_MILLIS) { present(wanted) }
-                    press(wanted)
+                    try {
+                        compose.waitUntil(TIMEOUT_MILLIS) { present(wanted) }
+                    } catch (failure: Throwable) {
+                        throw IllegalStateException("the step '$target' found nothing; on the screen: ${visibleTexts(60)}")
+                    }
+                    // The list's first card carries the tag; it is the row inside it that takes the tap.
+                    if (target == "requests.table") {
+                        press(hasTestTag(ROW_ITEM_TAG) and hasAnyAncestor(hasTestTag(target)))
+                    } else {
+                        press(wanted)
+                    }
                 }
                 if ("node_dialog" in needs) openNodeDialog()
             } catch (failure: Throwable) {
