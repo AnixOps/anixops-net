@@ -252,16 +252,29 @@ final class EntryInvariantTests: XCTestCase {
             // effect as the pre-audit queries of PR #538 (job 146783262811). Element-less "Text clipped" on the custom
             // paths viewport in jobs 147189302697 and 147431133624, both in the rest pass after the dynamicType pass had
             // reported issues. One call again, as before #541; the timing line stays.
-            let passStart = Date().timeIntervalSince1970
-            var failure: Error?
-            do {
-                try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast), handle)
-            } catch {
-                failure = error
-            }
-            print("AUDIT-TIMING page=\(name) pass=all start=\(passStart) "
-                + "firstIssue=\(firstIssue.map { "\($0)" } ?? "-") end=\(Date().timeIntervalSince1970)")
-            if let failure {
+            //
+            // Code=-56 ("Audit failed to complete in time") is the system's own deadline (about 15 s) on hosted
+            // macos-26: the audit takes 9-17 s here and four probes found no app-side cause (docs/ui-ux.md). User
+            // decision card 2026-12-09 08:41 London: on -56 only, with no issue reported yet, the audit runs once
+            // more. Any reported issue fails as always; a second -56 fails.
+            for attempt in 1...2 {
+                let passStart = Date().timeIntervalSince1970
+                var failure: Error?
+                do {
+                    try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast), handle)
+                } catch {
+                    failure = error
+                }
+                print("AUDIT-TIMING page=\(name) pass=all attempt=\(attempt) start=\(passStart) "
+                    + "firstIssue=\(firstIssue.map { "\($0)" } ?? "-") end=\(Date().timeIntervalSince1970)")
+                guard let failure else {
+                    break
+                }
+                let code = failure as NSError
+                if attempt == 1, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
+                    print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it once more")
+                    continue
+                }
                 throw failure
             }
             // Diagnostics only after the audit: queries or snapshots taken before an audit changed its results
