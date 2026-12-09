@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -311,13 +312,13 @@ class ParityGateTest {
             ask { core.importSubscription(fixture.link) }
         }
         if ("custom_dns" in needs) ask { core.setDnsPreset("custom") }
-        // The engine records requests only for traffic it decrypts: decryption is on and the loopback origin's address is
-        // on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it). Both before the
+        // The engine records requests only for traffic it decrypts: decryption is on and the loopback origin's address (a pattern, the
+        // list takes no bare address) is on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it). Both before the
         // connection, so that the engine does not restart under it.
         if ("capture" in needs) {
             ask {
                 if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
-                if ("127.0.0.1" !in core.decryptHosts()) core.addDecryptHost("127.0.0.1")
+                if ("127.0.0.?" !in core.decryptHosts()) core.addDecryptHost("127.0.0.?")
             }
         }
         if ("connected" in needs) {
@@ -417,7 +418,7 @@ class ParityGateTest {
         runCatching { ask { core.disconnect() } }
         runCatching { ask { core.setDirectEgress(false) } }
         runCatching { ask { core.setCapture(false) } }
-        runCatching { ask { core.removeDecryptHost("127.0.0.1") } }
+        runCatching { ask { core.removeDecryptHost("127.0.0.?") } }
         runCatching { ask { if (core.snapshot().httpsDecryptionEnabled) core.disableHttpsMitm() } }
         runCatching { ask { core.setDnsPreset("system") } }
         runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
@@ -627,8 +628,16 @@ class ParityGateTest {
             null
         } catch (_: Throwable) {
             val node = runCatching { nodes(locator).firstOrNull() }.getOrNull()
+            // A click of the accessibility action, which skips hit testing: tells a click that never reached the row
+            // from a row whose action the app does not answer.
+            val viaAction = runCatching {
+                compose.onAllNodes(matcher(locator))[0].performSemanticsAction(SemanticsActions.OnClick)
+                compose.waitForIdle()
+                runCatching { compose.waitUntil(5_000) { state(locator) != before } }
+                "the state is ${state(locator)} after the accessibility click"
+            }.getOrElse { "the accessibility click failed: ${it.message}" }
             val where = node?.let { "disabled ${it.config.contains(SemanticsProperties.Disabled)}, bounds ${it.boundsInRoot}" }
-            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen (end): ${runCatching { visibleTexts(-12) }.getOrDefault("unreadable")}"
+            "the app did not answer the toggle: the state stayed ${before} ($where; $viaAction); the client says: ${clientFacts()}; on the screen (end): ${runCatching { visibleTexts(-12) }.getOrDefault("unreadable")}"
         }
     }
 
