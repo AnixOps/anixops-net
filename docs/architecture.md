@@ -167,3 +167,21 @@ flowchart LR
   每个面板各用一把密钥。授权由节点验证，客户端只用它显示状态。
 - 服务端的 `anx-node` 是独立进程，基于内核的服务端节点运行时；节点管理程序只能经 gRPC 管理接口、配置文件和命令行驱动它，
   不能链接它。
+
+## 5. 共享层优先（自 1.4.x 起）
+
+2026-12-09 用户决定：自客户端 1.4.x 起，新增的客户端逻辑（状态、校验、显示格式化，先从组网做起）只在 Rust 共享层写一次，即 `crates/client-core` 与 `crates/client-view`；各平台只写界面。
+
+- Windows 的 Presentation 层和 Android 里手写复制的模型，随后续版本逐步迁到 `client-view` / `client-core`。
+- Apple 从组网开始接入共享层，不改变 Packet Tunnel 的进程边界。
+- 1.3.x 是长期稳定线，只接受零行为变化的清理。
+- 自研组网协议随客户端 2.0.0 与内核 1.0.0 上线；1.4.x 承载共享层重构和协议准备，协议准备默认关闭。
+
+现状（以代码为准）：
+
+| 平台 | 与 `client-view` 的关系 |
+|---|---|
+| Linux | 主要页面（概览、代理、分组、连接、检查、扩展、应用链接、订阅、组网）直接调用 `client-view`。 |
+| Windows | 部分接入：`Checkup`、`Extensions`、`AppLinks`、`Requests`、组网等 Presentation 类型对应 `view.*` 命令；其余模型仍是手写。 |
+| Android | 部分接入：组网、抓包、代理的模型对应 `view.*` 命令；其余模型仍是手写。 |
+| Apple | 尚未接入：不使用 Rust 客户端服务层，组网视图规则由 Swift 手写移植（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`），靠 `crates/client-view/fixtures/cases.json` 的共用样本对拍。 |
