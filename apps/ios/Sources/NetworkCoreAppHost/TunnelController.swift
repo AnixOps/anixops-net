@@ -3923,7 +3923,8 @@ extension TunnelController {
                 "last_failure": "client_rejected_certificate", "last_failure_at_ms": at,
                 "failures": ["client_rejected_certificate": 3],
             ]
-            answer = ["enabled": true, "hosts": demoMitmCleared ? [Any]() : [failing]]
+            let hosts: [[String: Any]] = demoMitmCleared ? [] : [failing]
+            answer = ["enabled": true, "hosts": hosts]
         case "lan_share", "start_lan_share", "stop_lan_share":
             // The phone-capture share, started and stopped as the engine does, so its switch has something to answer.
             if cmd == "start_lan_share" {
