@@ -481,6 +481,8 @@ struct HighlightedRuleText: NSViewRepresentable {
             // The text view itself carries the identifier: the scroll view around it is not a control to the gate.
             view.setAccessibilityIdentifier("rules.my_rules")
             view.setAccessibilityLabel(String(localized: "规则文本"))
+            // A text view does not say it is enabled by itself, and then reads as disabled to assistive tools.
+            view.setAccessibilityEnabled(true)
             view.string = text
         }
         return scroll

@@ -257,6 +257,13 @@ final class ParityGate {
             var waiting: [ParityEntry] = []
             for entry in pending {
                 let control = locate(entry, in: app)
+                // At the last screen, a control that is there but cannot be hit is scrolled to by itself (it can be on
+                // the other side of the window from where the others were).
+                if last {
+                    for _ in 0..<6 where control.exists && !control.isHittable && Self.operableKinds.contains(entry.kind) {
+                        scrollToward(control, in: app)
+                    }
+                }
                 // The first screen gets a moment to settle; below it, an element is there or it is not.
                 let there = step == 0 && entry.locator == firstLocator
                     ? control.waitForExistence(timeout: 5)
@@ -297,7 +304,19 @@ final class ParityGate {
                 if seen.count >= 80 { break }
             }
         }
-        let note = seen.isEmpty ? " (nothing with an identifier is on screen)" : " (on screen: \(seen.joined(separator: ", ")))"
+        // What has no identifier is told by its label (the rows and menu items of a page).
+        var labels: [String] = []
+        if let pattern = try? NSRegularExpression(pattern: "label: '([^']+)'") {
+            let whole = NSRange(text.startIndex..., in: text)
+            for match in pattern.matches(in: text, range: whole) {
+                guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: text) else { continue }
+                let name = String(text[range])
+                if !labels.contains(name) && !seen.contains(name) { labels.append(name) }
+                if labels.count >= 40 { break }
+            }
+        }
+        let named = labels.isEmpty ? "" : "; labels: \(labels.joined(separator: " | "))"
+        let note = seen.isEmpty ? " (nothing with an identifier is on screen\(named))" : " (on screen: \(seen.joined(separator: ", "))\(named))"
         screenNote = note
         return note
     }
@@ -342,7 +361,22 @@ final class ParityGate {
         // The Settings window is its own window; scroll that one when it is open, else the first.
         let settings = app.windows.matching(identifier: "com_apple_SwiftUI_Settings_window").firstMatch
         let window = settings.exists ? settings : app.windows.firstMatch
-        if window.exists { window.scroll(byDeltaX: 0, deltaY: (down ? 1 : -1) * macScrollSign * 420) }
+        guard window.exists else { return }
+        // The wheel goes to a scroll area: the biggest one of the window (the page, not the sidebar) is the one scrolled;
+        // a window without one takes it itself.
+        var target = window
+        var area: CGFloat = 0
+        for view in window.scrollViews.allElementsBoundByIndex where view.exists {
+            // What of it is in the window (a form laid out taller than the window is clipped to it); of equals the first,
+            // the outermost, is kept: a scroll view inside another one does not scroll the page.
+            let shown = view.frame.intersection(window.frame)
+            let size = shown.isNull ? 0 : shown.width * shown.height
+            if size > area + 1 {
+                area = size
+                target = view
+            }
+        }
+        target.scroll(byDeltaX: 0, deltaY: (down ? 1 : -1) * macScrollSign * 420)
         #else
         if down {
             app.swipeUp(velocity: .slow)
@@ -500,6 +534,10 @@ final class ParityGate {
         candidates.append(app.cells.containing(.staticText, identifier: step).firstMatch)
         candidates.append(app.staticTexts[step].firstMatch)
         #endif
+        // A row that says its value after its name ("WebSocket 消息, 3") is found by the name it starts with.
+        let starts = NSPredicate(format: "label BEGINSWITH %@", step)
+        candidates.append(app.buttons.matching(starts).firstMatch)
+        candidates.append(app.links.matching(starts).firstMatch)
         return candidates
     }
 

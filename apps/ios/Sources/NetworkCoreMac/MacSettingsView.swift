@@ -347,13 +347,8 @@ private struct SettingsTabHeightKey: PreferenceKey {
 }
 
 private struct SettingsTabHeight: ViewModifier {
-    /// The tallest a tab gets; a taller one scrolls. The window is the tab and the tab bar (about 90 points), and it
-    /// has to fit the display it is on: on a Mac with a tall display this is the usual 700, on a small one (1024 × 768)
-    /// the window stays whole, so every control that is not scrolled out is within reach.
-    static var limit: CGFloat {
-        let display = NSScreen.main?.visibleFrame.height ?? 1000
-        return min(700, max(420, display - 100))
-    }
+    /// The tallest a tab gets; a taller one scrolls.
+    static let limit: CGFloat = 700
     /// Until the first measurement: about a tab of a few sections, never 0.
     @State private var measured: CGFloat = 420
 
@@ -370,8 +365,6 @@ private struct SettingsTabHeight: ViewModifier {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        // A tab that scrolls keeps the form's insets (a system scroller beside it takes 15 points of the right inset).
-        .scrollIndicators(.hidden)
         .onPreferenceChange(SettingsTabHeightKey.self) { height in
             if height > 0 {
                 measured = height

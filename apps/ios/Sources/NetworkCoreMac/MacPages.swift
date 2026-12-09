@@ -1236,7 +1236,7 @@ struct MacUpdateSection: View {
                 ))
                 status
             } else {
-                LabeledContent("自动更新", value: String(localized: "未配置"))
+                // One row: the version and the (off) check. The footer says why it is off.
                 status
             }
         } header: {
