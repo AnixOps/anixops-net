@@ -147,6 +147,11 @@ struct CaptureMenuItems: View {
                     // menu too, so the automatic style is set here.
                     .toggleStyle(.automatic)
                     .accessibilityIdentifier("activity.capture")
+                    #if os(macOS)
+                    // The Mac's menu item says nothing of its check mark to the accessibility interface (the parity run
+                    // read '' before and after the switch was operated), so the state is also its value.
+                    .accessibilityValue(status.enabled ? "1" : "0")
+                    #endif
                 }
             }
             if status.connections > 0 {

@@ -91,7 +91,7 @@
        "expect_after": "connected"
       },
       "route": "home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4589,7 +4589,7 @@
       "kind": "field",
       "page": "rules",
       "route": "rules",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "rules.dns",
        "lead:rules.dns_preset",
@@ -4602,7 +4602,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "rules.dns",
        "lead:rules.dns_preset",

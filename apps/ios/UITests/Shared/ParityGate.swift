@@ -664,6 +664,19 @@ final class ParityGate {
         return problems
     }
 
+    /// Waits until the element's frame has not moved for half a second (at most four seconds).
+    private func settle(_ element: XCUIElement) {
+        var last = element.exists ? element.frame : .zero
+        var still = 0
+        let deadline = Date().addingTimeInterval(4)
+        while still < 2, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+            let now = element.exists ? element.frame : .zero
+            still = now == last ? still + 1 : 0
+            last = now
+        }
+    }
+
     /// What the element says, or nil when it is not there (it is never read when missing).
     private func text(of element: XCUIElement) -> String? {
         guard element.exists else { return nil }
@@ -685,9 +698,14 @@ final class ParityGate {
     /// read there.
     private func ackToggle(_ control: XCUIElement, entry: ParityEntry, in app: XCUIApplication) -> String? {
         guard let before = stateValue(of: control) else { return "the switch is gone before it could be operated" }
+        #if os(iOS)
+        // A page that was just scrolled to the switch is still moving: a tap on a moving list only stops it (the
+        // settings run on 2a0ade4a lost its first tap this way). The switch is pressed once its frame stands still.
+        settle(control)
+        #endif
         guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
         var changed = false
-        var answered = waitFor(timeout: 4) {
+        var answered = waitFor(timeout: 6) {
             guard let now = stateValue(of: control) else { return true }
             changed = now != before
             return changed
@@ -696,8 +714,9 @@ final class ParityGate {
         // A tap at the row's trailing end can miss the switch (where the row's frame is wider than the switch's
         // surroundings) or be lost on the first tap of a freshly launched page. The state is read again after a tap on
         // the element's own hit point, which for a switch is the switch itself; the app still has to answer.
+        // The tap is at the switch again, not in the middle of the row (that is the label, which does not flip it).
         if !answered || !changed, control.exists, control.isHittable {
-            control.tap()
+            press(control)
             answered = waitFor(timeout: 8) {
                 guard let now = stateValue(of: control) else { return true }
                 changed = now != before

@@ -122,9 +122,9 @@ struct CaptureRequestsView: View {
         .navigationTitle("请求")
         .inlineNavigationTitle()
         #if os(macOS)
-        // In the window toolbar like the connection list's field (MacRequestsPage), not wherever `.automatic` puts it:
-        // beside the toolbar's other items the automatic placement left the field out of the toolbar altogether.
-        .searchable(text: $query, placement: .toolbar, prompt: Text("搜索或表达式，如 status:4xx"))
+        // The Mac's field is on the table's column (`workbench`), not here: the inspector holds a navigation stack, and
+        // a stack below `.searchable` takes the field for itself, so it never reached the window toolbar (the field
+        // was missing in the 2a0ade4a run although the toolbar showed every other item).
         #else
         .searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
         #endif
@@ -214,6 +214,11 @@ struct CaptureRequestsView: View {
                     .accessibilityIdentifier("requests.table")
             }
         }
+        #if os(macOS)
+        // In the window toolbar like the connection list's field (MacRequestsPage). Applied before `.inspector` so the
+        // inspector's navigation stack is not below it.
+        .searchable(text: $query, placement: .toolbar, prompt: Text("搜索或表达式，如 status:4xx"))
+        #endif
         .inspector(isPresented: $showsInspector) {
             NavigationStack {
                 if let row = log.rows.first(where: { $0.id == selection }) {
