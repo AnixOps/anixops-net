@@ -280,6 +280,8 @@ struct CaptureRequestsView: View {
                 ForEach(log.rows.reversed()) { row in
                     NavigationLink {
                         CapturedRequestView(tunnel: tunnel, row: row)
+                            // The request's page is the tablet's and the Mac's inspector.
+                            .accessibilityIdentifier("requests.inspector")
                     } label: {
                         CaptureRequestRow(row: row)
                     }
@@ -294,6 +296,8 @@ struct CaptureRequestsView: View {
                 hostGroupSection
             }
         }
+        // The phone's list is the request table of the tablet and the Mac (`workbench`).
+        .accessibilityIdentifier("requests.table")
     }
 
     /// The captured connections without a request, by domain, while the list has no request to show.

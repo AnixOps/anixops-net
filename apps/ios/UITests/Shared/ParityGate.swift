@@ -27,6 +27,9 @@ struct ParityEntry: Decodable {
     let route: String?
     let mode: String?
     let open: [String]?
+    /// What the demo must have for the entry (`nodes`, `connected`, `disconnected`, ...). Most are what the demo has by
+    /// default; the ones that change how the app is launched are in `ParityGate.launchArguments(for:)`.
+    let needs: [String]?
     let enabled: String?
     let ack: Ack?
     let accelerator: String?
@@ -69,11 +72,12 @@ final class ParityGate {
     let platform: String
     /// Launches the app on a mode and a route (the `-AnixOpsSection` value, `section:subpage` with the subpage as
     /// `-AnixOpsSubpage`), with the demo's session when the entry needs it (`last-session`: the tunnel is off).
-    let launch: (_ mode: String, _ route: String, _ session: String?) throws -> XCUIApplication
+    /// `extra` holds the launch arguments an entry's `needs` ask for (`launchArguments(for:)`).
+    let launch: (_ mode: String, _ route: String, _ session: String?, _ extra: [String]) throws -> XCUIApplication
 
     private var results: [ParityResult] = []
 
-    init(platform: String, launch: @escaping (_ mode: String, _ route: String, _ session: String?) throws -> XCUIApplication) {
+    init(platform: String, launch: @escaping (_ mode: String, _ route: String, _ session: String?, _ extra: [String]) throws -> XCUIApplication) {
         self.platform = platform
         self.launch = launch
     }
@@ -96,16 +100,35 @@ final class ParityGate {
         return (try? encoder.encode(report)) ?? Data("{\"platform\":\"\(platform)\",\"results\":[],\"harness_error\":\"the report could not be encoded\"}".utf8)
     }
 
-    /// The demo is connected when it starts; the entry that connects needs it off, so pressing it has something to do.
+    /// The demo is connected when it starts; the entry that connects needs it off, so pressing it has something to do,
+    /// and so does an entry that is only there while nothing is connected (`needs: disconnected`).
     private func session(for entry: ParityEntry) -> String? {
-        entry.ack?.type == "watch" && entry.ack?.expectAfter == "connected" ? "last-session" : nil
+        if entry.needs?.contains("disconnected") == true {
+            return "last-session"
+        }
+        return entry.ack?.type == "watch" && entry.ack?.expectAfter == "connected" ? "last-session" : nil
+    }
+
+    /// The launch arguments that the demo's data needs where it is not the default: the home page's exit address card
+    /// is one the user adds in the edit sheet, so the demo is launched with a layout that shows it.
+    static func launchArguments(for needs: [String]?) -> [String] {
+        var arguments: [String] = []
+        for need in needs ?? [] {
+            if need == "exit_ip_card" {
+                arguments += ["-home-dashboard-layout", "speed,usage,latency,connections,recent,top_hosts,rules,events,exit_ip,-network,-dns,-groups"]
+            }
+        }
+        return arguments
     }
 
     private func walk(_ entries: [ParityEntry]) {
         var groups: [String: [ParityEntry]] = [:]
         var order: [String] = []
         for entry in entries {
-            let key = [entry.mode ?? "proxy", entry.route ?? "home", (entry.open ?? []).joined(separator: ","), session(for: entry) ?? ""].joined(separator: "|")
+            let key = [
+                entry.mode ?? "proxy", entry.route ?? "home", (entry.open ?? []).joined(separator: ","), session(for: entry) ?? "",
+                Self.launchArguments(for: entry.needs).joined(separator: " "),
+            ].joined(separator: "|")
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(entry)
         }
@@ -115,7 +138,7 @@ final class ParityGate {
             var app: XCUIApplication?
             var stopped: String?
             do {
-                let launched = try launch(first.mode ?? "proxy", first.route ?? "home", session(for: first))
+                let launched = try launch(first.mode ?? "proxy", first.route ?? "home", session(for: first), Self.launchArguments(for: first.needs))
                 app = launched
                 for step in first.open ?? [] {
                     if let target = step.split(separator: ":", maxSplits: 1).last.map(String.init), step.hasPrefix("context:") {
@@ -145,8 +168,11 @@ final class ParityGate {
                         continue
                     }
                     if step.hasPrefix("select:") {
-                        // `select:<identifier>`: the first row of that list or table is opened (tapped, or clicked).
-                        guard selectFirstRow(of: String(step.dropFirst("select:".count)), in: launched) else {
+                        // `select:<identifier>`: the first row of that list or table is opened (tapped, or clicked);
+                        // `select:<identifier>=<text>`: the row that says that text.
+                        let body = String(step.dropFirst("select:".count))
+                        let parts = body.split(separator: "=", maxSplits: 1).map(String.init)
+                        guard let list = parts.first, selectRow(of: list, containing: parts.count == 2 ? parts[1] : nil, in: launched) else {
                             stopped = "the step '\(step)' that opens the entries could not be taken"
                             break
                         }
@@ -187,6 +213,7 @@ final class ParityGate {
                     results.append(ParityResult(feature: entry.feature, locator: entry.locator, result: "fail", problems: [stopped]))
                 }
             } else if let app {
+                screenNote = nil
                 walkPage(members, in: app)
             } else {
                 for entry in members {
@@ -205,21 +232,31 @@ final class ParityGate {
     /// Probes the entries of one page: the ones in the window now, then, scrolling down a screen at a time, the ones
     /// that were below it. What is still not there after the last screen fails with that reason.
     private func walkPage(_ members: [ParityEntry], in app: XCUIApplication) {
-        var pending = members
+        // The entries that operate their control (a switch that is flipped, the connect button) come last: pressing
+        // one can close the menu or page the others are in.
+        var pending = members.filter { $0.ack == nil } + members.filter { $0.ack != nil }
+        let firstLocator = pending.first?.locator
         var step = 0
+        #if os(macOS)
+        // A search field the toolbar folded away comes back with the Find shortcut.
+        if members.contains(where: { $0.search == "system" }), !app.searchFields.firstMatch.exists {
+            app.typeKey("f", modifierFlags: .command)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        #endif
         while !pending.isEmpty {
             let last = step == Self.scrollSteps
             var waiting: [ParityEntry] = []
             for entry in pending {
                 let control = locate(entry, in: app)
                 // The first screen gets a moment to settle; below it, an element is there or it is not.
-                let there = step == 0 && entry.locator == members.first?.locator
+                let there = step == 0 && entry.locator == firstLocator
                     ? control.waitForExistence(timeout: 5)
                     : control.exists
                 if there && (last || isReady(control, entry)) {
                     record(entry, probe(entry, control: control, in: app))
                 } else if last {
-                    record(entry, [missingReason(entry)])
+                    record(entry, [missingReason(entry) + onScreen(app)])
                 } else {
                     waiting.append(entry)
                 }
@@ -229,6 +266,28 @@ final class ParityGate {
             scrollDown(app)
             step += 1
         }
+    }
+
+    /// What the page had when an entry was not there: the identifiers on screen, for the report's reader (a failure
+    /// that says only "missing" cannot be told from a page that never opened). Read once per page.
+    private var screenNote: String?
+
+    private func onScreen(_ app: XCUIApplication) -> String {
+        if let screenNote { return screenNote }
+        let text = app.debugDescription
+        var seen: [String] = []
+        if let pattern = try? NSRegularExpression(pattern: "identifier: '([^']+)'") {
+            let whole = NSRange(text.startIndex..., in: text)
+            for match in pattern.matches(in: text, range: whole) {
+                guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: text) else { continue }
+                let name = String(text[range])
+                if !seen.contains(name) { seen.append(name) }
+                if seen.count >= 40 { break }
+            }
+        }
+        let note = seen.isEmpty ? " (nothing with an identifier is on screen)" : " (on screen: \(seen.joined(separator: ", ")))"
+        screenNote = note
+        return note
     }
 
     private func record(_ entry: ParityEntry, _ problems: [String]) {
@@ -254,27 +313,48 @@ final class ParityGate {
 
     private func scrollDown(_ app: XCUIApplication) {
         #if os(macOS)
-        let window = app.windows.firstMatch
+        // The Settings window is its own window; scroll that one when it is open, else the first.
+        let settings = app.windows.matching(identifier: "com_apple_SwiftUI_Settings_window").firstMatch
+        let window = settings.exists ? settings : app.windows.firstMatch
         if window.exists { window.scroll(byDeltaX: 0, deltaY: -420) }
         #else
         app.swipeUp(velocity: .slow)
         #endif
     }
 
-    /// Taps or clicks the first row of the list or table with that identifier.
-    private func selectFirstRow(of identifier: String, in app: XCUIApplication) -> Bool {
+    /// Taps or clicks a row of the list or table with that identifier: the first one, or the one that says `text`.
+    private func selectRow(of identifier: String, containing text: String?, in app: XCUIApplication) -> Bool {
         let list = element(identifier, in: app)
         guard list.waitForExistence(timeout: 20) else { return false }
-        #if os(macOS)
-        let row = list.tableRows.firstMatch
-        guard row.waitForExistence(timeout: 5), row.isHittable else { return false }
-        row.click()
-        #else
-        let row = list.cells.firstMatch
-        guard row.waitForExistence(timeout: 5), row.isHittable else { return false }
-        row.tap()
-        #endif
-        return true
+        var candidates: [XCUIElement] = []
+        if let text {
+            let says = NSPredicate(format: "label CONTAINS %@", text)
+            candidates.append(list.descendants(matching: .any).matching(says).firstMatch)
+        } else {
+            #if os(macOS)
+            candidates.append(list.tableRows.firstMatch)
+            candidates.append(list.outlineRows.firstMatch)
+            candidates.append(list.cells.firstMatch)
+            #else
+            candidates.append(list.cells.firstMatch)
+            // An identifier on a list can land on its rows too: then the match is a row, or the page's first row is it.
+            if list.elementType == .cell { candidates.append(list) }
+            candidates.append(app.cells.firstMatch)
+            #endif
+        }
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            for row in candidates where row.exists && row.isHittable {
+                #if os(macOS)
+                row.click()
+                #else
+                row.tap()
+                #endif
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
     }
 
     /// Opens the context menu of the first row of the list or table with that identifier, or of the element itself.
@@ -314,8 +394,16 @@ final class ParityGate {
         }
     }
 
+    /// The element with that identifier. Two elements can carry one (the connect switch in the home page's card and the
+    /// copy in its top bar, shown while the card is scrolled away): the one that can be hit is the one that is meant.
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        let matches = app.descendants(matching: .any).matching(identifier: identifier)
+        if matches.count > 1 {
+            for candidate in matches.allElementsBoundByIndex where candidate.exists && candidate.isHittable {
+                return candidate
+            }
+        }
+        return matches.firstMatch
     }
 
     /// The control a step names: by its identifier, or, when the app gives none, by its visible name.
@@ -339,6 +427,9 @@ final class ParityGate {
         candidates.append(app.menuButtons[step].firstMatch)
         candidates.append(app.popUpButtons[step].firstMatch)
         candidates.append(app.menuItems[step].firstMatch)
+        // A segment of a segmented control (the inspector's tabs).
+        candidates.append(app.radioButtons[step].firstMatch)
+        candidates.append(app.segmentedControls.buttons[step].firstMatch)
         candidates.append(app.tableRows.containing(.staticText, identifier: step).firstMatch)
         #else
         // A row of a list has no identifier of its own: it is found by its visible name.
@@ -390,7 +481,7 @@ final class ParityGate {
             problems.append("it is disabled")
         }
         if operable && control.isEnabled && entry.kind != "shortcut" && !control.isHittable {
-            problems.append("it cannot be hit: it is covered or outside the window")
+            problems.append("it cannot be hit: it is covered or outside the window (frame \(control.frame), window \(app.windows.firstMatch.frame))")
         }
         if operable && control.label.isEmpty && control.title.isEmpty && control.value == nil {
             problems.append("it has no name")
@@ -398,7 +489,7 @@ final class ParityGate {
         if problems.isEmpty, control.isEnabled, let ack = entry.ack {
             switch ack.type {
             case "toggle":
-                if let problem = ackToggle(control) { problems.append(problem) }
+                if let problem = ackToggle(control, entry: entry, in: app) { problems.append(problem) }
             case "watch":
                 if let problem = ackWatch(control, ack: ack, in: app) { problems.append(problem) }
             default:
@@ -417,26 +508,46 @@ final class ParityGate {
 
     private func stateValue(of element: XCUIElement) -> String? {
         guard element.exists else { return nil }
-        // A switch says "0" or "1" as a string on iOS and as a number on the Mac.
-        if let number = element.value as? NSNumber { return number.stringValue }
-        return (element.value as? String) ?? ""
+        // A switch says "0" or "1" as a string on iOS and as a number on the Mac; an item of a menu says it with its
+        // check mark, which is its selected state.
+        let state = element.isSelected ? "#selected" : ""
+        if let number = element.value as? NSNumber { return number.stringValue + state }
+        return ((element.value as? String) ?? "") + state
     }
 
-    /// The switch flips to what the app reports, and flips back. (Persistence over a restart is not checked.)
-    private func ackToggle(_ control: XCUIElement) -> String? {
+    /// The switch flips to what the app reports, and flips back. (Persistence over a restart is not checked.) A switch in
+    /// a menu closes the menu when it is pressed: the menu is opened again by the entry's last step, and the switch is
+    /// read there.
+    private func ackToggle(_ control: XCUIElement, entry: ParityEntry, in app: XCUIApplication) -> String? {
         guard let before = stateValue(of: control) else { return "the switch is gone before it could be operated" }
         guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
-        let flipped = waitFor(timeout: 10) {
-            guard let now = stateValue(of: control) else { return false }
-            return now != before
+        var changed = false
+        let answered = waitFor(timeout: 10) {
+            guard let now = stateValue(of: control) else { return true }
+            changed = now != before
+            return changed
         }
-        if !flipped {
-            return control.exists
-                ? "the app did not answer the toggle: the state stayed '\(before)'"
-                : "the switch vanished after it was operated"
+        if answered && changed {
+            if control.exists { press(control) }
+            return nil
         }
-        if control.exists { press(control) }
-        return nil
+        if !control.exists {
+            // It was in a menu: open the menu again and read it there.
+            guard let step = entry.open?.last, let opener = findStep(step, in: app), press(opener) else {
+                return "the switch vanished after it was operated"
+            }
+            Thread.sleep(forTimeInterval: 0.8)
+            let again = element(entry.locator, in: app)
+            guard again.waitForExistence(timeout: 5), let now = stateValue(of: again) else {
+                return "the switch vanished after it was operated"
+            }
+            if now == before {
+                return "the app did not answer the toggle: the state stayed '\(before)'"
+            }
+            press(again)
+            return nil
+        }
+        return "the app did not answer the toggle: the state stayed '\(before)'"
     }
 
     /// After pressing it, the target element says what the app answered.

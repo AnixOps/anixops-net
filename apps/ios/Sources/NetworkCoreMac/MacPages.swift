@@ -1237,6 +1237,7 @@ struct MacUpdateSection: View {
                 status
             } else {
                 LabeledContent("自动更新", value: String(localized: "未配置"))
+                status
             }
         } header: {
             Text("软件更新")
@@ -1251,7 +1252,8 @@ struct MacUpdateSection: View {
     private var status: some View {
         switch updater.state {
         case .disabled:
-            EmptyView()
+            // A build without an update source still shows the row, with the check off, so the setting is not hidden.
+            checkRow(detail: nil)
         case .idle:
             checkRow(detail: nil)
         case .checking:
@@ -1308,6 +1310,7 @@ struct MacUpdateSection: View {
             Button("检查更新") {
                 Task { await updater.check() }
             }
+            .disabled(!updater.isEnabled)
             .accessibilityIdentifier("settings.update.check")
         }
     }

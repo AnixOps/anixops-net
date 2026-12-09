@@ -13,6 +13,7 @@ struct DnsSection: View {
             } label: {
                 LabeledContent("DNS", value: summary)
             }
+            .accessibilityIdentifier("rules.dns")
             .listRowBackground(brand.surface)
         }
     }

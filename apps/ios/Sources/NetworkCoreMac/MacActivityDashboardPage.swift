@@ -97,6 +97,13 @@ struct MacActivityDashboardPage: View {
                         }
                     }
                 }
+                MacLiveCard(title: "流量去向") {
+                    quietButton("全部请求") {
+                        open(RequestQuery())
+                    }
+                } content: {
+                    topTraffic
+                }
                 MacLiveCard(title: "事件") {
                     quietButton("全部事件") {
                         showsEvents = true
@@ -170,6 +177,48 @@ struct MacActivityDashboardPage: View {
         }
         .task {
             await model.observe(tunnel)
+        }
+    }
+
+    /// Where today's traffic went, by site (清单 H10): the busiest hosts from the tunnel's hourly statistics.
+    private var topTrafficRows: [TrafficStats.Share] {
+        guard let stats = model.stats else {
+            return []
+        }
+        return TrafficStats.hosts(stats.hours(since: Calendar.current.startOfDay(for: LiveClock.now)), limit: 5)
+    }
+
+    private var topTraffic: some View {
+        let rows = topTrafficRows
+        return VStack(alignment: .leading, spacing: 8) {
+            if rows.isEmpty {
+                placeholder("暂无流量")
+            }
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    Text(verbatim: Self.name(of: row))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Text(TrafficFormat.bytes(row.bytes))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                }
+            }
+        }
+        // One container element: without it the identifier lands on every row.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.top_traffic")
+    }
+
+    private static func name(of row: TrafficStats.Share) -> String {
+        switch row.name {
+        case TrafficStats.otherHosts:
+            return String(localized: "其他主机")
+        case TrafficStats.noHostName:
+            return String(localized: "无主机名")
+        default:
+            return row.name
         }
     }
 

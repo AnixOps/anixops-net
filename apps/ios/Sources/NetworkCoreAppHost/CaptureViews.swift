@@ -128,15 +128,22 @@ struct CaptureMenuItems: View {
         if let status {
             let live = tunnel.viewedCapture == nil
             if live {
-                Button {
-                    Task {
-                        _ = await tunnel.control(.setCapture(!status.enabled))
-                        await onChange()
+                // A switch: the menu shows a check mark while capture is on.
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { status.enabled },
+                        set: { on in
+                            Task {
+                                _ = await tunnel.control(.setCapture(on))
+                                await onChange()
+                            }
+                        }
+                    )) {
+                        Label("抓包", systemImage: "record.circle")
                     }
-                } label: {
-                    Label(status.enabled ? LocalizedStringKey("停止抓包") : LocalizedStringKey("开始抓包"), systemImage: status.enabled ? "stop.circle" : "record.circle")
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("activity.capture")
                 }
-                .accessibilityIdentifier("activity.capture")
             }
             if status.connections > 0 {
                 CaptureExportItems(tunnel: tunnel, connection: nil, hasRequests: true)

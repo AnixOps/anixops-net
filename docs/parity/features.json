@@ -951,7 +951,10 @@
       "kind": "text",
       "page": "overview",
       "route": "home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "exit_ip_card"
+      ]
      },
      {
       "locator": "overview.direct_probe",
@@ -1115,7 +1118,7 @@
       "locator": "overview.top_traffic",
       "kind": "list",
       "page": "overview",
-      "route": "home",
+      "route": "activity",
       "status": "unverified"
      },
      {
@@ -2055,7 +2058,7 @@
       "enabled": "conditional",
       "route": "proxies",
       "open": [
-       "context:proxies.list"
+       "proxies.subscriptions"
       ],
       "status": "unverified"
      }
@@ -2171,7 +2174,7 @@
       "enabled": "conditional",
       "route": "proxies",
       "open": [
-       "context:proxies.list"
+       "proxies.subscriptions"
       ],
       "status": "unverified"
      }
@@ -2385,7 +2388,7 @@
       ],
       "route": "proxies",
       "open": [
-       "context:proxies.list",
+       "proxies.subscriptions",
        "编辑…"
       ],
       "status": "unverified"
@@ -2400,7 +2403,7 @@
       ],
       "route": "proxies",
       "open": [
-       "context:proxies.list",
+       "proxies.subscriptions",
        "编辑…"
       ],
       "status": "unverified"
@@ -2415,7 +2418,7 @@
       ],
       "route": "proxies",
       "open": [
-       "context:proxies.list",
+       "proxies.subscriptions",
        "编辑…"
       ],
       "status": "unverified"
@@ -2431,7 +2434,7 @@
       "enabled": "conditional",
       "route": "proxies",
       "open": [
-       "context:proxies.list",
+       "proxies.subscriptions",
        "编辑…"
       ],
       "status": "unverified"
@@ -2567,7 +2570,7 @@
       "enabled": "conditional",
       "route": "proxies",
       "open": [
-       "context:proxies.list"
+       "proxies.subscriptions"
       ],
       "status": "unverified"
      }
@@ -2765,10 +2768,10 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "route": "settings",
+      "route": "proxies",
       "status": "fail",
       "open": [
-       "高级"
+       "排序与筛选"
       ]
      }
     ]
@@ -2781,8 +2784,11 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "route": "settings",
-      "status": "fail"
+      "route": "proxies",
+      "status": "fail",
+      "open": [
+       "proxies.subscriptions"
+      ]
      }
     ]
    },
@@ -3063,7 +3069,7 @@
       ],
       "enabled": "conditional",
       "open": [
-       "context-empty:proxies.list"
+       "proxies.subscriptions"
       ],
       "route": "proxies",
       "status": "unverified"
@@ -3520,6 +3526,8 @@
       "page": "rules",
       "route": "rules",
       "open": [
+       "分流规则",
+       "添加",
        "编辑规则文本"
       ],
       "status": "unverified"
@@ -3531,6 +3539,8 @@
       "enabled": "conditional",
       "route": "rules",
       "open": [
+       "分流规则",
+       "添加",
        "编辑规则文本"
       ],
       "status": "unverified"
@@ -3541,7 +3551,14 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "分流规则",
+       "添加",
+       "编辑规则文本",
+       "type:rules.my_rules=# x",
+       "返回"
+      ]
      }
     ]
    },
@@ -3575,7 +3592,12 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules:mine",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "编辑规则文本…",
+       "type:rules.my_rules=# x",
+       "完成"
+      ]
      }
     ]
    },
@@ -4166,17 +4188,17 @@
       "locator": "rules.data_lists",
       "kind": "list",
       "page": "rules",
-      "route": "rules",
+      "route": "rules:tools",
       "status": "unverified"
      },
      {
       "locator": "rules.data_list_add",
       "kind": "button",
       "page": "rules",
-      "route": "rules",
+      "route": "rules:tools",
       "open": [
-       "type:国家代码或 AS 号=US",
-       "type:列表地址=https://example.com/us.txt"
+       "type:rules.data_list_name=US",
+       "type:rules.data_list_url=https://example.com/us.txt"
       ],
       "status": "unverified"
      }
@@ -4198,8 +4220,8 @@
       "page": "rules",
       "route": "rules:tools",
       "open": [
-       "type:国家代码或 AS 号=US",
-       "type:列表地址=https://example.com/us.txt"
+       "type:rules.data_list_name=US",
+       "type:rules.data_list_url=https://example.com/us.txt"
       ],
       "status": "unverified"
      }
@@ -4310,8 +4332,8 @@
       "page": "rules",
       "route": "rules:tools",
       "open": [
-       "type:设备 IP=192.168.1.30",
-       "type:名字=TV"
+       "type:rules.device_ip=192.168.1.40",
+       "type:rules.device_name=TV"
       ],
       "status": "unverified"
      }
@@ -4376,7 +4398,10 @@
       "kind": "choice",
       "page": "rules",
       "route": "rules",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns"
+      ]
      }
     ]
    },
@@ -4498,7 +4523,12 @@
       "kind": "field",
       "page": "rules",
       "route": "rules",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns",
+       "rules.dns_preset",
+       "自定义…"
+      ]
      },
      {
       "locator": "rules.custom_dns_save",
@@ -4506,7 +4536,12 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns",
+       "rules.dns_preset",
+       "自定义…"
+      ]
      },
      {
       "locator": "rules.fake_ip",
@@ -4517,7 +4552,10 @@
        "persist": true
       },
       "route": "rules",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns"
+      ]
      }
     ]
    },
@@ -4529,7 +4567,11 @@
       "kind": "field",
       "page": "rules",
       "route": "rules:dns",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns_preset",
+       "自定义…"
+      ]
      },
      {
       "locator": "rules.custom_dns_save",
@@ -4537,7 +4579,11 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules:dns",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "rules.dns_preset",
+       "自定义…"
+      ]
      },
      {
       "locator": "rules.fake_ip",
@@ -4802,7 +4848,11 @@
       "kind": "button",
       "page": "extensions",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "extensions.decrypt_hosts"
+      ],
+      "enabled": "conditional"
      }
     ]
    },
@@ -4824,7 +4874,8 @@
       "open": [
        "管理…"
       ],
-      "status": "unverified"
+      "status": "unverified",
+      "enabled": "conditional"
      }
     ]
    },
@@ -4903,7 +4954,10 @@
       "kind": "list",
       "page": "extensions",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "extensions.decrypt_hosts"
+      ]
      },
      {
       "locator": "extensions.decrypt_results_clear",
@@ -4911,7 +4965,10 @@
       "page": "extensions",
       "enabled": "conditional",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "extensions.decrypt_hosts"
+      ]
      }
     ]
    },
@@ -5130,7 +5187,10 @@
       "kind": "button",
       "page": "extensions",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "extensions.mappings"
+      ]
      }
     ]
    },
@@ -5605,7 +5665,10 @@
       "kind": "view",
       "page": "extensions",
       "route": "extensions:decryption",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "extensions.lan_share"
+      ]
      }
     ]
    },
@@ -5825,7 +5888,10 @@
       "page": "extensions",
       "route": "requests",
       "status": "unverified",
-      "mode": "debug"
+      "mode": "debug",
+      "needs": [
+       "disconnected"
+      ]
      }
     ]
    },
@@ -5838,7 +5904,10 @@
       "page": "extensions",
       "route": "activity",
       "status": "unverified",
-      "mode": "debug"
+      "mode": "debug",
+      "needs": [
+       "disconnected"
+      ]
      }
     ]
    },
@@ -6334,7 +6403,8 @@
       ],
       "enabled": "conditional",
       "open": [
-       "overview.connections.open"
+       "overview.connections.open",
+       "更多"
       ],
       "route": "home",
       "status": "unverified"
@@ -6461,7 +6531,10 @@
       },
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -6478,7 +6551,10 @@
       },
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -6544,7 +6620,10 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -6558,7 +6637,10 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -6812,7 +6894,10 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table"
+      ]
      },
      {
       "locator": "requests.inspector_tabs",
@@ -6820,7 +6905,10 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table"
+      ]
      }
     ]
    },
@@ -6920,7 +7008,12 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table=ws.example.com",
+       "概览",
+       "WebSocket 消息"
+      ]
      }
     ]
    },
@@ -6933,7 +7026,12 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table=ws.example.com",
+       "概览",
+       "WebSocket 消息"
+      ]
      }
     ]
    },
@@ -7001,7 +7099,12 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table",
+       "概览",
+       "HTTP/2 帧"
+      ]
      }
     ]
    },
@@ -7014,7 +7117,12 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table",
+       "概览",
+       "HTTP/2 帧"
+      ]
      }
     ]
    },
@@ -7082,7 +7190,11 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table",
+       "时间线"
+      ]
      }
     ]
    },
@@ -7189,7 +7301,10 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table"
+      ]
      },
      {
       "locator": "requests.body_save",
@@ -7198,7 +7313,10 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table"
+      ]
      }
     ]
    },
@@ -7318,7 +7436,12 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "全部连接",
+       "select:requests.list",
+       "抓包内容"
+      ]
      },
      {
       "locator": "requests.decrypt_host",
@@ -7327,7 +7450,12 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "全部连接",
+       "select:requests.list",
+       "抓包内容"
+      ]
      }
     ]
    },
@@ -7341,7 +7469,9 @@
       "route": "activity",
       "mode": "debug",
       "open": [
-       "select:requests.table"
+       "全部连接",
+       "select:requests.list",
+       "抓包内容"
       ],
       "status": "unverified"
      },
@@ -7353,7 +7483,9 @@
       "route": "activity",
       "mode": "debug",
       "open": [
-       "select:requests.table"
+       "全部连接",
+       "select:requests.list",
+       "抓包内容"
       ],
       "status": "unverified"
      }
@@ -7426,7 +7558,10 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -7440,7 +7575,10 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -7514,7 +7652,11 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多",
+       "已保存的会话"
+      ]
      },
      {
       "locator": "activity.session_save",
@@ -7523,7 +7665,10 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -7536,7 +7681,11 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多",
+       "已保存的会话"
+      ]
      },
      {
       "locator": "activity.session_save",
@@ -7545,7 +7694,10 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "更多"
+      ]
      }
     ]
    },
@@ -7616,7 +7768,11 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "select:requests.table",
+       "概览"
+      ]
      }
     ]
    },
@@ -7631,7 +7787,8 @@
       "route": "activity",
       "mode": "debug",
       "open": [
-       "select:requests.table"
+       "select:requests.table",
+       "概览"
       ],
       "status": "unverified"
      }
@@ -8408,11 +8565,8 @@
        "type": "toggle",
        "persist": true
       },
-      "route": "proxies",
-      "status": "fail",
-      "open": [
-       "排序与筛选"
-      ]
+      "route": "settings",
+      "status": "fail"
      }
     ],
     "exceptions": [
@@ -8467,10 +8621,10 @@
        "type": "toggle",
        "persist": true
       },
-      "route": "proxies",
+      "route": "settings",
       "status": "fail",
       "open": [
-       "proxies.subscriptions"
+       "settings.tab.connection"
       ]
      }
     ]
@@ -9975,7 +10129,11 @@
       "accelerator": "Ctrl+R",
       "enabled": "conditional",
       "route": "activity",
-      "status": "unverified"
+      "status": "unverified",
+      "mode": "debug",
+      "open": [
+       "概览"
+      ]
      },
      {
       "locator": "requests.table",
@@ -9983,7 +10141,8 @@
       "page": "activity",
       "accelerator": "j,k",
       "route": "activity",
-      "status": "unverified"
+      "status": "unverified",
+      "mode": "debug"
      }
     ]
    },
@@ -10385,7 +10544,8 @@
       "kind": "button",
       "page": "settings",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "enabled": "conditional"
      }
     ]
    },

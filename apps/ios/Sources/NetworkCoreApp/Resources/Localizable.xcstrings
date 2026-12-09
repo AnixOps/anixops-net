@@ -29540,6 +29540,38 @@
         }
       }
     }
+  },
+  "规则文本": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Rule text"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "規則文字"
+        }
+      }
+    }
+  },
+  "抓包": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取"
+        }
+      }
+    }
   }
   },
   "version": "1.0"

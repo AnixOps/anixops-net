@@ -347,8 +347,9 @@ private struct SettingsTabHeightKey: PreferenceKey {
 }
 
 private struct SettingsTabHeight: ViewModifier {
-    /// The tallest a tab gets; a taller one scrolls.
-    static let limit: CGFloat = 700
+    /// The tallest a tab gets; a taller one scrolls. The window is the tab and the tab bar: with this, the whole
+    /// window is on a 1024 × 768 display, so every control that is not scrolled out is within reach.
+    static let limit: CGFloat = 520
     /// Until the first measurement: about a tab of a few sections, never 0.
     @State private var measured: CGFloat = 420
 

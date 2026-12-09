@@ -458,7 +458,6 @@ private struct MacSubscriptionPage: View {
                 testLatency()
             }
             .disabled(testing)
-            .accessibilityIdentifier("proxies.test_one")
             Button("选择最快节点") {
                 pickFastest(group)
             }
@@ -475,13 +474,11 @@ private struct MacSubscriptionPage: View {
             Button("复制分享链接") {
                 share(node)
             }
-            .accessibilityIdentifier("node.copy")
             if group.library.removal(of: node.id) != nil {
                 Divider()
                 Button("删除节点…", role: .destructive) {
                     requestDeletion([node.id], in: group)
                 }
-                .accessibilityIdentifier("node.remove")
             }
         } else if nodes.count > 1 {
             Button("测试延迟") {
@@ -501,7 +498,6 @@ private struct MacSubscriptionPage: View {
                 update(group)
             }
             .disabled(updating || !group.isUpdatable)
-            .accessibilityIdentifier("subscriptions.update")
         }
     }
 
@@ -518,6 +514,20 @@ private struct MacSubscriptionPage: View {
             .disabled(tunnel.subscriptions.activeID == group.id || group.library.nodes.isEmpty)
             .accessibilityIdentifier("subscriptions.use")
             nodeActions(group)
+            Button {
+                update(group)
+            } label: {
+                Label("立即更新", systemImage: "arrow.clockwise")
+            }
+            .disabled(updating || !group.isUpdatable)
+            .accessibilityIdentifier("subscriptions.update")
+            // The same check as Settings › 隐私 › 检查配置 (清单 P11), where the nodes are.
+            Button {
+                notice = tunnel.checkConfiguration().items.map(\.message).joined(separator: "\n")
+            } label: {
+                Label("检查配置", systemImage: "checklist")
+            }
+            .accessibilityIdentifier("proxies.check_profile")
             if group.isUpdatable {
                 Picker(selection: Binding(
                     get: { group.updateIntervalHours },
@@ -557,15 +567,6 @@ private struct MacSubscriptionPage: View {
             .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
             Divider()
-            Toggle(isOn: Binding(
-                get: { tunnel.autoFastest },
-                set: { tunnel.setAutoFastest($0) }
-            )) {
-                Text("每 30 分钟自动选择最快节点")
-            }
-            .toggleStyle(.switch)
-            .accessibilityIdentifier("settings.auto_fastest")
-            Divider()
             nodeDeletion(group)
             Button(role: .destructive) {
                 deletingGroup = true
@@ -597,6 +598,12 @@ private struct MacSubscriptionPage: View {
             Button("复制分享链接") {
                 share(node)
             }
+            .accessibilityIdentifier("node.copy")
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+            .accessibilityIdentifier("proxies.test_one")
             Divider()
         }
     }
@@ -612,6 +619,7 @@ private struct MacSubscriptionPage: View {
                 } label: {
                     Label("删除节点…", systemImage: "trash")
                 }
+                .accessibilityIdentifier("node.remove")
             }
         } else if chosen.count > 1 {
             Button(role: .destructive) {
@@ -1431,14 +1439,8 @@ private struct MacMyRulesPage: View {
         .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }, resetColumns: { columns = nil }))
         .sheet(isPresented: $editing) {
             NavigationStack {
+                // Its own 完成 asks before dropping changes.
                 RuleTextEditorView(tunnel: tunnel)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") {
-                                editing = false
-                            }
-                        }
-                    }
             }
             .frame(minWidth: 620, minHeight: 460)
             .brandSheet()
