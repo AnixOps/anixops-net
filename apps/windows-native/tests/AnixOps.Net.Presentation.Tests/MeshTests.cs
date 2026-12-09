@@ -714,6 +714,28 @@ public sealed class MeshTests
     }
 
     [Fact]
+    public void ASubnetKeptLocalForAnotherAdaptersRouteNamesTheAdapterAndTheRoute()
+    {
+        var answer = JsonDocument.Parse("""
+            {"rows": [{"cidr": "100.64.5.0/24", "display": "100.64.5.0/24", "kind": "lan", "state": "ok", "route": "local",
+              "marks": ["foreign_overlap"], "advertisers": [], "vms": [], "path": [], "overlaps": [],
+              "overlapSource": {"kind": "route", "interface": "Tailscale", "prefix": "100.64.0.0/10"}},
+             {"cidr": "10.100.0.0/24", "display": "10.100.0.0/24", "kind": "lan", "state": "ok", "route": "mesh",
+              "marks": [], "advertisers": [], "vms": [], "path": [], "overlaps": []}], "refused": 0}
+            """).RootElement;
+        var read = MeshSubnets.Read(answer);
+        Assert.Equal(new MeshOverlapSource("route", "Tailscale", "100.64.0.0/10"), read.Rows[0].OverlapSource);
+        Assert.Null(read.Rows[1].OverlapSource);
+        var rows = MeshSubnetsShown.From(Chinese, read, new MeshQuery()).Rows;
+        Assert.Equal(["与其他组网软件重叠"], rows[0].Marks);
+        Assert.Equal("与网卡 Tailscale 的路由 100.64.0.0/10 重叠，保留本地，未经组网转发", rows[0].Children[^1].Name);
+        Assert.Empty(rows[1].Children);
+        Assert.Equal(
+            "与网卡 WLAN 的网段 100.65.0.0/16 重叠，保留本地，未经组网转发",
+            MeshSubnetsShown.OverlapSourceText(Chinese, new MeshOverlapSource("interface_address", "WLAN", "100.65.0.0/16")));
+    }
+
+    [Fact]
     public void MarksAreSaidAsTextAndOtherAdvertisersAreListed()
     {
         var rows = MeshSubnetsShown.From(English, Subnets("multi_source"), new MeshQuery()).Rows;

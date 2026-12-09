@@ -213,6 +213,61 @@ pub fn with_local_issues(mut status: Value, issues: Vec<Value>) -> Value {
     status
 }
 
+/// A route the client did not put on the adapter because another adapter of the machine already has the range (a route
+/// of another mesh program, Tailscale and the like, or the network of another interface's address): the machine's own
+/// networks are never taken into the mesh.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlapNote {
+    /// The route as the engine named it.
+    pub route: String,
+    /// `route` or `interface_address` (mesh-status.md `subnets[].overlapSource`).
+    pub kind: String,
+    /// The other adapter, as Windows names it.
+    pub interface: String,
+    /// The range of the other adapter that the route overlaps.
+    pub prefix: String,
+}
+
+/// The status with `notes` told on the subnets they are about: such a subnet stays on this machine (`route` `local`),
+/// is no longer listed among the tunnel's routes and, when the kernel named no source for it, names the one found
+/// (`overlapSource`). Subnets and routes are compared as networks (host bits cleared). The notes of a range the status
+/// does not list as a subnet (a mesh's own range) are only for the log.
+pub fn with_overlap_notes(mut status: Value, notes: &[OverlapNote]) -> Value {
+    if notes.is_empty() {
+        return status;
+    }
+    let same = |left: &str, right: &str| matches!((normal_route(left), normal_route(right)), (Some(a), Some(b)) if a == b);
+    let note_of = |cidr: &str| notes.iter().find(|note| same(&note.route, cidr));
+    if let Some(subnets) = status.get_mut("subnets").and_then(Value::as_array_mut) {
+        for subnet in subnets {
+            let Some(note) = subnet.get("cidr").and_then(Value::as_str).and_then(note_of) else {
+                continue;
+            };
+            subnet["route"] = json!("local");
+            if subnet.get("overlapSource").is_none_or(Value::is_null) {
+                subnet["overlapSource"] = json!({
+                    "kind": note.kind,
+                    "interface": note.interface,
+                    "prefix": note.prefix,
+                });
+                subnet["localOverlap"] = json!(note.kind == "interface_address");
+            }
+        }
+    }
+    if let Some(routes) = status
+        .get_mut("tunnel")
+        .and_then(|tunnel| tunnel.get_mut("routes"))
+        .and_then(Value::as_array_mut)
+    {
+        routes.retain(|route| {
+            route
+                .as_str()
+                .is_none_or(|route| !notes.iter().any(|note| same(&note.route, route)))
+        });
+    }
+    status
+}
+
 /// The kernel's default listen port, for an entry of `node.listen` that names none (`outbound-mesh` `DEFAULT_PORT`).
 pub const DEFAULT_LISTEN_PORT: u16 = 11010;
 
@@ -326,6 +381,66 @@ fn normal_route(route: &str) -> Option<(IpAddr, u8)> {
 /// routes were added, which is not the engine's, so an equal set must not read as a change.
 pub fn same_routes<T: PartialEq>(left: &[T], right: &[T]) -> bool {
     left.iter().all(|route| right.contains(route)) && right.iter().all(|route| left.contains(route))
+}
+
+/// The ids of the networks a `mesh_status` answer lists (`networks[]`) other than the one it describes, to be asked for
+/// one by one: `self` belongs to the network the answer is about, so the others' own addresses need their own answer.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn other_network_ids(status: &Value) -> Vec<String> {
+    let shown = status
+        .get("network")
+        .and_then(|network| network.get("id"))
+        .and_then(Value::as_str);
+    status
+        .get("networks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|network| network.get("id").and_then(Value::as_str))
+        .filter(|id| Some(*id) != shown)
+        .map(str::to_string)
+        .collect()
+}
+
+/// The mesh's own virtual addresses with their prefix lengths (`self.address`, `self.addressV6`, written
+/// `address/length`) of the networks the answers describe, for the adapter to carry (Windows answers a ping to them
+/// itself and sources the mesh's traffic from them). Only joined networks count (`network.state` `joined` or
+/// `partial`); an address without a prefix length, or that does not read, is left out. Sorted and without repeats, so
+/// that the same set always reads the same.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
+    let mut found: Vec<(IpAddr, u8)> = Vec::new();
+    for status in statuses {
+        let state = status
+            .get("network")
+            .and_then(|network| network.get("state"))
+            .and_then(Value::as_str);
+        if !matches!(state, Some("joined" | "partial")) {
+            continue;
+        }
+        for key in ["address", "addressV6"] {
+            let Some(text) = status
+                .get("self")
+                .and_then(|own| own.get(key))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            let Some((address, length)) = text.trim().split_once('/') else {
+                continue;
+            };
+            if let (Ok(address), Ok(length)) = (
+                address.trim().parse::<IpAddr>(),
+                length.trim().parse::<u8>(),
+            ) {
+                if !found.contains(&(address, length)) {
+                    found.push((address, length));
+                }
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 /// What the saved networks say that the supervisor needs, without their secrets.
@@ -624,6 +739,58 @@ mod tests {
     }
 
     #[test]
+    fn a_route_left_off_for_another_adapter_is_told_on_its_subnet() {
+        let status = json!({
+            "subnets": [
+                {"cidr": "100.64.5.0/24", "route": "mesh"},
+                {"cidr": "10.30.0.0/24", "route": "mesh"},
+                {"cidr": "192.168.9.0/24", "route": "local", "localOverlap": false,
+                 "overlapSource": {"kind": "route", "interface": "Kernel", "prefix": "192.168.0.0/16"}},
+            ],
+            "tunnel": {"routes": ["10.100.0.0/24", "100.64.5.0/24", "10.30.0.0/24"]},
+        });
+        let note = |route: &str, kind: &str, interface: &str, prefix: &str| OverlapNote {
+            route: route.into(),
+            kind: kind.into(),
+            interface: interface.into(),
+            prefix: prefix.into(),
+        };
+        let told = with_overlap_notes(
+            status.clone(),
+            &[
+                // Host bits do not matter.
+                note("100.64.5.7/24", "route", "Tailscale", "100.64.0.0/10"),
+                // A mesh's own range is no subnet row: nothing to mark.
+                note(
+                    "10.100.0.0/24",
+                    "interface_address",
+                    "WLAN",
+                    "10.100.0.0/16",
+                ),
+                // The kernel's own source stays.
+                note(
+                    "192.168.9.0/24",
+                    "interface_address",
+                    "Ethernet",
+                    "192.168.9.0/24",
+                ),
+            ],
+        );
+        assert_eq!(told["subnets"][0]["route"], "local");
+        assert_eq!(told["subnets"][0]["localOverlap"], false);
+        assert_eq!(
+            told["subnets"][0]["overlapSource"],
+            json!({"kind": "route", "interface": "Tailscale", "prefix": "100.64.0.0/10"})
+        );
+        assert_eq!(told["subnets"][1], status["subnets"][1]);
+        assert_eq!(told["subnets"][2]["overlapSource"]["interface"], "Kernel");
+        // Neither is among the tunnel's routes any longer; the one not told about stays.
+        assert_eq!(told["tunnel"]["routes"], json!(["10.30.0.0/24"]));
+        // Nothing to tell: the status as it is.
+        assert_eq!(with_overlap_notes(status.clone(), &[]), status);
+    }
+
+    #[test]
     fn routes_are_compared_as_sets_of_networks() {
         let (carried, left_out) = carried_routes(
             &texts(&[
@@ -660,6 +827,47 @@ mod tests {
         assert!(same_routes(&[1, 2, 3], &[3, 1, 2, 2]));
         assert!(!same_routes(&[1, 2], &[1, 2, 3]));
         assert!(same_routes::<u8>(&[], &[]));
+    }
+
+    #[test]
+    fn own_addresses_come_from_joined_networks_only() {
+        let joined = json!({
+            "network": {"id": "a", "state": "joined"},
+            "self": {"address": "10.100.0.187/24", "addressV6": "fd00::5/64"},
+        });
+        let partial = json!({
+            "network": {"id": "b", "state": "partial"},
+            "self": {"address": "10.150.0.5/16"},
+        });
+        let joining = json!({
+            "network": {"id": "c", "state": "joining"},
+            "self": {"address": "10.9.0.1/24"},
+        });
+        let bare = json!({
+            "network": {"id": "d", "state": "joined"},
+            "self": {"address": "10.8.0.1"},
+        });
+        let found = own_addresses(&[joined.clone(), partial, joining, bare, joined]);
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert_eq!(
+            found,
+            vec![
+                (ip("10.100.0.187"), 24),
+                (ip("10.150.0.5"), 16),
+                (ip("fd00::5"), 64),
+            ]
+        );
+        assert!(own_addresses(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_other_networks_are_the_listed_ones_the_answer_is_not_about() {
+        let status = json!({
+            "network": {"id": "a"},
+            "networks": [{"id": "a"}, {"id": "b"}, {"id": "c"}],
+        });
+        assert_eq!(other_network_ids(&status), ["b", "c"]);
+        assert!(other_network_ids(&json!({})).is_empty());
     }
 
     #[test]
