@@ -6538,6 +6538,9 @@
     "entries": [
      {
       "locator": "activity.capture_clear",
+      "open": [
+       "requests.menu"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
@@ -6856,6 +6859,9 @@
      },
      {
       "locator": "requests.inspector_tabs",
+      "open": [
+       "requests.table"
+      ],
       "kind": "choice",
       "page": "activity",
       "route": "nav_requests",
@@ -6944,7 +6950,8 @@
       "mode": "debug",
       "status": "fail",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
       ],
       "needs": [
        "connected",
@@ -7029,7 +7036,8 @@
       "mode": "debug",
       "status": "fail",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
       ],
       "needs": [
        "connected",
@@ -7114,7 +7122,8 @@
       "mode": "debug",
       "status": "fail",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
       ],
       "needs": [
        "connected",
@@ -7239,7 +7248,8 @@
       "mode": "debug",
       "status": "unverified",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.response"
       ],
       "needs": [
        "connected",
@@ -7248,6 +7258,10 @@
      },
      {
       "locator": "requests.body_save",
+      "open": [
+       "requests.table",
+       "requests.tab.response"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
@@ -7364,6 +7378,10 @@
     "entries": [
      {
       "locator": "requests.connection_raw",
+      "open": [
+       "requests.tab.connections",
+       "requests.connection_line"
+      ],
       "kind": "view",
       "page": "activity",
       "route": "nav_requests",
@@ -7376,6 +7394,10 @@
      },
      {
       "locator": "requests.decrypt_host",
+      "open": [
+       "requests.tab.connections",
+       "requests.connection_line"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
@@ -7569,6 +7591,10 @@
     "entries": [
      {
       "locator": "activity.sessions",
+      "open": [
+       "requests.menu",
+       "requests.menu_sessions"
+      ],
       "kind": "list",
       "page": "activity",
       "route": "nav_requests",
@@ -7581,6 +7607,10 @@
      },
      {
       "locator": "activity.session_save",
+      "open": [
+       "requests.menu",
+       "requests.menu_sessions"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",

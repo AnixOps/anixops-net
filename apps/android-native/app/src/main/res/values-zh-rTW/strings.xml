@@ -463,10 +463,11 @@
     <string name="redirect_network">協定</string>
     <string name="redirect_network_any">TCP 和 UDP</string>
     <string name="redirect_target">改送到（位址、位址:連接埠或 :連接埠）</string>
-    <string name="egress_direct">直連</string>
-    <string name="egress_direct_hint">不經過節點，擷取到的流量直接送出</string>
-    <string name="egress_node">經過節點</string>
-    <string name="egress_node_hint">依選定的節點和分流規則送出</string>
+    <string name="egress_direct_switch">直連出口</string>
+    <string name="home_connections_all">全部連線</string>
+    <string name="inspector_tab_overview">概覽</string>
+    <string name="inspector_tab_request">請求</string>
+    <string name="inspector_tab_response">回應</string>
     <string name="egress_direct_note">擷取的流量從本機直接送出，不經節點，不受節點選擇和訂閱更新影響。</string>
     <string name="egress_no_nodes_note">暫無節點，暫時直連。匯入訂閱或節點後依節點和規則送出。</string>
     <string name="egress_node_note">依所選節點和訂閱規則送出</string>

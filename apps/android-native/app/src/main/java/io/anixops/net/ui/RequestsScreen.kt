@@ -165,6 +165,7 @@ fun RequestsScreen(state: UiState, requests: RequestsState, actions: RequestsAct
                             selected = requests.showConnections,
                             onClick = { actions.setShowConnections(true) },
                             label = { Text(stringResource(R.string.requests_tab_connections)) },
+                            modifier = Modifier.testTag("requests.tab.connections"),
                         )
                     }
                     if (!requests.showConnections || !connected) FilterBar(requests, actions)
@@ -211,7 +212,13 @@ internal fun lineShape(first: Boolean, last: Boolean): RoundedCornerShape {
 @Composable
 private fun ConnectionLine(connection: ConnectionSnapshot, first: Boolean, last: Boolean, onOpen: () -> Unit) {
     val palette = LocalBrandPalette.current
-    Surface(shape = lineShape(first, last), color = palette.surface, contentColor = palette.text, modifier = Modifier.content()) {
+    Surface(
+        shape = lineShape(first, last),
+        color = palette.surface,
+        contentColor = palette.text,
+        // The list is a lazy list of siblings: its first card stands for it.
+        modifier = Modifier.content().then(if (first) Modifier.testTag("requests.connection_line") else Modifier),
+    ) {
         Column {
             if (!first) RowDivider()
             Column(
@@ -369,7 +376,7 @@ private fun RequestsMenu(requests: RequestsState, saved: Boolean, actions: Reque
                 },
             )
         }
-        MenuItem(R.string.sessions, close, actions.openSessions)
+        TaggedMenuItem(R.string.sessions, close, "requests.menu_sessions", actions.openSessions)
         HorizontalDivider()
         TaggedMenuItem(
             if (saved) R.string.requests_close_session else R.string.requests_clear,

@@ -498,10 +498,11 @@
     <string name="redirect_network">Protocol</string>
     <string name="redirect_network_any">TCP and UDP</string>
     <string name="redirect_target">Send to (address, address:port or :port)</string>
-    <string name="egress_direct">Direct</string>
-    <string name="egress_direct_hint">Captured traffic leaves without a node</string>
-    <string name="egress_node">Through a node</string>
-    <string name="egress_node_hint">Leaves by the selected node and the routing rules</string>
+    <string name="egress_direct_switch">Direct exit</string>
+    <string name="home_connections_all">All connections</string>
+    <string name="inspector_tab_overview">Overview</string>
+    <string name="inspector_tab_request">Request</string>
+    <string name="inspector_tab_response">Response</string>
     <string name="egress_direct_note">Captured traffic leaves directly from this device without a node. Node selection and subscription updates do not change it.</string>
     <string name="egress_no_nodes_note">No nodes; traffic leaves directly. After a subscription or nodes are imported, the nodes and rules below apply.</string>
     <string name="egress_node_note">Traffic leaves by the selected node and the subscription rules.</string>

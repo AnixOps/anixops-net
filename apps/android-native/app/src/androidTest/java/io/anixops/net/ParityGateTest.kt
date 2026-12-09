@@ -23,6 +23,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import io.anixops.net.core.ReplayRequest
+import io.anixops.net.core.RequestFeed
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -191,6 +194,83 @@ class ParityGateTest {
         override fun close() = socket.close()
     }
 
+    /**
+     * A web server on this device's loopback that answers every request with a small JSON body (what a request
+     * through the engine gets back from an origin), and a "TLS port" that takes a connection and holds it open without
+     * answering. The requests are sent through the engine's replay proxy (what the app's own 重放 uses), so the engine
+     * itself opens the connections, captures them and answers the capture questions; nothing here writes into the capture.
+     */
+    private class Origin : AutoCloseable {
+        private val web = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        private val held = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        private val open = java.util.Collections.synchronizedList(mutableListOf<Socket>())
+        val webPort get() = web.localPort
+        val heldPort get() = held.localPort
+
+        init {
+            Thread {
+                while (!web.isClosed) {
+                    try {
+                        web.accept().use { client -> answer(client) }
+                    } catch (_: IOException) {
+                        // closed, or a client that went away
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+            Thread {
+                while (!held.isClosed) {
+                    try {
+                        val client = held.accept()
+                        open += client
+                        // Read what the client sends (a TLS hello) and never answer; the connection stays open.
+                        Thread { runCatching { client.getInputStream().use { it.readBytes() } } }.apply { isDaemon = true }.start()
+                    } catch (_: IOException) {
+                        // closed
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+        }
+
+        private fun answer(client: Socket) {
+            val input = client.getInputStream()
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) {
+                val next = input.read()
+                if (next < 0) return
+                head.append(next.toChar())
+            }
+            val length = Regex("(?i)content-length:\\s*(\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+            val buffer = ByteArray(length)
+            var read = 0
+            while (read < length) {
+                val count = input.read(buffer, read, length - read)
+                if (count < 0) break
+                read += count
+            }
+            val received = String(buffer, 0, read, Charsets.UTF_8)
+            val line = head.lineSequence().first()
+            val body = """{"ok":true,"request":"${line.replace("\"", "")}","received":${received.length},"items":[{"id":1,"name":"first"},{"id":2,"name":"second"}]}"""
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            val reply = listOf(
+                "HTTP/1.1 200 OK",
+                "content-type: application/json; charset=utf-8",
+                "content-length: ${bytes.size}",
+                "connection: close",
+                "",
+                "",
+            ).joinToString("\r\n")
+            client.getOutputStream().apply { write(reply.toByteArray()); write(bytes); flush() }
+        }
+
+        override fun close() {
+            runCatching { web.close() }
+            runCatching { held.close() }
+            synchronized(open) { open.forEach { runCatching { it.close() } } }
+        }
+    }
+
+    private var origin: Origin? = null
+
     private val fixtures = mutableListOf<Fixture>()
 
     private fun <T> ask(block: suspend () -> T): T = runBlocking { block() }
@@ -237,7 +317,7 @@ class ParityGateTest {
                 throw IllegalStateException("the client did not connect: ${connectionFacts()}")
             }
         }
-        // Capture is the debug pages' own switch; the fixtures hold no decrypted request, so it is on and empty.
+        // Capture is the debug pages' own switch; the traffic it holds comes from [captureTraffic], once the page is in debug mode.
         if ("capture" in needs) ask { core.setCapture(true) }
     }
 
@@ -265,9 +345,61 @@ class ParityGateTest {
             val hits = runCatching { core.ruleHits()?.let { "hits answered" } ?: "hits null" }.getOrElse { "hits ${it.message}" }
             val groups = runCatching { "groups ${core.nativeGroups().size}" }.getOrElse { "groups ${it.message}" }
             val sets = runCatching { "rule sets ${core.ruleSetsView().ruleSets.size}" }.getOrElse { "rule sets ${it.message}" }
+            val before = runCatching { "snapshot blockQuic ${core.snapshot().blockQuic}" }.getOrElse { "snapshot ${it.message}" }
             val quic = runCatching { core.setBlockQuic(true).message }.getOrElse { "set_block_quic ${it.message}" }
             runCatching { core.setBlockQuic(false) }
-            "$hits; $groups; $sets; set_block_quic: $quic"
+            "$hits; $groups; $sets; $before; set_block_quic: $quic"
+        }
+    }.getOrElse { "unreadable (${it.message})" }
+
+    /**
+     * What the capture entries need once the page is in its mode: the engine runs with the debug mode's direct exit
+     * (the app asks for it when it is in debug mode with the direct choice), and two requests and one held HTTPS
+     * connection have gone through it. They are sent through the engine's replay proxy to the loopback origin above,
+     * so the capture holds what it holds for any traffic: a GET and a POST with JSON bodies (plain HTTP requests are
+     * listed like decrypted ones), and a connection to a named host whose first bytes are a TLS hello that no rule
+     * decrypts (the connection's raw bytes and the offer to decrypt its host). The wait ends when the capture's own
+     * request list holds both requests, never on a timer alone; a group whose capture stays empty is a failure with
+     * the facts, not a skip.
+     */
+    private fun captureTraffic() {
+        if (!pollUntil(CORE_MILLIS) { ask { core.snapshot().directEgress } }) {
+            throw IllegalStateException("the engine did not take the direct exit in debug mode: ${connectionFacts()}")
+        }
+        if (ask { core.captureStatus() }?.enabled != true) ask { core.setCapture(true) }
+        val server = Origin()
+        origin?.close()
+        origin = server
+        val json = listOf(listOf("accept", "application/json"), listOf("x-fixture", "parity"))
+        ask {
+            core.replay(ReplayRequest("GET", "http://127.0.0.1:${server.webPort}/api/items?page=1", json))
+            core.replay(
+                ReplayRequest(
+                    "POST",
+                    "http://127.0.0.1:${server.webPort}/api/items",
+                    json + listOf(listOf("content-type", "application/json")),
+                    Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
+                ),
+            )
+        }
+        // The HTTPS connection never completes (the origin does not answer the hello); its request ends with the
+        // client's timeout, which is why it runs on a thread of its own and its error is of no interest.
+        Thread {
+            runCatching { ask { core.replay(ReplayRequest("GET", "https://localhost:${server.heldPort}/", json)) } }
+        }.apply { isDaemon = true }.start()
+        val listed = pollUntil(CORE_MILLIS) {
+            ask { core.requests(RequestFeed(), "", "time", true).shown.size } >= 2
+        }
+        if (!listed) {
+            throw IllegalStateException("the capture holds no request after two went through the engine: ${captureFacts()}")
+        }
+    }
+
+    private fun captureFacts(): String = runCatching {
+        ask {
+            val status = core.captureStatus()
+            val rows = core.requests(RequestFeed(), "", "time", true).shown.size
+            "capture ${status?.enabled}, ${status?.connections} connections, $rows requests; ${connectionFacts()}"
         }
     }.getOrElse { "unreadable (${it.message})" }
 
@@ -280,6 +412,8 @@ class ParityGateTest {
         runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
         fixtures.forEach { runCatching { it.close() } }
         fixtures.clear()
+        origin?.let { runCatching { it.close() } }
+        origin = null
     }
 
     /** The details dialog of the node 'Test', from the menu of its row. */
@@ -292,11 +426,22 @@ class ParityGateTest {
         waitForText(text(R.string.node_name))
     }
 
-    /** The system asks once whether the app may be a VPN; the emulator's answer is given up front, as a user would tap "OK". */
-    private fun allowVpn() {
+    /**
+     * The system asks, once each, whether the app may be a VPN and whether it may post notifications (the app asks for
+     * them after the first connect the user makes); the answers are given up front, as a user would tap "Allow".
+     * A question left open puts a system dialog in front of the window, and the window then has no compose root while
+     * the connection comes up (the first run of the connection button read "unreadable" for that reason).
+     */
+    private fun allowSystemAsks() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.executeShellCommand("appops set ${target.packageName} ACTIVATE_VPN allow")
-            .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it) }.use { it.readBytes() }
+        fun shell(command: String) {
+            automation.executeShellCommand(command)
+                .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it) }.use { it.readBytes() }
+        }
+        shell("appops set ${target.packageName} ACTIVATE_VPN allow")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
+        }
     }
 
     @Test
@@ -307,7 +452,7 @@ class ParityGateTest {
                 InstrumentationRegistry.getInstrumentation().context.assets.open("parity-plan.json")
                     .bufferedReader().use { it.readText() },
             ).getJSONArray("entries")
-            allowVpn()
+            allowSystemAsks()
             launch()
             onboard()
             close()
@@ -358,6 +503,7 @@ class ParityGateTest {
                 }
                 launch()
                 switchMode(first.optString("mode", "proxy"))
+                if ("capture" in needs) captureTraffic()
                 val route = first.optString("route")
                 if (route.isNotEmpty()) navigate(string(route))
                 val open = first.optJSONArray("open")
@@ -469,7 +615,9 @@ class ParityGateTest {
             compose.waitForIdle()
             null
         } catch (_: Throwable) {
-            "the app did not answer the toggle: the state stayed ${before}; the client says: ${clientFacts()}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
+            val node = runCatching { nodes(locator).firstOrNull() }.getOrNull()
+            val where = node?.let { "disabled ${it.config.contains(SemanticsProperties.Disabled)}, bounds ${it.boundsInRoot}" }
+            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
         }
     }
 
