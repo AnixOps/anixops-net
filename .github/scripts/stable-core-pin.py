@@ -18,9 +18,9 @@ CORE_CRATES = {
     "config-core", "control-domain", "engine-embedded",
     "inbound-mixed", "node-import", "platform-windows",
 }
-CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.0"}
+CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.1"}
 # Patch releases that moved to a newer stable Core of the same line: (minor, first patch) -> Core version.
-# Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1.
+# Client 1.3.x ships on Core 0.5.1. Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1.
 CORE_PATCH_VERSIONS = {("1.2", 1): "0.4.1"}
 PAIRED_NET_TAG = re.compile(r"v(1\.[23])\.([0-9]+)(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -130,12 +130,12 @@ def self_test():
             raise AssertionError(f"expected rejection containing {message!r}")
 
     assert required_core_version("v1.2.0") == "0.4.0"
-    assert required_core_version("v1.3.19") == "0.5.0"
+    assert required_core_version("v1.3.19") == "0.5.1"
     assert required_core_version("v1.2.0-beta.1") == "0.4.0"
     assert required_core_version("v1.2.1") == "0.4.1"
     assert required_core_version("v1.2.1-rc.1") == "0.4.1"
     assert required_core_version("v1.2.10") == "0.4.1"
-    assert required_core_version("v1.3.0-rc.1") == "0.5.0"
+    assert required_core_version("v1.3.0-rc.1") == "0.5.1"
     for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0"):
         assert required_core_version(tag) is None
 
