@@ -314,13 +314,12 @@ class ParityGateTest {
             ask { core.importSubscription(fixture.link) }
         }
         if ("custom_dns" in needs) ask { core.setDnsPreset("custom") }
-        // The engine records requests only for traffic it decrypts: decryption is on and the loopback origin's address (a pattern, the
-        // list takes no bare address) is on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it). Both before the
-        // connection, so that the engine does not restart under it.
+        // The engine takes over plain HTTP once decryption is on, and only when the request's Host is a name (its sniffing
+        // refuses an address), so the origin is reached as 'localhost'; no decryption list entry is involved. Decryption is
+        // on before the connection, so that the engine does not restart under it.
         if ("capture" in needs) {
             ask {
                 if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
-                if ("127.0.0.?" !in core.decryptHosts()) core.addDecryptHost("127.0.0.?")
             }
         }
         if ("connected" in needs) {
@@ -384,11 +383,11 @@ class ParityGateTest {
         origin = server
         val json = listOf(listOf("accept", "application/json"), listOf("x-fixture", "parity"))
         replies = ask {
-            listOf(core.replay(ReplayRequest("GET", "http://127.0.0.1:${server.webPort}/api/items?page=1", json))) + listOf(
+            listOf(core.replay(ReplayRequest("GET", "http://localhost:${server.webPort}/api/items?page=1", json))) + listOf(
             core.replay(
                 ReplayRequest(
                     "POST",
-                    "http://127.0.0.1:${server.webPort}/api/items",
+                    "http://localhost:${server.webPort}/api/items",
                     json + listOf(listOf("content-type", "application/json")),
                     Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
                 ),
@@ -433,7 +432,6 @@ class ParityGateTest {
         runCatching { ask { core.disconnect() } }
         runCatching { ask { core.setDirectEgress(false) } }
         runCatching { ask { core.setCapture(false) } }
-        runCatching { ask { core.removeDecryptHost("127.0.0.?") } }
         runCatching { ask { if (core.snapshot().httpsDecryptionEnabled) core.disableHttpsMitm() } }
         runCatching { ask { core.setDnsPreset("system") } }
         runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
