@@ -135,6 +135,10 @@ final class ParityGate {
                             break
                         }
                         #if os(macOS)
+                        guard table.isHittable else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit"
+                            break
+                        }
                         table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).rightClick()
                         #endif
                         Thread.sleep(forTimeInterval: 0.8)
@@ -157,7 +161,10 @@ final class ParityGate {
                             stopped = "the step '\(step)' that opens the entries could not be taken"
                             break
                         }
-                        press(field)
+                        guard press(field) else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken: the field cannot be hit"
+                            break
+                        }
                         field.typeText(parts[1])
                         Thread.sleep(forTimeInterval: 0.8)
                         continue
@@ -166,7 +173,10 @@ final class ParityGate {
                         stopped = "the step '\(step)' that opens the entries could not be taken"
                         break
                     }
-                    press(control)
+                    guard press(control) else {
+                        stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit"
+                        break
+                    }
                     Thread.sleep(forTimeInterval: 0.8)
                 }
             } catch {
@@ -257,11 +267,11 @@ final class ParityGate {
         guard list.waitForExistence(timeout: 20) else { return false }
         #if os(macOS)
         let row = list.tableRows.firstMatch
-        guard row.waitForExistence(timeout: 5) else { return false }
+        guard row.waitForExistence(timeout: 5), row.isHittable else { return false }
         row.click()
         #else
         let row = list.cells.firstMatch
-        guard row.waitForExistence(timeout: 5) else { return false }
+        guard row.waitForExistence(timeout: 5), row.isHittable else { return false }
         row.tap()
         #endif
         return true
@@ -273,9 +283,12 @@ final class ParityGate {
         guard list.waitForExistence(timeout: 20) else { return false }
         #if os(macOS)
         let row = list.tableRows.firstMatch
-        (row.exists ? row : list).rightClick()
+        let target = row.exists ? row : list
+        guard target.isHittable else { return false }
+        target.rightClick()
         return true
         #else
+        guard list.isHittable else { return false }
         list.press(forDuration: 1)
         return true
         #endif
@@ -288,8 +301,8 @@ final class ParityGate {
         var screen = 0
         while true {
             let candidates = stepCandidates(step, in: app)
-            for candidate in candidates where candidate.exists {
-                if candidate.isHittable || screen == Self.scrollSteps { return candidate }
+            for candidate in candidates where candidate.exists && candidate.isHittable {
+                return candidate
             }
             if screen == 0, Date() < settle {
                 Thread.sleep(forTimeInterval: 0.5)
@@ -350,7 +363,11 @@ final class ParityGate {
         entry.search == "system" ? app.searchFields.firstMatch : element(entry.locator, in: app)
     }
 
-    private func press(_ element: XCUIElement) {
+    /// Presses a control that can be hit; false when it is not there or cannot be hit (XCTest ends the whole test on
+    /// a press that cannot be done, and the report with it).
+    @discardableResult
+    private func press(_ element: XCUIElement) -> Bool {
+        guard element.exists, element.isHittable else { return false }
         #if os(macOS)
         element.click()
         #else
@@ -362,6 +379,7 @@ final class ParityGate {
             element.tap()
         }
         #endif
+        return true
     }
 
     private func probe(_ entry: ParityEntry, control: XCUIElement, in app: XCUIApplication) -> [String] {
@@ -407,7 +425,7 @@ final class ParityGate {
     /// The switch flips to what the app reports, and flips back. (Persistence over a restart is not checked.)
     private func ackToggle(_ control: XCUIElement) -> String? {
         guard let before = stateValue(of: control) else { return "the switch is gone before it could be operated" }
-        press(control)
+        guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
         let flipped = waitFor(timeout: 10) {
             guard let now = stateValue(of: control) else { return false }
             return now != before
@@ -425,7 +443,7 @@ final class ParityGate {
     private func ackWatch(_ control: XCUIElement, ack: ParityEntry.Ack, in app: XCUIApplication) -> String? {
         guard let target = ack.target, let expected = ack.expectAfter else { return "the entry has no target to watch" }
         guard control.exists else { return "the control is gone before it could be operated" }
-        press(control)
+        guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
         let watched = element(target, in: app)
         // The manifest names the state, the app says it in the language the walk runs in.
         let said = Self.stateWords[expected] ?? expected
