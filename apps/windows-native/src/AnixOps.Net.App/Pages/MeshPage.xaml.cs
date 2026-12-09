@@ -405,7 +405,7 @@ public sealed partial class MeshPage : Page
                 unavailable = false;
             }
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
             // Keep read-only status until the next tick; a failed read grants no region action.
             if (mine == asked && from == era && answers is { Region: { } previousRegion } previous)
@@ -418,6 +418,9 @@ public sealed partial class MeshPage : Page
             unanswered--;
         }
     }
+
+    /// <summary>The code of a refusal for a command that did not get an answer: the core does not know it, or something else went wrong.</summary>
+    private static string MeshFailureCode(Exception error) => CoreCompat.Incompatible(error) ? "unsupported" : "other";
 
     private static async Task<(JsonElement Status, JsonElement? Capabilities)> ReadMeshPageStatus(CoreLink core)
     {
@@ -462,9 +465,10 @@ public sealed partial class MeshPage : Page
         {
             problem = MeshStatus.RefusalCode(await core.AskAsync(MeshStatus.JoinCommand, MeshStatus.JoinArgs(network.Id, wanted), patience: PressPatience));
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = "other";
+            // A core that does not know the command (or reads it differently) is told apart from a plain failure.
+            problem = MeshFailureCode(error);
         }
         joinBusy = false;
         if (from != era)

@@ -412,6 +412,9 @@ Linux 窗口接上守护进程（PR 5b）：
   `--socket <路径>` 给测试换一个），CI 用 `cargo tree` 检查窗口的依赖里没有 `client-core` 和 `engine-embedded`。
 - 侧栏底部一行小字显示连接状态，文案和 Windows 标题栏用同一批（`core.connecting`、`core.connected`、
   `core.unavailable`）。连不上的具体原因只进日志，不直接显示。
+- 守护进程报告的版本与窗口自己的版本不是同一个字符串（含 `-rc` 后缀）时，状态行改用 `core.connected_mismatch`，并在页面上方显示常驻横幅
+  （`core.mismatch.*`）；操作保持可用，旧核心可能仍能完成一部分。Windows 窗口同样判定（`CoreCompat`），横幅是 InfoBar。
+  守护进程不认识的命令（`unknown command …`）按 `core.failure.unsupported` 说明，不再原样显示。
 - 窗口同时是守护进程的"用户会话"：`session.*` 由 `WindowEnd` 加 `LocalSession` 应答，系统代理按当前桌面
   （GNOME、KDE）写。预览版不写登录启动项（登录后启动的仍是旧窗口），通知等页面做出来时一起接。
 - 检查：`client-window` 的测试用真实套接字和一个假核心，覆盖"核心没启动、启动后连上、双向请求和事件、核心离开、

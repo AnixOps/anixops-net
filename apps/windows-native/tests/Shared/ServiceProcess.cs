@@ -1,13 +1,14 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 
 namespace AnixOps.Net.Testing;
 
 /// <summary>
 /// The real core service (apps/windows-service), run in the foreground on a pipe and a data folder of the
-/// test's own, so that it neither meets an installed service nor touches the machine's data. Its local proxy
-/// listens on a free port of its own, never the default one, which another test's service may hold.
+/// test's own, so that it neither meets an installed service nor touches the machine's data.
 /// </summary>
 public sealed class ServiceProcess : IDisposable
 {
@@ -67,12 +68,7 @@ public sealed class ServiceProcess : IDisposable
         directory ??= Path.Combine(Path.GetTempPath(), "anixops-net-service-" + Guid.NewGuid().ToString("N"));
         if (owns)
         {
-            // The engine's local proxy defaults to the fixed port 7890. Test assemblies run side by side
-            // (`dotnet test` on the solution) and each starts services that connect, so a fixed port collides
-            // ("local proxy address could not be bound"). Port 0 lets every service take a free one; the
-            // service saves its state over this file and keeps the 0, so a restart in the same folder does too.
-            System.IO.Directory.CreateDirectory(directory);
-            File.WriteAllText(Path.Combine(directory, "state.json"), "{ \"listen_port\": 0 }");
+            SeedListenPort(directory);
         }
         var start = new ProcessStartInfo(executable)
         {
@@ -87,6 +83,26 @@ public sealed class ServiceProcess : IDisposable
         start.ArgumentList.Add(@"\\.\pipe\" + pipeName);
         var process = Process.Start(start) ?? throw new InvalidOperationException($"{executable} did not start");
         return new ServiceProcess(process, pipeName, directory, owns);
+    }
+
+    /// <summary>
+    /// Gives a new data folder its own local proxy port. Every service on a fresh folder would otherwise listen on
+    /// the default 7890, and test assemblies run side by side (<c>dotnet test</c> on the solution), so two engines
+    /// would race for 127.0.0.1:7890 and one connect would fail with "local proxy address could not be bound".
+    /// The service reads <c>state.json</c> directly in its <c>--dir</c> and takes a partial file (the rest default);
+    /// it accepts a folder that already exists when an administrator owns it, which holds for the folder made here
+    /// by an elevated CI process. A service started again on the same folder is not seeded again.
+    /// The port is probed free and released before the service binds it, so another process could still take it in
+    /// between; that window is far smaller than the fixed-port collision.
+    /// </summary>
+    private static void SeedListenPort(string directory)
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        System.IO.Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "state.json"), "{ \"listen_port\": " + port + " }");
     }
 
     /// <summary>Whether the service has ended, and with what code.</summary>

@@ -330,9 +330,9 @@ public sealed partial class OverviewPage : Page
         {
             await core.AskAsync(OverviewPanels.UpdateCommand, patience: PressPatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = error.Message;
+            problem = CoreCompat.Describe(strings!, error);
         }
         if (from != era)
         {
@@ -459,15 +459,16 @@ public sealed partial class OverviewPage : Page
                 }
             }
         }
-        catch (RefusedException refused)
+        catch (Exception error) when (CoreCompat.Standing(error))
         {
+            // A refusal, or an answer in a shape this window cannot read (a core of another version): said, not dropped.
             if (mine == asked)
             {
                 overview = null;
-                trouble = refused.Message;
+                trouble = CoreCompat.Reason(strings!, error);
             }
         }
-        catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
             // The link says so itself when the core is gone; a slow answer is asked for again.
         }
@@ -493,9 +494,9 @@ public sealed partial class OverviewPage : Page
         {
             await core.AskAsync(Overview.CommandFor(press), patience: PressPatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = error.Message;
+            problem = CoreCompat.Describe(strings!, error);
         }
         // The page keeps saying "connecting" until it knows what came of it.
         await RefreshAsync();
@@ -577,9 +578,9 @@ public sealed partial class OverviewPage : Page
             // A running engine restarts on a new routing mode.
             await core.AskAsync(command, args, patience: PressPatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = error.Message;
+            problem = CoreCompat.Describe(strings!, error);
         }
         changing = false;
         // The state as it is after this, whether the core took the change or not.

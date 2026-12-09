@@ -77,6 +77,45 @@ public sealed class AppSession : IDisposable
         return found == IntPtr.Zero ? null : AutomationElement.FromHandle(found);
     }
 
+    /// <summary>What to add to "no window" for the next reader: whether the process is alive and responding, what it has
+    /// used, and every top-level window it owns, visible or not.</summary>
+    private static string Diagnose(Process process)
+    {
+        var text = new System.Text.StringBuilder();
+        try
+        {
+            process.Refresh();
+            text.Append($" (process {process.Id}: HasExited={process.HasExited}");
+            if (!process.HasExited)
+            {
+                text.Append($", Responding={process.Responding}, threads={process.Threads.Count}, TotalProcessorTime={process.TotalProcessorTime}, MainWindowHandle={process.MainWindowHandle}");
+            }
+            text.Append(')');
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            text.Append($" (process state unavailable: {error.Message})");
+        }
+        var windows = new List<string>();
+        EnumWindows(
+            (candidate, _) =>
+            {
+                GetWindowThreadProcessId(candidate, out var owner);
+                if (owner == (uint)process.Id)
+                {
+                    var kind = new System.Text.StringBuilder(256);
+                    GetClassName(candidate, kind, kind.Capacity);
+                    var title = new System.Text.StringBuilder(256);
+                    GetWindowText(candidate, title, title.Capacity);
+                    windows.Add($"0x{candidate.ToInt64():X} class='{kind}' title='{title}' visible={IsWindowVisible(candidate)}");
+                }
+                return true;
+            },
+            IntPtr.Zero);
+        text.Append(windows.Count == 0 ? "; the process owns no top-level window" : "; top-level windows: " + string.Join("; ", windows));
+        return text.ToString();
+    }
+
     private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")]
@@ -133,7 +172,7 @@ public sealed class AppSession : IDisposable
                 }
                 if (DateTime.UtcNow > deadline)
                 {
-                    throw new TimeoutException($"the app showed no window within {StartPatience.TotalSeconds:0} s");
+                    throw new TimeoutException($"the app showed no window within {StartPatience.TotalSeconds:0} s{Diagnose(process)}");
                 }
                 Thread.Sleep(100);
             }

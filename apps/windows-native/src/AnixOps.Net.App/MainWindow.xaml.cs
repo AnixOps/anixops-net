@@ -50,6 +50,9 @@ public sealed partial class MainWindow : Window
     private Overview? connection;
     private Pending connectionPending;
     private string? connectionFailure;
+    // Why the core's state is not known although it answers: a refusal or an answer this window cannot read (a core of
+    // another version). Stands until the next good answer or until the core changes.
+    private string? connectionProblem;
     private int connectionAsked;
     private bool connectionBusy;
     private bool drawingConnection;
@@ -377,7 +380,13 @@ public sealed partial class MainWindow : Window
             meshAvailable = false;
             meshAttention = false;
         }
-        catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Standing(error))
+        {
+            // An answer of another shape (a core of another version) is no mesh.
+            meshAvailable = false;
+            meshAttention = false;
+        }
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
             // The link says so itself when the core is gone; a slow answer is asked for again.
         }
@@ -399,6 +408,7 @@ public sealed partial class MainWindow : Window
             connectionAsked++;
             connection = null;
             connectionFailure = null;
+            connectionProblem = null;
             ApplySubscriptions([]);
         }
         DrawConnection();
@@ -412,7 +422,7 @@ public sealed partial class MainWindow : Window
     {
         var shown = ConnectionShown();
         ConnectionHeadline.Text = shown.Headline;
-        ConnectionNode.Text = connectionFailure ?? shown.Node;
+        ConnectionNode.Text = connectionFailure ?? connectionProblem ?? shown.Node;
         var on = connectionPending == Pending.Connecting
             || (connectionPending == Pending.Nothing && connection?.State == ConnectionState.Connected);
         ConnectionDotOn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -444,16 +454,30 @@ public sealed partial class MainWindow : Window
             if (mine == connectionAsked && core.Status.State == LinkState.Connected)
             {
                 connection = Overview.Read(answer);
+                connectionProblem = null;
             }
+        }
+        catch (Exception error) when (CoreCompat.Caught(error))
+        {
+            // The link says so itself when the core is gone and a slow answer is asked for again; a refusal or an answer of
+            // another shape stands, and the foot of the sidebar says so in place of the node.
+            if (CoreCompat.Standing(error) && mine == connectionAsked && core.Status.State == LinkState.Connected)
+            {
+                connection = null;
+                connectionProblem = CoreCompat.Describe(strings, error);
+            }
+        }
+        try
+        {
             var listed = Subscriptions.Read(await core.AskAsync(Subscriptions.Command, NoArgs, ConnectionPatience));
             if (mine == connectionAsked && core.Status.State == LinkState.Connected)
             {
                 ApplySubscriptions(listed.Select(sub => sub.Pasted ? strings["proxies.group.pasted"] : sub.Name).ToList());
             }
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            // The link says so itself when the core is gone; a slow answer is asked for again.
+            // The list under the proxies entry stays as it was; the notice of a core of another version says why it may be short.
         }
         finally
         {
@@ -473,6 +497,7 @@ public sealed partial class MainWindow : Window
         var press = ConnectionSwitch.IsOn ? Press.Connect : Press.Disconnect;
         if (!shown.Enabled || press != shown.Press)
         {
+            // The switch goes back to what the core says; when the core's state is not known, the line under it says why.
             DrawConnection();
             return;
         }
@@ -484,15 +509,16 @@ public sealed partial class MainWindow : Window
         {
             await core.AskAsync(Overview.CommandFor(press), patience: PressPatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = error.Message;
+            // Said in the line under the switch, in words: a command an older core does not know is not shown as it came.
+            problem = CoreCompat.Describe(strings, error);
         }
         try
         {
             connection = Overview.Read(await core.AskAsync(Overview.Command, patience: ConnectionPatience));
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
             // Asked again at the next tick.
         }
@@ -541,10 +567,15 @@ public sealed partial class MainWindow : Window
     {
         CoreStatus.Text = status.State switch
         {
-            LinkState.Connected => strings.Format("core.connected", status.CoreVersion ?? ""),
+            LinkState.Connected => CoreCompat.ConnectedText(strings, core.AppVersion, status.CoreVersion),
             LinkState.Unavailable => strings["core.unavailable"],
             _ => strings["core.connecting"],
         };
+        // The core service of another version stays noted at the top of the window until the versions agree.
+        var notice = status.State == LinkState.Connected ? CoreCompat.WindowsNotice(strings, core.AppVersion, status.CoreVersion) : null;
+        CoreMismatch.Title = notice?.Title ?? "";
+        CoreMismatch.Message = notice?.Message ?? "";
+        CoreMismatch.IsOpen = notice is not null;
         CoreConnecting.Visibility = status.State == LinkState.Connecting ? Visibility.Visible : Visibility.Collapsed;
         CoreConnected.Visibility = status.State == LinkState.Connected ? Visibility.Visible : Visibility.Collapsed;
         CoreUnavailable.Visibility = status.State == LinkState.Unavailable ? Visibility.Visible : Visibility.Collapsed;

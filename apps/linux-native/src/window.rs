@@ -361,6 +361,8 @@ struct ShellWidgets {
     paging: Rc<Cell<bool>>,
     /// The line of the status bar under the page.
     status_bar: gtk::Label,
+    /// Over the page while the daemon is of another version than the window; the actions stay available.
+    mismatch: adw::Banner,
 }
 
 /// The names of the two things the page area shows.
@@ -894,9 +896,11 @@ impl Shell {
     fn core_text(&self) -> String {
         match &self.core {
             LinkState::Connecting => self.text("core.connecting").to_owned(),
-            LinkState::Connected { core_version } => {
-                client_strings::format(self.language, "core.connected", &[core_version.as_str()])
-            }
+            LinkState::Connected { core_version } => crate::core_compat::connected_text(
+                self.language,
+                crate::core_compat::APP_VERSION,
+                core_version,
+            ),
             LinkState::Unavailable { .. } => self.text("core.unavailable").to_owned(),
         }
     }
@@ -1533,6 +1537,12 @@ impl SimpleComponent for Shell {
         // The buttons of the rules page are the header bar's while that page is shown.
         content_bar.pack_end(rules.toolbar());
         content_view.add_top_bar(&content_bar);
+        // The daemon of another version than the window: stays until the versions agree (core_compat).
+        let mismatch = adw::Banner::new("");
+        mismatch.set_widget_name("core-mismatch");
+        mismatch.set_use_markup(false);
+        mismatch.set_revealed(false);
+        content_view.add_top_bar(&mismatch);
         content_view.set_content(Some(&stack));
         // The status bar under the page.
         let status_bar = gtk::Label::new(None);
@@ -1608,6 +1618,7 @@ impl SimpleComponent for Shell {
             syncing,
             paging,
             status_bar,
+            mismatch,
         };
         // The settings window goes with the main window.
         window.connect_close_request({
@@ -1895,7 +1906,7 @@ impl SimpleComponent for Shell {
             }
             Show::Overview(Err(problem)) => {
                 self.overview = None;
-                self.trouble = Some(problem);
+                self.trouble = Some(crate::core_compat::describe(self.language, &problem));
             }
             // An answer that comes after the daemon went away, or while a change is out (it was asked before
             // the change took), says nothing about now.
@@ -1956,7 +1967,9 @@ impl SimpleComponent for Shell {
             Show::NetworkDone(answer) => {
                 self.network_busy = false;
                 self.network_epoch += 1;
-                self.network_failure = answer.err();
+                self.network_failure = answer
+                    .err()
+                    .map(|problem| crate::core_compat::describe(self.language, &problem));
                 self.send_waiting_network(&sender);
                 // The state as it is after this, whether the daemon took the change or not.
                 self.refresh(&sender);
@@ -1969,7 +1982,9 @@ impl SimpleComponent for Shell {
             }
             Show::Pressed(answer) => {
                 self.pending = Pending::Nothing;
-                self.failure = answer.err();
+                self.failure = answer
+                    .err()
+                    .map(|problem| crate::core_compat::describe(self.language, &problem));
                 self.send_waiting_network(&sender);
                 // Ask again at once, not at the next tick.
                 self.refresh(&sender);
@@ -2287,6 +2302,21 @@ impl SimpleComponent for Shell {
             widgets.extensions.refresh();
         }
         widgets.core.set_label(&self.core_text());
+        let notice = match &self.core {
+            LinkState::Connected { core_version } => crate::core_compat::notice(
+                self.language,
+                crate::core_compat::APP_VERSION,
+                core_version,
+            ),
+            _ => None,
+        };
+        widgets.mismatch.set_title(
+            &notice
+                .as_ref()
+                .map(|notice| notice.text())
+                .unwrap_or_default(),
+        );
+        widgets.mismatch.set_revealed(notice.is_some());
         widgets.settings.set_core(match &self.core {
             LinkState::Connected { core_version } => Some(core_version.as_str()),
             _ => None,

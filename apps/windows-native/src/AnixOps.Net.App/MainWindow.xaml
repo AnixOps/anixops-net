@@ -13,6 +13,7 @@
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -38,9 +39,20 @@
             </StackPanel>
         </Grid>
 
+        <!-- The core service is of another version than this window: stays until the versions agree (CoreCompat). The
+             actions stay available, an older core may still do part of them. -->
+        <InfoBar
+            x:Name="CoreMismatch"
+            Grid.Row="1"
+            Margin="16,8,16,0"
+            AutomationProperties.AutomationId="Shell.CoreMismatch"
+            IsClosable="False"
+            IsOpen="False"
+            Severity="Warning" />
+
         <NavigationView
             x:Name="Navigation"
-            Grid.Row="1"
+            Grid.Row="2"
             ui:UiGeometry.Chrome="True"
             AutomationProperties.AutomationId="Navigation"
             CompactModeThresholdWidth="560"
@@ -129,7 +141,7 @@
         <!-- The status bar: whether the core service answers. One dot per state, so each keeps its theme colour. -->
         <Grid
             x:Name="StatusBar"
-            Grid.Row="2"
+            Grid.Row="3"
             ColumnSpacing="8"
             Style="{StaticResource MacStatusBarStyle}">
             <Grid.ColumnDefinitions>
