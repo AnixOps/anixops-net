@@ -383,6 +383,66 @@ pub fn same_routes<T: PartialEq>(left: &[T], right: &[T]) -> bool {
     left.iter().all(|route| right.contains(route)) && right.iter().all(|route| left.contains(route))
 }
 
+/// The ids of the networks a `mesh_status` answer lists (`networks[]`) other than the one it describes, to be asked for
+/// one by one: `self` belongs to the network the answer is about, so the others' own addresses need their own answer.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn other_network_ids(status: &Value) -> Vec<String> {
+    let shown = status
+        .get("network")
+        .and_then(|network| network.get("id"))
+        .and_then(Value::as_str);
+    status
+        .get("networks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|network| network.get("id").and_then(Value::as_str))
+        .filter(|id| Some(*id) != shown)
+        .map(str::to_string)
+        .collect()
+}
+
+/// The mesh's own virtual addresses with their prefix lengths (`self.address`, `self.addressV6`, written
+/// `address/length`) of the networks the answers describe, for the adapter to carry (Windows answers a ping to them
+/// itself and sources the mesh's traffic from them). Only joined networks count (`network.state` `joined` or
+/// `partial`); an address without a prefix length, or that does not read, is left out. Sorted and without repeats, so
+/// that the same set always reads the same.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
+    let mut found: Vec<(IpAddr, u8)> = Vec::new();
+    for status in statuses {
+        let state = status
+            .get("network")
+            .and_then(|network| network.get("state"))
+            .and_then(Value::as_str);
+        if !matches!(state, Some("joined" | "partial")) {
+            continue;
+        }
+        for key in ["address", "addressV6"] {
+            let Some(text) = status
+                .get("self")
+                .and_then(|own| own.get(key))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            let Some((address, length)) = text.trim().split_once('/') else {
+                continue;
+            };
+            if let (Ok(address), Ok(length)) = (
+                address.trim().parse::<IpAddr>(),
+                length.trim().parse::<u8>(),
+            ) {
+                if !found.contains(&(address, length)) {
+                    found.push((address, length));
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 /// What the saved networks say that the supervisor needs, without their secrets.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Joined {
@@ -767,6 +827,47 @@ mod tests {
         assert!(same_routes(&[1, 2, 3], &[3, 1, 2, 2]));
         assert!(!same_routes(&[1, 2], &[1, 2, 3]));
         assert!(same_routes::<u8>(&[], &[]));
+    }
+
+    #[test]
+    fn own_addresses_come_from_joined_networks_only() {
+        let joined = json!({
+            "network": {"id": "a", "state": "joined"},
+            "self": {"address": "10.100.0.187/24", "addressV6": "fd00::5/64"},
+        });
+        let partial = json!({
+            "network": {"id": "b", "state": "partial"},
+            "self": {"address": "10.150.0.5/16"},
+        });
+        let joining = json!({
+            "network": {"id": "c", "state": "joining"},
+            "self": {"address": "10.9.0.1/24"},
+        });
+        let bare = json!({
+            "network": {"id": "d", "state": "joined"},
+            "self": {"address": "10.8.0.1"},
+        });
+        let found = own_addresses(&[joined.clone(), partial, joining, bare, joined]);
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert_eq!(
+            found,
+            vec![
+                (ip("10.100.0.187"), 24),
+                (ip("10.150.0.5"), 16),
+                (ip("fd00::5"), 64),
+            ]
+        );
+        assert!(own_addresses(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_other_networks_are_the_listed_ones_the_answer_is_not_about() {
+        let status = json!({
+            "network": {"id": "a"},
+            "networks": [{"id": "a"}, {"id": "b"}, {"id": "c"}],
+        });
+        assert_eq!(other_network_ids(&status), ["b", "c"]);
+        assert!(other_network_ids(&json!({})).is_empty());
     }
 
     #[test]

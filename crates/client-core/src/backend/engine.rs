@@ -465,6 +465,9 @@ pub struct MeshOnly {
     /// ([`MeshOnly::without_overlaps`], Windows).
     #[cfg(windows)]
     overlaps: OverlapCheck,
+    /// Why the mesh's own addresses could not be put on the adapter, so that it is logged once (Windows).
+    #[cfg(windows)]
+    address_error: Option<(Vec<(std::net::IpAddr, u8)>, String)>,
     /// Why the inbound guard is not in place while the engine runs (Linux), for the page.
     #[cfg(target_os = "linux")]
     guard_failure: Option<String>,
@@ -514,6 +517,7 @@ impl MeshOnly {
             #[cfg(windows)]
             {
                 self.overlaps = OverlapCheck::default();
+                self.address_error = None;
             }
             #[cfg(target_os = "linux")]
             self.overlap_logged.clear();
@@ -993,6 +997,8 @@ impl MeshOnly {
             }
             applied
         };
+        #[cfg(windows)]
+        self.apply_own_addresses(&status);
         // Linux: worked out here, done by the caller with the lock let go.
         #[cfg(target_os = "linux")]
         let (applied, job) = (
@@ -1014,6 +1020,53 @@ impl MeshOnly {
             #[cfg(target_os = "linux")]
             routes: job,
         })
+    }
+
+    /// Puts the mesh's own virtual addresses (with their prefix lengths, of every joined network) on the adapter, so
+    /// that Windows answers a ping to them itself and sources the mesh's traffic from them. The full set is given each
+    /// time and the adapter reconciles it; nothing is done while it is the set the adapter carries. A failure is
+    /// logged once and does not stop the tunnel.
+    #[cfg(windows)]
+    fn apply_own_addresses(&mut self, status: &serde_json::Value) {
+        let Some(running) = self.running_tunnel() else {
+            return;
+        };
+        let mut statuses = vec![status.clone()];
+        for id in super::mesh_only::other_network_ids(status) {
+            let request = json!({ "cmd": "mesh_status", "network": id });
+            let Ok(request) = serde_json::to_vec(&request) else {
+                continue;
+            };
+            if let Some(other) = running
+                .control_json(&request)
+                .ok()
+                .and_then(|answer| serde_json::from_slice(&answer).ok())
+            {
+                statuses.push(other);
+            }
+        }
+        let wanted = super::mesh_only::own_addresses(&statuses);
+        let Some(tun) = self.tunnel.as_mut() else {
+            return;
+        };
+        if super::mesh_only::same_routes(&tun.extra_addresses(), &wanted) {
+            return;
+        }
+        // A set that failed is not tried again until it changes.
+        if self
+            .address_error
+            .as_ref()
+            .is_some_and(|(failed, _)| *failed == wanted)
+        {
+            return;
+        }
+        match tun.set_extra_addresses(&wanted) {
+            Ok(()) => self.address_error = None,
+            Err(error) => {
+                write_log(&self.log, app_log::Level::Warn, &error);
+                self.address_error = Some((wanted, error));
+            }
+        }
     }
 
     /// Records what writing the rules of `work` (written with [`DnsWork::apply`], the backend let go) came to. Answers

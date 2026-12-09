@@ -244,6 +244,27 @@ impl TunEngine {
             .map_err(|error| format!("the TUN routes could not be applied: {error}"))
     }
 
+    /// Replaces the addresses beyond its own that the adapter carries (the mesh's virtual addresses): what is not in
+    /// `addresses` goes, what stays is not interrupted.
+    pub fn set_extra_addresses(
+        &mut self,
+        addresses: &[(std::net::IpAddr, u8)],
+    ) -> Result<(), String> {
+        self.tun
+            .as_mut()
+            .ok_or_else(|| "the TUN adapter is closed".to_string())?
+            .set_extra_addresses(addresses)
+            .map_err(|error| format!("the mesh addresses could not be put on the adapter: {error}"))
+    }
+
+    /// The addresses beyond its own that the adapter carries now.
+    pub fn extra_addresses(&self) -> Vec<(std::net::IpAddr, u8)> {
+        self.tun
+            .as_ref()
+            .map(|tun| tun.extra_addresses().to_vec())
+            .unwrap_or_default()
+    }
+
     /// The routes the adapter carries now.
     pub fn routes(&self) -> Vec<CaptureRoute> {
         self.tun
