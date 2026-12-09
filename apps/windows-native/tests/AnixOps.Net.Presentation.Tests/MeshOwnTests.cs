@@ -230,16 +230,19 @@ public sealed class MeshOwnTests
     }
 
     [Fact]
-    public void HowTheDeviceRunsIsTheListeningPortsTheForwardingAndTheBackbone()
+    public void HowTheDeviceRunsIsTheListeningPortsTheNatTheForwardingAndTheBackbone()
     {
         foreach (var strings in Languages)
         {
             var running = Own(strings).Running;
-            Assert.Equal(new[] { "listen", "forwarding" }, running.Select(line => line.Key).ToArray());
+            Assert.Equal(new[] { "listen", "nat", "forwarding" }, running.Select(line => line.Key).ToArray());
             Assert.Equal("TCP 11010 · UDP 11010", running[0].Value);
             Assert.True(running[0].Mono);
-            Assert.Equal(strings["mesh.forwarding.on"], running[1].Value);
+            Assert.Equal(strings["mesh.nat"], running[1].Label);
+            Assert.Equal(strings["mesh.nat.cone"], running[1].Value);
             Assert.False(running[1].Mono);
+            Assert.Equal(strings["mesh.forwarding.on"], running[2].Value);
+            Assert.False(running[2].Mono);
         }
         var border = MeshOwn.Read(Parse("""{"self": {"name": "a", "ipForwarding": "not_needed", "backbone": {"state": "partial", "linksUp": 1, "linksTotal": 2}}}"""));
         var lines = MeshOwnShown.From(English, border, null, null)!.Running;
@@ -417,7 +420,10 @@ public sealed class MeshOwnTests
         Assert.Equal("s3cret", network.GetProperty("secret").GetString());
         Assert.Equal("managed", network.GetProperty("kind").GetString());
         Assert.True(network.GetProperty("secure_mode").GetBoolean());
-        Assert.Equal("access", config.GetProperty("node").GetProperty("role").GetString());
+        // A personal computer is a full node: no role is written (the kernel's default applies) and no listening port
+        // (the core adds one when it saves the network); an access node would be refused one.
+        Assert.False(config.GetProperty("node").TryGetProperty("role", out _));
+        Assert.False(config.GetProperty("node").TryGetProperty("listen", out _));
         Assert.Equal("10.0.0.2/24", config.GetProperty("node").GetProperty("address").GetString());
         var peers = config.GetProperty("peers");
         Assert.Equal(2, peers.GetArrayLength());

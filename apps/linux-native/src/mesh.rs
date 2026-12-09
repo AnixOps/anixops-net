@@ -2133,6 +2133,8 @@ pub fn detail_for_member(words: &Words, row: &MemberRow, status: &Status) -> Det
                 words.get("mesh.detail.path_state"),
                 Some(path_state(words, text(found, "pathState").as_deref())),
             ));
+            // Why the traffic goes direct or through a relay: nothing is added for a kernel that does not say.
+            path.extend(direct_facts(words, found));
         }
         let mut delay = DetailFact::new(
             "latency",
@@ -2349,6 +2351,108 @@ pub fn path_state(words: &Words, state: Option<&str>) -> String {
         Some("fallback") => words.get("mesh.mark.fallback"),
         Some("first_hop_only") => words.get("mesh.mark.first_hop_only"),
         _ => words.get("mesh.path_state.auto"),
+    }
+}
+
+/// What the snapshot says of this device's attempt to reach a member directly (`members[].direct`, kernel 0.5 and
+/// later): the state, why it stands there, the failures in a row and how a direct link was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Direct {
+    /// `connected`, `trying`, `backoff`, `disabled` or `not_attempted`.
+    pub state: String,
+    pub reason: Option<String>,
+    /// The failures in a row; 0 when the snapshot gives none.
+    pub failures: i64,
+    /// `listener` or `punch` once connected.
+    pub method: Option<String>,
+}
+
+/// The reasons that have a sentence. Any other one (`all_candidates_failed`, `rpc_failed`, `connection_ended`) says
+/// nothing a person can act on, so the line is left out.
+const DIRECT_REASONS: [&str; 6] = [
+    "peer_disable_p2p",
+    "symmetric_nat",
+    "punch_failed",
+    "no_candidates",
+    "nat_unknown",
+    "on_demand_idle",
+];
+
+impl Direct {
+    /// Reads the `direct` object of a member; `None` when the member has none (an older kernel, or a member not
+    /// recorded yet) or it has no state.
+    pub fn read(member_value: &Value) -> Option<Self> {
+        let direct = member(member_value, "direct").filter(|direct| direct.is_object())?;
+        Some(Self {
+            state: text(direct, "state")?,
+            reason: text(direct, "reason"),
+            failures: int(direct, "failures").unwrap_or(0).max(0),
+            method: text(direct, "method"),
+        })
+    }
+
+    /// The state in words, or `None` for a state this version does not know.
+    pub fn state_text(&self, words: &Words) -> Option<String> {
+        Some(match self.state.as_str() {
+            "connected" => match self.method.as_deref() {
+                Some("listener") => words.get("mesh.direct.connected_listener"),
+                Some("punch") => words.get("mesh.direct.connected_punch"),
+                _ => words.get("mesh.direct.connected"),
+            },
+            "trying" => words.get("mesh.direct.trying"),
+            "backoff" if self.failures > 0 => {
+                words.fmt("mesh.direct.backoff", &[&self.failures.to_string()])
+            }
+            "backoff" => words.get("mesh.direct.backoff_wait"),
+            "disabled" => words.get("mesh.direct.disabled"),
+            "not_attempted" => words.get("mesh.direct.not_attempted"),
+            _ => return None,
+        })
+    }
+
+    /// The reason in words, or `None` when there is none to show: a state that is not waiting or refused, or a
+    /// reason without a sentence.
+    pub fn reason_text(&self, words: &Words) -> Option<String> {
+        let reason = self.reason.as_deref()?;
+        (matches!(
+            self.state.as_str(),
+            "backoff" | "disabled" | "not_attempted"
+        ) && DIRECT_REASONS.contains(&reason))
+        .then(|| words.get(&format!("mesh.direct.reason.{reason}")))
+    }
+}
+
+/// The lines of a member's pane for `members[].direct`: the state, then the reason when there is one. Empty when
+/// the member has no `direct`, so that an older kernel shows nothing.
+pub fn direct_facts(words: &Words, member_value: &Value) -> Vec<DetailFact> {
+    let Some(direct) = Direct::read(member_value) else {
+        return Vec::new();
+    };
+    let Some(state) = direct.state_text(words) else {
+        return Vec::new();
+    };
+    let mut facts = vec![DetailFact::new(
+        "direct",
+        words.get("mesh.direct"),
+        Some(state),
+    )];
+    if let Some(reason) = direct.reason_text(words) {
+        facts.push(DetailFact::new(
+            "direct_reason",
+            words.get("mesh.direct.reason"),
+            Some(reason),
+        ));
+    }
+    facts
+}
+
+/// This device's NAT type in words (`self.nat.type`), or `None` for none or an unknown one.
+pub fn nat_text(words: &Words, kind: Option<&str>) -> Option<String> {
+    match kind {
+        Some(kind @ ("open" | "cone" | "symmetric" | "unknown")) => {
+            Some(words.get(&format!("mesh.nat.{kind}")))
+        }
+        _ => None,
     }
 }
 
@@ -3679,7 +3783,10 @@ mod tests {
             "mesh.detail.subnet",
             "mesh.detail.subnets",
             "mesh.detail.vms",
+            "mesh.direct",
+            "mesh.direct.reason",
             "mesh.host_group.backup",
+            "mesh.nat",
             "mesh.kind.host_group_count",
             "mesh.mark.local_overlap",
             "mesh.mark.multi_source",
@@ -4192,6 +4299,253 @@ mod tests {
             .flat_map(|section| section.facts.iter())
             .find(|fact| fact.key == key)
             .unwrap_or_else(|| panic!("a {key} line"))
+    }
+
+    fn direct_of(object: Value) -> Direct {
+        Direct::read(&json!({ "id": "m-1", "direct": object })).expect("a direct object")
+    }
+
+    #[test]
+    fn a_direct_object_is_read_with_its_state_reason_failures_and_method() {
+        assert_eq!(
+            direct_of(
+                json!({"state": "backoff", "reason": "punch_failed", "failures": 3, "method": null})
+            ),
+            Direct {
+                state: "backoff".into(),
+                reason: Some("punch_failed".into()),
+                failures: 3,
+                method: None,
+            }
+        );
+        assert_eq!(
+            direct_of(
+                json!({"state": "connected", "reason": null, "failures": 0, "method": "punch"})
+            )
+            .method,
+            Some("punch".into())
+        );
+        // A failure count that is missing or below zero reads as none.
+        assert_eq!(direct_of(json!({"state": "trying"})).failures, 0);
+        assert_eq!(
+            direct_of(json!({"state": "backoff", "failures": -4})).failures,
+            0
+        );
+    }
+
+    #[test]
+    fn nothing_is_shown_when_the_kernel_does_not_say_or_says_something_unknown() {
+        let words = Words(Language::English);
+        // An older kernel: no `direct` at all.
+        let older = json!({"id": "m-1", "name": "a", "connection": "relay"});
+        assert_eq!(Direct::read(&older), None);
+        assert!(direct_facts(&words, &older).is_empty());
+        // Not an object, no state, or a state of a later version: no line, and no error.
+        for direct in [
+            json!(null),
+            json!(3),
+            json!("x"),
+            json!({}),
+            json!({"state": ""}),
+            json!({"state": "paused"}),
+        ] {
+            assert!(
+                direct_facts(&words, &json!({"id": "m-1", "direct": direct})).is_empty(),
+                "{direct}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_state_has_a_sentence_in_every_language() {
+        let direct = |state: &str, method: Option<&str>, failures: i64| Direct {
+            state: state.into(),
+            reason: None,
+            failures,
+            method: method.map(str::to_owned),
+        };
+        for language in Language::ALL {
+            let words = Words(language);
+            let said = |direct: &Direct, id: &str| {
+                assert_eq!(direct.state_text(&words), Some(words.get(id)), "{id}");
+            };
+            said(&direct("connected", None, 0), "mesh.direct.connected");
+            said(
+                &direct("connected", Some("other"), 0),
+                "mesh.direct.connected",
+            );
+            said(
+                &direct("connected", Some("listener"), 0),
+                "mesh.direct.connected_listener",
+            );
+            said(
+                &direct("connected", Some("punch"), 0),
+                "mesh.direct.connected_punch",
+            );
+            said(&direct("trying", None, 0), "mesh.direct.trying");
+            said(&direct("disabled", None, 0), "mesh.direct.disabled");
+            said(
+                &direct("not_attempted", None, 0),
+                "mesh.direct.not_attempted",
+            );
+            said(&direct("backoff", None, 0), "mesh.direct.backoff_wait");
+            assert_eq!(
+                direct("backoff", None, 3).state_text(&words),
+                Some(words.fmt("mesh.direct.backoff", &["3"]))
+            );
+        }
+        let english = Words(Language::English);
+        assert_eq!(
+            direct("backoff", None, 3).state_text(&english).as_deref(),
+            Some("Waiting to retry (failure 3)")
+        );
+        assert_eq!(
+            direct("backoff", None, 3)
+                .state_text(&Words(Language::Chinese))
+                .as_deref(),
+            Some("等待重试（第 3 次失败）")
+        );
+        assert_eq!(
+            direct("backoff", None, 3)
+                .state_text(&Words(Language::TraditionalChinese))
+                .as_deref(),
+            Some("等待重試（第 3 次失敗）")
+        );
+        assert_eq!(direct("paused", None, 0).state_text(&english), None);
+    }
+
+    #[test]
+    fn the_reasons_are_said_only_where_they_explain_why_there_is_no_direct_link() {
+        let english = Words(Language::English);
+        let with = |state: &str, reason: &str| Direct {
+            state: state.into(),
+            reason: Some(reason.into()),
+            failures: 1,
+            method: None,
+        };
+        for language in Language::ALL {
+            let words = Words(language);
+            for (state, reason) in [
+                ("disabled", "peer_disable_p2p"),
+                ("disabled", "symmetric_nat"),
+                ("backoff", "punch_failed"),
+                ("backoff", "no_candidates"),
+                ("backoff", "nat_unknown"),
+                ("not_attempted", "on_demand_idle"),
+            ] {
+                assert_eq!(
+                    with(state, reason).reason_text(&words),
+                    Some(words.get(&format!("mesh.direct.reason.{reason}")))
+                );
+            }
+        }
+        assert_eq!(
+            with("disabled", "peer_disable_p2p")
+                .reason_text(&english)
+                .as_deref(),
+            Some("The member does not accept direct connections")
+        );
+        assert_eq!(
+            with("disabled", "symmetric_nat")
+                .reason_text(&Words(Language::Chinese))
+                .as_deref(),
+            Some("双方都在对称 NAT 后")
+        );
+        // A reason without a sentence, and a reason on a state that has nothing to explain, are left out.
+        assert_eq!(
+            with("backoff", "all_candidates_failed").reason_text(&english),
+            None
+        );
+        assert_eq!(
+            with("connected", "punch_failed").reason_text(&english),
+            None
+        );
+        assert_eq!(with("trying", "no_candidates").reason_text(&english), None);
+    }
+
+    #[test]
+    fn the_pane_of_a_member_gets_the_direct_line_and_its_reason() {
+        let words = Words(Language::English);
+        let waiting = direct_facts(
+            &words,
+            &json!({"direct": {"state": "backoff", "reason": "punch_failed", "failures": 2, "method": null}}),
+        );
+        let keys: Vec<&str> = waiting.iter().map(|fact| fact.key).collect();
+        assert_eq!(keys, ["direct", "direct_reason"]);
+        assert_eq!(waiting[0].label, "Direct connection");
+        assert_eq!(
+            waiting[0].value.as_deref(),
+            Some("Waiting to retry (failure 2)")
+        );
+        assert_eq!(waiting[1].label, "Reason");
+        assert_eq!(waiting[1].value.as_deref(), Some("Hole punching failed"));
+        let connected = direct_facts(
+            &words,
+            &json!({"direct": {"state": "connected", "method": "listener"}}),
+        );
+        assert_eq!(connected.len(), 1);
+        assert_eq!(
+            connected[0].value.as_deref(),
+            Some("Connected directly (listening port)")
+        );
+    }
+
+    #[test]
+    fn the_demo_pane_of_a_relayed_member_says_why_it_is_not_direct() {
+        let snapshot = demo::status(Language::English, None);
+        let status = Status::read(&snapshot);
+        let members = Members::read(&json!({
+            "groupBy": "none",
+            "groups": [{ "key": null, "count": 1, "open": true, "rows": [{
+                "id": "m-2", "name": "ams-gw", "role": "gateway", "state": "online",
+                "connection": "relay", "hops": 1, "transport": "udp", "latencyMs": 24, "tone": "fast",
+            }] }],
+        }));
+        let row = members.groups[0].rows[0].clone();
+        let detail = detail_for_member(&Words(Language::English), &row, &status);
+        let path = detail
+            .sections
+            .iter()
+            .find(|section| section.key == "path")
+            .expect("the path section");
+        let keys: Vec<&str> = path.facts.iter().map(|fact| fact.key).collect();
+        assert_eq!(
+            keys,
+            [
+                "connection",
+                "path_state",
+                "direct",
+                "direct_reason",
+                "latency"
+            ]
+        );
+        assert_eq!(
+            fact(&detail, "direct").value.as_deref(),
+            Some("Waiting to retry (failure 2)")
+        );
+    }
+
+    #[test]
+    fn the_nat_type_is_named_and_an_unknown_one_is_left_out() {
+        for language in Language::ALL {
+            let words = Words(language);
+            for kind in ["open", "cone", "symmetric", "unknown"] {
+                assert_eq!(
+                    nat_text(&words, Some(kind)),
+                    Some(words.get(&format!("mesh.nat.{kind}")))
+                );
+            }
+        }
+        assert_eq!(
+            nat_text(&Words(Language::English), Some("open")).as_deref(),
+            Some("Public")
+        );
+        assert_eq!(
+            nat_text(&Words(Language::Chinese), Some("cone")).as_deref(),
+            Some("锥形")
+        );
+        assert_eq!(nat_text(&Words(Language::English), Some("double")), None);
+        assert_eq!(nat_text(&Words(Language::English), None), None);
     }
 
     #[test]

@@ -111,7 +111,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
 
     /// <summary>
     /// The configuration <c>save_mesh_network</c> takes, with the secret; null while <see cref="Problem"/> is not null. A
-    /// phone and a personal computer are access nodes: the address is the network's to give unless one is written.
+    /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies (full), and the core adds the listening port when the network is saved (members then reach it directly, not through a relay). The address is always written.
     /// </summary>
     public JsonElement? Config()
     {
@@ -126,7 +126,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
             ["kind"] = standard ? "legacy" : "managed",
             ["secure_mode"] = !standard,
         };
-        var node = new JsonObject { ["role"] = "access" };
+        var node = new JsonObject();
         node["address"] = Address.Trim();
         var peers = new JsonArray();
         foreach (var line in PeerLines)

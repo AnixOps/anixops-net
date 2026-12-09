@@ -146,6 +146,8 @@ pub struct Own {
     pub listen: Vec<Listen>,
     pub ip_forwarding: Option<String>,
     pub backbone: Option<Backbone>,
+    /// `self.nat.type` (kernel 0.5 and later): `open`, `cone`, `symmetric` or `unknown`.
+    pub nat_type: Option<String>,
 }
 
 fn flag(value: &Value, name: &str) -> Option<bool> {
@@ -213,6 +215,7 @@ impl Own {
             listen,
             ip_forwarding: text(own, "ipForwarding"),
             backbone,
+            nat_type: member(own, "nat").and_then(|nat| text(nat, "type")),
         })
     }
 }
@@ -223,7 +226,7 @@ impl Own {
 /// A line of a key and a value on the page of this device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnLine {
-    /// Names the line for the page (`name`, `domain`, `address`, `listen`, `forwarding`, `backbone`).
+    /// Names the line for the page (`name`, `domain`, `address`, `listen`, `nat`, `forwarding`, `backbone`).
     pub key: &'static str,
     pub label: String,
     pub value: String,
@@ -479,6 +482,15 @@ pub fn own_shown(
             copy: None,
         });
     }
+    if let Some(nat) = mesh::nat_text(words, own.nat_type.as_deref()) {
+        running.push(OwnLine {
+            key: "nat",
+            label: words.get("mesh.nat"),
+            value: nat,
+            mono: false,
+            copy: None,
+        });
+    }
     if let Some(forwarding) = ip_forwarding(words, own.ip_forwarding.as_deref()) {
         running.push(OwnLine {
             key: "forwarding",
@@ -688,17 +700,17 @@ impl NetworkForm {
     }
 
     /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
-    /// personal computer is an access node; the address is always written, as the kernel assigns none to a network of
-    /// one's own.
+    /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies
+    /// (a full node; an access node is refused a listening port), and the core adds the default listening port when
+    /// the network is saved. The address is always written, as the kernel assigns none to a network of one's own.
     pub fn config(&self) -> Option<Value> {
         if self.problem().is_some() {
             return None;
         }
         let standard = self.standard?;
         let mut node = Map::new();
-        node.insert("role".into(), json!("access"));
         node.insert("address".into(), json!(self.address.trim()));
-        // Empty keeps the core's default: nothing is sent.
+        // Empty keeps the core's default (it picks the port when it saves): nothing is sent.
         if let Some(port) = self.listen_port() {
             node.insert(
                 "listen".into(),
@@ -1597,14 +1609,41 @@ mod tests {
     }
 
     #[test]
-    fn how_it_runs_is_the_ports_the_forwarding_and_the_backbone() {
+    fn the_nat_type_is_a_line_of_how_it_runs_only_when_the_kernel_gives_it() {
+        let mut status = demo(None);
+        let shown = |status: &Value| {
+            own_shown(
+                &words(Language::English),
+                Own::read(status).as_ref(),
+                None,
+                None,
+            )
+            .unwrap()
+        };
+        assert!(shown(&status).running.iter().any(|line| line.key == "nat"));
+        // An older kernel gives no `nat`, and a type of a later version is not shown: no line either way.
+        status["self"].as_object_mut().unwrap().remove("nat");
+        assert!(!shown(&status).running.iter().any(|line| line.key == "nat"));
+        status["self"]["nat"] = json!({"type": "double"});
+        assert!(!shown(&status).running.iter().any(|line| line.key == "nat"));
+        status["self"]["nat"] = json!({"type": "symmetric"});
+        let own = shown(&status);
+        let line = own.running.iter().find(|line| line.key == "nat").unwrap();
+        assert_eq!(line.label, "NAT type");
+        assert_eq!(line.value, "Symmetric");
+    }
+
+    #[test]
+    fn how_it_runs_is_the_ports_the_nat_the_forwarding_and_the_backbone() {
         let own = shown_for(Language::English, None);
         let keys: Vec<&str> = own.running.iter().map(|line| line.key).collect();
-        assert_eq!(keys, ["listen", "forwarding"]);
+        assert_eq!(keys, ["listen", "nat", "forwarding"]);
         assert_eq!(own.running[0].value, "TCP 11010 · UDP 11010");
         assert!(own.running[0].mono);
+        assert_eq!(own.running[1].value, "Cone");
+        assert!(!own.running[1].mono);
         assert_eq!(
-            own.running[1].value,
+            own.running[2].value,
             words(Language::English).get("mesh.forwarding.on")
         );
         let mut status = demo(None);
@@ -1987,10 +2026,7 @@ mod tests {
         assert_eq!(config["network"]["secret"], "s3cret");
         assert_eq!(config["network"]["kind"], "managed");
         assert_eq!(config["network"]["secure_mode"], true);
-        assert_eq!(
-            config["node"],
-            json!({"role": "access", "address": "10.0.0.5/24"})
-        );
+        assert_eq!(config["node"], json!({"address": "10.0.0.5/24"}));
         assert_eq!(
             config["peers"],
             json!([
