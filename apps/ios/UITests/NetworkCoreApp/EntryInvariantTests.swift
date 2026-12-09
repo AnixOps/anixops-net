@@ -101,20 +101,10 @@ final class EntryInvariantTests: XCTestCase {
     func testPhoneMeshCustomPathViewportPassesAccessibilityAudit() throws {
         // The registered exemptions (docs/ui-ux.md) are bound to proofs taken in this same run, before the audit.
         let proofs = try measureProofs(forPage: Self.customPathsViewport)
-        // The page header (status and notices) is audited by the policy viewport; this audit leaves it out (user decision
-        // 2026-12-09 19:52 London, docs/ui-ux.md).
-        let app = try launchMeshPathsDemo(extraArguments: Self.auditSkipsHeader)
+        let app = try launchMeshPathsDemo()
         defer { app.terminate() }
-        // Without the header the page is about 50 rows shorter and the custom paths sit near its top, so the audit does
-        // not centre them: the press-and-hold drags of the centring left the list at a small offset with the
-        // `.searchable` field caught half collapsed (frame height 9.5, "Hit area is too small", job 148627224856), a
-        // position artifact of the shortened page and not an app defect. The list is flung back to its top instead, so
-        // the search field is fully expanded, and a row is revealed (not centred) only if it is not in the window yet.
-        // Only existence checks run before the audit (#538); no debugDescription snapshots.
-        app.swipeDown()
-        app.swipeDown()
-        _ = revealMeshRow("mesh-custom-path-p-1", in: app)
-        _ = revealMeshRow("mesh-path-add", in: app)
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
+        _ = revealMeshRow("mesh-path-add", in: app, centred: true)
         try audit(app, named: Self.customPathsViewport, proofs: proofs)
     }
 
@@ -123,7 +113,9 @@ final class EntryInvariantTests: XCTestCase {
         // the text's (user decision card 2026-12-08 19:55 London). The audit launch below stays without it.
         let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet,
                                        extraArguments: ["-AnixOpsProofNoMinHeight", "YES"])
-        // The page under the sheet also leaves out its header (see the custom paths viewport audit).
+        // The page under the sheet leaves out its header: the policy and custom paths viewport audits cover it. A header-less
+        // custom paths page left the search field resting at 9.7 pt high ("Hit area is too small", jobs 148627224856,
+        // 148656052175), so that audit keeps the header; here the page is under the sheet.
         let app = try launchMeshPathsDemo(extraArguments: Self.auditSkipsHeader)
         defer { app.terminate() }
         openAddPathSheet(app)
@@ -334,7 +326,7 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
-    /// Launch flag of the custom paths viewport and add path sheet audits: the page header is left out (DEBUG, iOS).
+    /// Launch flag of the add path sheet audit: the page under the sheet leaves out its header (DEBUG, iOS).
     private static let auditSkipsHeader = ["-AnixOpsAuditSkipMeshHeader", "YES"]
 
     private static let policyViewport = "Mesh policy viewport"
@@ -384,9 +376,14 @@ final class EntryInvariantTests: XCTestCase {
                      mayBeAbsent: [.dynamicType]),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
                      mayBeAbsent: [.dynamicType]),
-        // The page header (`mesh-region-status-text`, `mesh-notice-text`) is audited by the policy viewport only: the
-        // custom paths viewport and add path sheet audits launch with `-AnixOpsAuditSkipMeshHeader YES` (user decision
-        // 2026-12-09 19:52 London), so they have no registrations for it.
+        // The custom paths viewport audit sometimes sees the page scrolled back up (main ff9f06c, run 48022505702,
+        // job 147335112590: mesh-paths-header at y=770, region status text at y=289 inside the viewport), so these two
+        // texts of the policy section can enter that viewport. Per the user's general rule of 2026-12-07 15:54 London
+        // they are registered there as may-be-absent, with the same-run AX3 proof.
+        Registration(page: customPathsViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。",
+                     mayBeAbsent: [.dynamicType]),
+        Registration(page: customPathsViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
+                     mayBeAbsent: [.dynamicType]),
         // The add path sheet's bottom 保存 button (`BrandButtonStyle`, `.headline` text style, scales): the same false
         // positive; job 147704578576 (net #590) reported it, four other recent runs did not. Per the user's general
         // rule of 2026-12-07 15:54 London it is registered as may-be-absent, with the same-run AX3 proof.

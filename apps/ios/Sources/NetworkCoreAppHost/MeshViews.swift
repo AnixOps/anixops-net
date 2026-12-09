@@ -396,8 +396,8 @@ struct MeshPage: View {
     }
 
     /// Test-only (DEBUG builds, iOS): `-AnixOpsAuditSkipMeshHeader YES` leaves out the page's status and notice sections, so
-    /// the custom paths viewport and add path sheet audits do not audit the header again; the policy viewport audit
-    /// covers it (the header stays in the accessibility tree when scrolled away). It keeps the audit inside the system's
+    /// the add path sheet audit does not audit the page under the sheet's header again; the policy viewport and custom
+    /// paths viewport audits cover it. It keeps the audit inside the system's
     /// ~15 s deadline (user decision 2026-12-09 19:52 London, docs/ui-ux.md). Always false in release builds.
     private static var auditSkipsHeader: Bool {
         #if DEBUG && os(iOS)
