@@ -634,6 +634,16 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
     if subnet.get("localOverlap").and_then(Value::as_bool) == Some(true) {
         marks.push("local_overlap");
     }
+    // Kept local because another program's route (Tailscale and the like) covers it: not this device's own
+    // network, so it has a mark of its own. Only a subnet that is not routed into the mesh.
+    let source = overlap_source(subnet);
+    if route == "local"
+        && source
+            .as_ref()
+            .is_some_and(|source| source["kind"] == json!("route"))
+    {
+        marks.push("foreign_overlap");
+    }
     if state == "refused" {
         marks.push("refused");
     }
@@ -671,7 +681,7 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
     } else {
         Vec::new()
     };
-    json!({
+    let mut row = json!({
         "cidr": cidr,
         "display": subnet_display(subnet),
         "kind": kind,
@@ -690,7 +700,31 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
         "route": route,
         "overlaps": overlaps,
         "marks": marks,
-    })
+    });
+    // Only when the kernel names a source (`subnets[].overlapSource`, kernel 0.5 on Windows): the other
+    // platforms' rows stay as they were.
+    if let Some(source) = source {
+        row["overlapSource"] = source;
+    }
+    row
+}
+
+/// Where a subnet kept local overlaps something of this device: `{ kind, interface, prefix }`, `kind` being
+/// `interface_address` (a network of another interface's address) or `route` (a route another interface
+/// carries, another mesh program's). `None` without a source, or without a name for the interface or the
+/// network (the sentence needs both).
+fn overlap_source(subnet: &Value) -> Option<Value> {
+    let source = subnet
+        .get("overlapSource")
+        .filter(|source| source.is_object())?;
+    let interface = opt_text(source, "interface")?;
+    let prefix = opt_text(source, "prefix")?;
+    let kind = match opt_text(source, "kind") {
+        Some("route") => "route",
+        // An unknown kind is told as a network of the interface: the words stay true.
+        _ => "interface_address",
+    };
+    Some(json!({ "kind": kind, "interface": interface, "prefix": prefix }))
 }
 
 /// Whether a subnet row matches a lower-cased query: the subnet, its panel name, an advertiser's name,
@@ -965,14 +999,17 @@ pub fn members(
 
 /// The subnet list. Each row: `{ cidr, display, kind, label, hostGroup, bridge, vms, region, regionName,
 /// advertiser, advertisers: [{ id, name, inUse }], path: [names], latencyMs, tone, state, route,
-/// overlaps, marks }`.
+/// overlaps, marks }`, and `overlapSource` where the kernel names one.
 ///
 /// - `kind` is `lan`, `host_group`, `external` or `summary` (`mesh-ui.md`, 子网类型); `display` is the
 ///   address alone for an external one-address network, else `cidr`; `label` is the panel's name for it.
 /// - `hostGroup` is `{ gateway, hasBackup }` for a host group (`gateway` is `{ id, name }` of the advertiser
 ///   in use, or `null`), whose `vms` list its virtual machines; `bridge` is the `{ id, name }` of the
 ///   advertiser in use an external network is imported through.
-/// - `marks` are `multi_source`, `overlap`, `local_overlap` and `refused`; refused subnets come last.
+/// - `marks` are `multi_source`, `overlap`, `local_overlap`, `foreign_overlap` and `refused`; refused subnets come
+///   last. `foreign_overlap`: kept local because a route of another program's interface (Tailscale and the like)
+///   covers it; `overlapSource` is `{ kind, interface, prefix }` of that route, or of the interface address
+///   network (`kind` `interface_address`) behind `local_overlap`, so that a window can name the adapter.
 ///
 /// `query` matches the subnet, its name, an advertiser's name, or an address inside the subnet.
 pub fn subnets(status: &Value, query: &str) -> Value {
@@ -1543,6 +1580,45 @@ pub fn entry(status: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_subnet_kept_local_for_another_programs_route_names_it() {
+        let status = json!({
+            "subnets": [
+                {
+                    "cidr": "100.64.5.0/24", "route": "local", "overlaps": true, "localOverlap": false,
+                    "overlapSource": {"kind": "route", "interface": "Tailscale", "prefix": "100.64.0.0/10"},
+                },
+                {
+                    "cidr": "100.65.8.0/24", "route": "local", "overlaps": true, "localOverlap": true,
+                    "overlapSource": {"kind": "interface_address", "interface": "WLAN", "prefix": "100.65.0.0/16"},
+                },
+                {
+                    "cidr": "10.100.0.0/24", "route": "mesh", "overlaps": false, "localOverlap": false,
+                    "overlapSource": null,
+                },
+                // A source without the interface's name cannot be put into a sentence.
+                {
+                    "cidr": "192.168.7.0/24", "route": "local", "overlaps": true, "localOverlap": false,
+                    "overlapSource": {"kind": "route", "prefix": "192.168.0.0/16"},
+                },
+            ],
+        });
+        let rows = subnets(&status, "");
+        let rows = rows["rows"].as_array().unwrap();
+        assert_eq!(rows[0]["marks"], json!(["foreign_overlap"]));
+        assert_eq!(
+            rows[0]["overlapSource"],
+            json!({"kind": "route", "interface": "Tailscale", "prefix": "100.64.0.0/10"})
+        );
+        assert_eq!(rows[1]["marks"], json!(["local_overlap"]));
+        assert_eq!(rows[1]["overlapSource"]["kind"], "interface_address");
+        assert_eq!(rows[1]["overlapSource"]["interface"], "WLAN");
+        assert!(rows[2].get("overlapSource").is_none());
+        assert_eq!(rows[2]["marks"], json!([]));
+        assert!(rows[3].get("overlapSource").is_none());
+        assert_eq!(rows[3]["marks"], json!([]));
+    }
 
     #[test]
     fn region_actions_require_live_capabilities_and_an_active_region() {

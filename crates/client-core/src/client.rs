@@ -936,7 +936,6 @@ impl Client {
         let spawned = thread::Builder::new()
             .name("mesh-host".into())
             .spawn(move || {
-                let mut firewall = MeshFirewallSync::default();
                 loop {
                     // At the service's start, before anything runs on the adapter, and again after a removal that
                     // failed: rules and the connection suffix a crash left, whatever is joined.
@@ -989,6 +988,30 @@ impl Client {
                             }
                         }
                     }
+                    thread::sleep(MESH_ROUTES_POLL);
+                }
+            });
+        if let Err(error) = spawned {
+            self.backend().log(
+                app_log::Level::Error,
+                &format!("mesh only: the supervisor did not start: {error}"),
+            );
+        }
+        // The firewall rules run on a thread of their own: the first update recovers what an earlier run left (about
+        // 45 s on Windows) and every later one waits for removals, so inline in the loop above the routes of a
+        // network joined meanwhile (after another was left) would wait for them. The rules follow what the engines
+        // do (`up`, the listen ports) and do not gate the routes. They were already driven by the polled `up`, not
+        // by the engine's stop, so no ordering with the adapter's removal changes; the service's stop still clears
+        // them after every engine has stopped.
+        let client = self.clone();
+        let spawned = thread::Builder::new()
+            .name("mesh-firewall".into())
+            .spawn(move || {
+                let mut firewall = MeshFirewallSync::default();
+                loop {
+                    if client.mesh_ending.load(Ordering::Acquire) {
+                        return;
+                    }
                     let (up, log_path) = {
                         let backend = client.backend();
                         (backend.mesh_adapter_up(), backend.log_path())
@@ -1001,7 +1024,7 @@ impl Client {
         if let Err(error) = spawned {
             self.backend().log(
                 app_log::Level::Error,
-                &format!("mesh only: the supervisor did not start: {error}"),
+                &format!("mesh only: the firewall supervisor did not start: {error}"),
             );
         }
     }

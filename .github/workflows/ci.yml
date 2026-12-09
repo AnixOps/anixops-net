@@ -1847,6 +1847,16 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
 
+      # 组网 next to another overlay: a second Wintun adapter named "Tailscale" has 100.76.1.2/32 and the route
+      # 100.64.0.0/10. One joined network's range is free (routed to the mesh adapter, exact prefix only), one lies
+      # inside 100.64.0.0/10 (not routed, and the log names the adapter and the route). The other adapter's address and
+      # routes and the default routes are the same while joined and after leaving. A step of its own because it makes
+      # two adapters.
+      - name: Mesh next to another overlay
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshCoexistTests" --logger "console;verbosity=normal"
+
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own
       # because Windows may show its confirmation on the desktop, which the test then answers.
