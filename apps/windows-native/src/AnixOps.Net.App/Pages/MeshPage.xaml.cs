@@ -99,6 +99,7 @@ public sealed partial class MeshPage : Page
     // Why the last press of the join switch did not work, and whether it is still out.
     private string? refusal;
     private bool joinBusy;
+    private bool? pressing;
     private bool settingSwitch;
 
     // Questions are numbered so that an answer overtaken by a newer question is dropped.
@@ -457,6 +458,7 @@ public sealed partial class MeshPage : Page
         }
         var wanted = JoinSwitch.IsOn;
         joinBusy = true;
+        pressing = wanted;
         refusal = null;
         Draw();
         var from = era;
@@ -465,18 +467,36 @@ public sealed partial class MeshPage : Page
         {
             problem = MeshStatus.RefusalCode(await core.AskAsync(MeshStatus.JoinCommand, MeshStatus.JoinArgs(network.Id, wanted), patience: PressPatience));
         }
-        catch (Exception error) when (CoreCompat.Caught(error))
+        catch (Exception error)
         {
-            // A core that does not know the command (or reads it differently) is told apart from a plain failure.
+            // A core that does not know the command (or reads it differently) is told apart from a plain failure. Nothing may
+            // escape an async void, so a timeout or any other failure of the question is said here too.
             problem = MeshFailureCode(error);
         }
         joinBusy = false;
+        pressing = null;
         if (from != era)
         {
             return;
         }
         refusal = problem;
-        await RefreshAsync();
+        try
+        {
+            await RefreshAsync();
+        }
+        catch (Exception)
+        {
+            // The answer to the press stands; the next round of questions brings the status.
+        }
+        if (problem is null && answers?.Status.Network is { } after)
+        {
+            // The core said yes, but its status does not agree: say so instead of letting the switch turn back unexplained.
+            var joined = after.State is "joined" or "joining" or "partial";
+            if (joined != wanted)
+            {
+                refusal = wanted ? "join_unconfirmed" : "leave_unconfirmed";
+            }
+        }
         if (active)
         {
             Draw(force: true);
@@ -732,7 +752,7 @@ public sealed partial class MeshPage : Page
         var ordered = answers is { Subnets: { } listed }
             ? answers with { Subnets = listed with { Rows = subnetSorting.Order(listed.Rows, strings) } }
             : answers;
-        var shown = MeshShown.Show(strings, Link, demo, ordered, unavailable, query, refusal);
+        var shown = MeshShown.Show(strings, Link, demo, ordered, unavailable, query, refusal, joinBusy ? pressing : null);
         var detail = shown.Kind == MeshPageKind.Network ? DetailFor() : null;
         Plan(detail is not null);
         // The list is loading before the first answer and while a network is joined that has no members yet; the skeleton
