@@ -790,7 +790,7 @@ final class ParityGate {
         return nil
     }
 
-    private static let stateWords = ["connected": "已连接", "disconnected": "未连接", "capturing": "抓包中"]
+    private static let stateWords = ["connected": "已连接", "disconnected": "未连接", "capture_off": "抓包未开启"]
 
     private func waitFor(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

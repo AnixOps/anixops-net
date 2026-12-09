@@ -6627,7 +6627,7 @@
       "ack": {
        "type": "watch",
        "target": "requests.capture_status",
-       "expect_after": "capturing"
+       "expect_after": "capture_off"
       },
       "route": "activity",
       "mode": "debug",

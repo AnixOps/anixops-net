@@ -250,7 +250,7 @@ struct CaptureRequestsView: View {
             Text(summary)
                 .monospacedDigit()
                 .accessibilityIdentifier("requests.count")
-            if let capture, capture.enabled, tunnel.viewedCapture == nil {
+            if let capture, tunnel.viewedCapture == nil {
                 CaptureStatusLine(status: capture)
             }
             if let decryptionOffText {

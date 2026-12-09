@@ -196,20 +196,24 @@ struct CaptureExportItems: View {
     }
 }
 
-/// The line under the request list's summary while capture is on.
+/// The line under the request list's summary: capture's state, and while it is on, what it holds.
 struct CaptureStatusLine: View {
     let status: PacketCapture.Status
     @Environment(\.brand) private var brand
 
     var body: some View {
         Label {
-            Text("抓包中 · \(status.connections) 个连接 · \(TrafficFormat.bytes(status.usedBytes)) / \(TrafficFormat.bytes(status.maxTotalBytes))")
-                .monospacedDigit()
+            if status.enabled {
+                Text("抓包中 · \(status.connections) 个连接 · \(TrafficFormat.bytes(status.usedBytes)) / \(TrafficFormat.bytes(status.maxTotalBytes))")
+                    .monospacedDigit()
+            } else {
+                Text("抓包未开启")
+            }
         } icon: {
-            Image(systemName: "record.circle")
-                .foregroundStyle(brand.danger)
+            Image(systemName: status.enabled ? "record.circle" : "pause.circle")
+                .foregroundStyle(status.enabled ? brand.danger : brand.text2)
         }
-        // The line is there only while capture is on, so it is the page's visible sign of the capture switch.
+        // The line is the page's visible sign of the capture switch, which sits in a menu.
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("requests.capture_status")
     }
