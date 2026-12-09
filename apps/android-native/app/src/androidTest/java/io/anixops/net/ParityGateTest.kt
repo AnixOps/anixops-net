@@ -20,7 +20,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -170,9 +169,13 @@ class ParityGateTest {
         }
         try {
             interaction.performClick()
-        } catch (failure: Throwable) {
+        } catch (touch: Throwable) {
             // The touch could not be injected (the card is not under a point of the window); the control's own tap handler runs.
-            interaction.performSemanticsAction(SemanticsActions.OnClick)
+            try {
+                interaction.performSemanticsAction(SemanticsActions.OnClick)
+            } catch (action: Throwable) {
+                throw IllegalStateException("neither a touch (${touch.message}) nor the tap action (${action.message}) reached the control".replace("\n", " ").take(900))
+            }
         }
         compose.waitForIdle()
     }
@@ -566,7 +569,7 @@ class ParityGateTest {
                     // The capture's connection line that opens is the held TLS connection to 'localhost' (newer system
                     // connections of the device are listed above it).
                     val wanted = if (target == "requests.connection_line") {
-                        hasTestTag(ROW_ITEM_TAG) and hasAnyDescendant(hasText("localhost", substring = true))
+                        hasTestTag(ROW_ITEM_TAG) and hasText("localhost", substring = true)
                     } else {
                         matcher(target)
                     }

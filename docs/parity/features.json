@@ -6848,7 +6848,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "requests.table"
       ],
@@ -6866,7 +6866,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected",
        "capture"
@@ -7697,7 +7697,7 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "requests.table"
       ],
