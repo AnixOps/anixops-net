@@ -913,6 +913,7 @@ impl Backend {
         if !self.mesh_only.is_running() && !self.engine.carries_mesh() {
             return status;
         }
+        let status = mesh_only::with_overlap_notes(status, &self.mesh_only.overlap_notes());
         let mut issues = self.mesh_only.dns_issues();
         issues.extend(mesh_firewall::issues());
         mesh_only::with_local_issues(status, issues)

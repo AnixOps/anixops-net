@@ -213,6 +213,65 @@ pub fn with_local_issues(mut status: Value, issues: Vec<Value>) -> Value {
     status
 }
 
+/// A route the client did not put on the adapter because another adapter of the machine already has the range (a route
+/// of another mesh program, Tailscale and the like, or the network of another interface's address): the machine's own
+/// networks are never taken into the mesh.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlapNote {
+    /// The route as the engine named it.
+    pub route: String,
+    /// `route` or `interface_address` (mesh-status.md `subnets[].overlapSource`).
+    pub kind: String,
+    /// The other adapter, as Windows names it.
+    pub interface: String,
+    /// The range of the other adapter that the route overlaps.
+    pub prefix: String,
+}
+
+/// The status with `notes` told on the subnets they are about: such a subnet stays on this machine (`route` `local`),
+/// is no longer listed among the tunnel's routes and, when the kernel named no source for it, names the one found
+/// (`overlapSource`). Subnets and routes are compared as networks (host bits cleared). The notes of a range the status
+/// does not list as a subnet (a mesh's own range) are only for the log.
+pub fn with_overlap_notes(mut status: Value, notes: &[OverlapNote]) -> Value {
+    if notes.is_empty() {
+        return status;
+    }
+    let same = |left: &str, right: &str| matches!((normal_route(left), normal_route(right)), (Some(a), Some(b)) if a == b);
+    let note_of = |cidr: &str| notes.iter().find(|note| same(&note.route, cidr));
+    if let Some(subnets) = status.get_mut("subnets").and_then(Value::as_array_mut) {
+        for subnet in subnets {
+            let Some(note) = subnet
+                .get("cidr")
+                .and_then(Value::as_str)
+                .and_then(note_of)
+            else {
+                continue;
+            };
+            subnet["route"] = json!("local");
+            if subnet.get("overlapSource").is_none_or(Value::is_null) {
+                subnet["overlapSource"] = json!({
+                    "kind": note.kind,
+                    "interface": note.interface,
+                    "prefix": note.prefix,
+                });
+                subnet["localOverlap"] = json!(note.kind == "interface_address");
+            }
+        }
+    }
+    if let Some(routes) = status
+        .get_mut("tunnel")
+        .and_then(|tunnel| tunnel.get_mut("routes"))
+        .and_then(Value::as_array_mut)
+    {
+        routes.retain(|route| {
+            route
+                .as_str()
+                .is_none_or(|route| !notes.iter().any(|note| same(&note.route, route)))
+        });
+    }
+    status
+}
+
 /// The kernel's default listen port, for an entry of `node.listen` that names none (`outbound-mesh` `DEFAULT_PORT`).
 pub const DEFAULT_LISTEN_PORT: u16 = 11010;
 
@@ -621,6 +680,48 @@ mod tests {
 
     fn texts(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn a_route_left_off_for_another_adapter_is_told_on_its_subnet() {
+        let status = json!({
+            "subnets": [
+                {"cidr": "100.64.5.0/24", "route": "mesh"},
+                {"cidr": "10.30.0.0/24", "route": "mesh"},
+                {"cidr": "192.168.9.0/24", "route": "local", "localOverlap": false,
+                 "overlapSource": {"kind": "route", "interface": "Kernel", "prefix": "192.168.0.0/16"}},
+            ],
+            "tunnel": {"routes": ["10.100.0.0/24", "100.64.5.0/24", "10.30.0.0/24"]},
+        });
+        let note = |route: &str, kind: &str, interface: &str, prefix: &str| OverlapNote {
+            route: route.into(),
+            kind: kind.into(),
+            interface: interface.into(),
+            prefix: prefix.into(),
+        };
+        let told = with_overlap_notes(
+            status.clone(),
+            &[
+                // Host bits do not matter.
+                note("100.64.5.7/24", "route", "Tailscale", "100.64.0.0/10"),
+                // A mesh's own range is no subnet row: nothing to mark.
+                note("10.100.0.0/24", "interface_address", "WLAN", "10.100.0.0/16"),
+                // The kernel's own source stays.
+                note("192.168.9.0/24", "interface_address", "Ethernet", "192.168.9.0/24"),
+            ],
+        );
+        assert_eq!(told["subnets"][0]["route"], "local");
+        assert_eq!(told["subnets"][0]["localOverlap"], false);
+        assert_eq!(
+            told["subnets"][0]["overlapSource"],
+            json!({"kind": "route", "interface": "Tailscale", "prefix": "100.64.0.0/10"})
+        );
+        assert_eq!(told["subnets"][1], status["subnets"][1]);
+        assert_eq!(told["subnets"][2]["overlapSource"]["interface"], "Kernel");
+        // Neither is among the tunnel's routes any longer; the one not told about stays.
+        assert_eq!(told["tunnel"]["routes"], json!(["10.30.0.0/24"]));
+        // Nothing to tell: the status as it is.
+        assert_eq!(with_overlap_notes(status.clone(), &[]), status);
     }
 
     #[test]

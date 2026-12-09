@@ -28,7 +28,7 @@ public sealed class MeshOnlyTests
     private static NetworkInterface? Adapter() =>
         NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(candidate => candidate.Name == AdapterName);
 
-    private static IPAddress? SourceAddress()
+    internal static IPAddress? SourceAddress()
     {
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         try
@@ -74,7 +74,7 @@ public sealed class MeshOnlyTests
     }
 
     /// <summary>Polls until <paramref name="done"/> is true, without blocking a thread, and fails with <paramref name="failure"/>.</summary>
-    private static async Task PollAsync(Func<Task<bool>> done, Func<string> failure, TimeSpan timeout)
+    internal static async Task PollAsync(Func<Task<bool>> done, Func<string> failure, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (!await done())
@@ -113,7 +113,7 @@ public sealed class MeshOnlyTests
     }
 
     /// <summary>What the service wrote to its log, for the message of a failure.</summary>
-    private static string ReadLog(string directory)
+    internal static string ReadLog(string directory)
     {
         try
         {

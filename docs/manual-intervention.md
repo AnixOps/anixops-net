@@ -17,6 +17,11 @@
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
 - main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 
+## Windows 组网与其他组网软件共存（内核钉版）
+
+- [ ] 本分支用到内核新增的 `engine_embedded::mesh_host`（`claim_own_interface`、`route_conflicts`）与 `subnets[].overlapSource`：内核 PR 合并进内核 `main` 后，把根 `Cargo.toml`（6 处）与 `Cargo.lock`（31 处）里的 `rev` 升到合并提交，CI 才能编译本分支；升级时按 `docs/architecture/mesh-client.md` 的说明对照 `tun.rs` 核对网卡 GUID。
+- [ ] 真机用 Tailscale 实测一次：登录后加入一个网段落在 `100.64.0.0/10` 内的网络，组网页显示「与网卡 Tailscale 的路由 … 重叠，保留本地，未经组网转发」，Tailscale 的连通不受影响，退出网络后其路由与地址不变。
+
 ## 桌面功能对等闸门（docs/release-gate-parity.md）
 
 闸门本身由 GitHub Actions 运行，以下是 CI 做不到、需要维护者决定或确认的事项：

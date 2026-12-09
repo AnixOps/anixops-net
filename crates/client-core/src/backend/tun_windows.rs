@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine_embedded::config::RuntimeConfig;
+use engine_embedded::mesh_host::{claim_own_interface, OwnInterface};
 use engine_embedded::protect::{set_socket_protector, RawSocketHandle};
 use engine_embedded::{EmbeddedRuntime, RuntimeState};
 use platform_windows::tun::{
@@ -105,6 +106,9 @@ pub fn mesh_only_settings() -> WindowsTunSettings {
 pub struct TunEngine {
     runtime: Arc<Mutex<EmbeddedRuntime>>,
     tun: Option<WindowsTun>,
+    /// Tells the mesh engine this adapter is ours, so that the routes the client puts on it are never read back as
+    /// another program's (Tailscale and the like) and withdrawn as an overlap. Dropped with the adapter.
+    own: Option<OwnInterface>,
 }
 
 fn lock(runtime: &Mutex<EmbeddedRuntime>) -> MutexGuard<'_, EmbeddedRuntime> {
@@ -153,6 +157,9 @@ impl TunEngine {
             code: adapter_failure_code(&error),
             message: format!("the TUN adapter could not be created: {error}"),
         })?;
+
+        // Before the engine starts: its first read of the machine's other interfaces must already leave this one out.
+        let own = claim_own_interface(tun.interface_index());
 
         if follow_network {
             let physical = tun.physical_interface_handle();
@@ -205,8 +212,10 @@ impl TunEngine {
             Ok(runtime) => Ok(Self {
                 runtime,
                 tun: Some(tun),
+                own: Some(own),
             }),
             Err(error) => {
+                drop(own);
                 drop(tun);
                 set_socket_protector(None);
                 Err(TunStartError::other(error))
@@ -221,6 +230,7 @@ impl TunEngine {
             return;
         };
         drop(tun);
+        self.own = None;
         lock(&self.runtime).stop();
         set_socket_protector(None);
     }

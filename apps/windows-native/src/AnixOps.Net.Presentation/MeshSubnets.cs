@@ -9,6 +9,12 @@ public sealed record MeshAdvertiser(string Name, bool InUse);
 /// <summary>A virtual machine of a host group's range.</summary>
 public sealed record MeshVm(string Name, string? Address, string? Domain);
 
+/// <summary>What keeps a subnet on this device: a network of another adapter's address, or a route another adapter carries.</summary>
+/// <param name="Kind">`interface_address` or `route`.</param>
+/// <param name="Interface">The adapter's name as Windows shows it.</param>
+/// <param name="Prefix">The network or the route's destination that the subnet overlaps.</param>
+public sealed record MeshOverlapSource(string Kind, string Interface, string Prefix);
+
 /// <summary>One subnet of the shared layer's answer (<c>view.mesh_subnets</c>).</summary>
 /// <param name="Cidr">The subnet as the core gives it.</param>
 /// <param name="Display">The subnet as it is listed (an external one-address network without its prefix).</param>
@@ -27,7 +33,8 @@ public sealed record MeshVm(string Name, string? Address, string? Domain);
 /// <param name="State">`ok`, `unreachable` or `refused`.</param>
 /// <param name="Route">`mesh` or `local`.</param>
 /// <param name="Overlaps">The ranges this one overlaps.</param>
-/// <param name="Marks">`multi_source`, `overlap`, `local_overlap`, `refused`.</param>
+/// <param name="Marks">`multi_source`, `overlap`, `local_overlap`, `foreign_overlap`, `refused`.</param>
+/// <param name="OverlapSource">What the subnet is kept local for, or null when the core names none.</param>
 public sealed record MeshSubnetRow(
     string Cidr,
     string Display,
@@ -46,7 +53,8 @@ public sealed record MeshSubnetRow(
     string State,
     string Route,
     IReadOnlyList<string> Overlaps,
-    IReadOnlyList<string> Marks);
+    IReadOnlyList<string> Marks,
+    MeshOverlapSource? OverlapSource = null);
 
 /// <summary>The list of subnets (<c>view.mesh_subnets</c>).</summary>
 /// <param name="Rows">The subnets; refused ones last.</param>
@@ -96,8 +104,16 @@ public sealed record MeshSubnets(IReadOnlyList<MeshSubnetRow> Rows, long Refused
             MeshJson.Text(row, "state") ?? "ok",
             MeshJson.Text(row, "route") ?? "mesh",
             Texts(row, "overlaps"),
-            Texts(row, "marks"));
+            Texts(row, "marks"),
+            ReadSource(row));
     }
+
+    private static MeshOverlapSource? ReadSource(JsonElement row) =>
+        MeshJson.Member(row, "overlapSource") is { ValueKind: JsonValueKind.Object } source
+            && MeshJson.Text(source, "interface") is { Length: > 0 } adapter
+            && MeshJson.Text(source, "prefix") is { Length: > 0 } prefix
+            ? new MeshOverlapSource(MeshJson.Text(source, "kind") ?? "interface_address", adapter, prefix)
+            : null;
 
     private static List<string> Texts(JsonElement value, string name) =>
         MeshJson.List(value, name).Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToList();
@@ -154,9 +170,13 @@ public sealed record MeshSubnetsShown(IReadOnlyList<MeshSubnetShown> Rows, strin
     public static IReadOnlyList<string> MarkTexts(Strings strings, MeshSubnetRow row) =>
         row.Marks.Select(mark => mark switch
         {
-            "multi_source" or "overlap" or "local_overlap" or "refused" => strings["mesh.mark." + mark],
+            "multi_source" or "overlap" or "local_overlap" or "foreign_overlap" or "refused" => strings["mesh.mark." + mark],
             _ => null,
         }).Where(text => text is not null).Select(text => text!).ToList();
+
+    /// <summary>Why a subnet stays on this device: the adapter and the network or route it overlaps.</summary>
+    public static string OverlapSourceText(Strings strings, MeshOverlapSource source) =>
+        strings.Format(source.Kind == "route" ? "mesh.subnet.overlap_route" : "mesh.subnet.overlap_address", source.Interface, source.Prefix);
 
     /// <summary>The latency of a row: refused ranges have none to measure.</summary>
     public static string LatencyText(Strings strings, MeshSubnetRow row) =>
@@ -180,6 +200,10 @@ public sealed record MeshSubnetsShown(IReadOnlyList<MeshSubnetShown> Rows, strin
         foreach (var overlap in row.Overlaps)
         {
             children.Add(new MeshChildShown("subnet", strings.Format("mesh.subnet.overlap", overlap), null, false));
+        }
+        if (row.OverlapSource is { } source)
+        {
+            children.Add(new MeshChildShown("subnet", OverlapSourceText(strings, source), null, false));
         }
         var visible = Math.Min(children.Count, MeshShown.FoldedChildren);
         return new MeshSubnetShown(

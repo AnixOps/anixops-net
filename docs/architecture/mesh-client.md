@@ -315,6 +315,15 @@
   CI（`windows-native` 任务的 `MeshOnlyTests`）经真实服务在代理关闭时保存并加入一个 `legacy` 网络（`managed` 网络在没有成员名单时暂缓，不贡献路由），
   核对只开组网的引擎运行、网卡 Up、网络的虚拟网段（`10.144.144.0/24`）出现在该网卡的路由里、没有默认路由或其两半，退出网络后网卡消失；
   失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
+  与 Tailscale 等其他组网软件长期共存（规范 §15.4）：网卡只添加引擎给出的精确前缀，不改默认路由，也不比 `mesh_only::carried_routes` 的私有范围更宽；
+  离开网络或停止引擎时只撤销本客户端自己添加的路由（`tun.set_routes` 按自己记录的集合逐条精确删除，不按前缀匹配，网卡随引擎移除时路由一并消失）。
+  Windows 上在添加之前再核对一次：`engine_embedded::mesh_host::route_conflicts` 读取其他网卡的路由与地址网段（隧道自身网卡由 `claim_own_interface` 登记后排除），
+  与之重叠的路由不添加，日志写明网卡与网段（`routes kept off the adapter`），组网页的子网行显示「与网卡 X 的路由 Y 重叠，保留本地，未经组网转发」
+  （`view.mesh_subnets` 的 `overlapSource` 与标记 `foreign_overlap`）。引擎自己读取其他网卡的路由，已使成员通告的重叠子网保持 `route = local`；
+  客户端这一步另外覆盖组网自己的虚拟网段，以及引擎的读取滞后于其他软件启动的时间。读取失败时不拦截，沿用引擎给出的路由。
+  CI（`MeshCoexistTests`）用第二张 Wintun 网卡模拟 Tailscale（`Tailscale`，`100.76.1.2/32`，路由 `100.64.0.0/10`），同时加入一个网段空闲的网络和一个网段在
+  `100.64.0.0/10` 内的网络，核对空闲网段只以精确前缀装在组网网卡上、重叠的不装且日志点名，加入与退出之后模拟网卡的地址、路由与默认路由都不变。
+  尚未覆盖：成员通告的重叠子网（需要一个真实对端通告子网，CI 里没有）与 `overlapSource` 的端到端显示，由内核的单元测试与共享层的用例分别覆盖。
   已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
   服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
   同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）、本地代理（非 TUN）模式下组网随代理连接而暂停（`mesh_*` 答 `unsupported`）：发布说明须写明后者。
