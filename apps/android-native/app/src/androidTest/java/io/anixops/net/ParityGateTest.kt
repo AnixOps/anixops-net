@@ -12,9 +12,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
@@ -46,20 +48,54 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ParityGateTest {
+    // The rule owns no activity: every group of entries gets a fresh one (see [launch]). A rule that launched the
+    // activity itself held one scenario for the whole walk, and any later end of that activity (the system's, the
+    // connection's) made every following entry fail with "Cannot run onActivity since Activity has been destroyed".
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createEmptyComposeRule()
 
     private val results = JSONArray()
     private var mode = "proxy"
+    private var scenario: ActivityScenario<MainActivity>? = null
 
-    private val core get() = (compose.activity.application as AnixApplication).core
+    private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun text(id: Int) = compose.activity.getString(id)
+    private val core get() = (target.applicationContext as AnixApplication).core
+
+    private fun text(id: Int) = target.getString(id)
 
     private fun string(name: String): String {
-        val id = compose.activity.resources.getIdentifier(name, "string", compose.activity.packageName)
+        val id = target.resources.getIdentifier(name, "string", target.packageName)
         require(id != 0) { "no string resource named $name" }
         return text(id)
+    }
+
+    /** Starts a fresh activity for the next group (the previous one is closed first). Its life is logged. */
+    private fun launch() {
+        close()
+        val started = ActivityScenario.launch(MainActivity::class.java)
+        started.onActivity { activity ->
+            activity.lifecycle.addObserver(
+                androidx.lifecycle.LifecycleEventObserver { _, event -> Log.i(TAG, "activity ${activity.hashCode()}: $event") },
+            )
+        }
+        scenario = started
+        compose.waitForIdle()
+    }
+
+    private fun close() {
+        val old = scenario ?: return
+        scenario = null
+        runCatching { old.close() }
+    }
+
+    /** Runs [block] on the open activity; a clear failure when it has been destroyed meanwhile. */
+    private fun <T> onActivity(block: (MainActivity) -> T): T {
+        val open = checkNotNull(scenario) { "no activity is open" }
+        check(open.state != Lifecycle.State.DESTROYED) { "the activity was destroyed during the group" }
+        var answer: Result<T>? = null
+        open.onActivity { answer = runCatching { block(it) } }
+        return checkNotNull(answer).getOrThrow()
     }
 
     private fun waitForText(value: String) {
@@ -90,7 +126,7 @@ class ParityGateTest {
             .distinct().take(30).joinToString(" | ")
 
     private fun back() {
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
     }
 
@@ -162,14 +198,16 @@ class ParityGateTest {
     /**
      * Prepares what a group's entries need, like the desktop runners do: `direct_egress`, `nodes`, `subscription`,
      * `groups`, `connected` (`node_dialog` is taken after the page is open; `tun` has no Android entry and is refused).
-     * The Android app keeps the direct exit to debug mode and its connection switch is on only with a node in the
-     * client, so `direct_egress` and `connected` also import the two nodes the desktops' `nodes` step imports.
+     * The Android app keeps the direct exit to debug mode (in proxy mode, where every entry that needs a connection
+     * lives, it sends the direct exit off again within a poll), and its connection switch is on only with a node in the
+     * client, so `direct_egress` and `connected` import the two nodes the desktops' `nodes` step imports and connect
+     * through the first of them; the direct exit is not asked for. This works on the client only, before the page is
+     * open, so it needs no activity.
      */
     private fun prepare(needs: List<String>) {
         val unknown = needs.filter { it !in PREPARED }
         require(unknown.isEmpty()) { "the runner does not prepare the need ${unknown.joinToString(", ") { "'$it'" }}" }
         val wantsNodes = "nodes" in needs || "direct_egress" in needs || "connected" in needs
-        if ("direct_egress" in needs || "connected" in needs) ask { core.setDirectEgress(true) }
         if (wantsNodes) importNodes()
         if ("subscription" in needs) {
             val fixture = Fixture("$FIRST_NODE\n$SECOND_NODE", "text/plain", listOf("subscription-userinfo: $USERINFO"))
@@ -183,13 +221,29 @@ class ParityGateTest {
         }
         if ("connected" in needs) {
             ask { core.connect() }
-            try {
-                compose.waitUntil(CORE_MILLIS) { ask { core.overview().overview.state } == "connected" }
-            } catch (_: Throwable) {
-                throw IllegalStateException("the client did not connect")
+            if (!pollUntil(CORE_MILLIS) { ask { core.overview().overview.state } == "connected" }) {
+                throw IllegalStateException("the client did not connect: ${connectionFacts()}")
             }
         }
     }
+
+    private fun pollUntil(millis: Long, done: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < end) {
+            if (runCatching(done).getOrDefault(false)) return true
+            Thread.sleep(POLL_MILLIS)
+        }
+        return false
+    }
+
+    /** What the client says about its connection, for a failure's message. */
+    private fun connectionFacts(): String = runCatching {
+        ask {
+            val data = core.overview()
+            "state ${data.overview.state}, egress ${data.overview.egress}, can connect ${data.overview.canConnect}, " +
+                "nodes ${data.nodeCount}, error ${data.overview.error}"
+        }
+    }.getOrElse { "unreadable (${it.message})" }
 
     /** Leaves the client as a fresh install, so the next group starts from the same state. */
     private fun cleanUp() {
@@ -202,7 +256,7 @@ class ParityGateTest {
 
     /** The details dialog of the node 'Test', from the menu of its row. */
     private fun openNodeDialog() {
-        val more = hasContentDescription(compose.activity.getString(R.string.proxies_more, FIRST_NAME))
+        val more = hasContentDescription(target.getString(R.string.proxies_more, FIRST_NAME))
         compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
         press(more)
         waitForText(text(R.string.proxies_edit))
@@ -213,7 +267,7 @@ class ParityGateTest {
     /** The system asks once whether the app may be a VPN; the emulator's answer is given up front, as a user would tap "OK". */
     private fun allowVpn() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.executeShellCommand("appops set ${compose.activity.packageName} ACTIVATE_VPN allow")
+        automation.executeShellCommand("appops set ${target.packageName} ACTIVATE_VPN allow")
             .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it) }.use { it.readBytes() }
     }
 
@@ -226,7 +280,9 @@ class ParityGateTest {
                     .bufferedReader().use { it.readText() },
             ).getJSONArray("entries")
             allowVpn()
+            launch()
             onboard()
+            close()
             walk(plan)
         } catch (failure: Throwable) {
             Log.e(TAG, "the parity runner stopped", failure)
@@ -272,6 +328,7 @@ class ParityGateTest {
                 } catch (failure: Throwable) {
                     throw IllegalStateException("the needs $needs could not be prepared: ${failure.message}")
                 }
+                launch()
                 switchMode(first.optString("mode", "proxy"))
                 val route = first.optString("route")
                 if (route.isNotEmpty()) navigate(string(route))
@@ -286,7 +343,14 @@ class ParityGateTest {
                 stopped = "the page could not be reached: ${failure.message?.lineSequence()?.firstOrNull()}"
             }
             for (entry in entries) {
-                val problems = if (stopped != null) listOf(stopped) else probe(entry)
+                val problems = when {
+                    stopped != null -> listOf(stopped)
+                    else -> try {
+                        probe(entry)
+                    } catch (failure: Throwable) {
+                        listOf("the control could not be checked: ${failure.message?.lineSequence()?.firstOrNull()}")
+                    }
+                }
                 results.put(
                     JSONObject()
                         .put("feature", entry.getString("feature"))
@@ -295,8 +359,9 @@ class ParityGateTest {
                         .put("problems", JSONArray(problems)),
                 )
             }
-            // A dialog left open would hide the bar of the next group; the client goes back to a fresh install.
-            if ("node_dialog" in needs) back()
+            // The next group opens a fresh activity (a dialog left open cannot hide its bar); the client goes back to a
+            // fresh install.
+            close()
             cleanUp()
         }
     }
@@ -349,7 +414,7 @@ class ParityGateTest {
 
     /** An `anixops://` link opens this app: the package manager resolves the scheme to one of its activities. */
     private fun protocolProblems(scheme: String): List<String> {
-        val activity = compose.activity
+        val activity = target
         val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("$scheme://toggle"))
             .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
         val handlers = activity.packageManager.queryIntentActivities(link, 0)
@@ -389,7 +454,7 @@ class ParityGateTest {
             nodes(locator).firstOrNull()?.let { compose.onAllNodes(matcher(locator))[0].performClick() }
             null
         } catch (_: Throwable) {
-            "the client did not answer the command: '$target' never said '$expected'"
+            "the client did not answer the command: '$target' never said '$expected' (${connectionFacts()})"
         }
     }
 
@@ -413,6 +478,7 @@ class ParityGateTest {
         const val CORE_MILLIS = 60_000L
         const val CHUNK = 2_800
         const val NAV_MILLIS = 8_000L
+        const val POLL_MILLIS = 500L
         const val NAV_ATTEMPTS = 3
 
         // The fixtures of the desktop runners (parity-gate-linux.py).
