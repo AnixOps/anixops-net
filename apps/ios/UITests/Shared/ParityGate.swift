@@ -421,11 +421,30 @@ final class ParityGate {
         }
         #endif
         scroll(app, down: !above)
+        #if os(iOS)
+        if above, control.exists, control.frame == before {
+            // A page with no bar to tap and a swipe that did not move it (it started on a card that takes the drag): a
+            // drag that starts at the top of the window, over the page's first rows, is a scroll.
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+            top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)))
+        }
+        #endif
         #if os(macOS)
         Thread.sleep(forTimeInterval: 0.4)
         if control.exists, control.frame == before {
             macScrollSign = -macScrollSign
             scroll(app, down: !above)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        if control.exists, control.frame == before {
+            // The wheel moved nothing either way: the page keys scroll the focused scroll area by a page.
+            let window = app.windows.matching(identifier: "com_apple_SwiftUI_Settings_window").firstMatch
+            let key: XCUIKeyboardKey = above ? .pageUp : .pageDown
+            if window.exists, window.isHittable {
+                window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+            }
+            app.typeKey(key, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.4)
         }
         #endif
     }
@@ -576,7 +595,12 @@ final class ParityGate {
 
     /// The control an entry names: the system's search field by its type, anything else by its identifier.
     private func locate(_ entry: ParityEntry, in app: XCUIApplication) -> XCUIElement {
-        entry.search == "system" ? app.searchFields.firstMatch : element(entry.locator, in: app)
+        guard entry.search == "system" else { return element(entry.locator, in: app) }
+        let field = app.searchFields.firstMatch
+        if field.exists { return field }
+        // A search field with filter tokens can be reported as a text field; it is the one that says the search hint.
+        let hinted = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '搜索' OR placeholderValue CONTAINS '筛选'")).firstMatch
+        return hinted.exists ? hinted : field
     }
 
     /// Presses a control that can be hit; false when it is not there or cannot be hit (XCTest ends the whole test on
@@ -647,11 +671,24 @@ final class ParityGate {
         guard let before = stateValue(of: control) else { return "the switch is gone before it could be operated" }
         guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
         var changed = false
-        let answered = waitFor(timeout: 10) {
+        var answered = waitFor(timeout: 4) {
             guard let now = stateValue(of: control) else { return true }
             changed = now != before
             return changed
         }
+        #if os(iOS)
+        // A tap at the row's trailing end can miss the switch (where the row's frame is wider than the switch's
+        // surroundings) or be lost on the first tap of a freshly launched page. The state is read again after a tap on
+        // the element's own hit point, which for a switch is the switch itself; the app still has to answer.
+        if !answered || !changed, control.exists, control.isHittable {
+            control.tap()
+            answered = waitFor(timeout: 8) {
+                guard let now = stateValue(of: control) else { return true }
+                changed = now != before
+                return changed
+            }
+        }
+        #endif
         if answered && changed {
             if control.exists { press(control) }
             return nil

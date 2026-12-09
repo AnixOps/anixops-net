@@ -364,9 +364,8 @@ private struct NoScrollerGutter: NSViewRepresentable {
         var current: NSView? = view
         while let next = current {
             if let scroll = next as? NSScrollView {
-                if scroll.hasVerticalScroller || scroll.scrollerStyle != .overlay {
+                if scroll.scrollerStyle != .overlay {
                     scroll.scrollerStyle = .overlay
-                    scroll.hasVerticalScroller = false
                     scroll.tile()
                 }
             }

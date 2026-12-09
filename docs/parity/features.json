@@ -4593,7 +4593,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "自定义…"
+       "rules.dns_custom"
       ]
      },
      {
@@ -4606,7 +4606,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "自定义…"
+       "rules.dns_custom"
       ]
      },
      {
@@ -7444,7 +7444,7 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com",
        "requests.body_more"
