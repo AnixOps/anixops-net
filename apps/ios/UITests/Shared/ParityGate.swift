@@ -118,6 +118,15 @@ final class ParityGate {
                 let launched = try launch(first.mode ?? "proxy", first.route ?? "home", session(for: first))
                 app = launched
                 for step in first.open ?? [] {
+                    if let target = step.split(separator: ":", maxSplits: 1).last.map(String.init), step.hasPrefix("context:") {
+                        // `context:<identifier>`: the context menu of the first row of that table (the Mac).
+                        guard openContextMenu(of: target, in: launched) else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            break
+                        }
+                        Thread.sleep(forTimeInterval: 0.8)
+                        continue
+                    }
                     guard let control = findStep(step, in: launched) else {
                         stopped = "the step '\(step)' that opens the entries could not be taken"
                         break
@@ -207,6 +216,20 @@ final class ParityGate {
         #endif
     }
 
+    /// Opens the context menu of the first row of the list or table with that identifier, or of the element itself.
+    private func openContextMenu(of identifier: String, in app: XCUIApplication) -> Bool {
+        let list = element(identifier, in: app)
+        guard list.waitForExistence(timeout: 20) else { return false }
+        #if os(macOS)
+        let row = list.tableRows.firstMatch
+        (row.exists ? row : list).rightClick()
+        return true
+        #else
+        list.press(forDuration: 1)
+        return true
+        #endif
+    }
+
     /// Finds an entry that opens the others (a row, a tab): on the first screen or below it.
     private func findStep(_ step: String, in app: XCUIApplication) -> XCUIElement? {
         for index in 0...Self.scrollSteps {
@@ -237,6 +260,8 @@ final class ParityGate {
             candidates.append(app.radioButtons[title].firstMatch)
             candidates.append(app.buttons[title].firstMatch)
         }
+        // An item of a context menu or a menu.
+        candidates.append(app.menuItems[step].firstMatch)
         #else
         // A row of a list has no identifier of its own: it is found by its visible name.
         candidates.append(app.buttons[step].firstMatch)

@@ -1233,7 +1233,7 @@
        "groups"
       ],
       "enabled": "conditional",
-      "route": "rules",
+      "route": "rules:groups",
       "status": "unverified"
      }
     ]
@@ -2051,6 +2051,9 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "context:proxies.list"
+      ],
       "status": "unverified"
      }
     ]
@@ -2143,6 +2146,10 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "proxies.node_menu",
+       "分享节点"
+      ],
       "status": "unverified"
      }
     ]
@@ -2160,6 +2167,9 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "context:proxies.list"
+      ],
       "status": "unverified"
      }
     ]
@@ -2305,6 +2315,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "proxies.node_menu",
+       "编辑"
+      ],
       "status": "unverified"
      },
      {
@@ -2316,6 +2330,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "proxies.node_menu",
+       "编辑"
+      ],
       "status": "unverified"
      },
      {
@@ -2327,6 +2345,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "proxies.node_menu",
+       "编辑"
+      ],
       "status": "unverified"
      },
      {
@@ -2339,6 +2361,10 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "proxies.node_menu",
+       "编辑"
+      ],
       "status": "unverified"
      }
     ]
@@ -2355,6 +2381,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "context:proxies.list",
+       "编辑…"
+      ],
       "status": "unverified"
      },
      {
@@ -2366,6 +2396,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "context:proxies.list",
+       "编辑…"
+      ],
       "status": "unverified"
      },
      {
@@ -2377,6 +2411,10 @@
        "node_dialog"
       ],
       "route": "proxies",
+      "open": [
+       "context:proxies.list",
+       "编辑…"
+      ],
       "status": "unverified"
      },
      {
@@ -2389,6 +2427,10 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "context:proxies.list",
+       "编辑…"
+      ],
       "status": "unverified"
      }
     ]
@@ -2501,6 +2543,9 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "proxies.node_menu"
+      ],
       "status": "unverified"
      }
     ]
@@ -2518,6 +2563,9 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "context:proxies.list"
+      ],
       "status": "unverified"
      }
     ]
@@ -3462,6 +3510,9 @@
       "kind": "field",
       "page": "rules",
       "route": "rules",
+      "open": [
+       "编辑规则文本"
+      ],
       "status": "unverified"
      },
      {
@@ -3470,6 +3521,9 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules",
+      "open": [
+       "编辑规则文本"
+      ],
       "status": "unverified"
      },
      {
@@ -3896,7 +3950,7 @@
       "locator": "rules.rule_sets",
       "kind": "list",
       "page": "rules",
-      "route": "rules",
+      "route": "rules:sets",
       "status": "unverified"
      },
      {
@@ -3904,7 +3958,7 @@
       "kind": "button",
       "page": "rules",
       "enabled": "conditional",
-      "route": "rules",
+      "route": "rules:sets",
       "status": "unverified"
      }
     ]
@@ -5823,7 +5877,10 @@
       "locator": "activity.session",
       "kind": "text",
       "page": "activity",
-      "route": "home",
+      "route": "settings",
+      "open": [
+       "开发者模式"
+      ],
       "status": "unverified"
      },
      {
@@ -5869,7 +5926,11 @@
       "locator": "activity.config_check",
       "kind": "text",
       "page": "activity",
-      "route": "requests",
+      "route": "settings",
+      "open": [
+       "settings.tab.privacy",
+       "settings.validate"
+      ],
       "status": "unverified"
      }
     ]
@@ -7872,6 +7933,9 @@
       "kind": "choice",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.appearance"
+      ],
       "status": "unverified"
      }
     ]
@@ -8142,6 +8206,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.connection"
+      ],
       "status": "unverified"
      },
      {
@@ -8153,6 +8220,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.connection"
+      ],
       "status": "unverified"
      }
     ]
@@ -8300,6 +8370,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.connection"
+      ],
       "status": "unverified"
      },
      {
@@ -8408,6 +8481,9 @@
       "kind": "text",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      },
      {
@@ -8430,6 +8506,9 @@
       "kind": "text",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "status": "unverified"
      },
      {
@@ -8535,6 +8614,9 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "status": "fail"
      }
     ]
@@ -8602,6 +8684,9 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "fail",
       "note": "gaps.md 只列 macOS 缺重启内核，iOS 是否需要待确认，先按缺处理"
      }
@@ -8616,6 +8701,9 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "status": "fail"
      }
     ]
@@ -8695,6 +8783,9 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "status": "fail"
      }
     ]
@@ -8789,6 +8880,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.notifications"
+      ],
       "status": "unverified"
      }
     ]
@@ -8891,6 +8985,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "status": "unverified"
      }
     ]
@@ -9060,6 +9157,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      }
     ]
@@ -9223,6 +9323,9 @@
        "persist": true
       },
       "route": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      }
     ]
@@ -9331,6 +9434,9 @@
       "kind": "list",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.connection"
+      ],
       "status": "unverified"
      },
      {
@@ -9338,6 +9444,9 @@
       "kind": "button",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.connection"
+      ],
       "status": "unverified"
      }
     ]
@@ -9860,6 +9969,9 @@
       "kind": "button",
       "page": "settings",
       "route": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      }
     ]
@@ -10006,6 +10118,9 @@
        "type": "toggle",
        "persist": true
       },
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      }
     ]
@@ -10103,6 +10218,9 @@
        "type": "toggle",
        "persist": false
       },
+      "open": [
+       "settings.tab.advanced"
+      ],
       "status": "unverified"
      }
     ]

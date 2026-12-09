@@ -13,6 +13,8 @@ final class ParityGateTests: XCTestCase {
             // `section` or `section:subpage` (-AnixOpsSection / -AnixOpsSubpage).
             let parts = route.split(separator: ":").map(String.init)
             let app = try AppLaunch.make(mode: mode, page: parts[0], session: session, subpage: parts.count > 1 ? parts[1] : nil)
+            // Developer mode on, as seven taps on the version would turn it on: its page holds the runtime status (A1).
+            app.launchArguments += ["-developerModeEnabled", "YES"]
             app.launch()
             if !app.tabBars.firstMatch.waitForExistence(timeout: 30) {
                 app.terminate()
