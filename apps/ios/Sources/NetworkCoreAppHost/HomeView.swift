@@ -62,6 +62,10 @@ struct HomeView: View {
                         ActivityContextLine(tunnel: tunnel, model: dashboard, showsTakeover: true)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
+                        // 订阅概况 (清单 H7): what is left of the traffic, when it expires, and the update.
+                        if tunnel.appMode != .debug, let group = tunnel.subscriptions.active {
+                            SubscriptionCard(tunnel: tunnel, group: group)
+                        }
                         DashboardGrid(
                             tunnel: tunnel,
                             model: dashboard,
@@ -236,6 +240,49 @@ struct HomeView: View {
                 .brandGlass(Circle(), fallback: brand.raised)
         }
         .accessibilityLabel("导入节点")
+    }
+}
+
+/// The active subscription on the home page: its name and update button over the usage, expiry and last update
+/// that the subscription's rows on the proxies page show too.
+private struct SubscriptionCard: View {
+    var tunnel: TunnelController
+    let group: SubscriptionGroup
+    @Environment(\.brand) private var brand
+
+    private var updating: Bool {
+        tunnel.updatingGroups.contains(group.id)
+    }
+
+    var body: some View {
+        BrandCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("订阅")
+                        .font(.callout)
+                        .foregroundStyle(brand.text2)
+                    Text(verbatim: group.name)
+                        .font(.headline)
+                        .foregroundStyle(brand.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button("更新") {
+                        Task {
+                            _ = await tunnel.refreshSubscription(group.id)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline.weight(.semibold))
+                    .disabled(!group.isUpdatable || updating)
+                    .accessibilityLabel("更新订阅")
+                    .accessibilityIdentifier("overview.subscription_update")
+                }
+                SubscriptionGroupSummary(group: group, updating: updating)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.subscription")
     }
 }
 
