@@ -254,10 +254,12 @@ final class EntryInvariantTests: XCTestCase {
             // reported issues. One call again, as before #541; the timing line stays.
             //
             // Code=-56 ("Audit failed to complete in time") is the system's own deadline (about 15 s) on hosted
-            // macos-26: the audit takes 9-17 s here and four probes found no app-side cause (docs/ui-ux.md). User
-            // decision card 2026-12-09 08:41 London: on -56 only, with no issue reported yet, the audit runs once
-            // more. Any reported issue fails as always; a second -56 fails.
-            for attempt in 1...2 {
+            // macos-26: the audit takes 7-17 s here, following the runner's speed, and six probes found no app-side
+            // cause (docs/ui-ux.md). User decision card 2026-12-09 (evening, London): on -56 only, with no issue
+            // reported yet (`firstIssue` stays nil, so an issue in any attempt ends the retries), the audit runs again,
+            // at most two re-audits (three attempts in all). Any reported issue fails as always; a third -56 fails.
+            let maxAttempts = 3
+            for attempt in 1...maxAttempts {
                 let passStart = Date().timeIntervalSince1970
                 var failure: Error?
                 do {
@@ -271,8 +273,8 @@ final class EntryInvariantTests: XCTestCase {
                     break
                 }
                 let code = failure as NSError
-                if attempt == 1, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
-                    print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it once more")
+                if attempt < maxAttempts, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
+                    print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it again (attempt \(attempt + 1) of \(maxAttempts))")
                     continue
                 }
                 throw failure
