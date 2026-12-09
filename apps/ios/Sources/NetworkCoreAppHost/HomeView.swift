@@ -32,6 +32,9 @@ struct HomeView: View {
     #if DEBUG
     private var demoScrollsToLastSession: Bool {
         TunnelController.isDemo && TunnelController.demoLastSession && dashboard.lastSession != nil
+            // Once the demo is connected (a UI test pressed the switch) the page stays where it is: the layout change
+            // of connecting must not scroll the status line away from the switch that was just pressed.
+            && !tunnel.isConnected
     }
     #endif
 

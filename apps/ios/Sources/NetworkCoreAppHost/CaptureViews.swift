@@ -142,7 +142,10 @@ struct CaptureMenuItems: View {
                         Label("抓包", systemImage: "record.circle")
                     }
                     // The menu's own style (an item with a check mark): a `.switch` style in a menu is drawn as a view
-                    // the menu does not operate, and the item then reports itself disabled.
+                    // the menu does not operate, and the item then reports itself disabled. The Mac window sets
+                    // `.toggleStyle(.switch)` on its whole content (MacRootView, NetworkCoreMacApp), which reaches this
+                    // menu too, so the automatic style is set here.
+                    .toggleStyle(.automatic)
                     .accessibilityIdentifier("activity.capture")
                 }
             }

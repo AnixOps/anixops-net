@@ -121,7 +121,13 @@ struct CaptureRequestsView: View {
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("请求")
         .inlineNavigationTitle()
+        #if os(macOS)
+        // In the window toolbar like the connection list's field (MacRequestsPage), not wherever `.automatic` puts it:
+        // beside the toolbar's other items the automatic placement left the field out of the toolbar altogether.
+        .searchable(text: $query, placement: .toolbar, prompt: Text("搜索或表达式，如 status:4xx"))
+        #else
         .searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
+        #endif
         .autocorrectionDisabled()
         // The menu bar's "暂停刷新" and "显示详情" act on the list that is on screen (keyboard.md K17).
         .focusedSceneValue(\.requestListCommands, menuCommands)

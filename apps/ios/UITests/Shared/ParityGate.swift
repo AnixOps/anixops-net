@@ -737,7 +737,16 @@ final class ParityGate {
         let watched = element(target, in: app)
         // The manifest names the state, the app says it in the language the walk runs in.
         let said = Self.stateWords[expected] ?? expected
-        let seen = waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
+        let before = text(of: watched)
+        var seen = waitFor(timeout: 6) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
+        #if os(iOS)
+        // The first tap of a freshly launched page can be lost (as `ackToggle` allows for): when the target still says
+        // what it said before, the control is pressed once more. The app still has to answer.
+        if !seen, text(of: watched) == before, control.exists, control.isHittable {
+            control.tap()
+        }
+        #endif
+        seen = seen || waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
         if !seen {
             if !watched.exists {
                 return "the app did not answer the command: no element with the accessibility identifier '\(target)' to watch"
