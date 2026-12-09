@@ -240,10 +240,15 @@ public sealed class MeshCoexistTests
             // ...then the network inside the other overlay's range replaces it.
             await SaveAsync(link, OverlappingNetwork, "100.70.0.5/24");
 
-            // ...the one inside the other overlay's range is not: the routing table is read again after the client
-            // has had time to act on both (it applies the engine's routes together, and looks at the other adapters
-            // before it does), so a late route would show.
-            await Task.Delay(TimeSpan.FromSeconds(8));
+            // ...the one inside the other overlay's range is not. The service applies the engine's routes on its own
+            // round (every 2 s, after the firewall's slow calls), so the test waits until that round has looked at
+            // the other adapters for the new range (its log line), then reads the routing table: a late route would
+            // show there.
+            await MeshOnlyTests.PollAsync(
+                () => Task.FromResult(serviceLog().Contains($"other adapters checked for [{OverlappingSubnet}]", StringComparison.Ordinal)),
+                () => $"the service did not look at the other adapters for {OverlappingSubnet}:\n{serviceLog()}",
+                TimeSpan.FromSeconds(60));
+            await Task.Delay(TimeSpan.FromSeconds(4));
             routes = await PrefixesAsync(MeshAdapter);
             Assert.DoesNotContain(OverlappingSubnet, routes);
             Assert.DoesNotContain(OtherRoute, routes);

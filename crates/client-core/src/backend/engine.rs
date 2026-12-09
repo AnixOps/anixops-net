@@ -678,12 +678,12 @@ impl MeshOnly {
                     app_log::Level::Info,
                     &match &answer {
                         Some(found) => format!(
-                            "mesh only: other adapters checked for [{}]: {} overlap(s)",
+                            "other adapters checked for [{}]: {} overlap(s)",
                             routes.join(", "),
                             found.len()
                         ),
                         None => format!(
-                            "mesh only: other adapters could not be read for [{}]; the routes are applied unchecked",
+                            "other adapters could not be read for [{}]; the routes are applied unchecked",
                             routes.join(", ")
                         ),
                     },
