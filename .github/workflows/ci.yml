@@ -221,7 +221,9 @@ jobs:
             local path
             while IFS= read -r path; do
               case "${path}" in
-                TERMS.md | PRIVACY.md) return 1 ;;
+                TERMS.md | PRIVACY.md | LICENSE) return 1 ;;
+                # The parity manifest is read by the native and Apple parity jobs.
+                docs/parity/*) return 1 ;;
                 docs/*) ;;
                 # A README.md inside a crate or app can be read by the build (rustdoc include_str!).
                 */*) return 1 ;;
