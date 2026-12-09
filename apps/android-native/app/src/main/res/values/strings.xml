@@ -123,6 +123,7 @@
     <string name="home_connections_found">%1$d of %2$d</string>
     <string name="home_connections_none_found">No connection matches the search.</string>
     <string name="home_ranking">Top traffic</string>
+    <string name="home_ranking_empty">No traffic yet</string>
     <string name="home_exit_split">Exit split</string>
     <string name="home_recent">Recent connections</string>
     <string name="home_exit_unknown">Unknown exit</string>

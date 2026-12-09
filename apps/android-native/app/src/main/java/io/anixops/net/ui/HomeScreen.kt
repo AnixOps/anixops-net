@@ -545,9 +545,17 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions, limit: Int?
 @Composable
 private fun TrafficRankingSection(entries: List<ConnectionEntry>) {
     val ranking = topTraffic(entries)
-    if (ranking.isEmpty()) return
-    val top = ranking.first().bytes.toFloat()
+    // Always present while connected, so the card does not depend on whether traffic has flowed yet.
+    val top = (ranking.firstOrNull()?.bytes ?: 0L).toFloat()
     Section(stringResource(R.string.home_ranking), modifier = Modifier.testTag(RANKING_TAG)) {
+        if (ranking.isEmpty()) {
+            Text(
+                stringResource(R.string.home_ranking_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalBrandPalette.current.text2,
+                modifier = Modifier.padding(BrandSpacing.md),
+            )
+        }
         ranking.forEachIndexed { index, rank ->
             if (index > 0) RowDivider()
             ShareRow(rank.name, formatBytes(rank.bytes), rank.bytes / top)
