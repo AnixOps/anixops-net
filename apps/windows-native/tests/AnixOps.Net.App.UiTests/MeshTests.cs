@@ -491,7 +491,12 @@ public sealed class MeshTests
                 if (!enabled)
                 {
                     seenBusy = true;
-                    Assert.Equal(strings["mesh.state.leaving"], app.Find("Mesh.State").Current.Name);
+                    var line = app.Find("Mesh.State").Current.Name;
+                    if (line != strings["mesh.state.leaving"])
+                    {
+                        app.Screenshot("mesh-leave-busy-line");
+                        Assert.Fail($"{(DateTime.UtcNow - started).TotalMilliseconds:F0} ms after the press the switch is disabled but the line reads '{line}', not 'Leaving…'; adapter {(Adapter() ? "present" : "gone")}; the page shows: {Shown()}; switch enabled now: {app.Find("Mesh.Join").Current.IsEnabled}");
+                    }
                 }
                 else if (seenBusy || !Adapter())
                 {
