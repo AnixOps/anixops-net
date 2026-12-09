@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings section for what the app does by itself: connect when it opens (清单 S5), update subscriptions by their
-/// interval (S5) and, on the Mac, start the tunnel again after it stopped unexpectedly (S6). An instant switch each, saved
+/// interval (S5), pick the fastest node every 30 minutes (S6) and, on the Mac, start the tunnel again after it stopped unexpectedly (S6). An instant switch each, saved
 /// when flipped (`AutomationSettings`). Used in the iOS settings and the macOS Settings window's 连接 tab.
 struct AutomationSections: View {
     var tunnel: TunnelController
@@ -23,6 +23,12 @@ struct AutomationSections: View {
             ))
             .switchRowInset()
             .accessibilityIdentifier("settings.auto_update_subscriptions")
+            Toggle("每 30 分钟自动选择最快节点", isOn: Binding(
+                get: { tunnel.autoFastest },
+                set: { tunnel.setAutoFastest($0) }
+            ))
+            .switchRowInset()
+            .accessibilityIdentifier("settings.auto_fastest")
             #if os(macOS)
             Toggle("内核意外退出时自动恢复", isOn: Binding(
                 get: { tunnel.autoRecover },

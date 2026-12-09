@@ -11,6 +11,7 @@ struct MacActivityDashboardPage: View {
     @State private var showsEvents = false
     @State private var showsLog = false
     @State private var showsDNS = false
+    @State private var showsStats = false
 
     private var model: DashboardModel { state.dashboard }
     private var connected: Bool { tunnel.connection == .connected }
@@ -31,7 +32,8 @@ struct MacActivityDashboardPage: View {
                         ThroughputPanel(
                             history: model.throughput,
                             traffic: model.traffic,
-                            events: model.events.events
+                            events: model.events.events,
+                            tagsChart: true
                         )
                     } else {
                         placeholder("连接后显示实时速度")
@@ -64,13 +66,18 @@ struct MacActivityDashboardPage: View {
                 }
                 HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "今日流量") {
-                        Picker("时间范围", selection: $period) {
-                            Text("今天").tag(TrafficRibbon.Period.today)
-                            Text("7 天").tag(TrafficRibbon.Period.week)
+                        HStack(spacing: 12) {
+                            quietButton("流量统计") {
+                                showsStats = true
+                            }
+                            Picker("时间范围", selection: $period) {
+                                Text("今天").tag(TrafficRibbon.Period.today)
+                                Text("7 天").tag(TrafficRibbon.Period.week)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
                     } content: {
                         if model.stats == nil {
                             placeholder("连接后开始统计")
@@ -89,6 +96,13 @@ struct MacActivityDashboardPage: View {
                             placeholder("连接后显示规则命中")
                         }
                     }
+                }
+                MacLiveCard(title: "流量去向") {
+                    quietButton("全部请求") {
+                        open(RequestQuery())
+                    }
+                } content: {
+                    topTraffic
                 }
                 MacLiveCard(title: "事件") {
                     quietButton("全部事件") {
@@ -121,6 +135,20 @@ struct MacActivityDashboardPage: View {
             .frame(minWidth: 460, minHeight: 360)
             .brandSheet()
         }
+        .sheet(isPresented: $showsStats) {
+            NavigationStack {
+                TrafficStatsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsStats = false
+                            }
+                        }
+                    }
+            }
+            .brandSheet()
+            .frame(minWidth: 520, minHeight: 520)
+        }
         .sheet(isPresented: $showsDNS) {
             NavigationStack {
                 DnsSettingsView(tunnel: tunnel)
@@ -149,6 +177,48 @@ struct MacActivityDashboardPage: View {
         }
         .task {
             await model.observe(tunnel)
+        }
+    }
+
+    /// Where today's traffic went, by site (清单 H10): the busiest hosts from the tunnel's hourly statistics.
+    private var topTrafficRows: [TrafficStats.Share] {
+        guard let stats = model.stats else {
+            return []
+        }
+        return TrafficStats.hosts(stats.hours(since: Calendar.current.startOfDay(for: LiveClock.now)), limit: 5)
+    }
+
+    private var topTraffic: some View {
+        let rows = topTrafficRows
+        return VStack(alignment: .leading, spacing: 8) {
+            if rows.isEmpty {
+                placeholder("暂无流量")
+            }
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    Text(verbatim: Self.name(of: row))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Text(TrafficFormat.bytes(row.bytes))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                }
+            }
+        }
+        // One container element: without it the identifier lands on every row.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.top_traffic")
+    }
+
+    private static func name(of row: TrafficStats.Share) -> String {
+        switch row.name {
+        case TrafficStats.otherHosts:
+            return String(localized: "其他主机")
+        case TrafficStats.noHostName:
+            return String(localized: "无主机名")
+        default:
+            return row.name
         }
     }
 

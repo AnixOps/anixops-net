@@ -48,7 +48,9 @@ struct RuleTextEditorView: View {
             )
             .frame(minHeight: 220)
             .background(brand.surface)
+            #if os(iOS)
             .accessibilityIdentifier("rules.my_rules")
+            #endif
             Divider()
             issueList
         }
@@ -68,6 +70,18 @@ struct RuleTextEditorView: View {
                     } label: {
                         Label("返回", systemImage: "chevron.backward")
                             .labelStyle(.titleAndIcon)
+                    }
+                }
+            }
+            #endif
+            #if os(macOS)
+            // The sheet's way out: with changes it asks, as the phone's back button does.
+            ToolbarItem(placement: .cancellationAction) {
+                Button("完成") {
+                    if changed {
+                        confirmingLeave = true
+                    } else {
+                        dismiss()
                     }
                 }
             }
@@ -464,6 +478,11 @@ struct HighlightedRuleText: NSViewRepresentable {
             view.isAutomaticSpellingCorrectionEnabled = false
             view.isContinuousSpellCheckingEnabled = false
             view.textContainerInset = NSSize(width: 8, height: 12)
+            // The text view itself carries the identifier: the scroll view around it is not a control to the gate.
+            view.setAccessibilityIdentifier("rules.my_rules")
+            view.setAccessibilityLabel(String(localized: "规则文本"))
+            // A text view does not say it is enabled by itself, and then reads as disabled to assistive tools.
+            view.setAccessibilityEnabled(true)
             view.string = text
         }
         return scroll

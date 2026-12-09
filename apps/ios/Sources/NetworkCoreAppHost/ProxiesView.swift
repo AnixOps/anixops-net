@@ -18,6 +18,8 @@ struct ProxiesView: View {
     @State private var query = ""
     @State private var protocolFilter: Set<String> = []
     @State private var fastestResult: String?
+    /// What 检查配置 found, one line each, until the alert is dismissed.
+    @State private var configCheckText: String?
     @AppStorage("proxies.sort") private var sort = NodeSort.original
     @State private var editing: EditingNode?
     @State private var checking: EditingNode?
@@ -74,10 +76,15 @@ struct ProxiesView: View {
                 if !tunnel.subscriptions.groups.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            Picker("排序", selection: $sort) {
-                                Text("订阅顺序").tag(NodeSort.original)
-                                Text("按名称").tag(NodeSort.name)
-                                Text("按延迟").tag(NodeSort.latency)
+                            // A submenu of its own: the control of the choice is a button the gate can find and press.
+                            Menu {
+                                Picker("排序", selection: $sort) {
+                                    Text("订阅顺序").tag(NodeSort.original)
+                                    Text("按名称").tag(NodeSort.name)
+                                    Text("按延迟").tag(NodeSort.latency)
+                                }
+                            } label: {
+                                Label("排序", systemImage: "arrow.up.arrow.down")
                             }
                             .accessibilityIdentifier("proxies.sort")
                             ProtocolFilterMenu(protocols: availableProtocols, selected: $protocolFilter)
@@ -89,13 +96,13 @@ struct ProxiesView: View {
                             }
                             .disabled(tunnel.pickingFastest || testing || fastestGroup == nil)
                             .accessibilityIdentifier("proxies.select_fastest")
-                            Toggle(isOn: Binding(
-                                get: { tunnel.autoFastest },
-                                set: { tunnel.setAutoFastest($0) }
-                            )) {
-                                Text("每 30 分钟自动选择最快节点")
+                            // The same check as 设置 › 高级 › 检查配置 (清单 P11), where the list of nodes is.
+                            Button {
+                                configCheckText = tunnel.checkConfiguration().items.map(\.message).joined(separator: "\n")
+                            } label: {
+                                Label("检查配置", systemImage: "checklist")
                             }
-                            .accessibilityIdentifier("settings.auto_fastest")
+                            .accessibilityIdentifier("proxies.check_profile")
                         } label: {
                             Image(systemName: "arrow.up.arrow.down")
                         }
@@ -130,6 +137,11 @@ struct ProxiesView: View {
             }
             .alert(fastestResult ?? "", isPresented: Binding(get: { fastestResult != nil }, set: { if !$0 { fastestResult = nil } })) {
                 Button("好", role: .cancel) {}
+            }
+            .alert("检查配置", isPresented: Binding(get: { configCheckText != nil }, set: { if !$0 { configCheckText = nil } })) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(verbatim: configCheckText ?? "")
             }
             .sheet(item: $sharing) { item in
                 QRShareSheet(title: item.title, link: item.link)
