@@ -12163,6 +12163,22 @@
         }
       }
     },
+    "抓包未开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擷取未開啟"
+          }
+        }
+      }
+    },
     "开始抓包": {
       "localizations": {
         "en": {
