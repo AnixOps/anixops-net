@@ -110,6 +110,10 @@ jobs:
       - name: Path classification maps every input to the jobs that read it
         run: bash .github/scripts/classify-changes.test.sh
 
+      # Every module directory (apps/, crates/, third_party/, installer/, examples/) has a row in docs/MAINTAINERS.md.
+      - name: Module maintainers table
+        run: python3 -I .github/scripts/check-maintainers.py
+
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
       - name: Post-merge job gate for release tags
         run: bash .github/scripts/require-post-merge.test.sh
@@ -217,7 +221,9 @@ jobs:
             local path
             while IFS= read -r path; do
               case "${path}" in
-                TERMS.md | PRIVACY.md) return 1 ;;
+                TERMS.md | PRIVACY.md | LICENSE) return 1 ;;
+                # The parity manifest is read by the native and Apple parity jobs.
+                docs/parity/*) return 1 ;;
                 docs/*) ;;
                 # A README.md inside a crate or app can be read by the build (rustdoc include_str!).
                 */*) return 1 ;;
@@ -1846,6 +1852,14 @@ jobs:
         env:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
+
+      # The window's join switch against the same service in mesh-only mode: turned off, it reads Off at once and says
+      # "Leaving" while the engine stops, then stays Off and usable and the adapter goes (the field report: it seemed not to move).
+      - name: Mesh join switch in the window
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+          ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheJoinSwitchTurnsOffAndStaysOffWhileTheEngineStops" --logger "console;verbosity=normal"
 
       # 组网 next to another overlay: a second Wintun adapter named "Tailscale" has 100.76.1.2/32 and the route
       # 100.64.0.0/10. One joined network's range is free (routed to the mesh adapter, exact prefix only), one lies

@@ -986,6 +986,19 @@ fn header(
     }
 }
 
+/// The header while a press of the join switch is carried out: the switch shows the state asked for, and the line
+/// says what is under way.
+pub fn press_header(language: Language, header: &mut HeaderShown, wanted: bool) {
+    let words = Words(language);
+    header.status = words.get(if wanted {
+        "mesh.state.joining"
+    } else {
+        "mesh.state.leaving"
+    });
+    header.status_tone = Tone::Info;
+    header.joined = wanted;
+}
+
 fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShown {
     let groups: Vec<GroupShown> = members
         .groups

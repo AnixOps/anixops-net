@@ -266,6 +266,25 @@ public sealed class MeshTests
     }
 
     [Fact]
+    public void WhileAPressIsCarriedOutTheHeaderShowsTheWantedStateAndSaysWhatIsUnderWay()
+    {
+        var answers = Regions();
+        // Joined in the answers; the press asked to leave: the switch reads Off at once and the line says so.
+        var leaving = MeshShown.Show(English, MeshLink.Connected, false, answers, false, new MeshQuery(), null, pressing: false).Header!;
+        Assert.False(leaving.Joined);
+        Assert.Equal(English["mesh.state.leaving"], leaving.Status);
+        Assert.Equal(MeshTone.Info, leaving.StatusTone);
+        Assert.Equal("正在退出…", MeshShown.Show(Chinese, MeshLink.Connected, false, answers, false, new MeshQuery(), null, pressing: false).Header!.Status);
+        var joining = MeshShown.Show(English, MeshLink.Connected, false, answers, false, new MeshQuery(), null, pressing: true).Header!;
+        Assert.True(joining.Joined);
+        Assert.Equal(English["mesh.state.joining"], joining.Status);
+        // No press: what the core says.
+        Assert.Equal("Joined · 4/4 online", Network(English, answers).Header!.Status);
+        Assert.Equal(English["mesh.failure.leave_unconfirmed"], MeshText.Failure(English, "leave_unconfirmed"));
+        Assert.Equal(English["mesh.failure.join_unconfirmed"], MeshText.Failure(English, "join_unconfirmed"));
+    }
+
+    [Fact]
     public void TheHeaderNamesTheNetworkItsStateAndHowItIsEncrypted()
     {
         var header = Network(English, Regions()).Header!;

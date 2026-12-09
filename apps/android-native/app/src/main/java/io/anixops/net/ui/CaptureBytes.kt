@@ -25,7 +25,7 @@ object CaptureBytes {
 
     /** Whether the first upload is a TLS record (handshake, version 3.x), so the data is ciphertext. */
     fun looksLikeTls(capture: CaptureConnection): Boolean {
-        val first = capture.chunks.firstOrNull { it.dir == "upload" } ?: return false
+        val first = capture.chunks.firstOrNull { it.upload } ?: return false
         val bytes = MappingText.bytes(first.dataBase64)
         return bytes.size >= 3 && bytes[0] == TLS_HANDSHAKE && bytes[1] == TLS_MAJOR
     }

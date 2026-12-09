@@ -232,8 +232,8 @@ struct MeshState {
     query: MeshQuery,
     /// The error code of the last refused press of the join switch.
     refusal: Option<String>,
-    /// The daemon is joining or leaving the network the user chose.
-    joining: bool,
+    /// The daemon is joining (`Some(true)`) or leaving (`Some(false)`) the network the user chose.
+    joining: Option<bool>,
     /// A question about the mesh is out; the next one waits for its answer.
     asking: Arc<AtomicBool>,
     /// Changes the page has sent that the core has not answered yet. A round answered meanwhile was asked before
@@ -823,7 +823,7 @@ impl Shell {
 
     /// The mesh page for what is known now.
     fn mesh_shown(&self) -> mesh::Shown {
-        mesh::shown(
+        let mut shown = mesh::shown(
             self.language,
             self.mesh_link(),
             self.mesh.demo,
@@ -831,7 +831,12 @@ impl Shell {
             self.mesh.unavailable,
             &self.mesh.query,
             self.mesh.refusal.as_deref(),
-        )
+        );
+        if let (Some(wanted), Some(header)) = (self.mesh.joining, shown.header.as_mut()) {
+            // The switch shows the state asked for, not the old answer, until the core has done it.
+            mesh::press_header(self.language, header, wanted);
+        }
+        shown
     }
 
     /// Asks the daemon about the mesh on another thread, unless an earlier question is still out. The status
@@ -871,10 +876,10 @@ impl Shell {
             self.mesh.refusal = Some("demo".to_owned());
             return;
         }
-        if !self.core_answers() || self.mesh.joining {
+        if !self.core_answers() || self.mesh.joining.is_some() {
             return;
         }
-        self.mesh.joining = true;
+        self.mesh.joining = Some(wanted);
         self.mesh.refusal = None;
         let link = Arc::clone(&self.link);
         let input = sender.input_sender().clone();
@@ -1300,7 +1305,7 @@ impl SimpleComponent for Shell {
                 answers: None,
                 query: MeshQuery::default(),
                 refusal: None,
-                joining: false,
+                joining: None,
                 asking: Arc::new(AtomicBool::new(false)),
                 changing: 0,
                 recheck: false,
@@ -1750,7 +1755,7 @@ impl SimpleComponent for Shell {
                 self.mesh.answers = None;
                 self.mesh.attention = false;
                 self.mesh.refusal = None;
-                self.mesh.joining = false;
+                self.mesh.joining = None;
                 self.refresh(&sender);
                 self.list(&sender);
                 self.list_connections(&sender);
@@ -1852,7 +1857,7 @@ impl SimpleComponent for Shell {
                 self.refresh_mesh(&sender);
             }
             Show::MeshJoined(_, code) => {
-                self.mesh.joining = false;
+                self.mesh.joining = None;
                 self.mesh.refusal = code;
                 // The network as it is after this, not at the next tick.
                 self.refresh_mesh(&sender);
@@ -2276,7 +2281,7 @@ impl SimpleComponent for Shell {
         let mesh_shown = self.mesh_shown();
         widgets.mesh.show(
             &mesh_shown,
-            (self.mesh.demo || (!self.mesh.joining && self.core_answers()))
+            (self.mesh.demo || (self.mesh.joining.is_none() && self.core_answers()))
                 && mesh_shown.header.is_some(),
         );
         if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {

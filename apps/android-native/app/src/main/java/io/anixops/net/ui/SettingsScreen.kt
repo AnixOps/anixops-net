@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -142,15 +144,16 @@ fun SettingsScreen(
                     checked = settings.enabled,
                     enabled = enabled,
                     onChange = actions.setOnDemandEnabled,
+                    tag = "settings.wifi_rules_enabled",
                 )
-                if (settings.enabled) {
-                    NavRow(
-                        stringResource(R.string.wifi_rules),
-                        pluralStringResource(R.plurals.wifi_rule_count, settings.wifi.size, settings.wifi.size),
-                        actions.openWifiRules,
-                        divider = true,
-                    )
-                }
+                // The rules are kept while the switch is off, so they can be edited before it is turned on.
+                NavRow(
+                    stringResource(R.string.wifi_rules),
+                    pluralStringResource(R.plurals.wifi_rule_count, settings.wifi.size, settings.wifi.size),
+                    actions.openWifiRules,
+                    divider = true,
+                    tag = "settings.nav.wifi_rules",
+                )
             }
         }
         Section(null) {
@@ -163,21 +166,30 @@ fun SettingsScreen(
                 divider = hasNotifications,
                 tag = "settings.nav.privacy",
             )
-            NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true)
+            NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true, tag = "settings.nav.advanced")
         }
         Section(stringResource(R.string.settings_about)) {
             InfoRow(stringResource(R.string.settings_version), version)
             // Static, no network: Google Play updates its own installs; any other install opens the download page.
-            Box(Modifier.testTag(UPDATE_TAG)) {
+            // One node that is named after its row (the accessibility services read its description).
+            val updateLabel = stringResource(R.string.settings_update)
+            val updateValue = stringResource(
+                if (state.system.updateSource == UpdateSource.GooglePlay) R.string.settings_update_play else R.string.settings_update_download,
+            )
+            Box(
+                Modifier
+                    .testTag(UPDATE_TAG)
+                    .semantics(mergeDescendants = true) { contentDescription = "$updateLabel $updateValue" },
+            ) {
                 when (state.system.updateSource) {
                     UpdateSource.GooglePlay -> InfoRow(
-                        stringResource(R.string.settings_update),
-                        stringResource(R.string.settings_update_play),
+                        updateLabel,
+                        updateValue,
                         divider = true,
                     )
                     UpdateSource.Other -> InfoRow(
-                        stringResource(R.string.settings_update),
-                        stringResource(R.string.settings_update_download),
+                        updateLabel,
+                        updateValue,
                         divider = true,
                         onClick = actions.openDownloadPage,
                     )
@@ -274,12 +286,13 @@ fun PrivacyScreen(state: SettingsState, actions: SettingsActions, onBack: () -> 
     Page(stringResource(R.string.settings_privacy_page), modifier, onBack = onBack) {
         DiagnosticsSection(state, !state.busy, actions)
         Section(stringResource(R.string.activity)) {
-            InfoRow(stringResource(R.string.logs), stringResource(R.string.action_view), onClick = actions.openLogs)
+            InfoRow(stringResource(R.string.logs), stringResource(R.string.action_view), onClick = actions.openLogs, tag = "activity.nav.logs")
             InfoRow(
                 stringResource(R.string.traffic_stats),
                 stringResource(R.string.action_view),
                 divider = true,
                 onClick = actions.openTraffic,
+                tag = "activity.nav.traffic",
             )
         }
     }

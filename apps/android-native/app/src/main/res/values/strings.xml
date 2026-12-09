@@ -370,6 +370,8 @@
     <string name="decrypt_status_failing">Connections decrypted: %1$d · Failed domains: %2$d</string>
     <string name="decrypt_failed">Decryption failed</string>
     <string name="decrypt_failed_clear">Clear</string>
+    <string name="decrypt_hosts_empty">No domains yet</string>
+    <string name="decrypt_failed_none">Nothing has failed</string>
     <string name="decrypt_failed_counts">Failed: %1$d · Decrypted: %2$d</string>
     <string name="decrypt_failed_note">Marked automatically from the decryption results of this connection. Only domains, counts and reasons are kept, and cleared on disconnect.</string>
     <string name="decrypt_what_works">Only HTTPS on port 443 is decrypted; HTTP/3 (QUIC) connections to listed domains are refused. Apps that pin certificates or ignore user certificates, and connections to a bare IP address, cannot be decrypted.</string>
@@ -496,10 +498,11 @@
     <string name="redirect_network">Protocol</string>
     <string name="redirect_network_any">TCP and UDP</string>
     <string name="redirect_target">Send to (address, address:port or :port)</string>
-    <string name="egress_direct">Direct</string>
-    <string name="egress_direct_hint">Captured traffic leaves without a node</string>
-    <string name="egress_node">Through a node</string>
-    <string name="egress_node_hint">Leaves by the selected node and the routing rules</string>
+    <string name="egress_direct_switch">Direct exit</string>
+    <string name="home_connections_all">All connections</string>
+    <string name="inspector_tab_overview">Overview</string>
+    <string name="inspector_tab_request">Request</string>
+    <string name="inspector_tab_response">Response</string>
     <string name="egress_direct_note">Captured traffic leaves directly from this device without a node. Node selection and subscription updates do not change it.</string>
     <string name="egress_no_nodes_note">No nodes; traffic leaves directly. After a subscription or nodes are imported, the nodes and rules below apply.</string>
     <string name="egress_node_note">Traffic leaves by the selected node and the subscription rules.</string>
@@ -682,6 +685,7 @@
     <string name="link_no_member">Policy group %1$s has no %2$s</string>
     <string name="link_import_offered">Check the subscription link, then tap Import</string>
     <string name="rules_data">GeoIP and ASN data</string>
+    <string name="rules_data_none">No data lists are needed</string>
     <string name="rules_data_missing">No data for %1$s</string>
     <string name="rules_data_missing_hint">This rule matches no connection until a list is added.</string>
     <string name="rules_data_add_list">Add list</string>
@@ -704,6 +708,8 @@
     <string name="rules_hits_clear">Reset</string>
     <string name="rules_hits_cleared">Hit counts cleared</string>
     <string name="rules_hits_none">No connections have gone through the rules.</string>
+    <string name="rules_test_none">No test has been run</string>
+    <string name="rules_sets_none">No rule sets in use</string>
     <string name="rules_hits_unused">Rules without hits: %1$d</string>
     <string name="rules_hits_note">How many connections each rule decided since the rules were loaded. Counting restarts when the rules change.</string>
     <string name="rules_process_not_effective">PROCESS-NAME rules have no effect: the Android VPN cannot identify the app of a connection.</string>

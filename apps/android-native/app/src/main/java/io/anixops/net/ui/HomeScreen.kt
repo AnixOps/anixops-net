@@ -109,6 +109,16 @@ fun HomeScreen(
 ) {
     val snapshot = state.snapshot
     val overview = state.overview
+    // The full list of open connections is a page of its own, opened from the row under the exit address.
+    var listing by rememberSaveable { mutableStateOf(false) }
+    if (listing) {
+        BackTo { listing = false }
+        Page(stringResource(R.string.home_connections_all), modifier, onBack = { listing = false }) {
+            ConnectionsSearch(state, actions)
+            ConnectionsSection(state, actions, limit = null)
+        }
+        return
+    }
     Page(stringResource(R.string.nav_home), modifier) {
         ConnectionCard(overview, state.busy, state.nodeCount, actions)
         val error = state.problem()
@@ -156,6 +166,18 @@ fun HomeScreen(
                 } ?: stringResource(R.string.home_after_connect),
                 divider = true,
                 valueTag = "overview.direct_probe",
+            )
+            InfoRow(
+                stringResource(R.string.home_connections_all),
+                if (state.connections.isEmpty()) {
+                    stringResource(R.string.home_no_connections)
+                } else {
+                    pluralStringResource(R.plurals.home_connection_count, state.connections.size, state.connections.size)
+                },
+                divider = true,
+                onClick = { listing = true },
+                enabled = overview?.state == "connected",
+                tag = "overview.connections.open",
             )
         }
         DecryptionSwitch(snapshot?.httpsDecryptionEnabled == true, snapshot != null && !state.busy, decryptionConsented, actions)
@@ -486,7 +508,7 @@ private fun ConnectionsSearch(state: UiState, actions: HomeActions) {
 }
 
 @Composable
-private fun ConnectionsSection(state: UiState, actions: HomeActions) {
+private fun ConnectionsSection(state: UiState, actions: HomeActions, limit: Int? = ConnectionRows) {
     val connections = visibleConnections(state.connections, state.matchedConnections)
     val searching = state.matchedConnections != null
     Section(
@@ -512,7 +534,7 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions) {
             )
         }
         // Newest first.
-        connections.take(ConnectionRows).forEachIndexed { index, connection ->
+        (limit?.let { connections.take(it) } ?: connections).forEachIndexed { index, connection ->
             if (index > 0) RowDivider()
             ConnectionRow(connection, onClose = { actions.closeConnection(connection.id) }, closeTag = "connections.close".takeIf { index == 0 })
         }

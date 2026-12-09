@@ -530,7 +530,8 @@ public sealed record MeshShown(
     /// <param name="unavailable">The core said it has no mesh.</param>
     /// <param name="query">What the list is narrowed by.</param>
     /// <param name="refusal">The error code of the last refused press, or null.</param>
-    public static MeshShown Show(Strings strings, MeshLink link, bool demo, MeshAnswers? answers, bool unavailable, MeshQuery query, string? refusal)
+    /// <param name="pressing">The state a press of the join switch asked for while the core is still working on it (true: join, false: leave), or null.</param>
+    public static MeshShown Show(Strings strings, MeshLink link, bool demo, MeshAnswers? answers, bool unavailable, MeshQuery query, string? refusal, bool? pressing = null)
     {
         var note = demo ? strings["mesh.demo"] : null;
         if (link != MeshLink.Connected)
@@ -573,7 +574,7 @@ public sealed record MeshShown(
             MeshPageKind.Network,
             "",
             note,
-            HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
+            HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain, pressing),
             notices,
             refusal is null ? null : MeshText.Failure(strings, refusal),
             MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
@@ -586,7 +587,7 @@ public sealed record MeshShown(
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
         new(kind, message, demo, null, [], null, null);
 
-    private static MeshHeaderShown HeaderFor(Strings strings, MeshNetwork network, MeshSelf? self, MeshEntry entry, string? ownDomain)
+    private static MeshHeaderShown HeaderFor(Strings strings, MeshNetwork network, MeshSelf? self, MeshEntry entry, string? ownDomain, bool? pressing = null)
     {
         var state = network.State;
         var word = MeshText.State(strings, state);
@@ -612,16 +613,23 @@ public sealed record MeshShown(
             line = word;
         }
         var region = self is { Region: { } code } ? MeshText.RegionLine(strings, code, self.RegionState, self.RegionBorder) : null;
+        var tone = network.EngineRunning ? MeshText.StateTone(state) : MeshTone.Neutral;
+        if (pressing is { } wanted)
+        {
+            // The press is still being carried out: the switch shows the state asked for, and the line says what is under way.
+            line = strings[wanted ? "mesh.state.joining" : "mesh.state.leaving"];
+            tone = MeshTone.Info;
+        }
         return new MeshHeaderShown(
             network.Name,
             line,
-            network.EngineRunning ? MeshText.StateTone(state) : MeshTone.Neutral,
+            tone,
             MeshText.Security(strings, network.Security),
             MeshText.SecurityTone(network.Security),
             self?.Domain ?? ownDomain,
             self?.Address,
             region,
-            state is "joined" or "joining" or "partial");
+            pressing ?? state is "joined" or "joining" or "partial");
     }
 
     private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query, bool joining, bool offline)

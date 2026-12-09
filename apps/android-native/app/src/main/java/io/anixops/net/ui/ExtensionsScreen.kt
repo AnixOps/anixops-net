@@ -356,34 +356,35 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                 ) { Text(stringResource(R.string.action_add)) }
             }
         KindChoice(exclude = exclude, onChange = { exclude = it })
-        if (count > 0) {
-            Section(
-                stringResource(R.string.decrypt_hosts) + " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count),
-                modifier = Modifier.testTag("extensions.decrypt_hosts"),
-            ) {
-                FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }) { domain ->
-                    DomainRow(
-                        domain = domain,
-                        status = domainStatus(domain, state.outcomes),
-                        enabled = enabled,
-                        onEdit = { editing = domain },
-                        onToggle = { actions.setHostEnabled(domain.pattern, it) },
-                        onRemove = { actions.removeHost(domain.pattern) },
-                    )
-                }
+        // Listed (and empty) even before the first host, as the desktops' lists are: the control is always on the page.
+        Section(
+            stringResource(R.string.decrypt_hosts) + if (count > 0) " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count) else "",
+            modifier = Modifier.testTag("extensions.decrypt_hosts"),
+        ) {
+            if (count == 0) EmptyListRow(stringResource(R.string.decrypt_hosts_empty))
+            FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }) { domain ->
+                DomainRow(
+                    domain = domain,
+                    status = domainStatus(domain, state.outcomes),
+                    enabled = enabled,
+                    onEdit = { editing = domain },
+                    onToggle = { actions.setHostEnabled(domain.pattern, it) },
+                    onRemove = { actions.removeHost(domain.pattern) },
+                )
             }
         }
         Note(stringResource(R.string.decrypt_hosts_note))
-        if (failing.isNotEmpty()) {
+        run {
             Section(
                 stringResource(R.string.decrypt_failed),
                 modifier = Modifier.padding(top = BrandSpacing.md).testTag("extensions.decrypt_results"),
                 action = {
-                    TextButton(onClick = actions.clearOutcomes, modifier = Modifier.testTag("extensions.decrypt_results_clear")) {
+                    TextButton(onClick = actions.clearOutcomes, enabled = failing.isNotEmpty(), modifier = Modifier.testTag("extensions.decrypt_results_clear")) {
                         Text(stringResource(R.string.decrypt_failed_clear))
                     }
                 },
             ) {
+                if (failing.isEmpty()) EmptyListRow(stringResource(R.string.decrypt_failed_none))
                 failing.forEachIndexed { index, outcome ->
                     if (index > 0) RowDivider()
                     Row(
@@ -417,7 +418,7 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                     }
                 }
             }
-            Note(stringResource(R.string.decrypt_failed_note))
+            if (failing.isNotEmpty()) Note(stringResource(R.string.decrypt_failed_note))
         }
         Note(stringResource(R.string.decrypt_what_works))
     }
@@ -844,5 +845,16 @@ internal fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.decryption_consent_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** The one line of a list with nothing in it yet. */
+@Composable
+private fun EmptyListRow(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = LocalBrandPalette.current.text2,
+        modifier = Modifier.padding(BrandSpacing.md),
     )
 }
