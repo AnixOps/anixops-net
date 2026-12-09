@@ -292,14 +292,6 @@ final class EntryInvariantTests: XCTestCase {
             print("AUDIT-POST page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
                 + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
         }
-        // Evidence only, never a decision, and only AFTER the audit: is each registered element on screen. Taken before
-        // the audit (query plus `debugDescription` snapshot, PR #538 first run, job 146783262811) the audit reported the
-        // custom paths Dynamic Type issue without its element, which no registration can match; no earlier run did.
-        for proof in proofs where proof.page == name {
-            let probe = app.descendants(matching: .any).matching(identifier: proof.identifier).firstMatch
-            print("AUDIT-POST page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
-                + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
-        }
         // Prove usable before filtering: each dropped button exists, can be hit and says what it is.
         for button in navigationBarButtons {
             XCTAssertTrue(button.exists, "Navigation bar button vanished: \(name)")
