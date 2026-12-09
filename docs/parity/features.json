@@ -6120,7 +6120,7 @@
        "settings.tab.privacy",
        "settings.validate"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7477,7 +7477,7 @@
        "select:requests.table",
        "requests.body_more"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9051,7 +9051,7 @@
       "open": [
        "settings.tab.privacy"
       ],
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },

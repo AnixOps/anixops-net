@@ -346,6 +346,35 @@ private struct SettingsTabHeightKey: PreferenceKey {
     }
 }
 
+/// Takes the scroller (and so its gutter) away from the scroll views around the tab. `.scrollIndicators(.hidden)` only
+/// hides the knob: with a mouse attached (a legacy scroller, 15 to 17 points) the gutter is still reserved when the
+/// tab is taller than the window and scrolls, and the form's right inset would be 17 points wider than its left.
+private struct NoScrollerGutter: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { Self.apply(from: view) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { Self.apply(from: view) }
+    }
+
+    private static func apply(from view: NSView) {
+        var current: NSView? = view
+        while let next = current {
+            if let scroll = next as? NSScrollView {
+                if scroll.hasVerticalScroller || scroll.scrollerStyle != .overlay {
+                    scroll.scrollerStyle = .overlay
+                    scroll.hasVerticalScroller = false
+                    scroll.tile()
+                }
+            }
+            current = next.superview
+        }
+    }
+}
+
 private struct SettingsTabHeight: ViewModifier {
     /// The tallest a tab gets; a taller one scrolls. The window is the tab and the tab bar (about 90 points), and it
     /// has to fit the display it is on, under the menu bar and above the Dock: on a Mac with a tall display this is
@@ -381,6 +410,7 @@ private struct SettingsTabHeight: ViewModifier {
                 // The form's own scroller (it does not scroll here) would take 15 points of the form's right inset.
                 .scrollIndicators(.hidden)
                 .fixedSize(horizontal: false, vertical: true)
+                .background(NoScrollerGutter())
                 .background {
                     GeometryReader { proxy in
                         Color.clear.preference(key: SettingsTabHeightKey.self, value: proxy.size.height)
