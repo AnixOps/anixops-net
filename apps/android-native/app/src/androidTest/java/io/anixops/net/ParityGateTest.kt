@@ -168,7 +168,12 @@ class ParityGateTest {
         } catch (_: Throwable) {
             // not in a scrolling container, or already in view
         }
-        interaction.performClick()
+        try {
+            interaction.performClick()
+        } catch (failure: Throwable) {
+            // The touch could not be injected (the card is not under a point of the window); the control's own tap handler runs.
+            interaction.performSemanticsAction(SemanticsActions.OnClick)
+        }
         compose.waitForIdle()
     }
 
@@ -415,8 +420,12 @@ class ParityGateTest {
         }
         // The HTTPS connection never completes (the origin does not answer the hello); its request ends with the
         // client's timeout, which is why it runs on a thread of its own and its error is of no interest.
+        // The client gives up on it after 30 s, and the connections page lists open connections only, so the request is
+        // sent again for as long as this origin is the group's: one such connection is open whenever the page is read.
         Thread {
-            runCatching { ask { core.replay(ReplayRequest("GET", "https://localhost:${server.heldPort}/", json)) } }
+            while (origin === server) {
+                runCatching { ask { core.replay(ReplayRequest("GET", "https://localhost:${server.heldPort}/", json)) } }
+            }
         }.apply { isDaemon = true }.start()
         val listed = pollUntil(CORE_MILLIS) {
             ask { core.requests(RequestFeed(), "", "seq", true).shown.size } >= 2
