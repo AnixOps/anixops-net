@@ -1,0 +1,92 @@
+use super::*;
+use serde_json::Map;
+
+const BASE: &str =
+    include_str!("../../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
+
+/// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
+/// advertises custom paths without entries (the base snapshot omits the field).
+pub const VARIANTS: [&str; 6] = [
+    "pending",
+    "rejected",
+    "joining",
+    "paths",
+    "paths-empty",
+    "offline",
+];
+
+/// The snapshot, or for a variant the one whose region change request is pending or was refused with the
+/// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
+/// a network that is still being joined and has no members yet (the page's loading state).
+pub fn status(language: Language, variant: Option<&str>) -> Value {
+    let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
+    // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
+    // file lists none, as the Windows window injects them too; a network still being joined has none.
+    if !matches!(variant, Some("joining" | "offline")) {
+        if let Some(root) = root.as_object_mut() {
+            root.insert(
+                "links".into(),
+                json!([
+                    {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+                    {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+                ]),
+            );
+        }
+    }
+    let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
+        return root;
+    };
+    if variant == "joining" || variant == "offline" {
+        if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
+            network.insert("state".into(), json!("joining"));
+            network.insert("joining".into(), json!({ "stage": "assigning_address" }));
+            if variant == "offline" {
+                // The core's placeholder while no engine runs: the bare network, marked as having no engine.
+                network.remove("joining");
+                network.insert("engineRunning".into(), json!(false));
+            }
+        }
+        // Before the first member list the device has no address, no region and no members yet: the snapshot has
+        // none of them, so that the page shows the dash and the skeleton rows (docs/mesh-ui.md, F5).
+        if let Some(root) = root.as_object_mut() {
+            for key in ["self", "members", "regions", "subnets", "links"] {
+                root.remove(key);
+            }
+        }
+        return root;
+    }
+    if variant == "paths-empty" {
+        root["paths"] = json!([]);
+        return root;
+    }
+    if variant == "paths" {
+        // Two custom paths on top of the links: the paths view has something to show in every section.
+        if let Some(root) = root.as_object_mut() {
+            root.insert(
+                "paths".into(),
+                json!([
+                    {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-1"], "state": "active"},
+                    {"id": "p-2", "target": {"peer": "m-3"}, "via": ["m-1"], "state": "active"}
+                ]),
+            );
+        }
+        return root;
+    }
+    if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {
+        own.remove("regionSuggestion");
+        let mut request = Map::new();
+        request.insert("id".into(), json!("req-1"));
+        request.insert("region".into(), json!("ap"));
+        request.insert("state".into(), json!(variant));
+        if variant == "pending" {
+            own.insert("regionState".into(), json!("pending"));
+        } else {
+            request.insert(
+                "rejectReason".into(),
+                json!(client_strings::text(language, "mesh.demo.reject_reason")),
+            );
+        }
+        own.insert("regionRequest".into(), Value::Object(request));
+    }
+    root
+}

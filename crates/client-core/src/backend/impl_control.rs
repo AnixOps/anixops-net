@@ -1,0 +1,206 @@
+use super::*;
+
+impl Backend {
+    /// Live traffic and connections from the running engine. A mesh network's custom paths and default policy
+    /// (`mesh_set_paths`, `mesh_set_policy`) are also written to the saved network, which every start injects into
+    /// the profile ([`mesh::save_routing`]); an engine that took the change but a file that did not is undone.
+    pub fn runtime_control(
+        &self,
+        request: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        if let Some(edit) = mesh::routing_edit(request) {
+            let answer = mesh::save_routing(
+                self.store.dir(),
+                &edit.network,
+                edit.paths,
+                edit.policy.as_deref(),
+                |request| {
+                    // With no engine running the saved network is all there is to change.
+                    if !self.engine.is_running() && !self.mesh_only.is_running() {
+                        return None;
+                    }
+                    Some(self.engine_control(&request).unwrap_or_else(|error| {
+                        serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+                    }))
+                },
+            );
+            // An edit the engine took ends an earlier refusal of this network.
+            if answer
+                .as_ref()
+                .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+            {
+                self.mesh_refusals().remove(&edit.network);
+            }
+            return answer;
+        }
+        let mut answer = self.engine_control(request)?;
+        if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
+            mesh::mark_saved(self.store.dir(), &mut answer);
+            self.with_mesh_refusals(&mut answer);
+            #[cfg(any(target_os = "linux", windows))]
+            {
+                answer = self.with_local_issues(answer);
+            }
+        }
+        Ok(answer)
+    }
+
+    /// [`Self::runtime_control`] without the saved network: the request goes to the engine that runs.
+    fn engine_control(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
+        if !self.engine.is_running() {
+            if let Some(answer) = self.mesh_control(request) {
+                return answer;
+            }
+        } else if !self.engine.carries_mesh()
+            && request
+                .get("cmd")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|command| command.starts_with("mesh_"))
+        {
+            // A running local proxy carries no mesh: answer `unsupported` here, the same code the engine itself gives,
+            // without asking it. A redundant guard (the engine answers the same), pinned by
+            // `a_running_local_proxy_answers_mesh_commands_unsupported`.
+            return Ok(serde_json::json!({ "ok": false, "error": { "code": "unsupported" } }));
+        }
+        self.engine.control(request)
+    }
+
+    /// A mesh page's status and capability answers from a single running tunnel.
+    pub(crate) fn mesh_status_with_capabilities(
+        &self,
+    ) -> Result<mesh::StatusWithCapabilities, String> {
+        let request = serde_json::json!({ "cmd": "mesh_status" });
+        #[cfg(any(target_os = "android", target_os = "linux", windows))]
+        {
+            let tunnel = self.engine.running_tunnel().or_else(|| {
+                (!self.engine.is_running())
+                    .then(|| self.mesh_only.running_tunnel())
+                    .flatten()
+            });
+            if let Some(tunnel) = tunnel {
+                let request = engine::activity_request(&request)?;
+                let answer = tunnel.control_json(&request)?;
+                let mut status: serde_json::Value =
+                    serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
+                mesh::gate_status(&mut status);
+                mesh::mark_saved(self.store.dir(), &mut status);
+                self.with_mesh_refusals(&mut status);
+                #[cfg(any(target_os = "linux", windows))]
+                {
+                    status = self.with_local_issues(status);
+                }
+                let capabilities = if mesh::V04_ENABLED
+                    && status.is_object()
+                    && status.get("ok").and_then(serde_json::Value::as_bool) != Some(false)
+                    && status.get("available").and_then(serde_json::Value::as_bool) != Some(false)
+                {
+                    tunnel
+                        .control_json(br#"{"cmd":"capabilities"}"#)
+                        .ok()
+                        .and_then(|reply| serde_json::from_slice(&reply).ok())
+                } else {
+                    None
+                };
+                if !tunnel.is_running() {
+                    return Err("the engine is not running".to_string());
+                }
+                return Ok(mesh::StatusWithCapabilities {
+                    status,
+                    capabilities,
+                });
+            }
+        }
+        let status = self.runtime_control(&request)?;
+        Ok(mesh::StatusWithCapabilities {
+            status,
+            capabilities: None,
+        })
+    }
+
+    /// A window's `mesh_*` request while the proxy is off: to the engine for the mesh alone while it runs; else
+    /// `mesh_status` is answered from the saved networks ([`mesh::offline_status`]) on a build whose engine runs
+    /// mesh networks, so the 组网 entry shows and a network can be joined. `None` for any other request.
+    pub(super) fn mesh_control(
+        &self,
+        request: &serde_json::Value,
+    ) -> Option<Result<serde_json::Value, String>> {
+        let command = request.get("cmd").and_then(serde_json::Value::as_str)?;
+        if !command.starts_with("mesh_") {
+            return None;
+        }
+        if self.mesh_only.is_running() {
+            let status = command == "mesh_status";
+            return Some(
+                engine::activity_request(request)
+                    .and_then(|_| self.mesh_only.request(request))
+                    .map(|mut answer| {
+                        if status {
+                            mesh::gate_status(&mut answer);
+                        }
+                        answer
+                    }),
+            );
+        }
+        if command == "mesh_status" && self.mesh_supported() {
+            return Some(
+                mesh::load(self.store.dir()).map(|networks| self.offline_mesh_status(&networks)),
+            );
+        }
+        None
+    }
+
+    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows and Linux with why
+    /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
+    /// Android with the engine's refusal of the configuration.
+    fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
+        #[cfg(any(target_os = "linux", windows))]
+        let failure = self.mesh_retry.failure();
+        // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
+        #[cfg(target_os = "android")]
+        let failure = self.mesh_only.rejected();
+        #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
+        let failure = None;
+        // No engine is behind this snapshot: what a running one refused is over with it.
+        self.mesh_refusals().clear();
+        mesh_only::with_failure(mesh::offline_status(networks), failure)
+    }
+
+    /// One request the backend itself makes of the running engine, past the window's command list
+    /// ([`Engine::request`]): the capture session storage and key, and the saved session commands
+    /// (`Client::capture_session`). Never an invoke: a window's own requests go through [`Self::runtime_control`].
+    pub(crate) fn engine_request(
+        &self,
+        request: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.engine.request(request)
+    }
+
+    /// The running engine's per-domain decryption results (`mitm_hosts`), cleared first with `clear`;
+    /// `{"enabled": false, "hosts": []}` while there is no engine or it answers no such command.
+    pub fn mitm_hosts(&self, clear: bool) -> serde_json::Value {
+        let empty = serde_json::json!({ "enabled": false, "hosts": [] });
+        if !self.engine.is_running() {
+            return empty;
+        }
+        if clear {
+            let _ = self
+                .engine
+                .request(&serde_json::json!({ "cmd": "clear_mitm_hosts" }));
+        }
+        self.engine
+            .request(&serde_json::json!({ "cmd": "mitm_hosts" }))
+            .ok()
+            .filter(|answer| answer.get("hosts").is_some_and(serde_json::Value::is_array))
+            .unwrap_or(empty)
+    }
+
+    /// The running engine's answer to `{"cmd":"connections"}`; `null` while there is no engine to ask.
+    pub fn connections(&self) -> serde_json::Value {
+        if !self.engine.is_running() {
+            return serde_json::Value::Null;
+        }
+        self.engine
+            .control(&serde_json::json!({ "cmd": "connections" }))
+            .unwrap_or(serde_json::Value::Null)
+    }
+}
