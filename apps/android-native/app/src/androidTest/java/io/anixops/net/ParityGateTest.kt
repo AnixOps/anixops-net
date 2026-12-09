@@ -363,6 +363,12 @@ class ParityGateTest {
      * the facts, not a skip.
      */
     private fun captureTraffic() {
+        // The engine records requests only for traffic it decrypts: decryption is on, and the loopback origin's address
+        // is on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it).
+        ask {
+            if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
+            if ("127.0.0.1" !in core.decryptHosts()) core.addDecryptHost("127.0.0.1")
+        }
         if (!pollUntil(CORE_MILLIS) { ask { core.snapshot().directEgress } }) {
             throw IllegalStateException("the engine did not take the direct exit in debug mode: ${connectionFacts()}")
         }
