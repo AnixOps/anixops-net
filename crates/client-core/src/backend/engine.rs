@@ -461,6 +461,13 @@ pub struct MeshOnly {
     /// What went wrong applying the routes, so that it is logged once and tried again after a growing wait.
     #[cfg(any(target_os = "linux", windows))]
     route_errors: super::mesh_only::ErrorBackoff,
+    /// The mesh's routes left off because another adapter has the range, and when they were looked for
+    /// ([`MeshOnly::without_overlaps`], Windows).
+    #[cfg(windows)]
+    overlaps: OverlapCheck,
+    /// Why the mesh's own addresses could not be put on the adapter, so that it is logged once (Windows).
+    #[cfg(windows)]
+    address_error: Option<(Vec<(std::net::IpAddr, u8)>, String)>,
     /// Why the inbound guard is not in place while the engine runs (Linux), for the page.
     #[cfg(target_os = "linux")]
     guard_failure: Option<String>,
@@ -468,6 +475,25 @@ pub struct MeshOnly {
     #[cfg(target_os = "linux")]
     overlap_logged: Vec<String>,
 }
+
+/// What the last look at the machine's other adapters found for the routes the engine named (Windows).
+#[cfg(windows)]
+#[derive(Default)]
+struct OverlapCheck {
+    /// The routes asked about, as the engine named them.
+    asked: Vec<String>,
+    /// When the other adapters were last read.
+    at: Option<std::time::Instant>,
+    /// Those of `asked` that overlap another adapter's range.
+    found: Vec<super::mesh_only::OverlapNote>,
+    /// What was logged, so that each change is logged once.
+    logged: Vec<super::mesh_only::OverlapNote>,
+}
+
+/// How long a look at the machine's other adapters is good for while the routes asked about stay the same: a program
+/// that comes or goes (Tailscale signing in) is noticed within this time.
+#[cfg(windows)]
+const OVERLAP_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl MeshOnly {
     /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor (Windows: on a new adapter that routes
@@ -488,6 +514,11 @@ impl MeshOnly {
             // (`Client::clear_mesh_leftovers`): a PowerShell is not run here.
             self.generation = self.generation.wrapping_add(1);
             self.route_errors = super::mesh_only::ErrorBackoff::default();
+            #[cfg(windows)]
+            {
+                self.overlaps = OverlapCheck::default();
+                self.address_error = None;
+            }
             #[cfg(target_os = "linux")]
             self.overlap_logged.clear();
             self.failure = None;
@@ -612,6 +643,97 @@ impl MeshOnly {
             .is_some_and(|tunnel| !tunnel.is_running())
     }
 
+    /// The routes left off the adapter because another adapter has the range, for the 组网 page
+    /// ([`super::mesh_only::with_overlap_notes`]); empty while no engine runs.
+    #[cfg(windows)]
+    pub fn overlap_notes(&self) -> Vec<super::mesh_only::OverlapNote> {
+        if self.running_tunnel().is_none() {
+            return Vec::new();
+        }
+        self.overlaps.found.clone()
+    }
+
+    /// `routes` (CIDR text, as the engine named them) without those that overlap a route or an address network of
+    /// another adapter of the machine (Tailscale and the like, a LAN): the adapter for the mesh alone only ever adds
+    /// exact prefixes to itself, and never one that would take traffic from another network (mesh-status.md, 与其他组网软件共存).
+    /// The engine already keeps the subnets members advertise off the list; this also covers the mesh's own ranges and
+    /// a read of the engine that is behind. The other adapters are read at most every [`OVERLAP_RECHECK`] while the
+    /// routes stay the same; a read that fails leaves the routes alone (and the last answer stands). The adapter for the
+    /// mesh alone is registered with the engine ([`TunEngine`]) and never counts. Logged once per change.
+    #[cfg(windows)]
+    fn without_overlaps(&mut self, routes: Vec<String>) -> Vec<String> {
+        let now = std::time::Instant::now();
+        let stale = self.overlaps.asked != routes
+            || self
+                .overlaps
+                .at
+                .is_none_or(|at| now.duration_since(at) >= OVERLAP_RECHECK);
+        if stale {
+            let answer = engine_embedded::mesh_host::route_conflicts(&routes);
+            if self.overlaps.asked != routes {
+                // Once per change of the routes asked about: what was asked and whether the other adapters could be
+                // read, so that a range left on (or off) the adapter can be traced in app.log.
+                write_log(
+                    &self.log,
+                    app_log::Level::Info,
+                    &match &answer {
+                        Some(found) => format!(
+                            "other adapters checked for [{}]: {} overlap(s)",
+                            routes.join(", "),
+                            found.len()
+                        ),
+                        None => format!(
+                            "other adapters could not be read for [{}]; the routes are applied unchecked",
+                            routes.join(", ")
+                        ),
+                    },
+                );
+            }
+            if let Some(found) = answer {
+                self.overlaps.found = found
+                    .into_iter()
+                    .map(|conflict| super::mesh_only::OverlapNote {
+                        route: conflict.route,
+                        kind: conflict.kind.to_string(),
+                        interface: conflict.interface,
+                        prefix: conflict.prefix,
+                    })
+                    .collect();
+            }
+            self.overlaps.asked = routes.clone();
+            self.overlaps.at = Some(now);
+        }
+        if self.overlaps.found != self.overlaps.logged {
+            if !self.overlaps.found.is_empty() {
+                let list: Vec<String> = self
+                    .overlaps
+                    .found
+                    .iter()
+                    .map(|note| {
+                        format!(
+                            "{} (overlaps {} of {})",
+                            note.route, note.prefix, note.interface
+                        )
+                    })
+                    .collect();
+                write_log(
+                    &self.log,
+                    app_log::Level::Warn,
+                    &format!(
+                        "routes kept off the adapter (another adapter of this machine has the range): {}",
+                        list.join(", ")
+                    ),
+                );
+            }
+            self.overlaps.logged = self.overlaps.found.clone();
+        }
+        let found = &self.overlaps.found;
+        routes
+            .into_iter()
+            .filter(|route| !found.iter().any(|note| note.route == *route))
+            .collect()
+    }
+
     /// What keeps the internal domain names from resolving while it runs, for the 组网 page
     /// ([`super::mesh_dns::issues`]).
     pub fn dns_issues(&self) -> Vec<serde_json::Value> {
@@ -623,6 +745,10 @@ impl MeshOnly {
 
     fn remove_name_rules(&mut self) {
         self.left_out_routes.clear();
+        #[cfg(windows)]
+        {
+            self.overlaps = OverlapCheck::default();
+        }
         // A write that runs outside the lock meanwhile is out of date now.
         self.generation = self.generation.wrapping_add(1);
         let dns = std::mem::take(&mut self.dns);
@@ -863,6 +989,8 @@ impl MeshOnly {
             say("the mesh's DNS servers are IPv6 only and this device reaches none of them");
         }
         self.dns.ipv6_unavailable = ipv6_unavailable;
+        #[cfg(windows)]
+        let routes = self.without_overlaps(routes);
         let (routes, mut left_out) = mesh_routes(&routes, &servers);
         if let Some(tunnel) = &tunnel {
             left_out.extend(tunnel.refused.iter().cloned());
@@ -889,6 +1017,8 @@ impl MeshOnly {
             }
             applied
         };
+        #[cfg(windows)]
+        self.apply_own_addresses(&status);
         // Linux: worked out here, done by the caller with the lock let go.
         #[cfg(target_os = "linux")]
         let (applied, job) = (
@@ -910,6 +1040,53 @@ impl MeshOnly {
             #[cfg(target_os = "linux")]
             routes: job,
         })
+    }
+
+    /// Puts the mesh's own virtual addresses (with their prefix lengths, of every joined network) on the adapter, so
+    /// that Windows answers a ping to them itself and sources the mesh's traffic from them. The full set is given each
+    /// time and the adapter reconciles it; nothing is done while it is the set the adapter carries. A failure is
+    /// logged once and does not stop the tunnel.
+    #[cfg(windows)]
+    fn apply_own_addresses(&mut self, status: &serde_json::Value) {
+        let Some(running) = self.running_tunnel() else {
+            return;
+        };
+        let mut statuses = vec![status.clone()];
+        for id in super::mesh_only::other_network_ids(status) {
+            let request = json!({ "cmd": "mesh_status", "network": id });
+            let Ok(request) = serde_json::to_vec(&request) else {
+                continue;
+            };
+            if let Some(other) = running
+                .control_json(&request)
+                .ok()
+                .and_then(|answer| serde_json::from_slice(&answer).ok())
+            {
+                statuses.push(other);
+            }
+        }
+        let wanted = super::mesh_only::own_addresses(&statuses);
+        let Some(tun) = self.tunnel.as_mut() else {
+            return;
+        };
+        if super::mesh_only::same_routes(&tun.extra_addresses(), &wanted) {
+            return;
+        }
+        // A set that failed is not tried again until it changes.
+        if self
+            .address_error
+            .as_ref()
+            .is_some_and(|(failed, _)| *failed == wanted)
+        {
+            return;
+        }
+        match tun.set_extra_addresses(&wanted) {
+            Ok(()) => self.address_error = None,
+            Err(error) => {
+                write_log(&self.log, app_log::Level::Warn, &error);
+                self.address_error = Some((wanted, error));
+            }
+        }
     }
 
     /// Records what writing the rules of `work` (written with [`DnsWork::apply`], the backend let go) came to. Answers
