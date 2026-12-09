@@ -259,6 +259,18 @@ class ParityGateTest {
         }
     }.getOrElse { "unreadable (${it.message})" }
 
+    /** What the client answers to the rule pages' reads and to the QUIC switch, for a failure's message. */
+    private fun clientFacts(): String = runCatching {
+        ask {
+            val hits = runCatching { core.ruleHits()?.let { "hits answered" } ?: "hits null" }.getOrElse { "hits ${it.message}" }
+            val groups = runCatching { "groups ${core.nativeGroups().size}" }.getOrElse { "groups ${it.message}" }
+            val sets = runCatching { "rule sets ${core.ruleSetsView().ruleSets.size}" }.getOrElse { "rule sets ${it.message}" }
+            val quic = runCatching { core.setBlockQuic(true).message }.getOrElse { "set_block_quic ${it.message}" }
+            runCatching { core.setBlockQuic(false) }
+            "$hits; $groups; $sets; set_block_quic: $quic"
+        }
+    }.getOrElse { "unreadable (${it.message})" }
+
     /** Leaves the client as a fresh install, so the next group starts from the same state. */
     private fun cleanUp() {
         runCatching { ask { core.disconnect() } }
@@ -398,6 +410,7 @@ class ParityGateTest {
             return listOf(
                 "no control with the test tag or content description '$locator' on the '${entry.optString("route")}' page" +
                     (if (needs != null) " (needs $needs, prepared)" else "") +
+                    (if (entry.optString("route") == "nav_rules") "; the client says: ${clientFacts()}" else "") +
                     "; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}",
             )
         }
@@ -456,7 +469,7 @@ class ParityGateTest {
             compose.waitForIdle()
             null
         } catch (_: Throwable) {
-            "the app did not answer the toggle: the state stayed ${before}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
+            "the app did not answer the toggle: the state stayed ${before}; the client says: ${clientFacts()}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
         }
     }
 
@@ -466,7 +479,12 @@ class ParityGateTest {
         val expected = ack.getString("expect_after")
         compose.onAllNodes(matcher(locator))[0].performClick()
         return try {
-            compose.waitUntil(CORE_MILLIS) { nodes(target).any { label(it).contains(expected, ignoreCase = true) } }
+            // The window may be without a compose root for a moment while the connection comes up (a root-less
+            // read throws); the text is read again until it says what is expected.
+            val seen = pollUntil(CORE_MILLIS) {
+                runCatching { nodes(target).any { label(it).contains(expected, ignoreCase = true) } }.getOrDefault(false)
+            }
+            check(seen) { "the text never said it" }
             // Leave it as it was found: press again (a connection button becomes the disconnect button).
             nodes(locator).firstOrNull()?.let { compose.onAllNodes(matcher(locator))[0].performClick() }
             null
