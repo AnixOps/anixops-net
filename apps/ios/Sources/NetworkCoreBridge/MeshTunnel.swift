@@ -1,7 +1,7 @@
 import Foundation
 
 /// Whether this build runs mesh networks: `enabled`, and an engine that answers `capabilities.mesh` (mesh-status.md).
-/// The feature set does not tell: since kernel v0.4.0-rc.1 (core #535; pinned: v0.5.2-rc.1, 698331a9) it is 8 with or without the `mesh` feature. The app shows
+/// The feature set does not tell: since kernel v0.4.0-rc.1 (core #535; pinned: v0.5.0, f05b77b7) it is 8 with or without the `mesh` feature. The app shows
 /// the 组网 entry from it, whether the tunnel runs or not.
 public enum MeshSupport {
     /// The control request that asks an engine what it can do.
