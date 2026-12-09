@@ -347,8 +347,29 @@ private struct SettingsTabHeightKey: PreferenceKey {
 }
 
 private struct SettingsTabHeight: ViewModifier {
-    /// The tallest a tab gets; a taller one scrolls.
-    static let limit: CGFloat = 700
+    /// The tallest a tab gets; a taller one scrolls. The window is the tab and the tab bar (about 90 points), and it
+    /// has to fit the display it is on, under the menu bar and above the Dock: on a Mac with a tall display this is
+    /// the usual 700, on a small one (a 1024 × 768 or a 13-inch 1280 × 800 display) the window stays whole, so every
+    /// control that is not scrolled out is within reach.
+    static var limit: CGFloat {
+        let display = NSScreen.main?.visibleFrame.height ?? 1000
+        return min(700, max(420, display - 100))
+    }
+
+    /// The window grows downward from where it opened (centred at the first, shorter height): moved up when it then
+    /// reaches below the display's visible area (the Dock), so the controls at its foot can be reached.
+    private static func keepWindowOnDisplay() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" }),
+                  let visible = window.screen?.visibleFrame else { return }
+            var frame = window.frame
+            if frame.minY < visible.minY, frame.height <= visible.height {
+                frame.origin.y = visible.minY
+                window.setFrame(frame, display: true, animate: false)
+            }
+        }
+    }
+
     /// Until the first measurement: about a tab of a few sections, never 0.
     @State private var measured: CGFloat = 420
 
@@ -357,6 +378,8 @@ private struct SettingsTabHeight: ViewModifier {
             content
                 .formStyle(.grouped)
                 .scrollDisabled(true)
+                // The form's own scroller (it does not scroll here) would take 15 points of the form's right inset.
+                .scrollIndicators(.hidden)
                 .fixedSize(horizontal: false, vertical: true)
                 .background {
                     GeometryReader { proxy in
@@ -365,9 +388,11 @@ private struct SettingsTabHeight: ViewModifier {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
         .onPreferenceChange(SettingsTabHeightKey.self) { height in
             if height > 0 {
                 measured = height
+                Self.keepWindowOnDisplay()
             }
         }
         .frame(height: min(measured, Self.limit))

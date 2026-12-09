@@ -3732,6 +3732,11 @@ extension TunnelController {
                 latencies[Self.latencyKey(group: group.id, node: node.id)] = .millis(delays[index % delays.count])
             }
         }
+        // The request inspector remembers its tab, part and body view between launches; the demo starts from the
+        // defaults, so a walk or a picture does not depend on what the one before it left.
+        for key in ["capture.inspector.tab", "capture.inspector.part", "capture.inspector.body"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         // The DNS page shows made-up servers and hosts, so its lists are not empty in the screenshot.
         if UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "dns" {
             dns = DnsSettings(

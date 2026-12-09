@@ -3573,7 +3573,7 @@
       "open": [
        "编辑规则文本…"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "rules.my_save",
@@ -4223,7 +4223,7 @@
        "type:rules.data_list_name=US",
        "type:rules.data_list_url=https://example.com/us.txt"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4335,7 +4335,7 @@
        "type:rules.device_ip=192.168.1.40",
        "type:rules.device_name=TV"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4527,7 +4527,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "自定义…"
+       "rules.dns_custom"
       ]
      },
      {
@@ -4540,7 +4540,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "自定义…"
+       "rules.dns_custom"
       ]
      },
      {
@@ -5431,7 +5431,7 @@
       "kind": "field",
       "page": "extensions",
       "route": "extensions:decryption",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -6894,7 +6894,7 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com"
       ]
@@ -6905,7 +6905,7 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com"
       ]
@@ -7026,7 +7026,7 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=ws.example.com",
        "概览",
@@ -7099,7 +7099,7 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com",
        "概览",
@@ -7190,7 +7190,7 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com",
        "时间线"
@@ -7301,7 +7301,7 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com"
       ]
@@ -7770,7 +7770,7 @@
       "enabled": "conditional",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "select:requests.table=api.example.com",
        "概览"
@@ -8036,7 +8036,7 @@
       "open": [
        "流量统计"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },

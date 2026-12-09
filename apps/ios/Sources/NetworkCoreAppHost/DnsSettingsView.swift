@@ -183,6 +183,7 @@ struct DnsSettingsView: View {
                     Button("自定义…") {
                         editing = ServerEdit(original: nil)
                     }
+                    .accessibilityIdentifier("rules.dns_custom")
                 } label: {
                     Label("添加 DNS 服务器", systemImage: "plus")
                 }

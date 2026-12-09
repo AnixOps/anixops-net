@@ -396,6 +396,14 @@ final class ParityGate {
         let window = app.windows.firstMatch.frame
         let before = control.frame
         let above = before.maxY <= window.minY + 1
+        #if os(iOS)
+        // A tap on the status bar scrolls the page to its top.
+        if above, app.statusBars.firstMatch.exists {
+            app.statusBars.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 0.6)
+            if control.isHittable { return }
+        }
+        #endif
         scroll(app, down: !above)
         #if os(macOS)
         Thread.sleep(forTimeInterval: 0.4)
