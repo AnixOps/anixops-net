@@ -260,8 +260,12 @@ final class ParityGate {
             candidates.append(app.radioButtons[title].firstMatch)
             candidates.append(app.buttons[title].firstMatch)
         }
-        // An item of a context menu or a menu.
+        // A button, a menu button or an item of a menu, found by its visible name.
+        candidates.append(app.buttons[step].firstMatch)
+        candidates.append(app.menuButtons[step].firstMatch)
+        candidates.append(app.popUpButtons[step].firstMatch)
         candidates.append(app.menuItems[step].firstMatch)
+        candidates.append(app.rows.containing(.staticText, identifier: step).firstMatch)
         #else
         // A row of a list has no identifier of its own: it is found by its visible name.
         candidates.append(app.buttons[step].firstMatch)

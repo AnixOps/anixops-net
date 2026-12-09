@@ -8401,7 +8401,8 @@
       "route": "proxies",
       "status": "fail",
       "open": [
-       "proxies.subscriptions"
+       "proxies.subscriptions",
+       "更多"
       ]
      }
     ]
