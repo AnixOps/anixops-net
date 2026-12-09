@@ -491,8 +491,10 @@ public sealed class MeshTests
                 if (!enabled)
                 {
                     seenBusy = true;
+                    // The line and the switch are drawn together, but read one after the other: the line counts only when the
+                    // switch is still disabled after it was read (the press may end between the two reads).
                     var line = app.Find("Mesh.State").Current.Name;
-                    if (line != strings["mesh.state.leaving"])
+                    if (line != strings["mesh.state.leaving"] && !app.Find("Mesh.Join").Current.IsEnabled)
                     {
                         app.Screenshot("mesh-leave-busy-line");
                         Assert.Fail($"{(DateTime.UtcNow - started).TotalMilliseconds:F0} ms after the press the switch is disabled but the line reads '{line}', not 'Leaving…'; adapter {(Adapter() ? "present" : "gone")}; the page shows: {Shown()}; switch enabled now: {app.Find("Mesh.Join").Current.IsEnabled}");
