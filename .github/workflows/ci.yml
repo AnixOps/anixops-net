@@ -108,7 +108,9 @@ jobs:
           python3 .github/scripts/outbound_hosts.py
 
       - name: Path classification maps every input to the jobs that read it
-        run: bash .github/scripts/classify-changes.test.sh
+        run: |
+          bash .github/scripts/classify-changes.test.sh
+          bash .github/scripts/ci-path-rules.test.sh
 
       # Every module directory (apps/, crates/, third_party/, installer/, examples/) has a row in docs/MAINTAINERS.md.
       - name: Module maintainers table
@@ -194,7 +196,10 @@ jobs:
       #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
       #      .github/scripts/require-post-merge.sh).
       # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
-      # on a pull request true only with the label.
+      # on a pull request true with the label or when the diff touches apps/ios, apps/macos or docs/parity
+      # (.github/scripts/ci-path-rules.sh apple-ui). A release-candidate push to main (docs/release-notes/**,
+      # .github/release-platforms.json; the version files already run everything) runs the full matrix like a manual
+      # run (ci-path-rules.sh release-candidate), so that push is the one validation a release needs.
       - name: Classify changed paths
         id: changes
         shell: bash
@@ -238,6 +243,13 @@ jobs:
               all
             elif ! changed="$(git diff --name-only "${PUSH_BEFORE}" "${PUSH_AFTER}")" || [[ -z "${changed}" ]]; then
               all
+            elif bash .github/scripts/ci-path-rules.sh release-candidate <<< "${changed}"; then
+              # A release candidate (release notes, release-platforms.json) is validated once, here: the push that
+              # lands it runs the full matrix, post-merge Apple jobs included, as a manual dispatch would, and
+              # release-tag.yml accepts this very run (require-post-merge.sh takes a push run on the exact SHA).
+              echo "Release-candidate push to main; running the full matrix:"
+              echo "${changed}"
+              all
             elif docs_only <<< "${changed}"; then
               echo "Documentation-only push to main; no build reads these files:"
               echo "${changed}"
@@ -264,8 +276,18 @@ jobs:
             # feedback, not required). Without it a plain pull request stays off macOS: the Apple compile jobs
             # wait for the merge queue (apple=false, apple_deferred=true) when main has a merge_queue rule; an API
             # error or a missing rule leaves them on the pull request (fail closed).
+            # Shift left: a pull request whose diff touches the Apple app sources (apps/ios, apps/macos) or the
+            # parity manifest (docs/parity) is treated as if it carried the label, so a parity or UI regression
+            # shows on the pull request. The merge queue is unchanged. The Windows, Linux and Android parity jobs
+            # already run on pull requests by path (windows_native, linux_native, android_native), no label.
+            apple_ui=false
+            # The paths go in as a here-string: the rule exits at the first match, and a pipe from git diff would
+            # then end in SIGPIPE, which pipefail turns into "no match".
+            if bash .github/scripts/ci-path-rules.sh apple-ui <<< "$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"; then
+              apple_ui=true
+            fi
             if [[ "${apple}" == true ]]; then
-              if jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
+              if [[ "${apple_ui}" == true ]] || jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
                 apple_post=true
               elif gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
                 apple=false
