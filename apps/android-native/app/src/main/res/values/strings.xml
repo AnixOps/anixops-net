@@ -684,6 +684,7 @@
     <string name="link_no_member">Policy group %1$s has no %2$s</string>
     <string name="link_import_offered">Check the subscription link, then tap Import</string>
     <string name="rules_data">GeoIP and ASN data</string>
+    <string name="rules_data_none">No data lists are needed</string>
     <string name="rules_data_missing">No data for %1$s</string>
     <string name="rules_data_missing_hint">This rule matches no connection until a list is added.</string>
     <string name="rules_data_add_list">Add list</string>

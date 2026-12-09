@@ -3996,7 +3996,10 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.rule_sets_update",
@@ -4004,7 +4007,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -4194,7 +4200,8 @@
       "kind": "button",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "enabled": "conditional"
      }
     ]
    }
@@ -4530,7 +4537,10 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "custom_dns"
+      ]
      },
      {
       "locator": "rules.custom_dns_save",
@@ -4538,7 +4548,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "custom_dns"
+      ]
      },
      {
       "locator": "rules.fake_ip",
@@ -6532,7 +6545,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -6693,7 +6707,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -6704,7 +6719,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -6715,7 +6731,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -6726,7 +6743,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -6832,7 +6850,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -6843,7 +6862,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -6927,7 +6947,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7011,7 +7032,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7095,7 +7117,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7219,7 +7242,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -7231,7 +7255,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7345,7 +7370,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -7357,7 +7383,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7437,7 +7464,11 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
+      ],
+      "open": [
+       "requests.menu"
       ]
      }
     ]
@@ -7544,7 +7575,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      },
      {
@@ -7556,7 +7588,8 @@
       "mode": "debug",
       "status": "unverified",
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7639,7 +7672,8 @@
        "requests.table"
       ],
       "needs": [
-       "connected"
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7803,7 +7837,8 @@
       "status": "unverified",
       "open": [
        "settings.nav.privacy",
-       "activity.nav.logs"
+       "activity.nav.logs",
+       "activity.logs_menu"
       ]
      }
     ]
@@ -9500,7 +9535,6 @@
       "route": "nav_settings",
       "status": "unverified",
       "open": [
-       "settings.wifi_rules_enabled",
        "settings.nav.wifi_rules"
       ]
      },
@@ -9511,7 +9545,6 @@
       "route": "nav_settings",
       "status": "unverified",
       "open": [
-       "settings.wifi_rules_enabled",
        "settings.nav.wifi_rules"
       ]
      }

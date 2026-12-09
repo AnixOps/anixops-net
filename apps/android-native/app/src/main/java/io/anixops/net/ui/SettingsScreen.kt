@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -145,15 +146,14 @@ fun SettingsScreen(
                     onChange = actions.setOnDemandEnabled,
                     tag = "settings.wifi_rules_enabled",
                 )
-                if (settings.enabled) {
-                    NavRow(
-                        stringResource(R.string.wifi_rules),
-                        pluralStringResource(R.plurals.wifi_rule_count, settings.wifi.size, settings.wifi.size),
-                        actions.openWifiRules,
-                        divider = true,
-                        tag = "settings.nav.wifi_rules",
-                    )
-                }
+                // The rules are kept while the switch is off, so they can be edited before it is turned on.
+                NavRow(
+                    stringResource(R.string.wifi_rules),
+                    pluralStringResource(R.plurals.wifi_rule_count, settings.wifi.size, settings.wifi.size),
+                    actions.openWifiRules,
+                    divider = true,
+                    tag = "settings.nav.wifi_rules",
+                )
             }
         }
         Section(null) {
@@ -171,17 +171,25 @@ fun SettingsScreen(
         Section(stringResource(R.string.settings_about)) {
             InfoRow(stringResource(R.string.settings_version), version)
             // Static, no network: Google Play updates its own installs; any other install opens the download page.
-            // One node that reads as its row (a name for the accessibility services), not the row's parts.
-            Box(Modifier.testTag(UPDATE_TAG).semantics(mergeDescendants = true) {}) {
+            // One node that is named after its row (the accessibility services read its description).
+            val updateLabel = stringResource(R.string.settings_update)
+            val updateValue = stringResource(
+                if (state.system.updateSource == UpdateSource.GooglePlay) R.string.settings_update_play else R.string.settings_update_download,
+            )
+            Box(
+                Modifier
+                    .testTag(UPDATE_TAG)
+                    .semantics(mergeDescendants = true) { contentDescription = "$updateLabel $updateValue" },
+            ) {
                 when (state.system.updateSource) {
                     UpdateSource.GooglePlay -> InfoRow(
-                        stringResource(R.string.settings_update),
-                        stringResource(R.string.settings_update_play),
+                        updateLabel,
+                        updateValue,
                         divider = true,
                     )
                     UpdateSource.Other -> InfoRow(
-                        stringResource(R.string.settings_update),
-                        stringResource(R.string.settings_update_download),
+                        updateLabel,
+                        updateValue,
                         divider = true,
                         onClick = actions.openDownloadPage,
                     )

@@ -171,7 +171,7 @@ fun LogsScreen(state: LogsState, actions: ActivityActions, modifier: Modifier = 
 private fun LogsMenu(canCopy: Boolean, onRefresh: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("activity.logs_menu")) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.logs_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

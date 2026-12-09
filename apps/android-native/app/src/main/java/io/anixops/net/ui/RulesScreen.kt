@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -233,13 +232,15 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, tag: String? = null, 
         "urltest" -> stringResource(R.string.group_urltest)
         else -> group.groupType
     }
-    // The first group's row is the control the parity runner presses; one node that reads as the row.
-    Box(if (tag != null) Modifier.testTag(tag).semantics(mergeDescendants = true) {} else Modifier) {
+    // The first group's row is the control the parity runner presses: a box of the row's size holds the tag and the
+    // click, and the row inside keeps the layout tag (see TaggedRow).
+    val pick = if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier
+    Box(if (tag != null) Modifier.testTag(tag).fillMaxWidth().then(pick) else Modifier) {
         Row(
             modifier = Modifier
                 .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
-                .then(if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier)
+                .then(if (tag == null) pick else Modifier)
                 .heightIn(min = RowMinHeight)
                 .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,

@@ -230,12 +230,15 @@ class ParityGateTest {
             fixtures += fixture
             ask { core.importSubscription(fixture.link) }
         }
+        if ("custom_dns" in needs) ask { core.setDnsPreset("custom") }
         if ("connected" in needs) {
             ask { core.connect() }
             if (!pollUntil(CORE_MILLIS) { ask { core.overview().overview.state } == "connected" }) {
                 throw IllegalStateException("the client did not connect: ${connectionFacts()}")
             }
         }
+        // Capture is the debug pages' own switch; the fixtures hold no decrypted request, so it is on and empty.
+        if ("capture" in needs) ask { core.setCapture(true) }
     }
 
     private fun pollUntil(millis: Long, done: () -> Boolean): Boolean {
@@ -260,6 +263,8 @@ class ParityGateTest {
     private fun cleanUp() {
         runCatching { ask { core.disconnect() } }
         runCatching { ask { core.setDirectEgress(false) } }
+        runCatching { ask { core.setCapture(false) } }
+        runCatching { ask { core.setDnsPreset("system") } }
         runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
         fixtures.forEach { runCatching { it.close() } }
         fixtures.clear()
@@ -451,7 +456,7 @@ class ParityGateTest {
             compose.waitForIdle()
             null
         } catch (_: Throwable) {
-            "the app did not answer the toggle: the state stayed ${before}"
+            "the app did not answer the toggle: the state stayed ${before}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
         }
     }
 
@@ -501,7 +506,7 @@ class ParityGateTest {
         const val SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
         const val THIRD_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.11:11111#Third"
         const val USERINFO = "upload=100; download=900; total=5000; expire=1999999999"
-        val PREPARED = setOf("direct_egress", "nodes", "node_dialog", "subscription", "groups", "connected")
+        val PREPARED = setOf("direct_egress", "nodes", "node_dialog", "subscription", "groups", "connected", "custom_dns", "capture")
         val ROUTED = """
             proxies:
               - name: HK

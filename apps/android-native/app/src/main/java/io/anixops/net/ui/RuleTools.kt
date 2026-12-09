@@ -54,7 +54,15 @@ internal fun DataListsSection(
     val target = dataName(name)
     Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
         // The add form is not a row of the card (alignment.md G7): it sits under the lists it adds to.
-        if (lacking.isNotEmpty() || sources.isNotEmpty()) Section(stringResource(R.string.rules_data), modifier = Modifier.testTag("rules.data_lists")) {
+        Section(stringResource(R.string.rules_data), modifier = Modifier.testTag("rules.data_lists")) {
+            if (lacking.isEmpty() && sources.isEmpty()) {
+                Text(
+                    stringResource(R.string.rules_data_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.text2,
+                    modifier = Modifier.padding(BrandSpacing.md),
+                )
+            }
             lacking.forEachIndexed { index, item ->
                 if (index > 0) RowDivider()
                 ToolRow(

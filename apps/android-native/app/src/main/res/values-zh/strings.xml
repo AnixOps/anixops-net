@@ -648,6 +648,7 @@
     <string name="link_no_member">策略组 %1$s 里没有 %2$s</string>
     <string name="link_import_offered">核对订阅链接后点“导入”</string>
     <string name="rules_data">GeoIP 与 ASN 数据</string>
+    <string name="rules_data_none">不需要数据列表</string>
     <string name="rules_data_missing">缺少 %1$s 的数据</string>
     <string name="rules_data_missing_hint">这条规则现在不会匹配任何连接。</string>
     <string name="rules_data_add_list">添加列表</string>

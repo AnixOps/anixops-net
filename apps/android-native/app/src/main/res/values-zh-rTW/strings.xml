@@ -645,6 +645,7 @@
     <string name="link_no_member">策略組 %1$s 裡沒有 %2$s</string>
     <string name="link_import_offered">核對訂閱連結後點「匯入」</string>
     <string name="rules_data">GeoIP 與 ASN 資料</string>
+    <string name="rules_data_none">不需要資料列表</string>
     <string name="rules_data_missing">缺少 %1$s 的資料</string>
     <string name="rules_data_missing_hint">這條規則現在不會比對到任何連線。</string>
     <string name="rules_data_add_list">新增清單</string>

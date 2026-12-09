@@ -185,7 +185,7 @@ fun RequestsScreen(state: UiState, requests: RequestsState, actions: RequestsAct
             if (requests.paused) item { Hint(stringResource(R.string.requests_paused)) }
             if (requests.loaded && requests.rows.isEmpty()) {
                 val filtered = requests.quick.isNotEmpty() || requests.typed.isNotBlank()
-                item { Hint(stringResource(if (filtered) R.string.requests_no_match else R.string.requests_empty)) }
+                item { Hint(stringResource(if (filtered) R.string.requests_no_match else R.string.requests_empty), tag = "requests.table") }
             }
             itemsIndexed(requests.rows, key = { _, row -> "${row.connectionId}:${row.index}" }) { index, row ->
                 RequestLine(row, first = index == 0, last = index == requests.rows.lastIndex) { actions.open(row) }
@@ -244,13 +244,14 @@ internal fun Modifier.content(): Modifier = widthIn(max = ContentMaxWidth)
     .padding(horizontal = BrandSpacing.md)
 
 @Composable
-private fun Hint(text: String) {
+private fun Hint(text: String, tag: String? = null) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = LocalBrandPalette.current.text2,
         modifier = Modifier
             .content()
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.sm),
     )
 }
@@ -327,7 +328,7 @@ private fun SetupStep(number: Int, @StringRes title: Int, @StringRes hint: Int, 
 
 @Composable
 private fun RequestsMenu(requests: RequestsState, saved: Boolean, actions: RequestsActions) {
-    OverflowMenu(stringResource(R.string.requests_more), enabled = !requests.busy) { close ->
+    OverflowMenu(stringResource(R.string.requests_more), enabled = !requests.busy, buttonTag = "requests.menu") { close ->
         if (requests.paused) {
             MenuItem(R.string.requests_resume, close) { actions.setPaused(false) }
         } else {
