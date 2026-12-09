@@ -3911,6 +3911,19 @@ extension TunnelController {
                     "needs_address": false,
                 ] as [String: Any],
             ]
+        case "mitm_hosts", "clear_mitm_hosts":
+            // One domain that refused the engine's certificate, as an app that pins its certificate does, so the
+            // list of failed decryptions has a row; clearing empties it.
+            if cmd == "clear_mitm_hosts" {
+                demoMitmCleared = true
+            }
+            let at = Int(demoClock.timeIntervalSince1970 * 1000) - 5_000
+            let failing: [String: Any] = [
+                "host": "pinned.example.com", "decrypted": 0, "failed": 3,
+                "last_failure": "client_rejected_certificate", "last_failure_at_ms": at,
+                "failures": ["client_rejected_certificate": 3],
+            ]
+            answer = ["enabled": true, "hosts": demoMitmCleared ? [Any]() : [failing]]
         case "lan_share", "start_lan_share", "stop_lan_share":
             // The phone-capture share, started and stopped as the engine does, so its switch has something to answer.
             if cmd == "start_lan_share" {
@@ -3938,6 +3951,9 @@ extension TunnelController {
         }
         return try? JSONSerialization.data(withJSONObject: answer)
     }
+
+    /// Whether the demo's failed decryptions were cleared.
+    private static var demoMitmCleared = false
 
     /// The demo's phone-capture share (`lan_share` and its start and stop commands).
     private static var demoLanShare = (running: false, port: 8899, credentials: true)

@@ -194,6 +194,13 @@ final class CertificateModel: ObservableObject {
     private let server = ProfileServer()
 
     func load() {
+        #if DEBUG
+        if TunnelController.isDemo, MitmTrustState.demoRoot != nil {
+            authority = try? MitmCertificateAuthority.generate()
+            refresh()
+            return
+        }
+        #endif
         do {
             authority = try MitmCertificateStore.load()
             error = nil
@@ -225,6 +232,12 @@ final class CertificateModel: ObservableObject {
         let evaluation = authority?.evaluateTrust()
         state = evaluation?.state ?? .notGenerated
         failureReason = evaluation?.failureReason
+        #if DEBUG
+        if TunnelController.isDemo, authority != nil, let demo = MitmTrustState.demoRoot {
+            state = demo
+            failureReason = nil
+        }
+        #endif
     }
 
     /// Serves the profile on loopback and returns the URL for Safari, which hands it to Settings.

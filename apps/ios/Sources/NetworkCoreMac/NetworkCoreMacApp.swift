@@ -312,7 +312,7 @@ final class MacAppState: ObservableObject {
             extensionsItem = .plugins
         case "mappings":
             extensionsItem = .mappings
-        case "decryption":
+        case "decryption", "trusted", "untrusted":
             extensionsItem = .decryption
         default:
             break

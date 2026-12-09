@@ -4643,7 +4643,7 @@
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "route": "extensions",
+      "route": "extensions:untrusted",
       "status": "unverified",
       "open": [
        "HTTPS 解密证书"
@@ -4675,7 +4675,7 @@
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "route": "extensions:decryption",
+      "route": "extensions:untrusted",
       "status": "unverified"
      },
      {
@@ -4683,7 +4683,7 @@
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "route": "extensions:decryption",
+      "route": "extensions:trusted",
       "status": "unverified"
      }
     ]
@@ -4800,6 +4800,9 @@
       "kind": "button",
       "page": "extensions",
       "route": "extensions:decryption",
+      "open": [
+       "管理…"
+      ],
       "status": "unverified"
      }
     ]
@@ -4899,6 +4902,9 @@
       "kind": "list",
       "page": "extensions",
       "route": "extensions:decryption",
+      "open": [
+       "管理…"
+      ],
       "status": "unverified"
      },
      {
@@ -4907,6 +4913,9 @@
       "page": "extensions",
       "enabled": "conditional",
       "route": "extensions:decryption",
+      "open": [
+       "管理…"
+      ],
       "status": "unverified"
      }
     ]
@@ -5663,7 +5672,7 @@
       "locator": "extensions.custom_root_fingerprint",
       "kind": "text",
       "page": "extensions",
-      "route": "extensions:decryption",
+      "route": "extensions:untrusted",
       "status": "unverified"
      }
     ]
