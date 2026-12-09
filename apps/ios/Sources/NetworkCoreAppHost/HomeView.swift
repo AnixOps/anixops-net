@@ -326,24 +326,24 @@ private struct ConnectCard: View {
 
     /// The round connect switch. A property of its own keeps `body` small enough for the type checker.
     private var connectButton: some View {
-        Button(action: tap) {
+        let ring: Color = phase == .on ? Brand.sky : Brand.lineRuleStrong
+        let button = Button(action: tap) {
             RouteLineMark(phase: phase, size: 60)
                 .frame(width: 92, height: 92)
                 .background(Brand.lineFill, in: Circle())
-                .overlay(
-                    Circle().strokeBorder(phase == .on ? Brand.sky : Brand.lineRuleStrong, lineWidth: 1.5)
-                )
+                .overlay(Circle().strokeBorder(ring, lineWidth: 1.5))
                 .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle())
-        .disabled(phase == .disconnecting)
-        .accessibilityLabel(phase.accessibilityLabel)
-        .accessibilityIdentifier("connect-switch")
-        // The activation point (where VoiceOver's double tap and the UI tests press) is the middle of the
-        // circle; the interface offered a point at the frame's corner, outside the circle's hit shape.
-        .accessibilityActivationPoint(.center)
-        .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
-        .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
+        return button
+            .buttonStyle(PressableStyle())
+            .disabled(phase == .disconnecting)
+            .accessibilityLabel(phase.accessibilityLabel)
+            .accessibilityIdentifier("connect-switch")
+            // The activation point (where VoiceOver's double tap and the UI tests press) is the middle of the
+            // circle; the interface offered a point at the frame's corner, outside the circle's hit shape.
+            .accessibilityActivationPoint(UnitPoint.center)
+            .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
+            .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
     }
 
     var body: some View {
