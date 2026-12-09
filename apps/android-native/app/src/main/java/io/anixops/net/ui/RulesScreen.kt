@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -214,7 +215,7 @@ private fun GroupsSection(groups: List<NativeGroup>, enabled: Boolean, onSelect:
             }
             groups.forEachIndexed { index, group ->
                 if (index > 0) RowDivider()
-                GroupRow(group, enabled) { onSelect(group.tag, it) }
+                GroupRow(group, enabled, tag = "proxies.groups".takeIf { index == 0 }) { onSelect(group.tag, it) }
             }
         }
         Note(stringResource(R.string.rules_groups_note))
@@ -223,7 +224,7 @@ private fun GroupsSection(groups: List<NativeGroup>, enabled: Boolean, onSelect:
 
 /** A policy group; a selector's member is picked from a menu, other kinds show the member they chose. */
 @Composable
-private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun GroupRow(group: NativeGroup, enabled: Boolean, tag: String? = null, onSelect: (String) -> Unit) {
     val palette = LocalBrandPalette.current
     val selector = group.groupType == "selector"
     var open by remember { mutableStateOf(false) }
@@ -232,7 +233,8 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
         "urltest" -> stringResource(R.string.group_urltest)
         else -> group.groupType
     }
-    Box {
+    // The first group's row is the control the parity runner presses; one node that reads as the row.
+    Box(if (tag != null) Modifier.testTag(tag).semantics(mergeDescendants = true) {} else Modifier) {
         Row(
             modifier = Modifier
                 .testTag(ROW_ITEM_TAG)

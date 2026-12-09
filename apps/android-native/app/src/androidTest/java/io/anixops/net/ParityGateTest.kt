@@ -2,6 +2,7 @@ package io.anixops.net
 
 import android.util.Base64
 import android.util.Log
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -118,7 +119,10 @@ class ParityGateTest {
 
     // ---- navigation that waits for the page and does not trust one click
 
-    private fun navMatcher(label: String): SemanticsMatcher = hasText(label) and hasClickAction()
+    // The bar's item only: a page can hold a control of the same name (首页 offers the routing mode "Rules"), which a
+    // plain text match pressed instead of the bar's 规则, leaving the walk on 首页.
+    private fun navMatcher(label: String): SemanticsMatcher =
+        hasText(label) and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     private fun visibleTexts(): String =
         compose.onAllNodes(SemanticsMatcher("has a text") { it.config.contains(SemanticsProperties.Text) }, useUnmergedTree = true)
@@ -213,6 +217,13 @@ class ParityGateTest {
             val fixture = Fixture("$FIRST_NODE\n$SECOND_NODE", "text/plain", listOf("subscription-userinfo: $USERINFO"))
             fixtures += fixture
             ask { core.importSubscription(fixture.link) }
+            // A second subscription, taken as the one in use: the first one's menu then offers 使用 (it is not in use).
+            val other = Fixture(THIRD_NODE, "text/plain", emptyList())
+            fixtures += other
+            ask {
+                core.importSubscription(other.link)
+                core.subscriptions().lastOrNull()?.let { core.selectSubscription(it.id) }
+            }
         }
         if ("groups" in needs) {
             val fixture = Fixture(ROUTED, "text/yaml", emptyList())
@@ -381,7 +392,8 @@ class ParityGateTest {
             val needs = entry.optJSONArray("needs")?.toString()
             return listOf(
                 "no control with the test tag or content description '$locator' on the '${entry.optString("route")}' page" +
-                    (if (needs != null) " (needs $needs, which the runner does not prepare yet)" else ""),
+                    (if (needs != null) " (needs $needs, prepared)" else "") +
+                    "; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}",
             )
         }
         try {
@@ -453,8 +465,10 @@ class ParityGateTest {
             // Leave it as it was found: press again (a connection button becomes the disconnect button).
             nodes(locator).firstOrNull()?.let { compose.onAllNodes(matcher(locator))[0].performClick() }
             null
-        } catch (_: Throwable) {
-            "the client did not answer the command: '$target' never said '$expected' (${connectionFacts()})"
+        } catch (failure: Throwable) {
+            val said = runCatching { nodes(target).joinToString(" / ") { label(it) } }.getOrDefault("unreadable")
+            "the client did not answer the command: '$target' never said '$expected' (it said '$said'; " +
+                "${connectionFacts()}; ${failure::class.java.simpleName}: ${failure.message?.lineSequence()?.firstOrNull()})"
         }
     }
 
@@ -485,6 +499,7 @@ class ParityGateTest {
         const val FIRST_NAME = "Test"
         const val FIRST_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test"
         const val SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
+        const val THIRD_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.11:11111#Third"
         const val USERINFO = "upload=100; download=900; total=5000; expire=1999999999"
         val PREPARED = setOf("direct_egress", "nodes", "node_dialog", "subscription", "groups", "connected")
         val ROUTED = """

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -142,6 +143,7 @@ fun SettingsScreen(
                     checked = settings.enabled,
                     enabled = enabled,
                     onChange = actions.setOnDemandEnabled,
+                    tag = "settings.wifi_rules_enabled",
                 )
                 if (settings.enabled) {
                     NavRow(
@@ -149,6 +151,7 @@ fun SettingsScreen(
                         pluralStringResource(R.plurals.wifi_rule_count, settings.wifi.size, settings.wifi.size),
                         actions.openWifiRules,
                         divider = true,
+                        tag = "settings.nav.wifi_rules",
                     )
                 }
             }
@@ -163,12 +166,13 @@ fun SettingsScreen(
                 divider = hasNotifications,
                 tag = "settings.nav.privacy",
             )
-            NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true)
+            NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true, tag = "settings.nav.advanced")
         }
         Section(stringResource(R.string.settings_about)) {
             InfoRow(stringResource(R.string.settings_version), version)
             // Static, no network: Google Play updates its own installs; any other install opens the download page.
-            Box(Modifier.testTag(UPDATE_TAG)) {
+            // One node that reads as its row (a name for the accessibility services), not the row's parts.
+            Box(Modifier.testTag(UPDATE_TAG).semantics(mergeDescendants = true) {}) {
                 when (state.system.updateSource) {
                     UpdateSource.GooglePlay -> InfoRow(
                         stringResource(R.string.settings_update),
@@ -274,12 +278,13 @@ fun PrivacyScreen(state: SettingsState, actions: SettingsActions, onBack: () -> 
     Page(stringResource(R.string.settings_privacy_page), modifier, onBack = onBack) {
         DiagnosticsSection(state, !state.busy, actions)
         Section(stringResource(R.string.activity)) {
-            InfoRow(stringResource(R.string.logs), stringResource(R.string.action_view), onClick = actions.openLogs)
+            InfoRow(stringResource(R.string.logs), stringResource(R.string.action_view), onClick = actions.openLogs, tag = "activity.nav.logs")
             InfoRow(
                 stringResource(R.string.traffic_stats),
                 stringResource(R.string.action_view),
                 divider = true,
                 onClick = actions.openTraffic,
+                tag = "activity.nav.traffic",
             )
         }
     }

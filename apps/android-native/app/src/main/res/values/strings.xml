@@ -370,6 +370,8 @@
     <string name="decrypt_status_failing">Connections decrypted: %1$d · Failed domains: %2$d</string>
     <string name="decrypt_failed">Decryption failed</string>
     <string name="decrypt_failed_clear">Clear</string>
+    <string name="decrypt_hosts_empty">No domains yet</string>
+    <string name="decrypt_failed_none">Nothing has failed</string>
     <string name="decrypt_failed_counts">Failed: %1$d · Decrypted: %2$d</string>
     <string name="decrypt_failed_note">Marked automatically from the decryption results of this connection. Only domains, counts and reasons are kept, and cleared on disconnect.</string>
     <string name="decrypt_what_works">Only HTTPS on port 443 is decrypted; HTTP/3 (QUIC) connections to listed domains are refused. Apps that pin certificates or ignore user certificates, and connections to a bare IP address, cannot be decrypted.</string>

@@ -656,28 +656,40 @@
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.upload",
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.traffic_peak",
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.traffic_chart",
       "kind": "view",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -785,7 +797,10 @@
       "page": "overview",
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "subscription"
+      ]
      }
     ]
    }
@@ -1149,21 +1164,30 @@
       "kind": "list",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "fail",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.egress_split",
       "kind": "view",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "fail",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.recent",
       "kind": "list",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "fail",
+      "needs": [
+       "connected"
+      ]
      }
     ],
     "exceptions": [
@@ -1666,7 +1690,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "nodes"
+      ]
      }
     ]
    }
@@ -2172,12 +2199,14 @@
       "kind": "button",
       "page": "proxies",
       "needs": [
-       "nodes",
-       "node_dialog"
+       "nodes"
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -2530,12 +2559,14 @@
       "kind": "button",
       "page": "proxies",
       "needs": [
-       "nodes",
-       "node_dialog"
+       "nodes"
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -2646,7 +2677,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "proxies.import"
+      ]
      },
      {
       "locator": "proxies.import",
@@ -2661,7 +2695,11 @@
       "kind": "field",
       "page": "proxies",
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "proxies.import",
+       "proxies.import.mode_text"
+      ]
      }
     ]
    }
@@ -2738,7 +2776,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "fail",
+      "needs": [
+       "nodes"
+      ]
      }
     ]
    }
@@ -3050,7 +3091,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "subscription"
+      ]
      },
      {
       "locator": "subscriptions.update",
@@ -3693,7 +3737,10 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.test_run",
@@ -3701,14 +3748,20 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.test_result",
       "kind": "text",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ],
     "exceptions": [
@@ -3817,7 +3870,10 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.hits_clear",
@@ -3825,7 +3881,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -4751,7 +4810,8 @@
       "kind": "button",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "enabled": "conditional"
      }
     ]
    }
@@ -5974,7 +6034,10 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
@@ -6387,7 +6450,10 @@
       },
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -6464,7 +6530,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -6622,7 +6691,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "requests.filter",
@@ -6630,7 +6702,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "requests.count",
@@ -6638,7 +6713,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "requests.quick_filter",
@@ -6646,7 +6724,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -6749,6 +6830,9 @@
       "status": "unverified",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      },
      {
@@ -6757,7 +6841,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -6838,6 +6925,9 @@
       "status": "fail",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      }
     ]
@@ -6919,6 +7009,9 @@
       "status": "fail",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      }
     ]
@@ -7000,6 +7093,9 @@
       "status": "fail",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      }
     ]
@@ -7121,6 +7217,9 @@
       "status": "unverified",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      },
      {
@@ -7130,7 +7229,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -7241,7 +7343,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "requests.decrypt_host",
@@ -7250,7 +7355,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -7327,7 +7435,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -7431,7 +7542,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "activity.session_save",
@@ -7440,7 +7554,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -7520,6 +7637,9 @@
       "status": "unverified",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected"
       ]
      }
     ]
@@ -7657,14 +7777,22 @@
       "kind": "list",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs"
+      ]
      },
      {
       "locator": "activity.log_level",
       "kind": "choice",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs"
+      ]
      },
      {
       "locator": "activity.logs_clear",
@@ -7672,7 +7800,11 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs"
+      ]
      }
     ]
    }
@@ -7744,7 +7876,11 @@
       "kind": "view",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.traffic"
+      ]
      }
     ]
    }
@@ -8452,7 +8588,10 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ],
     "exceptions": [
@@ -8548,7 +8687,10 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ]
    }
@@ -8629,7 +8771,10 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ]
    }
@@ -8907,7 +9052,10 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
@@ -9350,14 +9498,22 @@
       "kind": "list",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.wifi_rules_enabled",
+       "settings.nav.wifi_rules"
+      ]
      },
      {
       "locator": "settings.on_demand_add",
       "kind": "button",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.wifi_rules_enabled",
+       "settings.nav.wifi_rules"
+      ]
      }
     ]
    }
