@@ -281,7 +281,9 @@ jobs:
             # shows on the pull request. The merge queue is unchanged. The Windows, Linux and Android parity jobs
             # already run on pull requests by path (windows_native, linux_native, android_native), no label.
             apple_ui=false
-            if git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | bash .github/scripts/ci-path-rules.sh apple-ui; then
+            # The paths go in as a here-string: the rule exits at the first match, and a pipe from git diff would
+            # then end in SIGPIPE, which pipefail turns into "no match".
+            if bash .github/scripts/ci-path-rules.sh apple-ui <<< "$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"; then
               apple_ui=true
             fi
             if [[ "${apple}" == true ]]; then
