@@ -3544,6 +3544,9 @@
       "kind": "field",
       "page": "rules",
       "route": "rules:mine",
+      "open": [
+       "编辑规则文本…"
+      ],
       "status": "unverified"
      },
      {
@@ -3552,6 +3555,9 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "rules:mine",
+      "open": [
+       "编辑规则文本…"
+      ],
       "status": "unverified"
      },
      {
@@ -3692,6 +3698,10 @@
       "kind": "text",
       "page": "rules",
       "route": "rules",
+      "open": [
+       "type:rules.test_input=example.com",
+       "rules.test_run"
+      ],
       "status": "unverified"
      }
     ],
@@ -3728,6 +3738,10 @@
       "kind": "text",
       "page": "rules",
       "route": "rules:tools",
+      "open": [
+       "type:rules.test_input=example.com",
+       "rules.test_run"
+      ],
       "status": "unverified"
      },
      {

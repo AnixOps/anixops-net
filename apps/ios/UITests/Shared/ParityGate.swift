@@ -127,6 +127,19 @@ final class ParityGate {
                         Thread.sleep(forTimeInterval: 0.8)
                         continue
                     }
+                    if step.hasPrefix("type:") {
+                        // `type:<identifier>=<text>`: the text is typed into that field.
+                        let body = String(step.dropFirst("type:".count))
+                        let parts = body.split(separator: "=", maxSplits: 1).map(String.init)
+                        guard parts.count == 2, let field = findStep(parts[0], in: launched) else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            break
+                        }
+                        press(field)
+                        field.typeText(parts[1])
+                        Thread.sleep(forTimeInterval: 0.8)
+                        continue
+                    }
                     guard let control = findStep(step, in: launched) else {
                         stopped = "the step '\(step)' that opens the entries could not be taken"
                         break

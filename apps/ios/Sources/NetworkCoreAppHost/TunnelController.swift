@@ -3899,11 +3899,48 @@ extension TunnelController {
                 ],
                 "final": hit("FINAL", "Proxy", 36),
             ]
+        case "test_route":
+            // The rule test: a made-up match, so the result row shows (the real engine answers from the loaded rules).
+            answer = [
+                "mode": "rule",
+                "test": [
+                    "rule_index": 0,
+                    "rule": "DOMAIN-SUFFIX,example.com",
+                    "chain": ["Proxy"],
+                    "outbound": "香港 01",
+                    "needs_address": false,
+                ] as [String: Any],
+            ]
+        case "lan_share", "start_lan_share", "stop_lan_share":
+            // The phone-capture share, started and stopped as the engine does, so its switch has something to answer.
+            if cmd == "start_lan_share" {
+                demoLanShare = (running: true, port: (request["port"] as? NSNumber)?.intValue ?? 8899, credentials: request["username"] != nil)
+            } else if cmd == "stop_lan_share" {
+                demoLanShare.running = false
+            }
+            var share: [String: Any] = [
+                "running": demoLanShare.running,
+                "addresses": ["192.168.1.20"],
+                "page_host": "anx.setup",
+                "https_decryption": false,
+                "certificate": false,
+                "credentials": demoLanShare.credentials,
+                "active": 0,
+                "pages": 0,
+            ]
+            if demoLanShare.running {
+                share["port"] = demoLanShare.port
+                share["url"] = "http://192.168.1.20:\(demoLanShare.port)/"
+            }
+            answer = share
         default:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: answer)
     }
+
+    /// The demo's phone-capture share (`lan_share` and its start and stop commands).
+    private static var demoLanShare = (running: false, port: 8899, credentials: true)
 
     private static func demoRequests() -> [(row: [String: Any], exchange: [String: Any])] {
         let items: [(method: String, url: String, status: Int?, type: String, size: Int, took: Int)] = [
