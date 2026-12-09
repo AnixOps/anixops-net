@@ -388,7 +388,7 @@ class ParityGateTest {
             runCatching { ask { core.replay(ReplayRequest("GET", "https://localhost:${server.heldPort}/", json)) } }
         }.apply { isDaemon = true }.start()
         val listed = pollUntil(CORE_MILLIS) {
-            ask { core.requests(RequestFeed(), "", "time", true).shown.size } >= 2
+            ask { core.requests(RequestFeed(), "", "seq", true).shown.size } >= 2
         }
         if (!listed) {
             throw IllegalStateException("the capture holds no request after two went through the engine: ${captureFacts()}")
@@ -398,7 +398,7 @@ class ParityGateTest {
     private fun captureFacts(): String = runCatching {
         ask {
             val status = core.captureStatus()
-            val rows = core.requests(RequestFeed(), "", "time", true).shown.size
+            val rows = core.requests(RequestFeed(), "", "seq", true).shown.size
             "capture ${status?.enabled}, ${status?.connections} connections, $rows requests; ${connectionFacts()}"
         }
     }.getOrElse { "unreadable (${it.message})" }
@@ -617,7 +617,7 @@ class ParityGateTest {
         } catch (_: Throwable) {
             val node = runCatching { nodes(locator).firstOrNull() }.getOrNull()
             val where = node?.let { "disabled ${it.config.contains(SemanticsProperties.Disabled)}, bounds ${it.boundsInRoot}" }
-            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen: ${runCatching { visibleTexts() }.getOrDefault("unreadable")}"
+            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen (end): ${runCatching { visibleTexts().takeLast(500) }.getOrDefault("unreadable")}"
         }
     }
 
