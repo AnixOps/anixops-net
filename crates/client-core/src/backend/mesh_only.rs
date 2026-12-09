@@ -240,11 +240,7 @@ pub fn with_overlap_notes(mut status: Value, notes: &[OverlapNote]) -> Value {
     let note_of = |cidr: &str| notes.iter().find(|note| same(&note.route, cidr));
     if let Some(subnets) = status.get_mut("subnets").and_then(Value::as_array_mut) {
         for subnet in subnets {
-            let Some(note) = subnet
-                .get("cidr")
-                .and_then(Value::as_str)
-                .and_then(note_of)
-            else {
+            let Some(note) = subnet.get("cidr").and_then(Value::as_str).and_then(note_of) else {
                 continue;
             };
             subnet["route"] = json!("local");
@@ -705,9 +701,19 @@ mod tests {
                 // Host bits do not matter.
                 note("100.64.5.7/24", "route", "Tailscale", "100.64.0.0/10"),
                 // A mesh's own range is no subnet row: nothing to mark.
-                note("10.100.0.0/24", "interface_address", "WLAN", "10.100.0.0/16"),
+                note(
+                    "10.100.0.0/24",
+                    "interface_address",
+                    "WLAN",
+                    "10.100.0.0/16",
+                ),
                 // The kernel's own source stays.
-                note("192.168.9.0/24", "interface_address", "Ethernet", "192.168.9.0/24"),
+                note(
+                    "192.168.9.0/24",
+                    "interface_address",
+                    "Ethernet",
+                    "192.168.9.0/24",
+                ),
             ],
         );
         assert_eq!(told["subnets"][0]["route"], "local");

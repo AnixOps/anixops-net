@@ -685,7 +685,12 @@ impl MeshOnly {
                     .overlaps
                     .found
                     .iter()
-                    .map(|note| format!("{} (overlaps {} of {})", note.route, note.prefix, note.interface))
+                    .map(|note| {
+                        format!(
+                            "{} (overlaps {} of {})",
+                            note.route, note.prefix, note.interface
+                        )
+                    })
                     .collect();
                 write_log(
                     &self.log,

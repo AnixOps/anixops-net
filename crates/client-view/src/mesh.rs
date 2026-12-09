@@ -704,7 +704,9 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
 /// carries, another mesh program's). `None` without a source, or without a name for the interface or the
 /// network (the sentence needs both).
 fn overlap_source(subnet: &Value) -> Option<Value> {
-    let source = subnet.get("overlapSource").filter(|source| source.is_object())?;
+    let source = subnet
+        .get("overlapSource")
+        .filter(|source| source.is_object())?;
     let interface = opt_text(source, "interface")?;
     let prefix = opt_text(source, "prefix")?;
     let kind = match opt_text(source, "kind") {
