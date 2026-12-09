@@ -127,6 +127,19 @@ final class ParityGate {
                         Thread.sleep(forTimeInterval: 0.8)
                         continue
                     }
+                    if step.hasPrefix("context-empty:") {
+                        // `context-empty:<identifier>`: the context menu of the empty part of that table (the Mac).
+                        let table = element(String(step.dropFirst("context-empty:".count)), in: launched)
+                        guard table.waitForExistence(timeout: 20) else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            break
+                        }
+                        #if os(macOS)
+                        table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).rightClick()
+                        #endif
+                        Thread.sleep(forTimeInterval: 0.8)
+                        continue
+                    }
                     if step.hasPrefix("select:") {
                         // `select:<identifier>`: the first row of that list or table is opened (tapped, or clicked).
                         guard selectFirstRow(of: String(step.dropFirst("select:".count)), in: launched) else {

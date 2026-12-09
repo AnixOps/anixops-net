@@ -2655,6 +2655,9 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "proxies.import"
+      ],
       "status": "unverified"
      },
      {
@@ -2676,6 +2679,9 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "proxies",
+      "open": [
+       "proxies.import"
+      ],
       "status": "unverified"
      },
      {
@@ -3057,7 +3063,7 @@
       ],
       "enabled": "conditional",
       "open": [
-       "proxies.subscriptions"
+       "context-empty:proxies.list"
       ],
       "route": "proxies",
       "status": "unverified"
