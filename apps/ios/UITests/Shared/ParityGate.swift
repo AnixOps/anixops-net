@@ -260,7 +260,7 @@ final class ParityGate {
                 // At the last screen, a control that is there but cannot be hit is scrolled to by itself (it can be on
                 // the other side of the window from where the others were).
                 if last {
-                    for _ in 0..<6 where control.exists && !control.isHittable && Self.operableKinds.contains(entry.kind) {
+                    for _ in 0..<10 where control.exists && !control.isHittable && Self.operableKinds.contains(entry.kind) {
                         scrollToward(control, in: app)
                     }
                 }
@@ -362,6 +362,16 @@ final class ParityGate {
         let settings = app.windows.matching(identifier: "com_apple_SwiftUI_Settings_window").firstMatch
         let window = settings.exists ? settings : app.windows.firstMatch
         guard window.exists else { return }
+        // The Settings window moves and resizes itself a moment after a switch changes the page's height; a wheel sent
+        // to a scroll view that is still moving ends the whole test ("unable to find hit point"). Wait for the frame to
+        // hold still first.
+        var last = window.frame
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = window.frame
+            if now == last { break }
+            last = now
+        }
         // The wheel goes to a scroll area: the biggest one of the window (the page, not the sidebar) is the one scrolled;
         // a window without one takes it itself.
         var target = window
@@ -376,12 +386,18 @@ final class ParityGate {
                 target = view
             }
         }
+        // XCTest ends the test when the element has no hit point; a scroll area that cannot be hit hands the wheel to
+        // the window, and a window that cannot be hit is not scrolled.
+        if !target.isHittable { target = window }
+        guard target.isHittable else { return }
         target.scroll(byDeltaX: 0, deltaY: (down ? 1 : -1) * macScrollSign * 420)
         #else
         if down {
             app.swipeUp(velocity: .slow)
         } else {
-            app.swipeDown(velocity: .slow)
+            // Back up a page that went down far (the connect switch at the top of the home page, after the walk below
+            // it): a slow swipe moves it a little, the usual one by a screen.
+            app.swipeDown()
         }
         #endif
     }

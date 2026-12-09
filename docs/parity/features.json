@@ -4593,7 +4593,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "rules.dns_custom"
+       "自定义…"
       ]
      },
      {
@@ -4606,7 +4606,7 @@
       "open": [
        "rules.dns",
        "rules.dns_preset",
-       "rules.dns_custom"
+       "自定义…"
       ]
      },
      {
@@ -6610,6 +6610,9 @@
       "status": "unverified",
       "open": [
        "更多"
+      ],
+      "needs": [
+       "connected"
       ]
      }
     ]
@@ -8770,19 +8773,6 @@
       },
       "route": "settings",
       "status": "pass"
-     }
-    ],
-    "exceptions": [
-     {
-      "id": "X-ios-recover-on-demand",
-      "category": "product-decision",
-      "reason": "iOS 的内核运行在网络扩展里，宿主 App 不能在后台拉起隧道，因此没有自动恢复开关；内核异常退出后由系统按需连接（On Demand）负责恢复。",
-      "source": "docs/platform-parity.md#平台例外",
-      "user_decision": {
-       "date": "2026-12-08 10:14 (Europe/London)",
-       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
-      },
-      "scope": "settings.auto_recover"
      }
     ],
     "exceptions": [
