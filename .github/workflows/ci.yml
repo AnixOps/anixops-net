@@ -1235,7 +1235,7 @@ jobs:
   apple-ios-screenshots-shoot:
     name: iOS screenshots (part ${{ matrix.part }})
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 36
     strategy:
       fail-fast: false
       matrix:
@@ -1262,12 +1262,14 @@ jobs:
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
       # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
       # pictures only; the script writes this part's `.complete` as its last action.
-      # The script bounds every simulator command and ends itself after 19 minutes with an `::error::` that names the
-      # wait. This step limit is the second net, three minutes below the job's 30: when the step is stopped the job
+      # The script bounds every simulator command and ends itself with an `::error::` that names the wait: the pictures
+      # after 19 minutes (the setup wait for CoreSimulatorService is not counted: <= 390 s), so the worst case is
+      # 390 + 1140 + one command 120 + diagnostics 145 + cleanup 120 = 1915 s. This step limit (33 min = 1980 s) is the
+      # second net, three minutes below the job's 36: when the step is stopped the job
       # still keeps its log and runs the uploads below (a job stopped by its own limit keeps no log at all).
       - name: Take iOS screenshots with demo data
         id: screenshots
-        timeout-minutes: 27
+        timeout-minutes: 33
         shell: bash
         env:
           IOS_SHOT_PART: ${{ matrix.part }}
