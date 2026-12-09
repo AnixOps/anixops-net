@@ -19,7 +19,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +29,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import io.anixops.net.ui.SNACKBAR_TAG
 import io.anixops.net.ui.ROW_ITEM_TAG
+import io.anixops.net.core.RedirectDraft
 import io.anixops.net.core.ReplayRequest
 import io.anixops.net.core.ReplayResponse
 import io.anixops.net.core.RequestFeed
@@ -348,6 +348,11 @@ class ParityGateTest {
         if ("capture" in needs) {
             ask {
                 if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
+                // The decryption list takes domains with a dot only, so the held HTTPS connection asks for a dotted name that the
+                // engine's own destination rewrite (a feature of the app, the extensions page's 重定向) sends to this device's origin.
+                if (core.trafficRedirects().none { it.draft?.source == HELD_HOST }) {
+                    core.addTrafficRedirect(RedirectDraft(source = HELD_HOST, network = "tcp", target = "127.0.0.1"), null)
+                }
             }
         }
         if ("connected" in needs) {
@@ -427,7 +432,7 @@ class ParityGateTest {
         // sent again for as long as this origin is the group's: one such connection is open whenever the page is read.
         Thread {
             while (origin === server) {
-                runCatching { ask { core.replay(ReplayRequest("GET", "https://localhost:${server.heldPort}/", json)) } }
+                runCatching { ask { core.replay(ReplayRequest("GET", "https://$HELD_HOST:${server.heldPort}/", json)) } }
             }
         }.apply { isDaemon = true }.start()
         val listed = pollUntil(CORE_MILLIS) {
@@ -462,6 +467,7 @@ class ParityGateTest {
     /** Leaves the client as a fresh install, so the next group starts from the same state. */
     private fun cleanUp() {
         runCatching { ask { core.disconnect() } }
+        runCatching { ask { core.saveTrafficRedirects(core.trafficRedirects().filter { it.draft?.source != HELD_HOST }) } }
         runCatching { ask { core.setDirectEgress(false) } }
         runCatching { ask { core.setCapture(false) } }
         runCatching { ask { if (core.snapshot().httpsDecryptionEnabled) core.disableHttpsMitm() } }
@@ -569,6 +575,9 @@ class ParityGateTest {
                     // The capture's connection line that opens is the held TLS connection to 'localhost' (newer system
                     // connections of the device are listed above it).
                     val wanted = if (target == "requests.connection_line") {
+                        hasTestTag(ROW_ITEM_TAG) and hasText(HELD_HOST, substring = true)
+                    } else if (target == "requests.table") {
+                        // The tag is also the empty list's hint: the row itself is what is waited for.
                         hasTestTag(ROW_ITEM_TAG) and hasText("localhost", substring = true)
                     } else {
                         matcher(target)
@@ -579,11 +588,7 @@ class ParityGateTest {
                         throw IllegalStateException("the step '$target' found nothing; on the screen: ${visibleTexts(60)}")
                     }
                     // The list's first card carries the tag; it is the row inside it that takes the tap.
-                    if (target == "requests.table") {
-                        press(hasTestTag(ROW_ITEM_TAG) and hasAnyAncestor(hasTestTag(target)))
-                    } else {
-                        press(wanted)
-                    }
+                    press(wanted)
                 }
                 if ("node_dialog" in needs) openNodeDialog()
             } catch (failure: Throwable) {
@@ -749,6 +754,7 @@ class ParityGateTest {
     }
 
     private companion object {
+        const val HELD_HOST = "held.parity.test"
         const val TAG = "AnixOpsParity"
         const val TIMEOUT_MILLIS = 30_000L
         const val SNACKBAR_WAIT_MILLIS = 30_000L

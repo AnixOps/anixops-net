@@ -6948,7 +6948,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "requests.table",
        "requests.tab.timeline"
@@ -7034,7 +7034,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "requests.table",
        "requests.tab.timeline"
@@ -7120,7 +7120,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "requests.table",
        "requests.tab.timeline"
@@ -7386,7 +7386,7 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected",
        "capture"
