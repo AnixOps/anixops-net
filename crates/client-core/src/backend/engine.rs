@@ -1081,7 +1081,18 @@ impl MeshOnly {
             return;
         }
         match tun.set_extra_addresses(&wanted) {
-            Ok(()) => self.address_error = None,
+            Ok(()) => {
+                let listed: Vec<String> = wanted
+                    .iter()
+                    .map(|(address, length)| format!("{address}/{length}"))
+                    .collect();
+                write_log(
+                    &self.log,
+                    app_log::Level::Info,
+                    &format!("mesh only: own addresses on the adapter: [{}]", listed.join(", ")),
+                );
+                self.address_error = None;
+            }
             Err(error) => {
                 write_log(&self.log, app_log::Level::Warn, &error);
                 self.address_error = Some((wanted, error));

@@ -402,11 +402,13 @@ pub fn other_network_ids(status: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The mesh's own virtual addresses with their prefix lengths (`self.address`, `self.addressV6`, written
-/// `address/length`) of the networks the answers describe, for the adapter to carry (Windows answers a ping to them
-/// itself and sources the mesh's traffic from them). Only joined networks count (`network.state` `joined` or
-/// `partial`); an address without a prefix length, or that does not read, is left out. Sorted and without repeats, so
-/// that the same set always reads the same.
+/// The mesh's own virtual addresses with their prefix lengths (`self.address`, `self.addressV6`) of the networks the
+/// answers describe, for the adapter to carry (Windows answers a ping to them itself and sources the mesh's traffic
+/// from them). The kernel writes them bare (`10.144.0.2`, mesh-status.md); a bare address is carried as a host address
+/// (/32, /128), so that it adds no on-link route beside the mesh routes the supervisor puts on the adapter. One written
+/// `address/length` keeps its length. Only joined networks count (`network.state` `joined`, `joining` or `partial`:
+/// a static address is ours while the peers are still being reached); an address
+/// that does not read is left out. Sorted and without repeats, so that the same set always reads the same.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
     let mut found: Vec<(IpAddr, u8)> = Vec::new();
@@ -415,7 +417,7 @@ pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
             .get("network")
             .and_then(|network| network.get("state"))
             .and_then(Value::as_str);
-        if !matches!(state, Some("joined" | "partial")) {
+        if !matches!(state, Some("joined" | "joining" | "partial")) {
             continue;
         }
         for key in ["address", "addressV6"] {
@@ -426,21 +428,38 @@ pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
             else {
                 continue;
             };
-            let Some((address, length)) = text.trim().split_once('/') else {
-                continue;
+            let text = text.trim();
+            let parsed = match text.split_once('/') {
+                Some((address, length)) => address
+                    .trim()
+                    .parse::<IpAddr>()
+                    .ok()
+                    .zip(length.trim().parse::<u8>().ok())
+                    .filter(|(address, length)| *length <= host_length(address)),
+                None => text
+                    .parse::<IpAddr>()
+                    .ok()
+                    .map(|address| (address, host_length(&address))),
             };
-            if let (Ok(address), Ok(length)) = (
-                address.trim().parse::<IpAddr>(),
-                length.trim().parse::<u8>(),
-            ) {
-                if !found.contains(&(address, length)) {
-                    found.push((address, length));
+            if let Some(entry) = parsed {
+                if !found.contains(&entry) {
+                    found.push(entry);
                 }
             }
         }
     }
     found.sort();
     found
+}
+
+/// The prefix length of one host: 32 for IPv4, 128 for IPv6.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn host_length(address: &IpAddr) -> u8 {
+    if address.is_ipv4() {
+        32
+    } else {
+        128
+    }
 }
 
 /// What the saved networks say that the supervisor needs, without their secrets.
@@ -843,18 +862,26 @@ mod tests {
             "network": {"id": "c", "state": "joining"},
             "self": {"address": "10.9.0.1/24"},
         });
+        // As the kernel writes them (mesh-status.md): bare, carried as host addresses.
         let bare = json!({
             "network": {"id": "d", "state": "joined"},
-            "self": {"address": "10.8.0.1"},
+            "self": {"address": "10.8.0.1", "addressV6": "fd00::8"},
         });
-        let found = own_addresses(&[joined.clone(), partial, joining, bare, joined]);
+        let unreadable = json!({
+            "network": {"id": "e", "state": "joined"},
+            "self": {"address": "10.7.0.1/33", "addressV6": "not an address"},
+        });
+        let found = own_addresses(&[joined.clone(), partial, joining, bare, unreadable, joined]);
         let ip = |text: &str| text.parse::<IpAddr>().unwrap();
         assert_eq!(
             found,
             vec![
+                (ip("10.8.0.1"), 32),
+                (ip("10.9.0.1"), 24),
                 (ip("10.100.0.187"), 24),
                 (ip("10.150.0.5"), 16),
                 (ip("fd00::5"), 64),
+                (ip("fd00::8"), 128),
             ]
         );
         assert!(own_addresses(&[]).is_empty());
