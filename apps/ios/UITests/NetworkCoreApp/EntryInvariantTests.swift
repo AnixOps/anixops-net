@@ -105,8 +105,16 @@ final class EntryInvariantTests: XCTestCase {
         // 2026-12-09 19:52 London, docs/ui-ux.md).
         let app = try launchMeshPathsDemo(extraArguments: Self.auditSkipsHeader)
         defer { app.terminate() }
-        _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
-        _ = revealMeshRow("mesh-path-add", in: app, centred: true)
+        // Without the header the page is about 50 rows shorter and the custom paths sit near its top, so the audit does
+        // not centre them: the press-and-hold drags of the centring left the list at a small offset with the
+        // `.searchable` field caught half collapsed (frame height 9.5, "Hit area is too small", job 148627224856), a
+        // position artifact of the shortened page and not an app defect. The list is flung back to its top instead, so
+        // the search field is fully expanded, and a row is revealed (not centred) only if it is not in the window yet.
+        // Only existence checks run before the audit (#538); no debugDescription snapshots.
+        app.swipeDown()
+        app.swipeDown()
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app)
+        _ = revealMeshRow("mesh-path-add", in: app)
         try audit(app, named: Self.customPathsViewport, proofs: proofs)
     }
 
