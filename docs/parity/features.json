@@ -1825,6 +1825,9 @@
        "nodes"
       ],
       "route": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
       "status": "unverified"
      }
     ]
@@ -8458,8 +8461,7 @@
       "route": "proxies",
       "status": "fail",
       "open": [
-       "proxies.subscriptions",
-       "更多"
+       "proxies.subscriptions"
       ]
      }
     ]

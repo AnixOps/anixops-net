@@ -112,6 +112,13 @@ private struct MacNodeRow: Identifiable {
     }
 }
 
+/// The orders the 排序 pop-up of the nodes offers.
+private enum MacNodeSort: Hashable {
+    case original
+    case name
+    case delay
+}
+
 /// The delay of a node or a policy group's current member: a grade dot and the number, trailing aligned; an empty cell
 /// when there is nothing measured.
 private struct MacDelayCell: View {
@@ -342,6 +349,32 @@ private struct MacSubscriptionPage: View {
         .sorted(using: sortOrder)
     }
 
+    /// How the nodes are ordered, as the 排序 pop-up shows it; the column headers set the same order.
+    private var sortChoice: Binding<MacNodeSort> {
+        Binding(
+            get: {
+                guard let first = sortOrder.first else {
+                    return .original
+                }
+                let key = first.keyPath as AnyKeyPath
+                if key == (\MacNodeRow.name as AnyKeyPath) {
+                    return .name
+                }
+                return key == (\MacNodeRow.delay as AnyKeyPath) ? .delay : .original
+            },
+            set: { choice in
+                switch choice {
+                case .original:
+                    sortOrder = []
+                case .name:
+                    sortOrder = [KeyPathComparator(\MacNodeRow.name)]
+                case .delay:
+                    sortOrder = [KeyPathComparator(\MacNodeRow.delay)]
+                }
+            }
+        )
+    }
+
     private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
         Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \MacNodeRow.name) { (row: MacNodeRow) in
@@ -507,6 +540,15 @@ private struct MacSubscriptionPage: View {
             }
             .accessibilityIdentifier("subscriptions.rename")
             Divider()
+            Picker(selection: sortChoice) {
+                Text("订阅顺序").tag(MacNodeSort.original)
+                Text("名称").tag(MacNodeSort.name)
+                Text("延迟").tag(MacNodeSort.delay)
+            } label: {
+                Label("排序", systemImage: "arrow.up.arrow.down")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("proxies.sort")
             Button {
                 sortOrder = []
             } label: {
