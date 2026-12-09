@@ -144,7 +144,7 @@ final class ParityGate {
                     if let target = step.split(separator: ":", maxSplits: 1).last.map(String.init), step.hasPrefix("context:") {
                         // `context:<identifier>`: the context menu of the first row of that table (the Mac).
                         guard openContextMenu(of: target, in: launched) else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                             break
                         }
                         Thread.sleep(forTimeInterval: 0.8)
@@ -154,12 +154,12 @@ final class ParityGate {
                         // `context-empty:<identifier>`: the context menu of the empty part of that table (the Mac).
                         let table = element(String(step.dropFirst("context-empty:".count)), in: launched)
                         guard table.waitForExistence(timeout: 20) else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                             break
                         }
                         #if os(macOS)
                         guard table.isHittable else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit"
+                            stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit" + stepNote(launched)
                             break
                         }
                         table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).rightClick()
@@ -173,7 +173,7 @@ final class ParityGate {
                         let body = String(step.dropFirst("select:".count))
                         let parts = body.split(separator: "=", maxSplits: 1).map(String.init)
                         guard let list = parts.first, selectRow(of: list, containing: parts.count == 2 ? parts[1] : nil, in: launched) else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                             break
                         }
                         Thread.sleep(forTimeInterval: 1)
@@ -184,11 +184,11 @@ final class ParityGate {
                         let body = String(step.dropFirst("type:".count))
                         let parts = body.split(separator: "=", maxSplits: 1).map(String.init)
                         guard parts.count == 2, let field = findStep(parts[0], in: launched) else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                             break
                         }
                         guard press(field) else {
-                            stopped = "the step '\(step)' that opens the entries could not be taken: the field cannot be hit"
+                            stopped = "the step '\(step)' that opens the entries could not be taken: the field cannot be hit" + stepNote(launched)
                             break
                         }
                         field.typeText(parts[1])
@@ -196,11 +196,11 @@ final class ParityGate {
                         continue
                     }
                     guard let control = findStep(step, in: launched) else {
-                        stopped = "the step '\(step)' that opens the entries could not be taken"
+                        stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                         break
                     }
                     guard press(control) else {
-                        stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit"
+                        stopped = "the step '\(step)' that opens the entries could not be taken: it cannot be hit" + stepNote(launched)
                         break
                     }
                     Thread.sleep(forTimeInterval: 0.8)
@@ -241,7 +241,15 @@ final class ParityGate {
         // A search field the toolbar folded away comes back with the Find shortcut.
         if members.contains(where: { $0.search == "system" }), !app.searchFields.firstMatch.exists {
             app.typeKey("f", modifierFlags: .command)
-            Thread.sleep(forTimeInterval: 1)
+            if !app.searchFields.firstMatch.waitForExistence(timeout: 4) {
+                // A window too narrow for the field shows it as a button of the toolbar; the button opens it.
+                let says = NSPredicate(format: "label CONTAINS[c] '搜索' OR label CONTAINS[c] 'search' OR identifier CONTAINS[c] 'search'")
+                let button = app.toolbars.buttons.matching(says).firstMatch
+                if button.exists, button.isHittable {
+                    button.click()
+                    _ = app.searchFields.firstMatch.waitForExistence(timeout: 4)
+                }
+            }
         }
         #endif
         while !pending.isEmpty {
@@ -263,7 +271,9 @@ final class ParityGate {
             }
             pending = waiting
             if pending.isEmpty { break }
-            scrollDown(app)
+            // Toward the first entry that is there but cannot be hit; else down, to what is not there yet.
+            let stuck = pending.map { locate($0, in: app) }.first { $0.exists }
+            scrollToward(stuck, in: app)
             step += 1
         }
     }
@@ -281,13 +291,21 @@ final class ParityGate {
             for match in pattern.matches(in: text, range: whole) {
                 guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: text) else { continue }
                 let name = String(text[range])
+                // The system's own items (`_XCUI:…`, `_…Requested:`) and generated ones (UUIDs) say nothing.
+                if name.hasPrefix("_") || UUID(uuidString: name) != nil { continue }
                 if !seen.contains(name) { seen.append(name) }
-                if seen.count >= 40 { break }
+                if seen.count >= 80 { break }
             }
         }
         let note = seen.isEmpty ? " (nothing with an identifier is on screen)" : " (on screen: \(seen.joined(separator: ", ")))"
         screenNote = note
         return note
+    }
+
+    /// What was on screen when a step could not be taken, read fresh.
+    private func stepNote(_ app: XCUIApplication) -> String {
+        screenNote = nil
+        return onScreen(app)
     }
 
     private func record(_ entry: ParityEntry, _ problems: [String]) {
@@ -311,14 +329,46 @@ final class ParityGate {
 
     private static let operableKinds = ["button", "switch", "field", "choice", "link", "shortcut"]
 
+    /// Which way a mouse-wheel delta of the Mac's `scroll(byDeltaX:deltaY:)` moves the content; learnt in the walk, from
+    /// a control that does not move when scrolled (the first guess is the usual one: negative shows what is below).
+    private var macScrollSign: CGFloat = -1
+
     private func scrollDown(_ app: XCUIApplication) {
+        scroll(app, down: true)
+    }
+
+    private func scroll(_ app: XCUIApplication, down: Bool) {
         #if os(macOS)
         // The Settings window is its own window; scroll that one when it is open, else the first.
         let settings = app.windows.matching(identifier: "com_apple_SwiftUI_Settings_window").firstMatch
         let window = settings.exists ? settings : app.windows.firstMatch
-        if window.exists { window.scroll(byDeltaX: 0, deltaY: -420) }
+        if window.exists { window.scroll(byDeltaX: 0, deltaY: (down ? 1 : -1) * macScrollSign * 420) }
         #else
-        app.swipeUp(velocity: .slow)
+        if down {
+            app.swipeUp(velocity: .slow)
+        } else {
+            app.swipeDown(velocity: .slow)
+        }
+        #endif
+    }
+
+    /// Scrolls the page toward a control that exists but cannot be hit: up when it is above the window (a page that an
+    /// earlier entry scrolled down), else down. The Mac learns the wheel's direction when a scroll moves nothing.
+    private func scrollToward(_ control: XCUIElement?, in app: XCUIApplication) {
+        guard let control, control.exists else {
+            scrollDown(app)
+            return
+        }
+        let window = app.windows.firstMatch.frame
+        let before = control.frame
+        let above = before.maxY <= window.minY + 1
+        scroll(app, down: !above)
+        #if os(macOS)
+        Thread.sleep(forTimeInterval: 0.4)
+        if control.exists, control.frame == before {
+            macScrollSign = -macScrollSign
+            scroll(app, down: !above)
+        }
         #endif
     }
 
@@ -330,6 +380,9 @@ final class ParityGate {
         if let text {
             let says = NSPredicate(format: "label CONTAINS %@", text)
             candidates.append(list.descendants(matching: .any).matching(says).firstMatch)
+            // A cell of the Mac's table says its text as its value, not as its label.
+            let valued = NSPredicate(format: "value CONTAINS %@", text)
+            candidates.append(list.staticTexts.matching(valued).firstMatch)
         } else {
             #if os(macOS)
             candidates.append(list.tableRows.firstMatch)
@@ -341,6 +394,11 @@ final class ParityGate {
             if list.elementType == .cell { candidates.append(list) }
             candidates.append(app.cells.firstMatch)
             #endif
+        }
+        if text == nil {
+            // The list shows one row that says it is empty until the first read answers: the first real row is not
+            // there before that.
+            _ = waitFor(timeout: 15) { list.cells.count + list.tableRows.count >= 2 }
         }
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline {
@@ -389,7 +447,7 @@ final class ParityGate {
                 continue
             }
             if screen >= Self.scrollSteps { return nil }
-            scrollDown(app)
+            scrollToward(candidates.first { $0.exists }, in: app)
             screen += 1
         }
     }
@@ -399,9 +457,12 @@ final class ParityGate {
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         let matches = app.descendants(matching: .any).matching(identifier: identifier)
         if matches.count > 1 {
-            for candidate in matches.allElementsBoundByIndex where candidate.exists && candidate.isHittable {
-                return candidate
-            }
+            let all = matches.allElementsBoundByIndex.filter { $0.exists }
+            // A container and the control inside it can both carry it (a menu item and the view around it): the one
+            // that can be used is the one that is meant.
+            if let usable = all.first(where: { $0.isHittable && $0.isEnabled }) { return usable }
+            if let hit = all.first(where: { $0.isHittable }) { return hit }
+            if let enabled = all.first(where: { $0.isEnabled }) { return enabled }
         }
         return matches.firstMatch
     }
@@ -434,6 +495,8 @@ final class ParityGate {
         #else
         // A row of a list has no identifier of its own: it is found by its visible name.
         candidates.append(app.buttons[step].firstMatch)
+        // An item of an open menu (a menu's items are buttons or menu items, by the system's version).
+        candidates.append(app.menuItems[step].firstMatch)
         candidates.append(app.cells.containing(.staticText, identifier: step).firstMatch)
         candidates.append(app.staticTexts[step].firstMatch)
         #endif
@@ -478,7 +541,7 @@ final class ParityGate {
         var problems: [String] = []
         let operable = Self.operableKinds.contains(entry.kind)
         if operable && !control.isEnabled && entry.enabled != "conditional" {
-            problems.append("it is disabled")
+            problems.append("it is disabled (\(control.elementType.rawValue), \(control.identifier))")
         }
         if operable && control.isEnabled && entry.kind != "shortcut" && !control.isHittable {
             problems.append("it cannot be hit: it is covered or outside the window (frame \(control.frame), window \(app.windows.firstMatch.frame))")
@@ -547,7 +610,8 @@ final class ParityGate {
             press(again)
             return nil
         }
-        return "the app did not answer the toggle: the state stayed '\(before)'"
+        let alert = app.alerts.firstMatch.exists ? " (an alert is open: \(app.alerts.firstMatch.label))" : ""
+        return "the app did not answer the toggle: the state stayed '\(before)'\(alert)"
     }
 
     /// After pressing it, the target element says what the app answered.

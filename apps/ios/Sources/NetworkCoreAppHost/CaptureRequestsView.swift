@@ -213,6 +213,9 @@ struct CaptureRequestsView: View {
                 if let row = log.rows.first(where: { $0.id == selection }) {
                     CapturedRequestView(tunnel: tunnel, row: row)
                         .id(row.id)
+                        // A container that holds the inspector's own controls: without it the identifier is the
+                        // controls' too, and they are not found by theirs.
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("requests.inspector")
                 } else {
                     ContentUnavailableView {
@@ -281,6 +284,7 @@ struct CaptureRequestsView: View {
                     NavigationLink {
                         CapturedRequestView(tunnel: tunnel, row: row)
                             // The request's page is the tablet's and the Mac's inspector.
+                            .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("requests.inspector")
                     } label: {
                         CaptureRequestRow(row: row)

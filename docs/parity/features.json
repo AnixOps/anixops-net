@@ -7439,7 +7439,7 @@
       "status": "unverified",
       "open": [
        "全部连接",
-       "select:requests.list",
+       "select:requests.list=www.youtube.com",
        "抓包内容"
       ]
      },
@@ -7453,7 +7453,7 @@
       "status": "unverified",
       "open": [
        "全部连接",
-       "select:requests.list",
+       "select:requests.list=www.youtube.com",
        "抓包内容"
       ]
      }
@@ -7470,7 +7470,7 @@
       "mode": "debug",
       "open": [
        "全部连接",
-       "select:requests.list",
+       "select:requests.list=www.youtube.com",
        "抓包内容"
       ],
       "status": "unverified"
@@ -7484,7 +7484,7 @@
       "mode": "debug",
       "open": [
        "全部连接",
-       "select:requests.list",
+       "select:requests.list=www.youtube.com",
        "抓包内容"
       ],
       "status": "unverified"
