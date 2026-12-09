@@ -1089,7 +1089,10 @@ impl MeshOnly {
                 write_log(
                     &self.log,
                     app_log::Level::Info,
-                    &format!("mesh only: own addresses on the adapter: [{}]", listed.join(", ")),
+                    &format!(
+                        "mesh only: own addresses on the adapter: [{}]",
+                        listed.join(", ")
+                    ),
                 );
                 self.address_error = None;
             }
