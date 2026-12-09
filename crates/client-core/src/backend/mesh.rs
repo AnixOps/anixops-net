@@ -820,13 +820,21 @@ fn taken_ports(networks: &[SavedNetwork], name: &str) -> Vec<u16> {
         .collect()
 }
 
-/// `config` with a default `node.listen` (TCP and UDP on one port) when this device is a full node (`enabled`,
-/// [`LISTENS_BY_DEFAULT`]) and the configuration says nothing about listening, so that members can reach the device
-/// directly instead of through a relay. The port is the first from 11010 up that is not in `taken` (the other joined
-/// networks' ports) and that `free` accepts (not held by another program). What is left alone: a `node.listen` that is
-/// there, an empty one included (the user wants no listening), and an explicit role other than `full`, an access
-/// node, which the kernel refuses a listening port. The port is chosen once; the caller saves the answer, so that it
-/// stays.
+/// `config` with the defaults of a full node when this device is one (`enabled`, [`LISTENS_BY_DEFAULT`]):
+///
+/// - Migration: the earlier add-network form wrote `node.role: "access"` and never let the user choose a role, so an
+///   `access` role with no `node.listen` is not a choice: the role is removed (the kernel's default is a full node
+///   here) and the rest applies. An `access` role next to a `node.listen` (even an empty one) is left alone.
+/// - `node.relay: false` when there is no `relay` key: a desktop does not carry other members' traffic by default;
+///   direct paths come from listening and hole punching. An explicit `relay` (true or false) stays.
+/// - A default `node.listen` (TCP and UDP on one port) when the configuration says nothing about listening, so that
+///   members can reach the device directly instead of through a relay. The port is the first from 11010 up that is
+///   not in `taken` (the other joined networks' ports) and that `free` accepts (not held by another program).
+///
+/// What is left alone: a `node.listen` that is there, an empty one included (the user wants no listening), and an
+/// explicit role other than `full`, an access node, which the kernel refuses a listening port (it gets no relay
+/// default either). The port is chosen once; the caller saves the answer, so that it stays, and applying the function
+/// again changes nothing.
 fn default_listen(
     mut config: Value,
     enabled: bool,
@@ -845,7 +853,14 @@ fn default_listen(
     let Some(node) = node.as_object_mut() else {
         return config;
     };
-    if node.contains_key("listen") || node.get("role").is_some_and(|role| role != "full") {
+    if node.get("role").is_some_and(|role| role == "access") && !node.contains_key("listen") {
+        node.remove("role");
+    }
+    if node.get("role").is_some_and(|role| role != "full") {
+        return config;
+    }
+    node.entry("relay").or_insert(Value::Bool(false));
+    if node.contains_key("listen") {
         return config;
     }
     let Some(port) =
@@ -1613,7 +1628,7 @@ mod tests {
         json!({
             "config_version": 1,
             "network": { "name": name, "secret": secret, "kind": "managed", "secure_mode": true },
-            "node": { "role": "access" },
+            "node": {},
             "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
         })
     }
@@ -1795,17 +1810,20 @@ mod tests {
 
     #[test]
     fn what_the_user_or_the_platform_decides_is_left_alone() {
-        // An empty `listen` is the user's choice not to listen.
+        // An empty `listen` is the user's choice not to listen (the relay default still applies).
         let mut none = full_config();
         none["node"]["listen"] = json!([]);
+        none["node"]["relay"] = json!(true);
         assert_eq!(default_listen(none.clone(), true, &[], |_| true), none);
         // A port that is written stays.
         let mut own = full_config();
         own["node"]["listen"] = json!([{ "transport": "tcp", "port": 12000 }]);
+        own["node"]["relay"] = json!(false);
         assert_eq!(default_listen(own.clone(), true, &[], |_| true), own);
-        // An access node cannot listen: the kernel refuses the whole configuration.
+        // An access node that listens (or explicitly does not) is the user's: the configuration is not touched.
         let mut access = full_config();
         access["node"]["role"] = json!("access");
+        access["node"]["listen"] = json!([]);
         assert_eq!(default_listen(access.clone(), true, &[], |_| true), access);
         // The phones: nothing is added, whatever the configuration says.
         assert_eq!(
@@ -1816,6 +1834,44 @@ mod tests {
         assert_eq!(default_listen(json!("x"), true, &[], |_| true), json!("x"));
         let odd = json!({ "node": 3 });
         assert_eq!(default_listen(odd.clone(), true, &[], |_| true), odd);
+    }
+
+    #[test]
+    fn a_desktop_does_not_relay_for_others_unless_the_configuration_says_so() {
+        let config = default_listen(full_config(), true, &[], |_| true);
+        assert_eq!(config["node"]["relay"], json!(false));
+        // An explicit value, true or false, stays.
+        for value in [true, false] {
+            let mut explicit = full_config();
+            explicit["node"]["relay"] = json!(value);
+            let config = default_listen(explicit, true, &[], |_| true);
+            assert_eq!(config["node"]["relay"], json!(value));
+        }
+        // The phones: nothing is added.
+        let phone = default_listen(full_config(), false, &[], |_| true);
+        assert!(phone["node"].get("relay").is_none());
+    }
+
+    #[test]
+    fn a_saved_network_from_the_old_form_becomes_a_full_node_and_the_migration_is_idempotent() {
+        let mut old = full_config();
+        old["node"]["role"] = json!("access");
+        let migrated = default_listen(old.clone(), true, &[], |_| true);
+        assert!(migrated["node"].get("role").is_none());
+        assert_eq!(migrated["node"]["relay"], json!(false));
+        assert_eq!(migrated["node"]["listen"][0]["port"], 11010);
+        assert_eq!(migrated["node"]["address"], "10.0.0.5/24");
+        // Again: nothing changes.
+        assert_eq!(
+            default_listen(migrated.clone(), true, &[], |_| true),
+            migrated
+        );
+        // The phones do not migrate.
+        assert_eq!(default_listen(old.clone(), false, &[], |_| true), old);
+        // Another explicit role stays.
+        let mut other = full_config();
+        other["node"]["role"] = json!("relay");
+        assert_eq!(default_listen(other.clone(), true, &[], |_| true), other);
     }
 
     #[test]
@@ -1908,7 +1964,7 @@ mod tests {
         let second = with_private_key(config("a", "k"), None).unwrap();
         assert_eq!(STANDARD.decode(key_of(&first)).unwrap().len(), 32);
         assert_ne!(key_of(&first), key_of(&second));
-        assert_eq!(first["node"]["role"], "access");
+        assert!(first["node"].get("role").is_none());
         // Without a node section, one is made.
         let bare = with_private_key(json!({ "config_version": 1 }), None).unwrap();
         assert!(has_private_key(&bare));
