@@ -127,10 +127,10 @@ class ParityGateTest {
     private fun navMatcher(label: String): SemanticsMatcher =
         hasText(label) and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
-    private fun visibleTexts(): String =
+    private fun visibleTexts(limit: Int = 30): String =
         compose.onAllNodes(SemanticsMatcher("has a text") { it.config.contains(SemanticsProperties.Text) }, useUnmergedTree = true)
             .fetchSemanticsNodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
-            .distinct().take(30).joinToString(" | ")
+            .distinct().let { if (limit > 0) it.take(limit) else it.takeLast(-limit) }.joinToString(" | ")
 
     private fun back() {
         onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -311,6 +311,15 @@ class ParityGateTest {
             ask { core.importSubscription(fixture.link) }
         }
         if ("custom_dns" in needs) ask { core.setDnsPreset("custom") }
+        // The engine records requests only for traffic it decrypts: decryption is on and the loopback origin's address is
+        // on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it). Both before the
+        // connection, so that the engine does not restart under it.
+        if ("capture" in needs) {
+            ask {
+                if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
+                if ("127.0.0.1" !in core.decryptHosts()) core.addDecryptHost("127.0.0.1")
+            }
+        }
         if ("connected" in needs) {
             ask { core.connect() }
             if (!pollUntil(CORE_MILLIS) { ask { core.overview().overview.state } == "connected" }) {
@@ -363,12 +372,6 @@ class ParityGateTest {
      * the facts, not a skip.
      */
     private fun captureTraffic() {
-        // The engine records requests only for traffic it decrypts: decryption is on, and the loopback origin's address
-        // is on the decryption list (the held connection's host, 'localhost', is not: no rule decrypts it).
-        ask {
-            if (!core.snapshot().httpsDecryptionEnabled) core.enableHttpsMitm()
-            if ("127.0.0.1" !in core.decryptHosts()) core.addDecryptHost("127.0.0.1")
-        }
         if (!pollUntil(CORE_MILLIS) { ask { core.snapshot().directEgress } }) {
             throw IllegalStateException("the engine did not take the direct exit in debug mode: ${connectionFacts()}")
         }
@@ -414,6 +417,8 @@ class ParityGateTest {
         runCatching { ask { core.disconnect() } }
         runCatching { ask { core.setDirectEgress(false) } }
         runCatching { ask { core.setCapture(false) } }
+        runCatching { ask { core.removeDecryptHost("127.0.0.1") } }
+        runCatching { ask { if (core.snapshot().httpsDecryptionEnabled) core.disableHttpsMitm() } }
         runCatching { ask { core.setDnsPreset("system") } }
         runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
         fixtures.forEach { runCatching { it.close() } }
@@ -623,7 +628,7 @@ class ParityGateTest {
         } catch (_: Throwable) {
             val node = runCatching { nodes(locator).firstOrNull() }.getOrNull()
             val where = node?.let { "disabled ${it.config.contains(SemanticsProperties.Disabled)}, bounds ${it.boundsInRoot}" }
-            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen (end): ${runCatching { visibleTexts().takeLast(500) }.getOrDefault("unreadable")}"
+            "the app did not answer the toggle: the state stayed ${before} ($where); the client says: ${clientFacts()}; on the screen (end): ${runCatching { visibleTexts(-12) }.getOrDefault("unreadable")}"
         }
     }
 
