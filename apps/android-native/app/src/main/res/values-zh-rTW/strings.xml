@@ -344,7 +344,7 @@
     <string name="decrypt_status_failing">已解密 %1$d 個連線，%2$d 個網域失敗</string>
     <string name="decrypt_failed">解密失敗</string>
     <string name="decrypt_failed_clear">清除記錄</string>
-    <string name="decrypt_hosts_empty">還沒有網域</string>
+    <string name="decrypt_hosts_empty">沒有網域</string>
     <string name="decrypt_failed_none">沒有失敗記錄</string>
     <string name="decrypt_failed_counts">失敗 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根據本次連線的解密結果自動標出，僅記錄網域、次數和原因，中斷後清空。</string>

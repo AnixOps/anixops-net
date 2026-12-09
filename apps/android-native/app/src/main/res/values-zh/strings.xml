@@ -347,7 +347,7 @@
     <string name="decrypt_status_failing">已解密 %1$d 个连接，%2$d 个域名失败</string>
     <string name="decrypt_failed">解密失败</string>
     <string name="decrypt_failed_clear">清除记录</string>
-    <string name="decrypt_hosts_empty">还没有域名</string>
+    <string name="decrypt_hosts_empty">没有域名</string>
     <string name="decrypt_failed_none">没有失败记录</string>
     <string name="decrypt_failed_counts">失败 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根据本次连接的解密结果自动标出，仅记录域名、次数和原因，断开后清空。</string>
