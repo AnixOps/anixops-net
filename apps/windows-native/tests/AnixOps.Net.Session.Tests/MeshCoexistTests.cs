@@ -50,6 +50,30 @@ public sealed class MeshCoexistTests
         }
         """);
 
+    /// <summary>Saves (and so joins) a legacy network and fails with the answer when the client refused it.</summary>
+    private static async Task SaveAsync(CoreLink link, string network, string address)
+    {
+        var answer = await link.AskAsync("save_mesh_network", Config(network, address), TimeSpan.FromSeconds(120));
+        var text = answer.GetRawText();
+        if (answer.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False)
+        {
+            throw new Xunit.Sdk.XunitException($"saving {network} ({address}) was refused: {text}\n--- mesh_status:\n{await StatusAsync(link)}");
+        }
+    }
+
+    /// <summary>The core's <c>mesh_status</c> answer, for the message of a failure.</summary>
+    private static async Task<string> StatusAsync(CoreLink link)
+    {
+        try
+        {
+            return (await link.AskAsync("mesh_status_with_capabilities")).GetRawText();
+        }
+        catch (Exception error)
+        {
+            return $"(could not be read: {error.Message})";
+        }
+    }
+
     /// <summary>Runs a PowerShell command and answers its output lines.</summary>
     private static async Task<IReadOnlyList<string>> PowerShellAsync(string command)
     {
@@ -198,8 +222,9 @@ public sealed class MeshCoexistTests
         var failed = true;
         try
         {
-            await link.AskAsync("save_mesh_network", Config(FreeNetwork, "10.144.145.5/24"), TimeSpan.FromSeconds(120));
-            await link.AskAsync("save_mesh_network", Config(OverlappingNetwork, "100.70.0.5/24"), TimeSpan.FromSeconds(120));
+            // The client joins one network at a time (saving a second leaves the first), so the two ranges are
+            // checked one after the other: the free one first, as in the mesh-alone test.
+            await SaveAsync(link, FreeNetwork, "10.144.145.5/24");
 
             // The free range is routed to the mesh adapter, as in the mesh-alone test...
             IReadOnlyList<string> routes = Array.Empty<string>();
@@ -212,6 +237,9 @@ public sealed class MeshCoexistTests
                 () => $"{FreeSubnet} is not routed to the mesh adapter; its routes: [{string.Join(", ", routes)}]; {serviceState()}",
                 TimeSpan.FromSeconds(60));
 
+            // ...then the network inside the other overlay's range replaces it.
+            await SaveAsync(link, OverlappingNetwork, "100.70.0.5/24");
+
             // ...the one inside the other overlay's range is not: the routing table is read again after the client
             // has had time to act on both (it applies the engine's routes together, and looks at the other adapters
             // before it does), so a late route would show.
@@ -222,8 +250,7 @@ public sealed class MeshCoexistTests
             Assert.DoesNotContain("0.0.0.0/0", routes);
             Assert.DoesNotContain("0.0.0.0/1", routes);
             Assert.DoesNotContain("128.0.0.0/1", routes);
-            // Nothing wider than a /24 was added by the client: every prefix on the adapter is the free range or
-            // the adapter's own (host and on-link routes of its addresses, multicast, broadcast).
+            // Nothing wider than a /24 was added by the client: every prefix on the adapter is the adapter's own (host and on-link routes of its addresses, multicast, broadcast).
             foreach (var prefix in routes)
             {
                 var length = int.Parse(prefix[(prefix.IndexOf('/') + 1)..]);
@@ -232,12 +259,13 @@ public sealed class MeshCoexistTests
 
             // The service says which adapter and which route kept the range local.
             var log = serviceLog();
+            var status = await StatusAsync(link);
             Assert.True(
                 log.Contains("kept off the adapter", StringComparison.Ordinal)
                 && log.Contains(OverlappingSubnet, StringComparison.Ordinal)
                 && log.Contains(OtherAdapter, StringComparison.Ordinal)
                 && log.Contains(OtherRoute, StringComparison.Ordinal),
-                $"the log does not name the overlap:\n{log}");
+                $"the log does not name the overlap:\n{log}\n--- mesh_status:\n{status}");
 
             // The other overlay's adapter and the default routes are exactly as they were, and its range is
             // still its own.
