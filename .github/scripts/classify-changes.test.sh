@@ -57,8 +57,9 @@ expect .github/scripts/build-ios-runtime-xcframework.sh all
 expect .github/scripts/android-signing-gate.sh all
 expect .github/scripts/classify-changes.sh all
 # The code-limit checks (changes job) and their configuration are CI inputs: every job runs.
-for limit_file in code-limits.toml scripts/code_limits.py scripts/check-file-size.py scripts/check-todo-markers.py \
-  scripts/pr-size.py scripts/check-module-deps.py scripts/check-dependency-register.py; do
+for limit_file in code-limits.toml artifact-budget.toml scripts/code_limits.py scripts/check-file-size.py scripts/check-todo-markers.py \
+  scripts/pr-size.py scripts/check-function-size.py scripts/check-artifact-budget.py scripts/check-module-deps.py \
+  scripts/check-dependency-register.py; do
   expect ".github/${limit_file}" all
 done
 # The dependency register is documentation (the checks that read it always run in the changes job).
