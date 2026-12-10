@@ -76,7 +76,8 @@ fun ModeChoiceScreen(onChoose: (AppMode) -> Unit, modifier: Modifier = Modifier)
                 modifier = Modifier
                     .widthIn(max = ModeChoiceMaxWidth)
                     .fillMaxWidth()
-                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg),
+                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg)
+                    .testTag("first_run.mode_choice"),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.md),
             ) {
                 Text(stringResource(R.string.mode_choice_title), style = MaterialTheme.typography.headlineSmall)

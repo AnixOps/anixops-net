@@ -2615,6 +2615,13 @@ jobs:
           mkdir -p "${report}"
           python3 -I .github/scripts/parity_gate.py collect --platform android --from logcat \
             --input apps/android-native/app/build/parity-android.logcat --out "${report}/android-report.json"
+          # Entries marked `verify: static` (a notice shown for some data, the first-run screens, a consent dialog) are
+          # not walked on the emulator; like the other platforms they are decided by scanning the built package for
+          # the locator literal (the test tag in the debug APK's dex).
+          apk="$(ls apps/android-native/app/build/outputs/apk/debug/*-debug.apk | head -n 1)"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform android \
+            --report "${report}/android-scan.json" "${apk}"
+          export PARITY_SCAN="${report}/android-scan.json"
           .github/scripts/parity-ci.sh evaluate android "${report}/android-report.json" "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload the Android parity report
