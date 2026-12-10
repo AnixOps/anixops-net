@@ -941,6 +941,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
   `stable-core-pin.py` 改为要求该内核预发布版已发布（非草稿、`prerelease=true`）且 tag 指向 `Cargo.toml`/`Cargo.lock` 固定的提交；输出会标明适用的是 stable 还是 prerelease 规则。
   正式 tag（无预发布后缀）不变，仍要求已发布的内核正式版。
 - [ ] 先用 `release-tag.yml` 打 `v1.3.0-rc.1` 并公开发布为预发布版，再发 `v1.3.0`；`v1.3.0` 的 `versionCode` 须高于预发布版。
+  进度：`v1.3.0-rc.1` 已打在 `a255b3a8`（`versionCode` 3017）；`v1.3.0` 发布准备固定内核 `v0.5.2`（`daaf1b26`），`versionCode` 3018。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
