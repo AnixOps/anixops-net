@@ -63,8 +63,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
         "palette": 2, // the focused search field (`textFieldPlainStyleFocused`) and the home page's bar underneath
         "mesh region sheet": 1, // the focused 申请理由 field (`textFieldRoundedFocusedInSheet`)
         "mesh network sheet": 1, // the focused 名称 field (`textFieldRoundedFocusedInSheet`)
-        "proxy rules:tools": 1, // the focused 域名或 IP field (`textFieldPlainStyleFocused`): the page is opened by launch
-        // argument, so the sidebar never takes focus and AppKit makes the first text field of the Form first responder
+        "proxy rules:tools": 1, // the focused 域名或 IP field (`textFieldPlainStyleFocused`): the page takes focus explicitly
+        // (`@FocusState` in RuleTestSection). It used to rely on AppKit's initial first responder, which was not set in
+        // job 148816438464 and gave 0
     ]
 
     override func setUp() {

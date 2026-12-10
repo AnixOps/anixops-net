@@ -323,7 +323,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
-   | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：测试用启动参数直接打开该页，侧栏没有拿到焦点，AppKit 把表单第一个输入框设为第一响应者 |
+   | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：该页出现时输入框用 `@FocusState` 显式取得焦点（原先依赖 AppKit 的初始第一响应者，时序不定，运行 48445648211 的 job 148816438464 实测为 0） |
 
    `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
 
