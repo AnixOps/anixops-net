@@ -76,8 +76,10 @@ def fetch_releases(repo):
     """Return [(version, tag, {asset name: size})] of the stable releases, newest first, or (None, reason)."""
     try:
         out = subprocess.run(
-            ["gh", "api", f"repos/{repo}/releases?per_page=100"], check=True, capture_output=True, text=True, timeout=60
+            ["gh", "api", f"repos/{repo}/releases?per_page=100"], check=True, capture_output=True, text=True, encoding="utf-8", timeout=60
         ).stdout
+        # Release notes are UTF-8 (Chinese); without an explicit encoding Windows decodes with the ANSI code page,
+        # the reader fails and stdout comes back None.
         releases = []
         for release in json.loads(out):
             version = stable_version(release["tag_name"])
@@ -85,7 +87,7 @@ def fetch_releases(repo):
                 releases.append((version, release["tag_name"], {a["name"]: a["size"] for a in release.get("assets", [])}))
         return sorted(releases, reverse=True)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-        return None, type(error).__name__
+        return None, f"{type(error).__name__}: {error}"[:200]
 
 
 def released_size(entry, releases):
