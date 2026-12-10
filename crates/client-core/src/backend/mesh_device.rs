@@ -998,7 +998,10 @@ mod tests {
     #[test]
     fn the_tun_guard_is_the_same_rules_for_the_proxy_device_in_its_own_table() {
         let rules = tun_ruleset();
-        assert_eq!(rules.lines().next().unwrap(), format!("add table inet {TUN_TABLE}"));
+        assert_eq!(
+            rules.lines().next().unwrap(),
+            format!("add table inet {TUN_TABLE}")
+        );
         assert!(rules.contains(&format!("delete table inet {TUN_TABLE}\n")));
         assert_ne!(TUN_TABLE, TABLE);
         assert!(!rules.contains("anxmesh"));
@@ -1007,25 +1010,38 @@ mod tests {
         assert_eq!(rules.matches("table inet").count(), 3);
         // Input: answers in, the rest dropped. Forward: the same, since the LAN sharing forwards through the device.
         assert_eq!(
-            rules.matches("iifname \"anxtun*\" ct state established,related accept").count(),
+            rules
+                .matches("iifname \"anxtun*\" ct state established,related accept")
+                .count(),
             2
         );
         assert_eq!(rules.matches("iifname \"anxtun*\" counter drop").count(), 2);
         let (input, forward) = rules.split_once("chain forward").unwrap();
         assert!(input.find("accept\n").unwrap() < input.find("drop").unwrap());
         assert!(
-            forward.find("established,related accept").unwrap() < forward.find("counter drop").unwrap()
+            forward.find("established,related accept").unwrap()
+                < forward.find("counter drop").unwrap()
         );
-        assert!(TUN_PREFIX == "anxtun" && super::tun_helper::DEVICE_PATTERN.starts_with(TUN_PREFIX));
+        assert!(
+            TUN_PREFIX == "anxtun" && super::tun_helper::DEVICE_PATTERN.starts_with(TUN_PREFIX)
+        );
     }
 
     #[test]
     fn the_rules_take_the_table_and_the_device_prefix_and_the_mesh_one_forwards_no_answers() {
         let rules = ruleset_for("t", "dev", false);
         assert_eq!(rules.matches("iifname \"dev*\"").count(), 3);
-        assert_eq!(ruleset_for("t", "dev", true).matches("iifname \"dev*\"").count(), 4);
+        assert_eq!(
+            ruleset_for("t", "dev", true)
+                .matches("iifname \"dev*\"")
+                .count(),
+            4
+        );
         assert!(rules.starts_with("add table inet t\ndelete table inet t\ntable inet t {"));
-        assert_eq!(rules.matches("ct state established,related accept").count(), 1);
+        assert_eq!(
+            rules.matches("ct state established,related accept").count(),
+            1
+        );
         assert_eq!(rules, ruleset());
         assert_ne!(ruleset_for("t", "dev", true), rules);
     }

@@ -257,7 +257,8 @@ impl Backend {
         if !self.mesh_only.is_running() {
             // The proxy's TUN device carries the joined networks in TUN mode; its guard is the daemon's, not the engine's.
             if self.engine.carries_mesh() {
-                let issues = mesh_only::tun_guard_issues(super::tun_helper::guard_failure().as_deref());
+                let issues =
+                    mesh_only::tun_guard_issues(super::tun_helper::guard_failure().as_deref());
                 return mesh_only::with_local_issues(status, issues);
             }
             return status;

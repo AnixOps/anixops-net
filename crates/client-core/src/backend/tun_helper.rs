@@ -49,7 +49,10 @@ static GUARD_FAILURE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(N
 /// are carried by this device in TUN mode, so a missing guard leaves their members able to reach the machine's
 /// other services (`inbound_unprotected`, as for the mesh alone's device).
 pub fn guard_failure() -> Option<String> {
-    GUARD_FAILURE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    GUARD_FAILURE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Set while the device's DNS routing to the engine (Fake-IP) took effect; see [`fake_ip_in_effect`].
