@@ -96,6 +96,27 @@ pub(crate) fn name_dropdown(
     dropdown.connect_map(apply);
 }
 
+/// A row of a list that holds one widget and no control of its own: 50 px high like the others, with the line above
+/// it that every row but the first has.
+pub(crate) fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
+    let outer = gtk::Overlay::new();
+    outer.set_child(Some(child));
+    if separated {
+        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+        separator.set_valign(gtk::Align::Start);
+        separator.set_can_target(false);
+        separator.set_margin_start(12);
+        outer.add_overlay(&separator);
+    }
+    let row = gtk::ListBoxRow::new();
+    row.add_css_class("anx-keyvalue");
+    row.set_activatable(false);
+    row.set_selectable(false);
+    row.set_height_request(50);
+    row.set_child(Some(&outer));
+    row
+}
+
 /// A row of a group with its name on the left and a control at its end. It is built as [`KeyValue`] is: the
 /// name and the control are in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the
 /// name (a name with a descender, like "Routing mode", sits above the middle of a plain row). The control is
