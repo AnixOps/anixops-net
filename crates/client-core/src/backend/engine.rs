@@ -803,19 +803,9 @@ impl MeshOnly {
         if unsafe { libc::geteuid() } != 0 {
             return;
         }
-        // The table has one name for the machine: while a mesh device is there, a daemon runs that owns it (started by
-        // hand beside this one), and its guard is not a leftover.
-        if super::mesh_device::devices().is_empty() {
-            if let Err(error) = super::mesh_device::remove_guard() {
-                let _ = app_log::append(log, app_log::Level::Warn, &format!("mesh only: {error}"));
-            }
-        }
-        // The guard of the proxy's TUN devices has its own table, left by a crash in TUN mode, with the same rule:
-        // while one of those devices is there, whoever made it owns the table.
-        if super::mesh_device::tun_devices().is_empty() {
-            if let Err(error) = super::mesh_device::remove_tun_guard() {
-                let _ = app_log::append(log, app_log::Level::Warn, &format!("tun guard: {error}"));
-            }
+        // Each table is a leftover only while none of its devices is there (`mesh_device::clear_leftover_guards`).
+        for error in super::mesh_device::clear_leftover_guards() {
+            let _ = app_log::append(log, app_log::Level::Warn, &error);
         }
     }
 

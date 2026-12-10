@@ -555,6 +555,24 @@ pub fn remove_guard() -> Result<(), String> {
     remove_table(TABLE)
 }
 
+/// Removes the guards a crash left (the daemon's start, as root). Each table has one name for the machine: while one of
+/// its devices (`anxmesh*`, `anxtun*`) is there, whoever made it (a daemon started by hand beside this one) owns it and
+/// it is not a leftover. The errors, for the log.
+pub fn clear_leftover_guards() -> Vec<String> {
+    let mut errors = Vec::new();
+    if devices().is_empty() {
+        if let Err(error) = remove_guard() {
+            errors.push(format!("mesh only: {error}"));
+        }
+    }
+    if tun_devices().is_empty() {
+        if let Err(error) = remove_tun_guard() {
+            errors.push(format!("tun guard: {error}"));
+        }
+    }
+    errors
+}
+
 /// Removes the guard of the proxy's TUN devices, as [`remove_guard`] does the mesh alone's.
 pub fn remove_tun_guard() -> Result<(), String> {
     remove_table(TUN_TABLE)
