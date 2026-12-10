@@ -1,12 +1,17 @@
 package io.anixops.net
 
 import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.anixops.net.core.NativeCore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,10 +31,74 @@ class SmokeTest {
 
     private fun waitFor(id: Int) = waitForText(text(id))
 
+    /**
+     * Waits for [value]. When it never shows up this fails with facts instead of a bare timeout: what was on screen,
+     * whether the extensions list exists, and how each core command answers right now. This is failure evidence for
+     * CI job 148897284738 (the extensions page never showed its empty text), not a retry and not a longer wait.
+     */
     private fun waitForText(value: String) {
         Log.i(TAG, "Waiting for $value")
-        compose.waitUntil(TIMEOUT_MILLIS) {
-            compose.onAllNodes(hasText(value)).fetchSemanticsNodes().isNotEmpty()
+        val started = System.currentTimeMillis()
+        try {
+            compose.waitUntil(TIMEOUT_MILLIS) {
+                compose.onAllNodes(hasText(value)).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (timeout: Throwable) {
+            val elapsed = System.currentTimeMillis() - started
+            val message = "Timed out waiting for text \"$value\" after $elapsed ms; " +
+                "on screen: [${runCatching { visibleTexts(60) }.getOrElse { "unavailable: $it" }}]; " +
+                "extensions.plugins exists: ${runCatching { hasPluginsNode() }.getOrElse { "unavailable: $it" }}; " +
+                "client: ${runCatching { clientFacts() }.getOrElse { "unavailable: $it" }}"
+            Log.e(TAG, message)
+            throw IllegalStateException(message, timeout)
+        }
+    }
+
+    private fun hasPluginsNode(): Boolean =
+        compose.onAllNodes(hasTestTag("extensions.plugins"), useUnmergedTree = true)
+            .fetchSemanticsNodes().isNotEmpty()
+
+    private fun visibleTexts(limit: Int = 30): String =
+        compose.onAllNodes(
+            SemanticsMatcher("has a text") { it.config.contains(SemanticsProperties.Text) },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+            .flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+            .distinct().let { if (limit > 0) it.take(limit) else it.takeLast(-limit) }.joinToString(" | ")
+
+    /**
+     * Asks the client the commands the extensions page waits for, one after another on a daemon thread, and reports
+     * how long each took and what it answered. The whole probe is bounded, so a blocked command is named, not awaited.
+     */
+    private fun clientFacts(): String {
+        val commands = listOf(
+            "list_mitm_plugins", "list_decrypt_domains", "list_debug_mappings",
+            "traffic_redirects", "mitm_hosts", "runtime_snapshot",
+        )
+        val answers = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val begun = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val probe = Thread {
+            for (command in commands) {
+                val t0 = System.currentTimeMillis()
+                begun[command] = t0
+                val answer = runCatching { NativeCore.invoke(command, "{}") }.getOrElse { "threw $it" }
+                answers[command] = "${System.currentTimeMillis() - t0} ms: " +
+                    answer.replace('\n', ' ').replace('\r', ' ').take(120)
+            }
+        }
+        probe.isDaemon = true
+        val probeStart = System.currentTimeMillis()
+        probe.start()
+        probe.join(10_000)
+        val now = System.currentTimeMillis()
+        return commands.joinToString("; ") { command ->
+            val answer = answers[command]
+            val begunAt = begun[command]
+            when {
+                answer != null -> "$command $answer"
+                begunAt != null -> "$command no answer after ${now - begunAt} ms (still running)"
+                else -> "$command not started after ${now - probeStart} ms (earlier command still running)"
+            }
         }
     }
 
