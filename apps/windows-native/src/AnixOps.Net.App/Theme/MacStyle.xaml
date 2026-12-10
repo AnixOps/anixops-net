@@ -158,23 +158,44 @@
                             Foreground="{TemplateBinding Foreground}"
                             IsHitTestVisible="False"
                             TextWrapping="Wrap" />
-                        <Border
-                            x:Name="SwitchTrack"
+                        <!-- The parts below are looked up BY NAME by WinUI's ToggleSwitch (OnApplyTemplate). Without
+                             SwitchThumb (the pointer input: press, drag and tap all arrive as the Thumb's drag events)
+                             and its SwitchAreaGrid the mouse and touch do nothing at all, while the keyboard and UI
+                             Automation still toggle. KnobTranslateTransform and SwitchKnobBounds are what a drag of the
+                             knob moves and measures. Keep the names; ThemeTests checks them. -->
+                        <Grid
+                            x:Name="SwitchAreaGrid"
                             Grid.Row="1"
                             Width="{StaticResource MacSwitchWidth}"
                             Height="{StaticResource MacSwitchHeight}"
                             HorizontalAlignment="Left"
-                            Background="{ThemeResource MacSwitchOffBrush}"
-                            CornerRadius="{StaticResource MacSwitchRadius}"
-                            Padding="{StaticResource MacTrackPadding}">
+                            Background="Transparent"
+                            Control.IsTemplateFocusTarget="True">
                             <Border
-                                x:Name="SwitchKnob"
-                                Width="{StaticResource MacSwitchKnob}"
-                                Height="{StaticResource MacSwitchKnob}"
-                                HorizontalAlignment="Left"
-                                Background="{ThemeResource MacKnobBrush}"
+                                x:Name="SwitchTrack"
+                                Background="{ThemeResource MacSwitchOffBrush}"
                                 CornerRadius="{StaticResource MacSwitchRadius}" />
-                        </Border>
+                            <Grid x:Name="SwitchKnobBounds" Margin="{StaticResource MacTrackPadding}">
+                                <Border
+                                    x:Name="SwitchKnob"
+                                    Width="{StaticResource MacSwitchKnob}"
+                                    Height="{StaticResource MacSwitchKnob}"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource MacKnobBrush}"
+                                    CornerRadius="{StaticResource MacSwitchRadius}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="KnobTranslateTransform" />
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
+                            <Thumb x:Name="SwitchThumb" AutomationProperties.AccessibilityView="Raw">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
@@ -195,7 +216,9 @@
                                     <VisualState.Setters>
                                         <Setter Target="SwitchTrack.Background" Value="{ThemeResource MacAccentBrush}" />
                                         <Setter Target="SwitchKnob.Background" Value="{ThemeResource MacOnAccentBrush}" />
-                                        <Setter Target="SwitchKnob.HorizontalAlignment" Value="Right" />
+                                        <!-- Track 38 - 2 x 2 padding - knob 18 = 16 px of travel (the knob stays Left-aligned: WinUI drags it by
+                                         translating, so alignment would double the offset). -->
+                                        <Setter Target="KnobTranslateTransform.X" Value="16" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>

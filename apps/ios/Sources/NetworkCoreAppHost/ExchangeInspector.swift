@@ -716,6 +716,7 @@ private struct BodyPane: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("更多")
+            .accessibilityIdentifier("requests.body_more")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

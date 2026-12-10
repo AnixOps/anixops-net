@@ -264,7 +264,13 @@ struct ConnectionsView: View {
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("请求")
         .inlineNavigationTitle()
+        #if os(iOS)
+        // The home page hides its bar; this page needs its own, with the search field in it.
+        .toolbar(.visible, for: .navigationBar)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("筛选域名、规则或节点"))
+        #else
         .searchable(text: $query, prompt: Text("筛选域名、规则或节点"))
+        #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {

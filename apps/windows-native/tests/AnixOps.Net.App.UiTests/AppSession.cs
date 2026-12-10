@@ -686,6 +686,86 @@ public sealed class AppSession : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr window);
 
+    /// <summary>Waits until the condition holds, within the usual patience.</summary>
+    public void WaitUntil(Func<bool> done, string failure) => Wait(done, failure);
+
+    /// <summary>
+    /// Clicks the element with the real mouse: the cursor is put on the middle of its bounds and a left button press and
+    /// release are sent as input, so the click goes through hit testing and the pointer events of the window like a
+    /// user's. No UI Automation pattern is used: those reach a control without its pointer input, which is how a
+    /// template that lost the parts WinUI needs for the mouse (the ToggleSwitch's thumb) passed every test.
+    /// </summary>
+    public void ClickWithMouse(string automationId)
+    {
+        var element = Find(automationId);
+        // The window the element is in (the settings window lies over the main one): brought to the front, so the click
+        // lands on it and not on a window under the same point.
+        var owner = Owner(element) ?? Window;
+        ForceForeground(new IntPtr(owner.Current.NativeWindowHandle));
+        Thread.Sleep(150);
+        // An element scrolled out of its viewport is brought into view first, as a person would scroll to it.
+        if (element.Current.IsOffscreen && element.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+            Thread.Sleep(250);
+        }
+        Wait(() => !element.Current.BoundingRectangle.IsEmpty && !element.Current.IsOffscreen, $"'{automationId}' has no bounds on screen");
+        var bounds = element.Current.BoundingRectangle;
+        var x = (int)Math.Round(bounds.X + bounds.Width / 2);
+        var y = (int)Math.Round(bounds.Y + bounds.Height / 2);
+        SetCursorPos(x, y);
+        Thread.Sleep(100);
+        var inputs = new[] { MouseInput(0x0002), MouseInput(0x0004) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        Thread.Sleep(250);
+    }
+
+    // The top-level window an element belongs to: its last ancestor below the desktop.
+    private static AutomationElement? Owner(AutomationElement element)
+    {
+        var walker = TreeWalker.ControlViewWalker;
+        var root = AutomationElement.RootElement;
+        AutomationElement? current = element;
+        while (current is not null)
+        {
+            var parent = walker.GetParent(current);
+            if (parent is null || Automation.Compare(parent, root))
+            {
+                return current;
+            }
+            current = parent;
+        }
+        return null;
+    }
+
+    private static Input MouseInput(uint flags) => new() { Type = 0, Mouse = new MouseInputData { Flags = flags } };
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInputData
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr Extra;
+    }
+
+    // INPUT is a union of mouse, keyboard and hardware input; the mouse one is the largest, so it sets the size.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public MouseInputData Mouse;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] inputs, int size);
+
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 

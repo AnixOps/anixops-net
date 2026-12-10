@@ -242,7 +242,11 @@ class ParityGateTest {
             Thread {
                 while (!web.isClosed) {
                     try {
-                        web.accept().use { client -> answer(client) }
+                        // One daemon thread per connection with a read timeout: a connection that never sends a full
+                        // request head (a pre-opened or pooled one) must not hold the later requests behind it.
+                        val client = web.accept()
+                        client.soTimeout = 10_000
+                        Thread { runCatching { client.use { answer(it) } } }.apply { isDaemon = true }.start()
                     } catch (_: IOException) {
                         // closed, or a client that went away
                     }
@@ -415,16 +419,23 @@ class ParityGateTest {
         origin?.close()
         origin = server
         val json = listOf(listOf("accept", "application/json"), listOf("x-fixture", "parity"))
-        replies = ask {
-            listOf(core.replay(ReplayRequest("GET", "http://localhost:${server.webPort}/api/items?page=1", json))) + listOf(
-            core.replay(
-                ReplayRequest(
-                    "POST",
-                    "http://localhost:${server.webPort}/api/items",
-                    json + listOf(listOf("content-type", "application/json")),
-                    Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
-                ),
-            ))
+        replies = try {
+            ask {
+                listOf(core.replay(ReplayRequest("GET", "http://localhost:${server.webPort}/api/items?page=1", json))) + listOf(
+                core.replay(
+                    ReplayRequest(
+                        "POST",
+                        "http://localhost:${server.webPort}/api/items",
+                        json + listOf(listOf("content-type", "application/json")),
+                        Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
+                    ),
+                ))
+            }
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "a replay through the engine failed: ${error.message}: ${connectionFacts()}; ${captureFacts()}",
+                error,
+            )
         }
         // The HTTPS connection never completes (the origin does not answer the hello); its request ends with the
         // client's timeout, which is why it runs on a thread of its own and its error is of no interest.
@@ -479,14 +490,29 @@ class ParityGateTest {
         origin = null
     }
 
-    /** The details dialog of the node 'Test', from the menu of its row. */
+    /**
+     * The details dialog of the node 'Test', from the menu of its row. The page is a lazy list: the row can be below
+     * the fold (the subscriptions and other sections come first), so it is scrolled to, not just waited for. Each wait
+     * names its step and what was on the screen when it gave up.
+     */
     private fun openNodeDialog() {
         val more = hasContentDescription(target.getString(R.string.proxies_more, FIRST_NAME))
-        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        val edit = text(R.string.proxies_edit)
+        val field = text(R.string.node_name)
+        fun step(name: String, wanted: () -> Boolean) {
+            try {
+                compose.waitUntil(TIMEOUT_MILLIS) { wanted() }
+            } catch (failure: Throwable) {
+                throw IllegalStateException(
+                    "the node dialog step '$name' found nothing; on the screen: ${visibleTexts(60)}; ${connectionFacts()}",
+                )
+            }
+        }
+        step("the more button of '$FIRST_NAME'") { present(more) }
         press(more)
-        waitForText(text(R.string.proxies_edit))
-        press(hasText(text(R.string.proxies_edit)))
-        waitForText(text(R.string.node_name))
+        step("the menu item '$edit'") { compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty() }
+        press(hasText(edit))
+        step("the field '$field'") { compose.onAllNodes(hasText(field)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /**

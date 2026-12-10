@@ -121,7 +121,10 @@ struct CaptureRequestsView: View {
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("请求")
         .inlineNavigationTitle()
-        .searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
+        // The Mac's field is on the table's column (`workbench`), not here: the inspector holds a navigation stack, and
+        // a stack below `.searchable` takes the field for itself, so it never reached the window toolbar (the field
+        // was missing in the 2a0ade4a run although the toolbar showed every other item).
+        .modifier(PhoneRequestSearch(query: $query))
         .autocorrectionDisabled()
         // The menu bar's "暂停刷新" and "显示详情" act on the list that is on screen (keyboard.md K17).
         .focusedSceneValue(\.requestListCommands, menuCommands)
@@ -208,11 +211,19 @@ struct CaptureRequestsView: View {
                     .accessibilityIdentifier("requests.table")
             }
         }
+        #if os(macOS)
+        // In the window toolbar like the connection list's field (MacRequestsPage). Applied before `.inspector` so the
+        // inspector's navigation stack is not below it.
+        .searchable(text: $query, placement: .toolbar, prompt: Text("搜索或表达式，如 status:4xx"))
+        #endif
         .inspector(isPresented: $showsInspector) {
             NavigationStack {
                 if let row = log.rows.first(where: { $0.id == selection }) {
                     CapturedRequestView(tunnel: tunnel, row: row)
                         .id(row.id)
+                        // A container that holds the inspector's own controls: without it the identifier is the
+                        // controls' too, and they are not found by theirs.
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("requests.inspector")
                 } else {
                     ContentUnavailableView {
@@ -239,7 +250,7 @@ struct CaptureRequestsView: View {
             Text(summary)
                 .monospacedDigit()
                 .accessibilityIdentifier("requests.count")
-            if let capture, capture.enabled, tunnel.viewedCapture == nil {
+            if let capture, tunnel.viewedCapture == nil {
                 CaptureStatusLine(status: capture)
             }
             if let decryptionOffText {
@@ -280,6 +291,9 @@ struct CaptureRequestsView: View {
                 ForEach(log.rows.reversed()) { row in
                     NavigationLink {
                         CapturedRequestView(tunnel: tunnel, row: row)
+                            // The request's page is the tablet's and the Mac's inspector.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("requests.inspector")
                     } label: {
                         CaptureRequestRow(row: row)
                     }
@@ -294,6 +308,8 @@ struct CaptureRequestsView: View {
                 hostGroupSection
             }
         }
+        // The phone's list is the request table of the tablet and the Mac (`workbench`).
+        .accessibilityIdentifier("requests.table")
     }
 
     /// The captured connections without a request, by domain, while the list has no request to show.
@@ -1000,5 +1016,19 @@ extension PacketCapture.RequestRow {
     /// The duration column's order: finished requests by time taken, then the ones still waiting.
     var sortDuration: TimeInterval {
         duration ?? .greatestFiniteMagnitude
+    }
+}
+
+
+/// The request search field on iOS. On macOS the field sits on the table's column instead (see `workbench`).
+private struct PhoneRequestSearch: ViewModifier {
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+        #else
+        content.searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
+        #endif
     }
 }

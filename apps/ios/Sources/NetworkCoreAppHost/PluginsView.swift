@@ -109,6 +109,15 @@ struct PluginsSection: View {
             Text("只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。")
         }
         .task {
+            #if DEBUG
+            // The demo's made-up plugins (the Mac's plugin page does the same), so the list has a row.
+            if TunnelController.isDemo {
+                if model.library.plugins.isEmpty {
+                    model.loadDemo()
+                }
+                return
+            }
+            #endif
             model.load()
         }
         .onAppear {

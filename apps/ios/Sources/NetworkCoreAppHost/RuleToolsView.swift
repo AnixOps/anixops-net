@@ -73,10 +73,12 @@ struct DataListsSection: View {
                 }
             }
             TextField("国家代码或 AS 号", text: $name, prompt: Text(verbatim: "US, AS13335"))
+                .accessibilityIdentifier("rules.data_list_name")
                 .plainTextEntry(url: false)
                 .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             TextField("列表地址", text: $url, prompt: Text(verbatim: "https://"))
+                .accessibilityIdentifier("rules.data_list_url")
                 .plainTextEntry(url: true)
                 .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
@@ -173,10 +175,12 @@ struct DeviceNamesSection: View {
                 }
             }
             TextField("设备 IP", text: $address, prompt: Text(verbatim: "192.168.1.30"))
+                .accessibilityIdentifier("rules.device_ip")
                 .plainTextEntry(url: true)
                 .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             TextField("名字", text: $name, prompt: Text(verbatim: "Apple TV"))
+                .accessibilityIdentifier("rules.device_name")
                 .plainTextEntry(url: false)
                 .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
@@ -228,11 +232,20 @@ struct RuleTestSection: View {
     @State private var answer: RuntimeControl.RouteTestAnswer?
     @State private var failed = false
     @State private var testing = false
+    #if os(macOS)
+    /// The primary input holds keyboard focus explicitly. AppKit used to pick it as the initial first responder only
+    /// sometimes, which made the Mac audit's registered count (docs/ui-ux.md) depend on launch timing.
+    @FocusState private var hostFocused: Bool
+    #endif
 
     var body: some View {
         Section {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
                 .accessibilityIdentifier("rules.test_input")
+                #if os(macOS)
+                .focused($hostFocused)
+                .task { hostFocused = true }
+                #endif
                 .plainTextEntry(url: true)
                 .wholePointHeight()
                 .macGeometry(role: .text, name: "value", style: .body)

@@ -15,7 +15,8 @@ not listed, a listed source without its marker, or a section the document lacks 
 
 `--self-test` checks the marker rules on samples first.
 
-Not checked, because no app reads them at run time: tests (and the `#[cfg(test)]` part of a Rust file),
+Not checked, because no app reads them at run time: tests (a Rust file's trailing
+`#[cfg(test)] mod tests { ... }` block, and a `tests.rs` its parent declares only under `#[cfg(test)]`),
 documentation, examples/, build manifests and lockfiles, licences, and the vendored AnixOps Design.
 """
 
@@ -106,6 +107,29 @@ def not_packaged(path: str) -> bool:
     return p.name.endswith((".test.ts", ".test.tsx", "_test.rs", "Tests.swift", "Test.kt", "Tests.cs"))
 
 
+RUST_INLINE_TEST_MODULE = re.compile(r"\s*mod\s+\w+\s*\{")
+RUST_TEST_MODULE_DECL = re.compile(r"#\[cfg\(test\)\]\s*\n\s*mod\s+tests\s*;")
+
+
+def rust_parents(path: str) -> list[PurePosixPath]:
+    """The files that can declare the Rust module in `path` (a/b/tests.rs is declared in a/b.rs or a/b/mod.rs)."""
+    p = PurePosixPath(path)
+    return [p.parent.with_suffix(".rs"), p.parent / "mod.rs", p.parent / "lib.rs", p.parent / "main.rs"]
+
+
+def rust_test_file(path: str) -> bool:
+    """A `tests.rs` that its parent module declares only under #[cfg(test)], so it is never built into the app."""
+    if PurePosixPath(path).name != "tests.rs":
+        return False
+    for parent in rust_parents(path):
+        try:
+            if RUST_TEST_MODULE_DECL.search(open(parent, encoding="utf-8").read()):
+                return True
+        except (FileNotFoundError, IsADirectoryError, UnicodeDecodeError):
+            continue
+    return False
+
+
 def ignorable(host: str) -> bool:
     host = host.strip(".").lower()
     if host in NOT_NETWORK or host.endswith(RESERVED_SUFFIXES):
@@ -167,6 +191,17 @@ def self_test() -> int:
         ("block comment", {"a.swift": "/* network-behavior: 连接质量报告 */"}, runtime, doc, 0),
     ]
     failed = 0
+    rust = [
+        ("inline test module", RUST_INLINE_TEST_MODULE.match("mod tests {") is not None, True),
+        ("test-only import", RUST_INLINE_TEST_MODULE.match("use engine::Config;") is not None, False),
+        ("test module file", RUST_INLINE_TEST_MODULE.match("mod tests;") is not None, False),
+        ("declared test file", RUST_TEST_MODULE_DECL.search("mod a;\n#[cfg(test)]\nmod tests;\n") is not None, True),
+        ("undeclared test file", RUST_TEST_MODULE_DECL.search("mod a;\nmod tests;\n") is not None, False),
+    ]
+    for name, got, expected in rust:
+        if got != expected:
+            failed += 1
+            print(f"self-test '{name}': expected {expected}, got {got}")
     for name, sources, listed, text, expected in cases:
         got = runtime_problems(text, listed, sources)
         if len(got) != expected:
@@ -174,7 +209,7 @@ def self_test() -> int:
             print(f"self-test '{name}': expected {expected} problem(s), got {got}")
     if failed:
         return 1
-    print(f"self-test: {len(cases)} cases pass")
+    print(f"self-test: {len(cases) + len(rust)} cases pass")
     return 0
 
 
@@ -201,9 +236,14 @@ def main() -> int:
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
             continue
         packaged[path] = text
-        for number, line in enumerate(text.splitlines(), 1):
-            # Rust unit tests sit at the end of the file, after #[cfg(test)].
-            if path.endswith(".rs") and line.strip() == "#[cfg(test)]":
+        if path.endswith(".rs") and rust_test_file(path):
+            continue
+        lines = text.splitlines()
+        for number, line in enumerate(lines, 1):
+            # Rust unit tests sit at the end of the file, in a `#[cfg(test)] mod tests { ... }` block. Any other
+            # #[cfg(test)] item (an import, a helper, `mod tests;`) is still checked like the rest of the file.
+            if path.endswith(".rs") and line.strip() == "#[cfg(test)]" and number < len(lines) \
+                    and RUST_INLINE_TEST_MODULE.match(lines[number]):
                 break
             for host in ADDRESS.findall(line):
                 host = host.strip(".").lower()

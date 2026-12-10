@@ -1,0 +1,80 @@
+# Build artifact size budgets, read by .github/scripts/check-artifact-budget.py (see docs/MAINTAINERS.md "代码量限制").
+#
+# Each entry: `match` (fnmatch globs on the file name, first match wins), `max_bytes` (hard budget), `baseline`
+# (measured size) and `source` (where the baseline came from). max_bytes is the baseline plus 10% headroom,
+# rounded up to a KiB. Optional `release_asset` (glob on the release asset names) and `release_since` (first
+# release line to compare with) turn on the comparison with the latest published release: growth above
+# growth_limit_percent fails. The desktop line (Windows, Linux) and the mobile line (Android) are released
+# separately and an asset is compared only with the newest stable release that has it, so a platform without an
+# asset in a release since `release_since` is checked against its budget only.
+#
+# Raising a budget: change `max_bytes` in the same pull request and add a `raise_reason = "..."` line to the
+# entry (a max_bytes more than 10% over the baseline fails without it). Update `baseline` and `source` too.
+# A release comparison failure is waived per entry with `release_growth_ok = "<release tag>"` plus a
+# `raise_reason` line; the waiver applies to that release only. Never loosen a budget to make a failing build
+# pass without a reason.
+#
+# The checks run in ci.yml right after each artifact is built: windows-native (installers), android-native (APK and
+# bundle) and linux-native (programs). They are skipped for tags and release/* branches, so a release in progress
+# is never blocked by them (release.yml, release-tag.yml and play-bundle.yml are not touched).
+#
+# Not budgeted (no artifact of that kind is built outside the release workflows, so there is no CI baseline): the
+# Windows portable ZIP, the Linux .deb and .tar.gz, signed release APKs and the Play-signed AAB (release.yml,
+# play-bundle.yml), and the iOS and macOS apps (ci.yml only compiles them in Debug and Release without packaging,
+# and no archive, IPA or DMG is built; they ship through the App Store and notarization). The Windows programs
+# (service, mcp, cli, app) are measured through the MSI that contains them.
+
+growth_limit_percent = 10 # latest published release comparison, see check-artifact-budget.py
+
+[[artifact]]
+name = "Windows installer (MSI)"
+match = ["anixops-net-*.msi"]
+max_bytes = 85439488
+baseline = 77671493
+source = "windows-native-msi-test-8c2c658f artifact of ci.yml run 48432513867 (push to main, 2026-12-10), anixops-net-0.3.1.msi measured after download; the 0.3.0 file of the same step has the same contents (job log: installer size 74.1 MB). Release v1.2.1 windows-x64.msi is 77466882"
+release_asset = "anixops-net-v*-windows-x64.msi"
+release_since = "1.2.0"
+
+[[artifact]]
+name = "Android APK (arm64)"
+match = ["anixops-net-android-arm64-*.apk"]
+max_bytes = 43214848
+baseline = 39286078
+source = "job log of Android native app, ci.yml run 48436546059 (merge queue, 2026-12-10), ls of anixops-net-android-arm64-debug.apk; same size in its artifact anixops-net-android-f03c60e9 after download"
+release_asset = "anixops-net-v*-android-arm64.apk"
+release_since = "1.2.0"
+
+[[artifact]]
+name = "Android App Bundle (Google Play)"
+match = ["anixops-net-android-*.aab"]
+max_bytes = 24407040
+baseline = 22187834
+source = "job log of Android native app, ci.yml run 48436546059 (merge queue, 2026-12-10), ls of anixops-net-android-unsigned.aab"
+
+[[artifact]]
+name = "Linux window (anixops-net)"
+match = ["anixops-net"]
+max_bytes = 6548480
+baseline = 5952904
+source = "bin/anixops-net of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p anixops-net-native --features gui` as the linux-native job; CI does not print program sizes)"
+
+[[artifact]]
+name = "Linux daemon (anixops-netd)"
+match = ["anixops-netd"]
+max_bytes = 48516096
+baseline = 44104656
+source = "bin/anixops-netd of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p anixops-netd` as the linux-native job; CI does not print program sizes)"
+
+[[artifact]]
+name = "Linux MCP server (anixops-mcp)"
+match = ["anixops-mcp"]
+max_bytes = 1575936
+baseline = 1432648
+source = "bin/anixops-mcp of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p client-mcp` as the linux-native job)"
+
+[[artifact]]
+name = "Linux command line (anixops)"
+match = ["anixops"]
+max_bytes = 1559552
+baseline = 1417072
+source = "bin/anixops of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p client-cli` as the linux-native job)"

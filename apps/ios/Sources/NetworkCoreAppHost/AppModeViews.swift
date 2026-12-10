@@ -186,28 +186,28 @@ struct AppModeSection: View {
     }
 }
 
-/// Debug mode's exit picker: direct, or through the selected node.
+/// Debug mode's exit: a switch for the direct exit (on), or through the selected node (off); the change takes
+/// effect at once, so it is a native switch.
 struct DebugExitPicker: View {
     var tunnel: TunnelController
 
     var body: some View {
-        Picker("出口", selection: Binding(
-            get: { tunnel.debugExit },
-            set: { next in
+        Toggle(isOn: Binding(
+            get: { tunnel.debugExit == .direct },
+            set: { direct in
                 Task {
-                    await tunnel.setDebugExit(next)
+                    await tunnel.setDebugExit(direct ? .direct : .node)
                 }
             }
         )) {
-            ForEach(DebugExit.allCases) { exit in
-                Text(exit.title).tag(exit)
-            }
+            Text("直连出口").uiGeometry(role: .text, name: "key", style: .body)
         }
-        .pickerStyle(.segmented)
+        .toggleStyle(.switch)
+        .switchRowInset()
         .accessibilityIdentifier("proxies.direct_egress")
     }
 
-    /// What the exit does now, for the footer under the picker.
+    /// What the exit does now, for the footer under the switch.
     static func footer(_ tunnel: TunnelController) -> LocalizedStringKey {
         switch tunnel.debugExit {
         case .direct:

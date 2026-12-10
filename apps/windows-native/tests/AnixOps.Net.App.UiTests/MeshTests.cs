@@ -186,6 +186,17 @@ public sealed class MeshTests
         Assert.Equal(ToggleState.On, ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
     }
 
+    [Fact]
+    public void TheJoinSwitchAnswersARealMouseClick()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The real mouse, no pattern: Toggled fires only if the switch's template has the parts WinUI takes pointer input from.
+        app.ClickWithMouse("Mesh.Join");
+        app.Find("Mesh.Refusal");
+    }
+
     // The page of this device (本机): identity, region, roles, advertised subnets and how it runs.
     [Theory]
     [InlineData("zh", "light")]

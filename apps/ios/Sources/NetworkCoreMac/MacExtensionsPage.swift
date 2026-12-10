@@ -585,6 +585,13 @@ final class MacCertificateModel: ObservableObject {
     private var replacedRoots: [MitmCertificateAuthority] = []
 
     func load() {
+        #if DEBUG
+        if TunnelController.isDemo, MitmTrustState.demoRoot != nil {
+            authority = try? MitmCertificateAuthority.generate()
+            refresh()
+            return
+        }
+        #endif
         do {
             authority = try MitmCertificateStore.load()
             error = nil
@@ -718,6 +725,12 @@ final class MacCertificateModel: ObservableObject {
         let evaluation = authority?.evaluateTrust()
         state = evaluation?.state ?? .notGenerated
         failureReason = evaluation?.failureReason
+        #if DEBUG
+        if TunnelController.isDemo, authority != nil, let demo = MitmTrustState.demoRoot {
+            state = demo
+            failureReason = nil
+        }
+        #endif
     }
 
     /// Adds the root to the login keychain and marks it always trusted for this user. macOS asks for the login

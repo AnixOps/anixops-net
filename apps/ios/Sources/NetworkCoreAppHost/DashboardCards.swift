@@ -68,6 +68,9 @@ let lastSessionAnchor = "home-last-session"
 let lastSessionScrollAnchor = "home-last-session-scroll"
 /// The name of the home page's scroll coordinate space, which the first card's position is measured in.
 let homeScrollSpace = "home-scroll"
+/// The name of the home page's content column, inside the scroll view: the demo measures the first card's position
+/// in it, so scrolling the page (a reader's, or the parity walk's) does not move the measurement and is not undone.
+let homeContentSpace = "home-content"
 #if DEBUG
 /// Where the first card (吞吐) is in the home scroll view, so the demo can scroll again when layout above it moves it.
 struct LastSessionAnchorKey: PreferenceKey {
@@ -127,7 +130,7 @@ struct DashboardGrid: View {
                     GeometryReader { geometry in
                         Color.clear.preference(
                             key: LastSessionAnchorKey.self,
-                            value: geometry.frame(in: .named(homeScrollSpace)).minY
+                            value: geometry.frame(in: .named(homeContentSpace)).minY
                         )
                     }
                 )

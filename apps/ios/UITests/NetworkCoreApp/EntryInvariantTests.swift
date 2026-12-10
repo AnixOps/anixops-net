@@ -113,7 +113,10 @@ final class EntryInvariantTests: XCTestCase {
         // the text's (user decision card 2026-12-08 19:55 London). The audit launch below stays without it.
         let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet,
                                        extraArguments: ["-AnixOpsProofNoMinHeight", "YES"])
-        let app = try launchMeshPathsDemo()
+        // The page under the sheet leaves out its header: the policy and custom paths viewport audits cover it. A header-less
+        // custom paths page left the search field resting at 9.7 pt high ("Hit area is too small", jobs 148627224856,
+        // 148656052175), so that audit keeps the header; here the page is under the sheet.
+        let app = try launchMeshPathsDemo(extraArguments: Self.auditSkipsHeader)
         defer { app.terminate() }
         openAddPathSheet(app)
         try audit(app, named: Self.addPathSheet, proofs: proofs)
@@ -254,10 +257,12 @@ final class EntryInvariantTests: XCTestCase {
             // reported issues. One call again, as before #541; the timing line stays.
             //
             // Code=-56 ("Audit failed to complete in time") is the system's own deadline (about 15 s) on hosted
-            // macos-26: the audit takes 9-17 s here and four probes found no app-side cause (docs/ui-ux.md). User
-            // decision card 2026-12-09 08:41 London: on -56 only, with no issue reported yet, the audit runs once
-            // more. Any reported issue fails as always; a second -56 fails.
-            for attempt in 1...2 {
+            // macos-26: the audit takes 7-17 s here, following the runner's speed, and six probes found no app-side
+            // cause (docs/ui-ux.md). User decision card 2026-12-09 (evening, London): on -56 only, with no issue
+            // reported yet (`firstIssue` stays nil, so an issue in any attempt ends the retries), the audit runs again,
+            // at most two re-audits (three attempts in all). Any reported issue fails as always; a third -56 fails.
+            let maxAttempts = 3
+            for attempt in 1...maxAttempts {
                 let passStart = Date().timeIntervalSince1970
                 var failure: Error?
                 do {
@@ -271,8 +276,16 @@ final class EntryInvariantTests: XCTestCase {
                     break
                 }
                 let code = failure as NSError
-                if attempt == 1, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
-                    print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it once more")
+                if attempt < maxAttempts, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
+                    print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it again (attempt \(attempt + 1) of \(maxAttempts))")
+                    // The timed-out audit keeps running inside testmanagerd after XCTest gives up on it. Starting the
+                    // next one at once made testmanagerd abort (job 148790544054: SIGABRT, NSDictionary nil value in
+                    // AXMAXElementDetectorNode _screenEquivalenceToken, the element-detection pass, 30 s into the
+                    // re-audit), which restarts the whole test run. Let the abandoned scan finish first: one full
+                    // deadline of idle time, with no queries of the app.
+                    let settle = expectation(description: "abandoned audit settles")
+                    settle.isInverted = true
+                    self.wait(for: [settle], timeout: 15)
                     continue
                 }
                 throw failure
@@ -322,6 +335,9 @@ final class EntryInvariantTests: XCTestCase {
             }
         }
     }
+
+    /// Launch flag of the add path sheet audit: the page under the sheet leaves out its header (DEBUG, iOS).
+    private static let auditSkipsHeader = ["-AnixOpsAuditSkipMeshHeader", "YES"]
 
     private static let policyViewport = "Mesh policy viewport"
     private static let customPathsViewport = "custom paths viewport"

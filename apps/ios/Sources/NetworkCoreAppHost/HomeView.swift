@@ -32,6 +32,9 @@ struct HomeView: View {
     #if DEBUG
     private var demoScrollsToLastSession: Bool {
         TunnelController.isDemo && TunnelController.demoLastSession && dashboard.lastSession != nil
+            // Once the demo is connected (a UI test pressed the switch) the page stays where it is: the layout change
+            // of connecting must not scroll the status line away from the switch that was just pressed.
+            && !tunnel.isConnected
     }
     #endif
 
@@ -62,6 +65,10 @@ struct HomeView: View {
                         ActivityContextLine(tunnel: tunnel, model: dashboard, showsTakeover: true)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
+                        // 订阅概况 (清单 H7): what is left of the traffic, when it expires, and the update.
+                        if tunnel.appMode != .debug, let group = tunnel.subscriptions.active {
+                            SubscriptionCard(tunnel: tunnel, group: group)
+                        }
                         DashboardGrid(
                             tunnel: tunnel,
                             model: dashboard,
@@ -70,6 +77,7 @@ struct HomeView: View {
                             showRules: { tab = .rules }
                         )
                     }
+                    .coordinateSpace(name: homeContentSpace)
                     // The content column, inside the 16 pt gutter: the frame the geometry check measures (G3).
                     .uiGeometry(role: .pageContent, name: "home")
                     .padding(.horizontal, 16)
@@ -239,6 +247,49 @@ struct HomeView: View {
     }
 }
 
+/// The active subscription on the home page: its name and update button over the usage, expiry and last update
+/// that the subscription's rows on the proxies page show too.
+private struct SubscriptionCard: View {
+    var tunnel: TunnelController
+    let group: SubscriptionGroup
+    @Environment(\.brand) private var brand
+
+    private var updating: Bool {
+        tunnel.updatingGroups.contains(group.id)
+    }
+
+    var body: some View {
+        BrandCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("订阅")
+                        .font(.callout)
+                        .foregroundStyle(brand.text2)
+                    Text(verbatim: group.name)
+                        .font(.headline)
+                        .foregroundStyle(brand.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button("更新") {
+                        Task {
+                            _ = await tunnel.refreshSubscription(group.id)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline.weight(.semibold))
+                    .disabled(!group.isUpdatable || updating)
+                    .accessibilityLabel("更新订阅")
+                    .accessibilityIdentifier("overview.subscription_update")
+                }
+                SubscriptionGroupSummary(group: group, updating: updating)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.subscription")
+    }
+}
+
 /// Where the connect card's bottom edge is in the scroll view, to know when it has scrolled away.
 private struct HeroBottomKey: PreferenceKey {
     static let defaultValue: CGFloat = .greatestFiniteMagnitude
@@ -273,24 +324,29 @@ private struct ConnectCard: View {
         tunnel.library == nil ? [.global, .direct] : ProxyMode.allCases
     }
 
+    /// The round connect switch. A property of its own keeps `body` small enough for the type checker.
+    private var connectButton: some View {
+        let ring: Color = phase == .on ? Brand.sky : Brand.lineRuleStrong
+        let button = Button(action: tap) {
+            RouteLineMark(phase: phase, size: 60)
+                .frame(width: 92, height: 92)
+                .background(Brand.lineFill, in: Circle())
+                .overlay(Circle().strokeBorder(ring, lineWidth: 1.5))
+                .contentShape(Circle())
+        }
+        return button
+            .buttonStyle(PressableStyle())
+            .disabled(phase == .disconnecting)
+            .accessibilityLabel(phase.accessibilityLabel)
+            .accessibilityIdentifier("connect-switch")
+            .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
+            .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             heroLayout {
-                Button(action: tap) {
-                    RouteLineMark(phase: phase, size: 60)
-                        .frame(width: 92, height: 92)
-                        .background(Brand.lineFill, in: Circle())
-                        .overlay(
-                            Circle().strokeBorder(phase == .on ? Brand.sky : Brand.lineRuleStrong, lineWidth: 1.5)
-                        )
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressableStyle())
-                .disabled(phase == .disconnecting)
-                .accessibilityLabel(phase.accessibilityLabel)
-                .accessibilityIdentifier("connect-switch")
-                .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
-                .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
+                connectButton
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(phase.title)

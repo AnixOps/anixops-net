@@ -108,11 +108,72 @@ jobs:
           python3 .github/scripts/outbound_hosts.py
 
       - name: Path classification maps every input to the jobs that read it
-        run: bash .github/scripts/classify-changes.test.sh
+        run: |
+          bash .github/scripts/classify-changes.test.sh
+          bash .github/scripts/ci-path-rules.test.sh
 
       # Every module directory (apps/, crates/, third_party/, installer/, examples/) has a row in docs/MAINTAINERS.md.
       - name: Module maintainers table
         run: python3 -I .github/scripts/check-maintainers.py
+
+      # Module dependency direction: every internal Cargo dependency is in the row's 允许依赖 of docs/MAINTAINERS.md,
+      # and no platform app names another platform's directory (exceptions: .github/code-limits.toml). The self-test
+      # checks the rules first.
+      - name: Module dependency direction
+        run: |
+          python3 -I .github/scripts/check-module-deps.py --self-test
+          python3 -I .github/scripts/check-module-deps.py
+
+      # File size: hand-written source files stay under 1500 lines (blocking; recorded exceptions may only shrink).
+      # On pull requests, files the change touched that are over 800 lines get a warning annotation (hint).
+      - name: Source file size
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/check-file-size.py --self-test
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            python3 -I .github/scripts/check-file-size.py --base "${BASE_SHA}"
+          else
+            python3 -I .github/scripts/check-file-size.py
+          fi
+
+      # Temporary-code markers carry an owner and a removal condition; the per-file count of old ones may not grow.
+      - name: Temporary code markers
+        run: |
+          python3 -I .github/scripts/check-todo-markers.py --self-test
+          python3 -I .github/scripts/check-todo-markers.py
+
+      # A new direct third-party dependency (Cargo, Gradle, NuGet, Swift, npm) needs a row with licence and reason in
+      # docs/dependency-register.md. Licence and advisory checks of the Rust crates stay with cargo-deny (rust-deps).
+      - name: Third-party dependency register
+        run: |
+          python3 -I .github/scripts/check-dependency-register.py --self-test
+          python3 -I .github/scripts/check-dependency-register.py
+
+      # Pull request size hint: never fails. Over 800 counted lines it warns and suggests a split in the job summary.
+      - name: Pull request size (hint)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/pr-size.py --self-test
+          python3 -I .github/scripts/pr-size.py --base "${BASE_SHA}"
+
+      # Function size hint: never fails. A function the pull request touched that is over 80 lines or 20 branches gets a
+      # warning and a row in the job summary (Rust, Swift, Kotlin, C#, Python; tests are skipped).
+      - name: Function size (hint)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/check-function-size.py --self-test
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            python3 -I .github/scripts/check-function-size.py --base "${BASE_SHA}"
+          fi
+
+      # Artifact size budgets (.github/artifact-budget.toml): this validates the budget file and the checker; the
+      # artifacts themselves are checked right after they are built (windows-native, android-native, linux-native).
+      - name: Artifact size budget self-test
+        run: python3 -I .github/scripts/check-artifact-budget.py --self-test
 
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
       - name: Post-merge job gate for release tags
@@ -194,7 +255,10 @@ jobs:
       #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
       #      .github/scripts/require-post-merge.sh).
       # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
-      # on a pull request true only with the label.
+      # on a pull request true with the label or when the diff touches apps/ios, apps/macos or docs/parity
+      # (.github/scripts/ci-path-rules.sh apple-ui). A release-candidate push to main (docs/release-notes/**,
+      # .github/release-platforms.json; the version files already run everything) runs the full matrix like a manual
+      # run (ci-path-rules.sh release-candidate), so that push is the one validation a release needs.
       - name: Classify changed paths
         id: changes
         shell: bash
@@ -238,6 +302,13 @@ jobs:
               all
             elif ! changed="$(git diff --name-only "${PUSH_BEFORE}" "${PUSH_AFTER}")" || [[ -z "${changed}" ]]; then
               all
+            elif bash .github/scripts/ci-path-rules.sh release-candidate <<< "${changed}"; then
+              # A release candidate (release notes, release-platforms.json) is validated once, here: the push that
+              # lands it runs the full matrix, post-merge Apple jobs included, as a manual dispatch would, and
+              # release-tag.yml accepts this very run (require-post-merge.sh takes a push run on the exact SHA).
+              echo "Release-candidate push to main; running the full matrix:"
+              echo "${changed}"
+              all
             elif docs_only <<< "${changed}"; then
               echo "Documentation-only push to main; no build reads these files:"
               echo "${changed}"
@@ -264,8 +335,18 @@ jobs:
             # feedback, not required). Without it a plain pull request stays off macOS: the Apple compile jobs
             # wait for the merge queue (apple=false, apple_deferred=true) when main has a merge_queue rule; an API
             # error or a missing rule leaves them on the pull request (fail closed).
+            # Shift left: a pull request whose diff touches the Apple app sources (apps/ios, apps/macos) or the
+            # parity manifest (docs/parity) is treated as if it carried the label, so a parity or UI regression
+            # shows on the pull request. The merge queue is unchanged. The Windows, Linux and Android parity jobs
+            # already run on pull requests by path (windows_native, linux_native, android_native), no label.
+            apple_ui=false
+            # The paths go in as a here-string: the rule exits at the first match, and a pipe from git diff would
+            # then end in SIGPIPE, which pipefail turns into "no match".
+            if bash .github/scripts/ci-path-rules.sh apple-ui <<< "$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"; then
+              apple_ui=true
+            fi
             if [[ "${apple}" == true ]]; then
-              if jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
+              if [[ "${apple_ui}" == true ]] || jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
                 apple_post=true
               elif gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
                 apple=false
@@ -1590,6 +1671,17 @@ jobs:
           bundle: "true"
           save-cache: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
+      # Size budget of the APK and the Play bundle built above (.github/artifact-budget.toml): over budget fails, and so
+      # does an APK more than 10% larger than the latest release that has one. Not on tags and release branches.
+      - name: Artifact size budget (APK and bundle)
+        if: ${{ github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.apk.outputs.apk }}
+          AAB: ${{ steps.apk.outputs.aab }}
+        run: python3 -I .github/scripts/check-artifact-budget.py "${APK}" "${AAB}"
+
       - name: Screenshots match the committed baselines
         id: screenshots
         run: |
@@ -1929,6 +2021,18 @@ jobs:
           & .github/scripts/check-msi-ui.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi")
           $size = (Get-Item (Join-Path $out "anixops-net-0.3.0.msi")).Length
           Write-Host ("installer size: {0:N1} MB" -f ($size / 1MB))
+
+      # Size budget of the installers just built (.github/artifact-budget.toml): over budget fails, and so does an MSI
+      # more than 10% larger than the latest published release. Not on tags and release branches.
+      - name: Artifact size budget (installer)
+        if: ${{ github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "native-msi"
+          python -I .github/scripts/check-artifact-budget.py (Join-Path $out "anixops-net-0.3.0.msi") (Join-Path $out "anixops-net-0.3.1.msi")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Pass mark 3: install, upgrade with the window open, TUN mode through the installed service, its root
       # trusted in the user's store, remove with the window open; after removal no service, process, file,
@@ -2302,6 +2406,18 @@ jobs:
           cargo build --locked -p client-cli --bin anixops --release
           python3 .github/scripts/linux-cli-e2e.py target/release/anixops-netd target/release/anixops
 
+      # Size budgets of the programs the steps above built in release mode (.github/artifact-budget.toml: the window, the
+      # daemon, the MCP server and the command line). Not on tags and release branches.
+      - name: Artifact size budget (programs)
+        if: ${{ success() && github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/check-artifact-budget.py \
+            target/release/anixops-net target/release/anixops-netd target/release/anixops-mcp target/release/anixops
+
       # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
       # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
       # up, the network's subnet is routed to it, no default route is added, the inbound guard is in place) and leaving
@@ -2499,6 +2615,13 @@ jobs:
           mkdir -p "${report}"
           python3 -I .github/scripts/parity_gate.py collect --platform android --from logcat \
             --input apps/android-native/app/build/parity-android.logcat --out "${report}/android-report.json"
+          # Entries marked `verify: static` (a notice shown for some data, the first-run screens, a consent dialog) are
+          # not walked on the emulator; like the other platforms they are decided by scanning the built package for
+          # the locator literal (the test tag in the debug APK's dex).
+          apk="$(ls apps/android-native/app/build/outputs/apk/debug/*-debug.apk | head -n 1)"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform android \
+            --report "${report}/android-scan.json" "${apk}"
+          export PARITY_SCAN="${report}/android-scan.json"
           .github/scripts/parity-ci.sh evaluate android "${report}/android-report.json" "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload the Android parity report
@@ -2528,7 +2651,7 @@ jobs:
   apple-ios-parity:
     name: iOS feature-parity gate
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 90
     permissions:
       contents: read
     needs: [changes, ios-xcode-build]
@@ -2593,7 +2716,7 @@ jobs:
   apple-mac-parity:
     name: macOS feature-parity gate
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: read
     needs: [changes, ios-xcode-build]
