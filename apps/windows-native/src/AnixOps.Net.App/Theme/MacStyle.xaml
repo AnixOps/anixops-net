@@ -26,7 +26,7 @@
             <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{ThemeResource MacAccentColor}" />
             <!-- A dialog is one colour, like a macOS sheet: the content area drew a layer over the dialog's colour and a line
                  under itself, which made the row of buttons a differently coloured band. -->
-            <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="Transparent" />
+            <SolidColorBrush x:Key="ContentDialogTopOverlay" Opacity="0" />
             <Thickness x:Key="ContentDialogSeparatorThickness">0</Thickness>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
@@ -44,7 +44,7 @@
             <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{ThemeResource MacAccentColor}" />
             <!-- A dialog is one colour, like a macOS sheet: the content area drew a layer over the dialog's colour and a line
                  under itself, which made the row of buttons a differently coloured band. -->
-            <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="Transparent" />
+            <SolidColorBrush x:Key="ContentDialogTopOverlay" Opacity="0" />
             <Thickness x:Key="ContentDialogSeparatorThickness">0</Thickness>
         </ResourceDictionary>
         <!-- High contrast: nothing here, so that the system's own resources apply. -->
