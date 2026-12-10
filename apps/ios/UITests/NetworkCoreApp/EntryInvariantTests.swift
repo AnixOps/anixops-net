@@ -278,6 +278,14 @@ final class EntryInvariantTests: XCTestCase {
                 let code = failure as NSError
                 if attempt < maxAttempts, firstIssue == nil, code.domain == "com.apple.xcode.xctest.accessibilityAudit", code.code == -56 {
                     print("AUDIT-RETRY-56 page=\(name): the system audit timed out before reporting anything; running it again (attempt \(attempt + 1) of \(maxAttempts))")
+                    // The timed-out audit keeps running inside testmanagerd after XCTest gives up on it. Starting the
+                    // next one at once made testmanagerd abort (job 148790544054: SIGABRT, NSDictionary nil value in
+                    // AXMAXElementDetectorNode _screenEquivalenceToken, the element-detection pass, 30 s into the
+                    // re-audit), which restarts the whole test run. Let the abandoned scan finish first: one full
+                    // deadline of idle time, with no queries of the app.
+                    let settle = expectation(description: "abandoned audit settles")
+                    settle.isInverted = true
+                    self.wait(for: [settle], timeout: 15)
                     continue
                 }
                 throw failure
