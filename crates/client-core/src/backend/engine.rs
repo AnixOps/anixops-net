@@ -20,6 +20,8 @@ use engine_embedded::local_proxy::LocalProxy;
 use engine_embedded::nodes::{outbound_for_node, routing_envelope_with_sets, single_node_envelope};
 use inbound_mixed::MixedSettings;
 
+#[cfg(any(target_os = "linux", windows))]
+use super::mesh_only::mesh_routes;
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
 use super::tun::{self, TunEngine};
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -29,8 +31,6 @@ pub use super::tun::{
     expect_replacement as expect_tunnel_replacement,
     replacement_failed as tunnel_replacement_failed,
 };
-#[cfg(any(target_os = "linux", windows))]
-use super::mesh_only::mesh_routes;
 use serde_json::{json, Value};
 
 /// The network the engine runs on, as its `set_network` command takes it, for `subnet` policy groups.
