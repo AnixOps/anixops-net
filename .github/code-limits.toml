@@ -198,7 +198,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/engine.rs"
-baseline = 1972
+baseline = 1960
 owner = "kalijerry"
 deadline = "1.4.0"
 
