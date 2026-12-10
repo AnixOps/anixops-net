@@ -659,6 +659,16 @@ struct MeshPage: View {
                     if let address = own.string("address") {
                         MeshCopyRow(title: "虚拟地址", value: address)
                     }
+                    if let nat = MeshDirect.nat(own: own.raw) {
+                        GeoLabeledContent("mesh.nat") {
+                            Text(MeshText.nat(nat))
+                                .foregroundStyle(brand.text2)
+                                .geometryValue()
+                                .accessibilityIdentifier("mesh-nat-value")
+                        }
+                        .accessibilityIdentifier("mesh-nat")
+                        .listRowBackground(brand.surface)
+                    }
                     if let region = own.string("region") {
                         GeoLabeledContent("地区") {
                             Text(regionLine(own, code: region))
@@ -1810,6 +1820,26 @@ struct MeshMemberDetail: View {
                                 .geometryValue()
                         }
                         .listRowBackground(brand.surface)
+                        if let direct = MeshDirect.read(member: member.raw), let word = direct.word {
+                            GeoLabeledContent("mesh.direct") {
+                                Text(MeshText.direct(word))
+                                    .foregroundStyle(brand.text2)
+                                    .geometryValue()
+                                    .accessibilityIdentifier("mesh-direct-value")
+                            }
+                            .accessibilityIdentifier("mesh-direct")
+                            .listRowBackground(brand.surface)
+                            if let reason = direct.shownReason {
+                                GeoLabeledContent("mesh.direct.reason") {
+                                    Text(MeshText.directReason(reason))
+                                        .foregroundStyle(brand.text2)
+                                        .geometryValue()
+                                        .accessibilityIdentifier("mesh-direct-reason-value")
+                                }
+                                .accessibilityIdentifier("mesh-direct-reason")
+                                .listRowBackground(brand.surface)
+                            }
+                        }
                         GeoLabeledContent("延迟") {
                             latency(member)
                         }
