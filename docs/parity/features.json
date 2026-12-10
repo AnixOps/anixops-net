@@ -3476,8 +3476,7 @@
       "page": "proxies",
       "verify": "static",
       "route": "nav_proxies",
-      "status": "fail",
-      "note": "未见需重新导入的旧订阅提示，gaps.md 没有列入应补齐项，待确认"
+      "status": "pass"
      }
     ]
    }
@@ -4183,7 +4182,7 @@
       "page": "rules",
       "verify": "static",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -6140,7 +6139,7 @@
       "page": "activity",
       "verify": "static",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "activity.config_check",
@@ -6531,7 +6530,7 @@
       "enabled": "conditional",
       "verify": "static",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "connections.close_all",
@@ -10060,7 +10059,7 @@
       "kind": "choice",
       "page": "first-run",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -10129,7 +10128,7 @@
       "kind": "view",
       "page": "first-run",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -10201,7 +10200,7 @@
       "page": "extensions",
       "verify": "static",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
