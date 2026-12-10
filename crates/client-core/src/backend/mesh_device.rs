@@ -1042,7 +1042,7 @@ mod tests {
             rules.matches("ct state established,related accept").count(),
             1
         );
-        assert_eq!(rules, ruleset());
+        assert_eq!(ruleset(), ruleset_for(TABLE, DEVICE_PREFIX, false));
         assert_ne!(ruleset_for("t", "dev", true), rules);
     }
 
