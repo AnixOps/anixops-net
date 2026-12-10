@@ -492,8 +492,11 @@
     <Style TargetType="ComboBox" BasedOn="{StaticResource MacPopUpButtonStyle}" />
 
     <!-- Drop-down button (a push button with a chevron): the push button's height, radius and padding. The system's padding
-         (11,5,11,6) made it 32 high, a push button is 24 (a toolbar sets the toolbar's 28 on its own). -->
-    <Style x:Key="MacDropDownButtonStyle" TargetType="DropDownButton" BasedOn="{StaticResource DefaultDropDownButtonStyle}">
+         (11,5,11,6) made it 32 high, a push button is 24 (a toolbar sets the toolbar's 28 on its own). No BasedOn: the
+         system's DefaultDropDownButtonStyle is not a resource the app can reach (the control takes it from its own
+         DefaultStyleResourceUri), so a reference to it fails to parse and the page does not open; that default style
+         still applies under this one. -->
+    <Style x:Key="MacDropDownButtonStyle" TargetType="DropDownButton">
         <Setter Property="CornerRadius" Value="{StaticResource MacButtonRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource MacControlHeight}" />
         <Setter Property="Padding" Value="{StaticResource MacControlPadding}" />
