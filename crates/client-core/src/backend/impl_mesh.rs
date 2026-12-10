@@ -255,6 +255,11 @@ impl Backend {
     #[cfg(target_os = "linux")]
     pub(super) fn with_local_issues(&self, status: serde_json::Value) -> serde_json::Value {
         if !self.mesh_only.is_running() {
+            // The proxy's TUN device carries the joined networks in TUN mode; its guard is the daemon's, not the engine's.
+            if self.engine.carries_mesh() {
+                let issues = mesh_only::tun_guard_issues(super::tun_helper::guard_failure().as_deref());
+                return mesh_only::with_local_issues(status, issues);
+            }
             return status;
         }
         let mut issues = self.mesh_only.dns_issues();
