@@ -499,20 +499,63 @@ class ParityGateTest {
         val more = hasContentDescription(target.getString(R.string.proxies_more, FIRST_NAME))
         val edit = text(R.string.proxies_edit)
         val field = text(R.string.node_name)
-        fun step(name: String, wanted: () -> Boolean) {
+        fun step(name: String, facts: () -> String = { "" }, wanted: () -> Boolean) {
             try {
                 compose.waitUntil(TIMEOUT_MILLIS) { wanted() }
             } catch (failure: Throwable) {
                 throw IllegalStateException(
-                    "the node dialog step '$name' found nothing; on the screen: ${visibleTexts(60)}; ${connectionFacts()}",
+                    "the node dialog step '$name' found nothing; on the screen: ${visibleTexts(60)}; ${connectionFacts()}" +
+                        facts().let { if (it.isEmpty()) "" else "; $it" },
                 )
             }
         }
         step("the more button of '$FIRST_NAME'") { present(more) }
         press(more)
         step("the menu item '$edit'") { compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty() }
+        // Facts to tell a lost touch (the menu item is still there, or the menu closed with nothing after it) from a
+        // refused or hung form load (a snackbar text appears, or the core's answer to the form read says so).
+        val before = visibleTextList().toSet()
         press(hasText(edit))
-        step("the field '$field'") { compose.onAllNodes(hasText(field)).fetchSemanticsNodes().isNotEmpty() }
+        val menuStillShown = compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty()
+        val appeared = LinkedHashSet<String>()
+        step(
+            "the field '$field'",
+            {
+                "menu item '$edit' still shown after press: $menuStillShown; " +
+                    "texts that appeared while waiting: $appeared; nodeForm: ${nodeFormFacts()}"
+            },
+        ) {
+            visibleTextList().filter { it !in before }.forEach { if (appeared.size < 20) appeared.add(it) }
+            compose.onAllNodes(hasText(field)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Every text on the screen now, one by one. */
+    private fun visibleTextList(): List<String> {
+        val hasText = SemanticsMatcher("has a text") { it.config.contains(SemanticsProperties.Text) }
+        return compose.onAllNodes(hasText, useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+            .distinct()
+    }
+
+    /** What the core answers to the form read of the node [FIRST_NAME] (the read the Edit item makes), within 10 s. */
+    private fun nodeFormFacts(): String {
+        var answer = "no answer"
+        val started = System.currentTimeMillis()
+        val reader = Thread {
+            answer = try {
+                ask {
+                    val node = core.nodes().firstOrNull { it.label == FIRST_NAME }
+                        ?: return@ask "no node labelled '$FIRST_NAME' among ${core.nodes().map { it.label }.take(10)}"
+                    val form = core.nodeForm(node.id)
+                    "answered: name ${form.name}, port ${form.port}, keepReason ${form.keepReason}"
+                }
+            } catch (error: Throwable) {
+                "refused: ${error::class.java.simpleName}: ${error.message}"
+            }
+        }.apply { isDaemon = true; start() }
+        reader.join(10_000)
+        return "$answer (${System.currentTimeMillis() - started} ms${if (reader.isAlive) ", still running" else ""})"
     }
 
     /**
