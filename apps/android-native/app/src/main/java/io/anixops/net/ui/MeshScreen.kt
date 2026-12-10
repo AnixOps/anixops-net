@@ -736,13 +736,13 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
         row.address?.let { address ->
             DetailLine(stringResource(R.string.mesh_address), address) { copy(context, address) }
         }
-        row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it)), null) }
+        row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it))) }
         if (!row.isSelf) {
             MeshDirect.read(MeshDirect.member(page.status, row.id))?.let { direct ->
                 direct.word?.let { word ->
-                    DetailLine(stringResource(R.string.mesh_direct), directText(word), null, mono = false, tag = "mesh-direct")
+                    DetailLine(stringResource(R.string.mesh_direct), directText(word), mono = false, tag = "mesh-direct")
                     direct.shownReason?.let { reason ->
-                        DetailLine(stringResource(R.string.mesh_direct_reason), directReasonText(reason), null, mono = false, tag = "mesh-direct-reason")
+                        DetailLine(stringResource(R.string.mesh_direct_reason), directReasonText(reason), mono = false, tag = "mesh-direct-reason")
                     }
                 }
             }
@@ -803,7 +803,7 @@ private fun natText(nat: MeshDirect.Nat): String = when (nat) {
 }
 
 @Composable
-private fun DetailLine(label: String, value: String, copy: (() -> Unit)?, mono: Boolean = true, tag: String? = null) {
+private fun DetailLine(label: String, value: String, mono: Boolean = true, tag: String? = null, copy: (() -> Unit)? = null) {
     Row(
         modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         verticalAlignment = Alignment.CenterVertically,
