@@ -25,6 +25,9 @@ public sealed class MeshOnlyTests
 
     private static bool Set(string variable) => Environment.GetEnvironmentVariable(variable) == "1";
 
+    private static IReadOnlyList<string> AdapterAddresses() =>
+        Adapter()?.GetIPProperties().UnicastAddresses.Select(unicast => unicast.Address.ToString()).ToList() ?? [];
+
     private static NetworkInterface? Adapter() =>
         NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(candidate => candidate.Name == AdapterName);
 
@@ -197,6 +200,12 @@ public sealed class MeshOnlyTests
             Assert.DoesNotContain("0.0.0.0/1", routes);
             Assert.DoesNotContain("128.0.0.0/1", routes);
             Assert.Equal(before, SourceAddress());
+            // The node's own mesh address is on the adapter (the kernel reports it bare): Windows answers a ping to it
+            // and sources the mesh's traffic from it. Without it, no ping to a member or to this device got an answer.
+            await PollAsync(
+                () => Task.FromResult(AdapterAddresses().Contains("10.144.144.5")),
+                () => $"the adapter does not carry 10.144.144.5; it has [{string.Join(", ", AdapterAddresses())}]; {serviceState()}",
+                TimeSpan.FromSeconds(30));
             failed = false;
         }
         finally

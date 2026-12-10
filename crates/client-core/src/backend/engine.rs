@@ -20,6 +20,8 @@ use engine_embedded::local_proxy::LocalProxy;
 use engine_embedded::nodes::{outbound_for_node, routing_envelope_with_sets, single_node_envelope};
 use inbound_mixed::MixedSettings;
 
+#[cfg(any(target_os = "linux", windows))]
+use super::mesh_only::mesh_routes;
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
 use super::tun::{self, TunEngine};
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -1081,7 +1083,21 @@ impl MeshOnly {
             return;
         }
         match tun.set_extra_addresses(&wanted) {
-            Ok(()) => self.address_error = None,
+            Ok(()) => {
+                let listed: Vec<String> = wanted
+                    .iter()
+                    .map(|(address, length)| format!("{address}/{length}"))
+                    .collect();
+                write_log(
+                    &self.log,
+                    app_log::Level::Info,
+                    &format!(
+                        "mesh only: own addresses on the adapter: [{}]",
+                        listed.join(", ")
+                    ),
+                );
+                self.address_error = None;
+            }
             Err(error) => {
                 write_log(&self.log, app_log::Level::Warn, &error);
                 self.address_error = Some((wanted, error));
@@ -1173,34 +1189,6 @@ fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: 
     if let Some(path) = path {
         let _ = app_log::append(path, level, &format!("mesh only: {message}"));
     }
-}
-
-/// The engine's mesh routes (CIDR text, or a bare address for one host) as adapter routes, and those left out: what
-/// cannot be read and anything not wholly inside the private ranges, a default route, its halves and anything wider
-/// than a mesh among it ([`super::mesh_only::carried_routes`]; `mesh::Tunnel` already leaves the wide ones out, and
-/// the adapter for the mesh alone, the device's only tunnel besides the proxy's, checks again). `dns_servers` are the
-/// servers the engine names: the host route of an allowed one is carried too.
-#[cfg(windows)]
-pub fn mesh_routes(
-    routes: &[String],
-    dns_servers: &[String],
-) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
-    let (carried, mut left_out) = super::mesh_only::carried_routes(routes, dns_servers);
-    let mut parsed = Vec::new();
-    for route in carried {
-        match platform_windows::tun::CaptureRoute::parse(&route) {
-            Some(route) => parsed.push(route),
-            None => left_out.push(route),
-        }
-    }
-    (parsed, left_out)
-}
-
-/// The engine's mesh routes as the device for the mesh alone carries them (Linux): CIDR text in normal form, sorted, only
-/// what [`super::mesh_only::carried_routes`] lets through, and those left out.
-#[cfg(target_os = "linux")]
-pub fn mesh_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>, Vec<String>) {
-    super::mesh_only::carried_routes(routes, dns_servers)
 }
 
 /// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux

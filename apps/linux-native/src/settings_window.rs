@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use crate::app_mode::{AppMode, AppPrefs};
 use crate::launch::Appearance;
-use crate::overview_page::control_row;
+use crate::overview_page::{control_row, plain_row};
 use crate::settings::{
     self, Action, AgentAccess, AgentLogEntry, Basics, Bundle, Edit, Health, Notifications,
     OnDemand, Rule, UiPrefs,
@@ -105,27 +105,6 @@ pub(crate) fn push(label: &str, title: &str, name: &str) -> gtk::Button {
     button.set_widget_name(name);
     button.update_property(&[gtk::accessible::Property::Label(title)]);
     button
-}
-
-/// A row of a list that holds one widget and no control of its own: 50 px high like the others, with the line above
-/// it that every row but the first has.
-fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
-    let outer = gtk::Overlay::new();
-    outer.set_child(Some(child));
-    if separated {
-        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
-        separator.set_valign(gtk::Align::Start);
-        separator.set_can_target(false);
-        separator.set_margin_start(12);
-        outer.add_overlay(&separator);
-    }
-    let row = gtk::ListBoxRow::new();
-    row.add_css_class("anx-keyvalue");
-    row.set_activatable(false);
-    row.set_selectable(false);
-    row.set_height_request(50);
-    row.set_child(Some(&outer));
-    row
 }
 
 /// A row that names something on the left and has its words on the right, on the baseline of the name. The row is
@@ -1545,10 +1524,17 @@ impl Inner {
     }
 
     /// Fills the list of the AI tools' requests, newest first: time, request and what came of it; or the line that
-    /// says there are none. The button that clears the log is the last row.
+    /// says there are none. The button that clears the log is the last row, made on the first fill and then kept: a
+    /// button replaced between an activation and its `clicked` (a moment later) would lose the click.
     fn draw_agent_log(this: &Rc<Self>, entries: &[AgentLogEntry]) {
         let list = &this.widgets.agent_log;
-        while let Some(child) = list.first_child() {
+        let kept = list
+            .last_child()
+            .filter(|row| row.widget_name().as_str() == "agent-log-clear-row");
+        while let Some(child) = list
+            .first_child()
+            .filter(|child| Some(child) != kept.as_ref())
+        {
             list.remove(&child);
         }
         let t = |id: &str| text(this.language, id);
@@ -1559,7 +1545,7 @@ impl Inner {
             empty.set_margin_start(12);
             empty.set_margin_end(12);
             empty.set_hexpand(true);
-            list.append(&plain_row(&centred(&empty), false));
+            list.insert(&plain_row(&centred(&empty), false), 0);
         }
         for (index, entry) in entries.iter().enumerate() {
             let time = glib::DateTime::from_unix_local((entry.at_ms / 1000) as i64)
@@ -1590,33 +1576,37 @@ impl Inner {
                 "{time}, {}, {outcome}",
                 entry.call
             ))]);
-            list.append(&item);
+            list.insert(&item, index as i32);
         }
-        let clear_label = t("settings.agent_log.clear");
-        let clear = gtk::Button::with_label(clear_label);
-        clear.set_widget_name("agent-log-clear");
-        clear.add_css_class("flat");
-        clear.set_halign(gtk::Align::Start);
-        clear.set_valign(gtk::Align::Center);
-        clear.update_property(&[gtk::accessible::Property::Label(clear_label)]);
-        clear.connect_clicked({
-            let weak = Rc::downgrade(this);
-            move |_| {
-                if let Some(this) = weak.upgrade() {
-                    Inner::send(
-                        &this,
-                        settings::CLEAR_AGENT_ACCESS_LOG,
-                        json!({}),
-                        |_, _| {},
-                    );
+        if kept.is_none() {
+            let clear_label = t("settings.agent_log.clear");
+            let clear = gtk::Button::with_label(clear_label);
+            clear.set_widget_name("agent-log-clear");
+            clear.add_css_class("flat");
+            clear.set_halign(gtk::Align::Start);
+            clear.set_valign(gtk::Align::Center);
+            clear.update_property(&[gtk::accessible::Property::Label(clear_label)]);
+            clear.connect_clicked({
+                let weak = Rc::downgrade(this);
+                move |_| {
+                    if let Some(this) = weak.upgrade() {
+                        Inner::send(
+                            &this,
+                            settings::CLEAR_AGENT_ACCESS_LOG,
+                            json!({}),
+                            |_, _| {},
+                        );
+                    }
                 }
-            }
-        });
-        let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        holder.set_margin_start(6);
-        holder.set_margin_end(6);
-        holder.append(&clear);
-        list.append(&plain_row(&holder, true));
+            });
+            let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            holder.set_margin_start(6);
+            holder.set_margin_end(6);
+            holder.append(&clear);
+            let row = plain_row(&holder, true);
+            row.set_widget_name("agent-log-clear-row");
+            list.append(&row);
+        }
         *this.shown_log.borrow_mut() = Some(entries.to_vec());
     }
 
