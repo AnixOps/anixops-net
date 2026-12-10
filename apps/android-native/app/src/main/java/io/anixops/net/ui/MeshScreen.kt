@@ -63,6 +63,7 @@ import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
 import io.anixops.net.core.MeshGroup
 import io.anixops.net.core.MeshLink
+import io.anixops.net.core.MeshDirect
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshNotice
 import io.anixops.net.core.MeshPage
@@ -361,6 +362,9 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
         }
         own?.address?.let { address ->
             InfoRow(stringResource(R.string.mesh_address), address, divider = true, onClick = { copy(context, address) })
+        }
+        MeshDirect.nat(page.status)?.let { nat ->
+            InfoRow(stringResource(R.string.mesh_nat), natText(nat), divider = true, tag = "mesh-nat")
         }
         own?.region?.let { code ->
             val name = regionLabel(page.head.regionName(code))
@@ -733,6 +737,16 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
             DetailLine(stringResource(R.string.mesh_address), address) { copy(context, address) }
         }
         row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it)), null) }
+        if (!row.isSelf) {
+            MeshDirect.read(MeshDirect.member(page.status, row.id))?.let { direct ->
+                direct.word?.let { word ->
+                    DetailLine(stringResource(R.string.mesh_direct), directText(word), null, mono = false, tag = "mesh-direct")
+                    direct.shownReason?.let { reason ->
+                        DetailLine(stringResource(R.string.mesh_direct_reason), directReasonText(reason), null, mono = false, tag = "mesh-direct-reason")
+                    }
+                }
+            }
+        }
         val legacyDuplicate = row.marks.contains("duplicate") && !row.duplicateInNetwork &&
             !row.duplicateAcrossRegions && row.duplicateNetworks.isEmpty()
         if (row.duplicateInRegion || legacyDuplicate) {
@@ -759,10 +773,49 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
 }
 
 @Composable
-private fun DetailLine(label: String, value: String, copy: (() -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+private fun directText(word: MeshDirect.Word): String = when (word) {
+    MeshDirect.Word.Connected -> stringResource(R.string.mesh_direct_connected)
+    MeshDirect.Word.ConnectedListener -> stringResource(R.string.mesh_direct_connected_listener)
+    MeshDirect.Word.ConnectedPunch -> stringResource(R.string.mesh_direct_connected_punch)
+    MeshDirect.Word.Trying -> stringResource(R.string.mesh_direct_trying)
+    is MeshDirect.Word.Backoff -> stringResource(R.string.mesh_direct_backoff, word.failures)
+    MeshDirect.Word.BackoffWait -> stringResource(R.string.mesh_direct_backoff_wait)
+    MeshDirect.Word.Disabled -> stringResource(R.string.mesh_direct_disabled)
+    MeshDirect.Word.NotAttempted -> stringResource(R.string.mesh_direct_not_attempted)
+}
+
+@Composable
+private fun directReasonText(reason: MeshDirect.Reason): String = when (reason) {
+    MeshDirect.Reason.PeerDisableP2p -> stringResource(R.string.mesh_direct_reason_peer_disable_p2p)
+    MeshDirect.Reason.SymmetricNat -> stringResource(R.string.mesh_direct_reason_symmetric_nat)
+    MeshDirect.Reason.PunchFailed -> stringResource(R.string.mesh_direct_reason_punch_failed)
+    MeshDirect.Reason.NoCandidates -> stringResource(R.string.mesh_direct_reason_no_candidates)
+    MeshDirect.Reason.NatUnknown -> stringResource(R.string.mesh_direct_reason_nat_unknown)
+    MeshDirect.Reason.OnDemandIdle -> stringResource(R.string.mesh_direct_reason_on_demand_idle)
+}
+
+@Composable
+private fun natText(nat: MeshDirect.Nat): String = when (nat) {
+    MeshDirect.Nat.Open -> stringResource(R.string.mesh_nat_open)
+    MeshDirect.Nat.Cone -> stringResource(R.string.mesh_nat_cone)
+    MeshDirect.Nat.Symmetric -> stringResource(R.string.mesh_nat_symmetric)
+    MeshDirect.Nat.Unknown -> stringResource(R.string.mesh_nat_unknown)
+}
+
+@Composable
+private fun DetailLine(label: String, value: String, copy: (() -> Unit)?, mono: Boolean = true, tag: String? = null) {
+    Row(
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+    ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = if (mono) BrandType.mono else FontFamily.Default,
+            modifier = Modifier.weight(1f),
+        )
         if (copy != null) TextButton(onClick = copy) { Text(stringResource(R.string.action_copy)) }
     }
 }
