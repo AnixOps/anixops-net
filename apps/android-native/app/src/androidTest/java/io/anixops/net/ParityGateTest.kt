@@ -242,7 +242,11 @@ class ParityGateTest {
             Thread {
                 while (!web.isClosed) {
                     try {
-                        web.accept().use { client -> answer(client) }
+                        // One daemon thread per connection with a read timeout: a connection that never sends a full
+                        // request head (a pre-opened or pooled one) must not hold the later requests behind it.
+                        val client = web.accept()
+                        client.soTimeout = 10_000
+                        Thread { runCatching { client.use { answer(it) } } }.apply { isDaemon = true }.start()
                     } catch (_: IOException) {
                         // closed, or a client that went away
                     }
@@ -415,16 +419,23 @@ class ParityGateTest {
         origin?.close()
         origin = server
         val json = listOf(listOf("accept", "application/json"), listOf("x-fixture", "parity"))
-        replies = ask {
-            listOf(core.replay(ReplayRequest("GET", "http://localhost:${server.webPort}/api/items?page=1", json))) + listOf(
-            core.replay(
-                ReplayRequest(
-                    "POST",
-                    "http://localhost:${server.webPort}/api/items",
-                    json + listOf(listOf("content-type", "application/json")),
-                    Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
-                ),
-            ))
+        replies = try {
+            ask {
+                listOf(core.replay(ReplayRequest("GET", "http://localhost:${server.webPort}/api/items?page=1", json))) + listOf(
+                core.replay(
+                    ReplayRequest(
+                        "POST",
+                        "http://localhost:${server.webPort}/api/items",
+                        json + listOf(listOf("content-type", "application/json")),
+                        Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
+                    ),
+                ))
+            }
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "a replay through the engine failed: ${error.message}: ${connectionFacts()}; ${captureFacts()}",
+                error,
+            )
         }
         // The HTTPS connection never completes (the origin does not answer the hello); its request ends with the
         // client's timeout, which is why it runs on a thread of its own and its error is of no interest.
