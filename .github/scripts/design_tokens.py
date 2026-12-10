@@ -358,11 +358,11 @@ MAC_DOUBLES = {
 MAC_LENGTHS = {"RowIconColumn": 16, "ColumnProtocol": 120, "ColumnAddress": 200, "ColumnDelay": 88, "ColumnAction": 36}
 MAC_RADII = {"Button": 6, "Control": 6, "Pill": 8, "Segment": 6, "Track": 8, "Form": 10, "Switch": 11, "Sidebar": 12, "Search": 14}
 MAC_THICKNESS = {
-    "SidebarItemMargin": "8,2,8,2", "SidebarItemPadding": "8,0,8,0", "ControlPadding": "12,0,12,0", "FieldPadding": "8,3,8,3",
+    "SidebarItemMargin": "8,2,8,2", "SidebarItemPadding": "8,0,8,0", "ControlPadding": "12,0,12,0", "FieldPadding": "8,2,8,2",
     # The table is inset by the gutter minus the cell padding, so that its text starts where the toolbar's does.
     "TableCellPadding": "8,0,8,0", "TableMargin": "16,0,16,0", "FormRowPadding": "12,0,12,0",
     "ToolbarPadding": "24,0,24,0", "StatusBarPadding": "24,0,24,0", "InspectorPadding": "24,12,24,12",
-    "PageMargin": "24,16,24,24", "SearchPadding": "12,5,12,5", "SegmentPadding": "14,0,14,0", "TrackPadding": "2,2,2,2",
+    "PageMargin": "24,16,24,24", "SearchPadding": "12,4,12,4", "SegmentPadding": "14,0,14,0", "TrackPadding": "2,2,2,2",
     "HeaderPadding": "24,6,8,0",
 }
 

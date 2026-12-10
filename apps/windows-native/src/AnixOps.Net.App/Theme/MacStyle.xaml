@@ -491,6 +491,16 @@
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource MacPopUpButtonStyle}" />
 
+    <!-- Drop-down button (a push button with a chevron): the push button's height, radius and padding. The system's padding
+         (11,5,11,6) made it 32 high, a push button is 24 (a toolbar sets the toolbar's 28 on its own). -->
+    <Style x:Key="MacDropDownButtonStyle" TargetType="DropDownButton" BasedOn="{StaticResource DefaultDropDownButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource MacButtonRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource MacControlHeight}" />
+        <Setter Property="Padding" Value="{StaticResource MacControlPadding}" />
+        <Setter Property="FontSize" Value="{StaticResource MacTypeBodySize}" />
+    </Style>
+    <Style TargetType="DropDownButton" BasedOn="{StaticResource MacDropDownButtonStyle}" />
+
     <!-- Segmented control: a ListView (single selection, one row) re-templated as a track (24 high, 8 radius, 2 padding) with
          one segment per item (6 radius, 14 padding). The chosen segment is the accent pill with white semibold text. The
          system's own list gives the keyboard (Tab enters and leaves once, arrow keys, Home and End move the choice) and UI

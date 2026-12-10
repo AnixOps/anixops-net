@@ -66,6 +66,11 @@ public sealed class DialogLife
                 if (child is Button { Visibility: Visibility.Visible } button)
                 {
                     button.MinWidth = 80;
+                    // The default button is drawn by the system's accent style (the template names it itself, so the look's
+                    // cannot replace it), which is 32 high: it takes the push button's measures, like the others.
+                    button.MinHeight = (double)Application.Current.Resources["MacControlHeight"];
+                    button.Padding = (Thickness)Application.Current.Resources["MacControlPadding"];
+                    button.CornerRadius = (CornerRadius)Application.Current.Resources["MacButtonRadius"];
                     button.HorizontalAlignment = HorizontalAlignment.Stretch;
                 }
             }

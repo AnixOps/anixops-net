@@ -351,7 +351,7 @@
     <Thickness x:Key="MacSidebarItemMargin">8,2,8,2</Thickness>
     <Thickness x:Key="MacSidebarItemPadding">8,0,8,0</Thickness>
     <Thickness x:Key="MacControlPadding">12,0,12,0</Thickness>
-    <Thickness x:Key="MacFieldPadding">8,3,8,3</Thickness>
+    <Thickness x:Key="MacFieldPadding">8,2,8,2</Thickness>
     <Thickness x:Key="MacTableCellPadding">8,0,8,0</Thickness>
     <Thickness x:Key="MacTableMargin">16,0,16,0</Thickness>
     <Thickness x:Key="MacFormRowPadding">12,0,12,0</Thickness>
@@ -359,7 +359,7 @@
     <Thickness x:Key="MacStatusBarPadding">24,0,24,0</Thickness>
     <Thickness x:Key="MacInspectorPadding">24,12,24,12</Thickness>
     <Thickness x:Key="MacPageMargin">24,16,24,24</Thickness>
-    <Thickness x:Key="MacSearchPadding">12,5,12,5</Thickness>
+    <Thickness x:Key="MacSearchPadding">12,4,12,4</Thickness>
     <Thickness x:Key="MacSegmentPadding">14,0,14,0</Thickness>
     <Thickness x:Key="MacTrackPadding">2,2,2,2</Thickness>
     <Thickness x:Key="MacHeaderPadding">24,6,8,0</Thickness>
