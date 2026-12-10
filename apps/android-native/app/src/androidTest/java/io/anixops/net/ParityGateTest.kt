@@ -490,14 +490,29 @@ class ParityGateTest {
         origin = null
     }
 
-    /** The details dialog of the node 'Test', from the menu of its row. */
+    /**
+     * The details dialog of the node 'Test', from the menu of its row. The page is a lazy list: the row can be below
+     * the fold (the subscriptions and other sections come first), so it is scrolled to, not just waited for. Each wait
+     * names its step and what was on the screen when it gave up.
+     */
     private fun openNodeDialog() {
         val more = hasContentDescription(target.getString(R.string.proxies_more, FIRST_NAME))
-        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        val edit = text(R.string.proxies_edit)
+        val field = text(R.string.node_name)
+        fun step(name: String, wanted: () -> Boolean) {
+            try {
+                compose.waitUntil(TIMEOUT_MILLIS) { wanted() }
+            } catch (failure: Throwable) {
+                throw IllegalStateException(
+                    "the node dialog step '$name' found nothing; on the screen: ${visibleTexts(60)}; ${connectionFacts()}",
+                )
+            }
+        }
+        step("the more button of '$FIRST_NAME'") { present(more) }
         press(more)
-        waitForText(text(R.string.proxies_edit))
-        press(hasText(text(R.string.proxies_edit)))
-        waitForText(text(R.string.node_name))
+        step("the menu item '$edit'") { compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty() }
+        press(hasText(edit))
+        step("the field '$field'") { compose.onAllNodes(hasText(field)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /**
