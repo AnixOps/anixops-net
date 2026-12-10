@@ -232,11 +232,20 @@ struct RuleTestSection: View {
     @State private var answer: RuntimeControl.RouteTestAnswer?
     @State private var failed = false
     @State private var testing = false
+    #if os(macOS)
+    /// The primary input holds keyboard focus explicitly. AppKit used to pick it as the initial first responder only
+    /// sometimes, which made the Mac audit's registered count (docs/ui-ux.md) depend on launch timing.
+    @FocusState private var hostFocused: Bool
+    #endif
 
     var body: some View {
         Section {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
                 .accessibilityIdentifier("rules.test_input")
+                #if os(macOS)
+                .focused($hostFocused)
+                .task { hostFocused = true }
+                #endif
                 .plainTextEntry(url: true)
                 .wholePointHeight()
                 .macGeometry(role: .text, name: "value", style: .body)
