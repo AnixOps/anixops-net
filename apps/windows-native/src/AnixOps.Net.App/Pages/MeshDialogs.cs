@@ -50,6 +50,12 @@ internal static class MeshDialogs
     /// <summary>The column the fields of a dialog stand in.</summary>
     public static StackPanel Column(double width) => new() { Width = width, Spacing = 16 };
 
+    /// <summary>Lets a dialog be as wide as a column of <paramref name="contentWidth"/>: the system's dialog is 548 wide at most, 500 of it
+    /// inside its 24 padding, and a wider column sticks out of the panel at the right. The width is the content, the padding on both sides
+    /// and the 1 border on both sides (the same as the ContentDialogMaxWidth resource of SubscriptionsDialog.xaml).</summary>
+    public static void WidenFor(ContentDialog dialog, double contentWidth) =>
+        dialog.Resources["ContentDialogMaxWidth"] = contentWidth + (2 * 24) + (2 * 1);
+
     /// <summary>A heading of a part of a dialog: a level of its own, not bold for emphasis.</summary>
     public static TextBlock Heading(string text)
     {
