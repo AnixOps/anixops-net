@@ -1,5 +1,6 @@
 # Limits and recorded exceptions of the code-limit checks (docs/MAINTAINERS.md "代码量限制").
-# Read by .github/scripts/check-file-size.py, check-todo-markers.py, pr-size.py, check-module-deps.py.
+# Read by .github/scripts/check-file-size.py, check-todo-markers.py, pr-size.py, check-module-deps.py,
+# check-function-size.py. (The build artifact budgets live in .github/artifact-budget.toml.)
 # Exceptions may only get better: a number here goes down (or the entry is removed), never up.
 
 # Any platform may name these paths: the shared design source every client's tokens are generated from.
@@ -15,6 +16,12 @@ hard = 1500
 soft = 800
 # Hint: a pull request that adds plus deletes more than this many counted lines gets a ::warning.
 pr_lines = 800
+# Hint: a function touched by the pull request that is longer than this many lines gets a ::warning
+# (check-function-size.py; never fails).
+function_lines = 80
+# Hint: same for a touched function with more branches than this (if/else if, loops, match/when/switch arms,
+# case labels, catch, &&, ||).
+function_branches = 20
 
 [source]
 # Hand-written source files counted by the file-size and marker checks (by extension, case-insensitive).

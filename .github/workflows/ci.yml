@@ -159,6 +159,22 @@ jobs:
           python3 -I .github/scripts/pr-size.py --self-test
           python3 -I .github/scripts/pr-size.py --base "${BASE_SHA}"
 
+      # Function size hint: never fails. A function the pull request touched that is over 80 lines or 20 branches gets a
+      # warning and a row in the job summary (Rust, Swift, Kotlin, C#, Python; tests are skipped).
+      - name: Function size (hint)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -I .github/scripts/check-function-size.py --self-test
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            python3 -I .github/scripts/check-function-size.py --base "${BASE_SHA}"
+          fi
+
+      # Artifact size budgets (.github/artifact-budget.toml): this validates the budget file and the checker; the
+      # artifacts themselves are checked right after they are built (windows-native, android-native, linux-native).
+      - name: Artifact size budget self-test
+        run: python3 -I .github/scripts/check-artifact-budget.py --self-test
+
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
       - name: Post-merge job gate for release tags
         run: bash .github/scripts/require-post-merge.test.sh
@@ -1655,6 +1671,17 @@ jobs:
           bundle: "true"
           save-cache: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
+      # Size budget of the APK and the Play bundle built above (.github/artifact-budget.toml): over budget fails, and so
+      # does an APK more than 10% larger than the latest release that has one. Not on tags and release branches.
+      - name: Artifact size budget (APK and bundle)
+        if: ${{ github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.apk.outputs.apk }}
+          AAB: ${{ steps.apk.outputs.aab }}
+        run: python3 -I .github/scripts/check-artifact-budget.py "${APK}" "${AAB}"
+
       - name: Screenshots match the committed baselines
         id: screenshots
         run: |
@@ -1994,6 +2021,18 @@ jobs:
           & .github/scripts/check-msi-ui.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi")
           $size = (Get-Item (Join-Path $out "anixops-net-0.3.0.msi")).Length
           Write-Host ("installer size: {0:N1} MB" -f ($size / 1MB))
+
+      # Size budget of the installers just built (.github/artifact-budget.toml): over budget fails, and so does an MSI
+      # more than 10% larger than the latest published release. Not on tags and release branches.
+      - name: Artifact size budget (installer)
+        if: ${{ github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "native-msi"
+          python -I .github/scripts/check-artifact-budget.py (Join-Path $out "anixops-net-0.3.0.msi") (Join-Path $out "anixops-net-0.3.1.msi")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Pass mark 3: install, upgrade with the window open, TUN mode through the installed service, its root
       # trusted in the user's store, remove with the window open; after removal no service, process, file,
@@ -2366,6 +2405,18 @@ jobs:
           set -euo pipefail
           cargo build --locked -p client-cli --bin anixops --release
           python3 .github/scripts/linux-cli-e2e.py target/release/anixops-netd target/release/anixops
+
+      # Size budgets of the programs the steps above built in release mode (.github/artifact-budget.toml: the window, the
+      # daemon, the MCP server and the command line). Not on tags and release branches.
+      - name: Artifact size budget (programs)
+        if: ${{ success() && github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/check-artifact-budget.py \
+            target/release/anixops-net target/release/anixops-netd target/release/anixops-mcp target/release/anixops
 
       # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
       # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
