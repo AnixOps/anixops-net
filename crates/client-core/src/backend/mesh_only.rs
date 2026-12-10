@@ -351,6 +351,34 @@ pub fn carried_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>
     (carried.into_iter().map(|key| key.2).collect(), left_out)
 }
 
+/// The engine's mesh routes (CIDR text, or a bare address for one host) as adapter routes, and those left out: what
+/// cannot be read and anything not wholly inside the private ranges, a default route, its halves and anything wider
+/// than a mesh among it ([`carried_routes`]; `mesh::Tunnel` already leaves the wide ones out, and
+/// the adapter for the mesh alone, the device's only tunnel besides the proxy's, checks again). `dns_servers` are the
+/// servers the engine names: the host route of an allowed one is carried too.
+#[cfg(windows)]
+pub fn mesh_routes(
+    routes: &[String],
+    dns_servers: &[String],
+) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
+    let (carried, mut left_out) = carried_routes(routes, dns_servers);
+    let mut parsed = Vec::new();
+    for route in carried {
+        match platform_windows::tun::CaptureRoute::parse(&route) {
+            Some(route) => parsed.push(route),
+            None => left_out.push(route),
+        }
+    }
+    (parsed, left_out)
+}
+
+/// The engine's mesh routes as the device for the mesh alone carries them (Linux): CIDR text in normal form, sorted, only
+/// what [`carried_routes`] lets through, and those left out.
+#[cfg(target_os = "linux")]
+pub fn mesh_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>, Vec<String>) {
+    carried_routes(routes, dns_servers)
+}
+
 /// `route` (CIDR text or a bare address) as its network address and length, host bits cleared; `None` when it does not
 /// read as a route.
 fn normal_route(route: &str) -> Option<(IpAddr, u8)> {
