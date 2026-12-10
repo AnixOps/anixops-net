@@ -13,6 +13,8 @@ public sealed class SubscriptionsTests
     private static readonly Strings English = Strings.For(Strings.English);
     private static readonly Strings Chinese = Strings.For(Strings.Chinese);
 
+    private static readonly DateTime Now = new(2026, 12, 8, 4, 9, 0, DateTimeKind.Utc);
+
     private static List<JsonElement> Cases()
     {
         var file = Path.Combine(AppContext.BaseDirectory, "fixtures", "view", "cases.json");
@@ -33,6 +35,14 @@ public sealed class SubscriptionsTests
     }
 
     [Fact]
+    public void ARowSaysWhenItWasUpdatedAsHowLongAgo()
+    {
+        var one = new Subscription("a", "A", Updated: "2026-12-08 02:09 UTC");
+        Assert.Equal("Updated 2 h ago", Subscriptions.Show(English, [one], [], Now)[0].Details);
+        Assert.Equal("更新于 2 小时前", Subscriptions.Show(Chinese, [one], [], Now)[0].Details);
+    }
+
+    [Fact]
     public void ASubscriptionAnEarlierVersionImportedSaysWhatToDo()
     {
         using var document = JsonDocument.Parse("""
@@ -44,7 +54,7 @@ public sealed class SubscriptionsTests
         var read = Subscriptions.Read(document.RootElement);
         Assert.True(read[0].NeedsReimport);
         Assert.False(read[2].NeedsReimport);
-        var rows = Subscriptions.Show(Chinese, read, Array.Empty<string>());
+        var rows = Subscriptions.Show(Chinese, read, Array.Empty<string>(), Now);
         Assert.Equal("由旧版本导入：更新后证书固定才会生效", rows[0].NeedsReimport);
         Assert.Equal("由旧版本导入：重新导入后证书固定才会生效", rows[1].NeedsReimport);
         Assert.Null(rows[2].NeedsReimport);
@@ -108,7 +118,7 @@ public sealed class SubscriptionsTests
     public void ARowSaysWhatIsKnownInOneLine()
     {
         var before = Sample(0);
-        var rows = Subscriptions.Show(English, before, []);
+        var rows = Subscriptions.Show(English, before, [], Now);
         Assert.Equal(
             new SubscriptionRow(
                 "s1",
@@ -132,19 +142,19 @@ public sealed class SubscriptionsTests
         Assert.Equal("2 nodes · Updated 2026-11-15 12:02 · 7 B used", rows[2].Details);
         Assert.Null(rows[2].Update);
         Assert.Equal("", rows[2].Name);
-        Assert.Equal("粘贴的链接", Subscriptions.Show(Chinese, before, [])[2].Title);
+        Assert.Equal("粘贴的链接", Subscriptions.Show(Chinese, before, [], Now)[2].Title);
 
         // The same subscription one second later: the day has come.
         var after = Sample(1);
         Assert.Equal(
             "12 个节点 · 更新于 2026-11-15 12:00 · 已用 1000 B / 4.9 KB · 已到期",
-            Subscriptions.Show(Chinese, after, [])[0].Details);
+            Subscriptions.Show(Chinese, after, [], Now)[0].Details);
     }
 
     [Fact]
     public void ASubscriptionTheCoreIsWorkingOnCannotBeAskedAgain()
     {
-        var rows = Subscriptions.Show(English, Sample(0), ["s1"]);
+        var rows = Subscriptions.Show(English, Sample(0), ["s1"], Now);
         Assert.Equal("Updating", rows[0].Update);
         Assert.False(rows[0].Enabled);
         // The others do not wait for it.

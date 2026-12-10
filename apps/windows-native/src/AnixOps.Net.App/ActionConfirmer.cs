@@ -105,6 +105,7 @@ internal sealed class ActionConfirmer : IActionConfirmer
                 RequestedTheme = (xamlRoot.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                 Language = UiLanguage.Tag(strings.Language),
             };
+            Pages.DialogLife.Tidy(dialog);
             AutomationProperties.SetAutomationId(dialog, "AgentConfirm.Dialog");
             // The time is up: the question closes itself and the core hears that nobody answered.
             using var timeout = cancel.Register(() => queue.TryEnqueue(() => dialog.Hide()));

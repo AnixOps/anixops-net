@@ -24,6 +24,10 @@
             <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{ThemeResource MacButtonBorderColor}" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{ThemeResource MacButtonBorderColor}" />
             <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{ThemeResource MacAccentColor}" />
+            <!-- A dialog is one colour, like a macOS sheet: the content area drew a layer over the dialog's colour and a line
+                 under itself, which made the row of buttons a differently coloured band. -->
+            <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="Transparent" />
+            <Thickness x:Key="ContentDialogSeparatorThickness">0</Thickness>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
             <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource MacButtonColor}" />
@@ -38,10 +42,18 @@
             <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{ThemeResource MacButtonBorderColor}" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{ThemeResource MacButtonBorderColor}" />
             <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{ThemeResource MacAccentColor}" />
+            <!-- A dialog is one colour, like a macOS sheet: the content area drew a layer over the dialog's colour and a line
+                 under itself, which made the row of buttons a differently coloured band. -->
+            <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="Transparent" />
+            <Thickness x:Key="ContentDialogSeparatorThickness">0</Thickness>
         </ResourceDictionary>
         <!-- High contrast: nothing here, so that the system's own resources apply. -->
         <ResourceDictionary x:Key="HighContrast" />
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- The system's pop-up button template gives the drop-down glyph a MinHeight of this, which kept every ComboBox 32
+         high whatever the style asked for. A push button is 24. -->
+    <x:Double x:Key="ComboBoxMinHeight">24</x:Double>
 
     <!-- Text of the look: the toolbar title (15 semibold), the secondary line (11) and the table header (11). -->
     <Style x:Key="MacToolbarTitleStyle" TargetType="TextBlock">
@@ -467,10 +479,14 @@
     </Style>
     <Style TargetType="TextBox" BasedOn="{StaticResource MacTextBoxStyle}" />
 
-    <!-- Pop-up button: the push button's size, radius and border; the list that drops down stays the system's flyout. -->
+    <!-- Pop-up button: the push button's size (24 high), radius and border; the list that drops down stays the system's
+         flyout. The system's padding (12,5,0,7) and the glyph's MinHeight (ComboBoxMinHeight, above) made it 32 high, so the
+         padding is only on the left and the text is centred in the 24. -->
     <Style x:Key="MacPopUpButtonStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource MacButtonRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource MacControlHeight}" />
+        <Setter Property="Padding" Value="12,0,0,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FontSize" Value="{StaticResource MacTypeBodySize}" />
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource MacPopUpButtonStyle}" />

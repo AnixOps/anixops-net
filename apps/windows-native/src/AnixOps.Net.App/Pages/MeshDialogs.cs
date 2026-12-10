@@ -43,6 +43,7 @@ internal static class MeshDialogs
         dialog.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
         dialog.Title = title;
         dialog.Language = UiLanguage.Tag(strings.Language);
+        DialogLife.Tidy(dialog);
         AutomationProperties.SetAutomationId(dialog, id);
     }
 

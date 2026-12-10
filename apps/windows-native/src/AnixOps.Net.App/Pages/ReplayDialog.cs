@@ -36,6 +36,7 @@ public sealed class ReplayDialog : ContentDialog
         this.ask = ask;
         Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
         Language = UiLanguage.Tag(strings.Language);
+        DialogLife.Tidy(this);
         Title = strings.Format("requests.replay.title", methodText);
         PrimaryButtonText = strings["requests.replay.send"];
         CloseButtonText = strings["action.close"];

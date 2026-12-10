@@ -49,6 +49,7 @@ internal static class RootDialogs
             RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             Language = language,
         };
+        Pages.DialogLife.Tidy(dialog);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, automationId);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, title);
         return dialog;

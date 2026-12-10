@@ -7,6 +7,12 @@
     Closing="OnClosing"
     Style="{StaticResource DefaultContentDialogStyle}">
 
+    <ContentDialog.Resources>
+        <!-- The system's dialog is 548 wide at most, 500 of it inside its 24 padding: a row 560 wide lost its right end (the
+             remove button) to that. 640 holds the 560 and the padding on both sides. -->
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+
     <!-- The subscriptions, one row each, where one is downloaded again, given another name or removed. What a
          row says is decided in AnixOps.Net.Presentation.Subscriptions; this draws it. A rename or a removal
          is asked about in this same dialog, in place of the list: Windows shows one dialog at a time. -->
@@ -29,102 +35,110 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:SubscriptionLine">
-                    <Grid Padding="0,10,0,10" ColumnSpacing="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel
-                            Grid.Column="0"
-                            Margin="0,0,8,0"
-                            VerticalAlignment="Center"
-                            Spacing="{StaticResource BrandSpacingXs}">
-                            <TextBlock
-                                Style="{StaticResource OpticalBodyStrongFullTextStyle}"
-                                Text="{x:Bind Title, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis" />
-                            <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalCaptionFullTextStyle}"
-                                Text="{x:Bind Details, Mode=OneWay}"
-                                TextWrapping="Wrap"
-                                Visibility="{x:Bind HasDetails, Mode=OneWay}" />
-                            <!-- Nodes an earlier version imported: what to do so that they get what a new import adds. -->
-                            <TextBlock
-                                AutomationProperties.AutomationId="Subscriptions.NeedsReimport"
-                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                Style="{StaticResource OpticalCaptionFullTextStyle}"
-                                Text="{x:Bind NeedsReimport, Mode=OneWay}"
-                                TextWrapping="Wrap"
-                                Visibility="{x:Bind HasNeedsReimport, Mode=OneWay}" />
-                            <!-- Selectable, so that the reason can be copied into a message asking for help. -->
-                            <TextBlock
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                IsTextSelectionEnabled="True"
-                                Style="{StaticResource OpticalCaptionFullTextStyle}"
-                                Text="{x:Bind Error, Mode=OneWay}"
-                                TextWrapping="Wrap"
-                                Visibility="{x:Bind HasError, Mode=OneWay}" />
-                            <!-- How often it updates by itself, and the button that makes it the subscription in use. -->
-                            <StackPanel Margin="0,6,0,0" Orientation="Horizontal" Spacing="8">
-                                <ComboBox
-                                    MinWidth="168"
-                                    AutomationProperties.AutomationId="Subscriptions.Interval"
-                                    DataContextChanged="OnIntervalContextChanged"
-                                    IsEnabled="{x:Bind CanSetInterval, Mode=OneWay}"
-                                    Loaded="OnIntervalLoaded"
-                                    SelectionChanged="OnIntervalChanged"
-                                    Visibility="{x:Bind HasInterval, Mode=OneWay}" />
+                    <!-- Two parts, one under the other: what is known about the subscription across the whole row, then the
+                         one line of what can be done with it. -->
+                    <StackPanel Padding="0,10,0,10" Spacing="{StaticResource BrandSpacingXs}">
+                        <TextBlock
+                            Style="{StaticResource OpticalBodyStrongFullTextStyle}"
+                            Text="{x:Bind Title, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource OpticalCaptionFullTextStyle}"
+                            Text="{x:Bind Details, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind HasDetails, Mode=OneWay}" />
+                        <!-- Nodes an earlier version imported: what to do so that they get what a new import adds. -->
+                        <TextBlock
+                            AutomationProperties.AutomationId="Subscriptions.NeedsReimport"
+                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                            Style="{StaticResource OpticalCaptionFullTextStyle}"
+                            Text="{x:Bind NeedsReimport, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind HasNeedsReimport, Mode=OneWay}" />
+                        <!-- Selectable, so that the reason can be copied into a message asking for help. -->
+                        <TextBlock
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            IsTextSelectionEnabled="True"
+                            Style="{StaticResource OpticalCaptionFullTextStyle}"
+                            Text="{x:Bind Error, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind HasError, Mode=OneWay}" />
+                        <!-- What can be done, on one line: how often it updates by itself at the left; the button that makes it the
+                             subscription in use, the one that downloads it again, and the icons that rename and remove it at the
+                             right. A button that is not there takes no room, so the right side is a StackPanel, not columns. -->
+                        <Grid Margin="0,6,0,0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                Grid.Column="0"
+                                MinWidth="150"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Subscriptions.Interval"
+                                DataContextChanged="OnIntervalContextChanged"
+                                IsEnabled="{x:Bind CanSetInterval, Mode=OneWay}"
+                                Loaded="OnIntervalLoaded"
+                                SelectionChanged="OnIntervalChanged"
+                                Visibility="{x:Bind HasInterval, Mode=OneWay}" />
+                            <StackPanel
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
                                 <Button
+                                    VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="Subscriptions.Use"
                                     AutomationProperties.HelpText="{x:Bind UseHelp, Mode=OneWay}"
                                     AutomationProperties.Name="{x:Bind UseSays}"
                                     Click="OnUse"
                                     Content="{x:Bind UseContent, Mode=OneWay}"
                                     IsEnabled="{x:Bind CanUse, Mode=OneWay}" />
+                                <Button
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="Subscriptions.Update"
+                                    Click="OnUpdate"
+                                    Content="{x:Bind Update, Mode=OneWay}"
+                                    IsEnabled="{x:Bind Enabled, Mode=OneWay}"
+                                    Visibility="{x:Bind CanUpdate, Mode=OneWay}" />
+                                <StackPanel
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="4">
+                                    <Button
+                                        Width="36"
+                                        Height="32"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        AutomationProperties.AutomationId="Subscriptions.Rename"
+                                        AutomationProperties.Name="{x:Bind RenameSays}"
+                                        Click="OnRename"
+                                        IsEnabled="{x:Bind Enabled, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind RenameSays}">
+                                        <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE70F;" />
+                                    </Button>
+                                    <Button
+                                        Width="36"
+                                        Height="32"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        AutomationProperties.AutomationId="Subscriptions.Remove"
+                                        AutomationProperties.Name="{x:Bind RemoveSays}"
+                                        Click="OnRemove"
+                                        IsEnabled="{x:Bind Enabled, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind RemoveSays}">
+                                        <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE74D;" />
+                                    </Button>
+                                </StackPanel>
                             </StackPanel>
-                        </StackPanel>
-                        <Button
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="Subscriptions.Update"
-                            Click="OnUpdate"
-                            Content="{x:Bind Update, Mode=OneWay}"
-                            IsEnabled="{x:Bind Enabled, Mode=OneWay}"
-                            Visibility="{x:Bind CanUpdate, Mode=OneWay}" />
-                        <Button
-                            Grid.Column="2"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            AutomationProperties.AutomationId="Subscriptions.Rename"
-                            AutomationProperties.Name="{x:Bind RenameSays}"
-                            Click="OnRename"
-                            IsEnabled="{x:Bind Enabled, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind RenameSays}">
-                            <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE70F;" />
-                        </Button>
-                        <Button
-                            Grid.Column="3"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            AutomationProperties.AutomationId="Subscriptions.Remove"
-                            AutomationProperties.Name="{x:Bind RemoveSays}"
-                            Click="OnRemove"
-                            IsEnabled="{x:Bind Enabled, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind RemoveSays}">
-                            <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE74D;" />
-                        </Button>
-                    </Grid>
+                        </Grid>
+                    </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

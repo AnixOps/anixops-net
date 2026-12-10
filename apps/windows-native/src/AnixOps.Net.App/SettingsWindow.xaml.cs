@@ -1010,6 +1010,7 @@ public sealed partial class SettingsWindow : Window
             RequestedTheme = Root.ActualTheme,
             Language = UiLanguage.Tag(strings.Language),
         };
+        Pages.DialogLife.Tidy(dialog);
         AutomationProperties.SetAutomationId(dialog, "Settings.OnDemand.Dialog");
         if (await dialog.ShowAsync() != ContentDialogResult.Primary || !Settings.SsidValid(name.Text))
         {
