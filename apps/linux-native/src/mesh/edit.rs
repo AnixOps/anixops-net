@@ -1,6 +1,8 @@
 //! 组网编辑命令与原生表单之间的转换。
+use client_view::mesh_form;
+
 use super::*;
-use crate::mesh_own::{read_peer, NetworkForm, Request};
+use crate::mesh_own::{NetworkForm, Request};
 
 impl Forms {
     pub fn can_edit(&self) -> bool {
@@ -34,33 +36,35 @@ impl NetworkForm {
         Some((form, listen.is_some()))
     }
 
-    /// 按保存时的含义比较。端口留空保留原值，其他无效输入仍需在关闭时提醒。
-    pub fn edit_changed(&self, initial: &Self) -> bool {
-        self.secret != initial.secret
-            || self.standard != initial.standard
-            || self.address.trim() != initial.address.trim()
-            || (!self.listen.trim().is_empty()
-                && (self.listen_port().is_none() || self.listen_port() != initial.listen_port()))
-            || !self
-                .peer_lines()
-                .into_iter()
-                .map(read_peer)
-                .eq(initial.peer_lines().into_iter().map(read_peer))
+    pub(crate) fn review(&self, initial: Option<&Self>) -> Value {
+        mesh_form::review(&json!({
+            "current": self.review_fields(),
+            "initial": initial.map(Self::review_fields),
+            "secretEntered": !self.secret.is_empty(),
+        }))
     }
 
-    pub fn edit_request(&self, forms: &Forms) -> Result<Request, &'static str> {
+    fn review_fields(&self) -> Value {
+        json!({
+            "peers": self.peers, "address": self.address,
+            "standard": self.standard, "listen": self.listen,
+        })
+    }
+
+    pub fn edit_request(&self, forms: &Forms, initial: &Self) -> Result<Request, &'static str> {
         if self.name != forms.network_id || !forms.can_edit() {
             return Err("not_allowed");
         }
-        if self.problem_for(true).is_some() {
+        let review = self.review(Some(initial));
+        if self.problem_with_review(true, &review).is_some() {
             return Err("invalid_argument");
         }
         let mut args = json!({
             "network": self.name, "secret": self.secret, "peers": self.peers,
             "address": self.address, "standard": self.standard,
         });
-        if !self.listen.trim().is_empty() {
-            args["listen"] = json!(self.listen);
+        if let Some(listen) = review["listen"].as_str() {
+            args["listen"] = json!(listen);
         }
         Ok(Request {
             command: "edit_mesh_network",
@@ -73,7 +77,7 @@ impl NetworkForm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh_own::{Change, FormProblem};
+    use crate::mesh_own::{read_peer, Change, FormProblem};
 
     fn editable() -> Forms {
         let status = Status::read(&demo::status(Language::English, Some("edit")));
@@ -86,7 +90,7 @@ mod tests {
         answer["peers"] = json!("udp://[2001:db8::1%0007]:443");
         let (form, _) = NetworkForm::prefill(&answer, "office").unwrap();
         assert_eq!(
-            form.edit_request(&editable()).unwrap().args["peers"],
+            form.edit_request(&editable(), &form).unwrap().args["peers"],
             answer["peers"]
         );
         assert_eq!(read_peer(&form.peers).unwrap().server, "2001:db8::1%0007");
@@ -100,17 +104,19 @@ mod tests {
         let (initial, _) =
             NetworkForm::prefill(&demo::answer("mesh_network_form"), "office").unwrap();
         let mut form = initial.clone();
-        for port in ["", "  ", " 011010 "] {
+        for port in ["", "  ", "11010", " 011010 "] {
             form.listen = port.into();
-            assert!(!form.edit_changed(&initial));
+            assert_eq!(form.review(Some(&initial))["changed"], false);
         }
         form.listen = "11011".into();
-        assert!(form.edit_changed(&initial));
-        form.listen.clear();
+        assert_eq!(form.review(Some(&initial))["changed"], true);
         form.address = "192.0.2.6/24".into();
-        assert!(form.edit_changed(&initial));
-        let request = form.edit_request(&editable()).unwrap();
-        assert!(request.args.get("listen").is_none());
+        for port in ["", "11010", " 011010 "] {
+            form.listen = port.into();
+            assert_eq!(form.review(Some(&initial))["changed"], true);
+            let request = form.edit_request(&editable(), &initial).unwrap();
+            assert!(request.args.get("listen").is_none());
+        }
     }
 
     #[test]
@@ -124,13 +130,19 @@ mod tests {
         let (mut form, visible) = NetworkForm::prefill(&answer, &forms.network_id).unwrap();
         assert!(visible);
         assert_eq!(form.listen, "11010");
+        let initial = form.clone();
         assert_eq!(form.problem(), Some(FormProblem::Secret));
         assert!(form.config().is_none());
         form.listen = "65536".into();
         assert_eq!(form.problem_for(true), Some(FormProblem::Port));
-        assert!(form.edit_request(&forms).is_err());
+        assert!(form.edit_request(&forms, &initial).is_err());
         form.listen = "11011".into();
-        let save = Change::Edit(form).request(&forms).unwrap();
+        let save = Change::Edit {
+            current: form,
+            initial,
+        }
+        .request(&forms)
+        .unwrap();
         assert!(save.changes);
         assert_eq!(save.command, "edit_mesh_network");
         assert_eq!(
@@ -179,13 +191,13 @@ mod tests {
         answer.as_object_mut().unwrap().remove("listen");
         let (legacy, visible) = NetworkForm::prefill(&answer, "office").unwrap();
         assert!(!visible);
-        let request = legacy.edit_request(&forms).unwrap();
+        let request = legacy.edit_request(&forms, &legacy).unwrap();
         assert!(request.args.get("listen").is_none());
         answer["listen"] = Value::Null;
         let (form, visible) = NetworkForm::prefill(&answer, "office").unwrap();
         assert!(!visible);
         assert!(form
-            .edit_request(&forms)
+            .edit_request(&forms, &form)
             .unwrap()
             .args
             .get("listen")
@@ -194,12 +206,12 @@ mod tests {
         answer["standard"] = Value::Null;
         assert!(NetworkForm::prefill(&answer, "office").is_none());
         forms.network_id = "other".into();
-        assert!(form.edit_request(&forms).is_err());
+        assert!(form.edit_request(&forms, &form).is_err());
         forms.network_id = "office".into();
         for flag in [Value::Null, json!(false)] {
             forms.raw["network"]["canEdit"] = flag;
             assert!(forms.edit_form_request().is_none());
-            assert!(form.edit_request(&forms).is_err());
+            assert!(form.edit_request(&forms, &form).is_err());
         }
     }
 }

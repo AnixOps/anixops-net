@@ -1,20 +1,35 @@
 use serde_json::{json, Value};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-const DEFAULT_PORT: u16 = 11010;
+pub const DEFAULT_PORT: u16 = 11010;
 
-/// Parse one peer per line into the profile's peer array.
-pub fn peers(text: &str) -> Option<Value> {
-    let peers = text
-        .split(['\r', '\n'])
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(parse_peer)
-        .collect::<Option<Vec<_>>>()?;
-    (!peers.is_empty()).then_some(Value::Array(peers))
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Peer {
+    pub server: String,
+    pub port: u16,
+    pub transport: &'static str,
 }
 
-fn parse_peer(line: &str) -> Option<Value> {
+fn parse_lines(text: &str) -> Result<Option<Value>, &str> {
+    let mut rows = Vec::new();
+    for line in text
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let peer = read_peer(line).ok_or(line)?;
+        rows.push(json!({"server": peer.server, "port": peer.port, "transport": peer.transport}));
+    }
+    Ok((!rows.is_empty()).then_some(Value::Array(rows)))
+}
+
+pub fn peers(text: &str) -> Option<Value> {
+    parse_lines(text).ok().flatten()
+}
+
+/// 添加和编辑使用同一套协议、地址、作用域及端口规则。
+pub fn read_peer(line: &str) -> Option<Peer> {
+    let line = line.trim();
     let (scheme, endpoint) = line.split_once("://").unwrap_or(("tcp", line));
     let transport = transport(scheme)?;
     let (server, port) = if let Some(bracketed) = endpoint.strip_prefix('[') {
@@ -38,7 +53,11 @@ fn parse_peer(line: &str) -> Option<Value> {
         }
         (server, port)
     };
-    Some(json!({"server": server, "port": port, "transport": transport}))
+    Some(Peer {
+        server: server.to_owned(),
+        port,
+        transport,
+    })
 }
 
 /// Format saved peers for the form, using profile defaults for absent fields.
@@ -116,9 +135,53 @@ pub fn address(text: &str) -> Option<&str> {
     (8..=30).contains(&decimal::<u8>(prefix)?).then_some(text)
 }
 
+/// 比较打开表单时和当前的有效值。只返回用户主动改过的监听端口。
+pub fn review(args: &Value) -> Value {
+    let current = &args["current"];
+    let initial = &args["initial"];
+    let parsed = parse_lines(super::text(current, "peers"));
+    let listen = super::text(current, "listen").trim();
+    let next = port(listen);
+    let previous = port(super::text(initial, "listen").trim());
+    let port_changed = !listen.is_empty() && (next.is_none() || next != previous);
+    let changed = !initial.is_object()
+        || args["secretEntered"] == true
+        || current["standard"] != initial["standard"]
+        || super::text(current, "address").trim() != super::text(initial, "address").trim()
+        || port_changed
+        || parsed != parse_lines(super::text(initial, "peers"));
+    let write_port = initial.is_object() && port_changed;
+    json!({
+        "changed": changed,
+        "listen": next.filter(|_| write_port).map(|p| p.to_string()),
+        "invalidPeer": parsed.as_ref().err(),
+        "peers": parsed.as_ref().ok().and_then(Option::as_ref),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_explicit_port_change_is_written() {
+        let initial = json!({"listen":"11010","peers":"udp://[2001:db8::1%3]:11010"});
+        let mut args = json!({"initial":initial, "current":initial});
+        for value in ["", "  ", "11010", " 011010 "] {
+            args["current"]["listen"] = json!(value);
+            assert_eq!(review(&args)["changed"], false);
+            args["secretEntered"] = json!(true);
+            let answer = review(&args);
+            assert_eq!(answer["changed"], true);
+            assert!(answer["listen"].is_null());
+            args["secretEntered"] = json!(false);
+        }
+        args["current"]["listen"] = json!(" 012345 ");
+        assert_eq!(review(&args)["listen"], "12345");
+        args["current"]["listen"] = json!("65536");
+        assert!(review(&args)["listen"].is_null());
+        assert_eq!(review(&args)["changed"], true);
+    }
 
     #[test]
     fn peers_use_profile_defaults_and_round_trip() {

@@ -20,10 +20,19 @@ public static class MeshControl
     public const string FormCommand = "mesh_network_form";
     public const string EditCommand = "edit_mesh_network";
 
-    public const string PeerLinesCommand = "view.mesh_peer_lines";
+    public const string ReviewCommand = "view.mesh_form";
 
-    public static JsonElement PeerLines(MeshNetworkForm form) =>
-        Element(new JsonObject { ["peers"] = form.PeerArray() });
+    public static JsonElement Review(MeshNetworkForm? initial, MeshNetworkForm form)
+    {
+        static object? Fields(MeshNetworkForm? value) => value is null ? null : new
+        {
+            peers = value.Peers, address = value.Address, standard = value.Standard, listen = value.Listen,
+        };
+        return JsonSerializer.SerializeToElement(new
+        {
+            initial = Fields(initial), current = Fields(form), secretEntered = form.Secret.Length != 0,
+        });
+    }
 
     public static JsonElement Edit(string network, MeshNetworkForm form)
     {
@@ -35,9 +44,9 @@ public static class MeshControl
             ["standard"] = form.Standard,
             ["secret"] = form.Secret,
         };
-        if (!string.IsNullOrWhiteSpace(form.Listen))
+        if (form.Review?.Listen is { } port)
         {
-            args["listen"] = form.Listen.Trim();
+            args["listen"] = port;
         }
         return Element(args);
     }

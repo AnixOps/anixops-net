@@ -174,12 +174,12 @@ public sealed partial class MeshPage
             return;
         }
         var taken = await TakenAsync();
-        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, CheckPeersAsync, JoinAsync));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, ReviewFormAsync, JoinAsync));
     }
 
-    private Task<JsonElement> CheckPeersAsync(JsonElement args) =>
+    private Task<JsonElement> ReviewFormAsync(JsonElement args) =>
         core is null ? Task.FromResult(default(JsonElement))
-            : core.AskAsync(MeshControl.PeerLinesCommand, args, patience: AskPatience);
+            : core.AskAsync(MeshControl.ReviewCommand, args, patience: AskPatience);
 
     private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
 
@@ -212,7 +212,7 @@ public sealed partial class MeshPage
                 Draw(force: true);
                 return;
             }
-            await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), CheckPeersAsync, form =>
+            await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), ReviewFormAsync, form =>
                 CanEditNetwork && answers?.Status.Network?.Id == network.Id && from == era
                     ? SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form))
                     : Task.FromResult<string?>("not_allowed"), initial));

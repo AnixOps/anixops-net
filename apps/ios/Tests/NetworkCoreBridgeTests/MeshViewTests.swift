@@ -40,8 +40,88 @@ final class MeshViewTests: XCTestCase {
             }
             return MeshView.region(status: status, capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData))
         case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]), unreachable: args["unreachable"] as? Bool ?? false)
+        case "view.mesh_peer_lines": return peerLines(args["peers"]) as Any? ?? NSNull()
+        case "view.mesh_form": return meshForm(args)
         default: return nil
         }
+    }
+
+    private static func decimal<T: FixedWidthInteger>(_ text: String) -> T? {
+        guard text.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return T(text)
+    }
+
+    private static func peerLines(_ value: Any?) -> String? {
+        guard let peers = value as? [[String: Any]] else { return nil }
+        var lines: [String] = []
+        for peer in peers {
+            guard let server = peer["server"] as? String else { return nil }
+            let transport = peer["transport"] == nil ? "tcp" : peer["transport"] as? String ?? ""
+            var port = MeshNetworkDraft.defaultPort
+            if let value = peer["port"] {
+                guard let number = value as? NSNumber,
+                      !["d", "f"].contains(String(cString: number.objCType)),
+                      let parsed = MeshView.unsigned(number).flatMap(UInt16.init(exactly:)) else { return nil }
+                port = parsed
+            }
+            let host = server.contains(":") ? "[\(server)]" : server
+            let line = "\(transport.lowercased())://\(host):\(port)"
+            guard let parsed = peerLine(line), parsed["server"] == AnyHashable(server) else { return nil }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func peerLine(_ line: String) -> [String: AnyHashable]? {
+        guard !line.contains("\0"), !line.contains(":+") else { return nil }
+        var endpoint = line
+        var scope = ""
+        if let mark = line.firstIndex(of: "%") {
+            guard let close = line.firstIndex(of: "]"), mark < close else { return nil }
+            let digits = line[line.index(after: mark)..<close]
+            guard let _: UInt32 = decimal(String(digits)) else { return nil }
+            scope = "%\(digits)"
+            endpoint.removeSubrange(mark..<close)
+        }
+        guard let peer = MeshNetworkDraft.peer(endpoint) else { return nil }
+        return ["server": peer.server + scope, "port": Int(peer.port), "transport": peer.transport]
+    }
+
+    private static func meshForm(_ args: [String: Any]) -> [String: Any] {
+        let current = args["current"] as? [String: Any] ?? [:]
+        let initial = args["initial"] as? [String: Any]
+        func trimmed(_ form: [String: Any]?, _ key: String) -> String {
+            MeshView.text(form, key).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func peers(_ raw: String) -> (values: [[String: AnyHashable]], invalid: String?) {
+            var values: [[String: AnyHashable]] = []
+            for entry in raw.components(separatedBy: CharacterSet(charactersIn: "\r\n")) {
+                let line = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.isEmpty { continue }
+                guard let value = peerLine(line) else { return ([], line) }
+                values.append(value)
+            }
+            return (values, nil)
+        }
+        let entered = peers(MeshView.text(current, "peers"))
+        let saved = peers(MeshView.text(initial, "peers"))
+        let rawPort = trimmed(current, "listen")
+        let port: UInt16? = decimal(rawPort)
+        let next = port == 0 ? nil : port
+        let previous: UInt16? = decimal(trimmed(initial, "listen"))
+        let portChanged = !rawPort.isEmpty && (next == nil || next != previous)
+        let listen = initial != nil && portChanged ? next.map { String($0) } : nil
+        let changed = initial == nil || MeshView.bool(args, "secretEntered") == true
+            || MeshView.bool(current, "standard") != MeshView.bool(initial, "standard")
+            || trimmed(current, "address") != trimmed(initial, "address")
+            || entered.values != saved.values || entered.invalid != saved.invalid
+            || portChanged
+        return [
+            "changed": changed,
+            "listen": listen as Any? ?? NSNull(),
+            "peers": entered.values.isEmpty ? NSNull() as Any : entered.values,
+            "invalidPeer": entered.invalid as Any? ?? NSNull(),
+        ]
     }
 
     /// Both sides through `JSONSerialization`, so numbers, booleans and nulls compare alike.

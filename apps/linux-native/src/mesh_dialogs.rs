@@ -237,7 +237,7 @@ impl Frame {
     fn send(&self, words: Words, submit: &Submit, change: Change) {
         self.say(None);
         self.busy(true);
-        let editing = matches!(&change, Change::Edit(_));
+        let editing = matches!(&change, Change::Edit { .. });
         if editing {
             self.close.set_sensitive(false);
             self.page.set_sensitive(false);
@@ -800,10 +800,11 @@ pub fn network(
     let initial = form();
     let dirty: Rc<dyn Fn() -> bool> = {
         let form = form.clone();
+        let initial = initial.clone();
         Rc::new(move || {
             let current = form();
             if editing {
-                current.edit_changed(&initial)
+                current.review(Some(&initial))["changed"] == true
             } else {
                 current != initial
             }
@@ -827,11 +828,13 @@ pub fn network(
     if let Some(button) = &frame.primary {
         let refresh: Rc<dyn Fn()> = Rc::new({
             let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
-            let dirty = dirty.clone();
+            let initial = initial.clone();
             move || {
-                let problem = form().problem_for(editing);
+                let current = form();
+                let review = current.review(editing.then_some(&initial));
+                let problem = current.problem_with_review(editing, &review);
                 button.set_sensitive(
-                    problem.is_none() && (!editing || dirty()) && !frame.spinner.is_visible(),
+                    problem.is_none() && review["changed"] == true && !frame.spinner.is_visible(),
                 );
                 match problem {
                     Some(problem) if editing => {
@@ -876,7 +879,14 @@ pub fn network(
                     if !dirty() || frame.spinner.is_visible() {
                         return;
                     }
-                    return frame.send(words, &submit, Change::Edit(form));
+                    return frame.send(
+                        words,
+                        &submit,
+                        Change::Edit {
+                            current: form,
+                            initial: initial.clone(),
+                        },
+                    );
                 }
                 if taken.iter().any(|known| known == form.trimmed_name()) {
                     frame.say(Some(words.get("mesh.add.taken").as_str()));
@@ -1390,9 +1400,17 @@ mod tests {
             move |_, done| *pending.borrow_mut() = Some(done)
         });
         let answer = mesh::demo::answer("mesh_network_form");
-        let (mut form, _) = NetworkForm::prefill(&answer, "office").unwrap();
+        let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
+        let mut form = initial.clone();
         form.listen = "11011".into();
-        frame.send(words, &submit, Change::Edit(form));
+        frame.send(
+            words,
+            &submit,
+            Change::Edit {
+                current: form,
+                initial,
+            },
+        );
         assert!(!frame.close.is_sensitive());
         frame.dialog.emit_by_name::<()>("close-attempt", &[]);
         assert!(!checked.get());

@@ -211,7 +211,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
     public bool IsDirty => dirty();
 
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
-        Func<JsonElement, Task<JsonElement>> checkPeers,
+        Func<JsonElement, Task<JsonElement>> reviewForm,
         Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
     {
         var submission = new MeshNetworkSubmission(prefill);
@@ -292,12 +292,21 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             Listen = listen?.Text,
         };
         var initial = Form();
-        dirty = () => editing ? Form().EditChanged(initial) : Form() != initial;
-        Closing += (_, args) =>
+        var changed = false;
+        var revision = 0;
+        var checking = Task.CompletedTask;
+        dirty = () => editing ? changed : Form() != initial;
+        Closing += async (_, args) =>
         {
             if (submission.Pending)
             {
                 args.Cancel = true;
+            }
+            else if (!checking.IsCompleted)
+            {
+                var deferral = args.GetDeferral();
+                try { await checking; }
+                finally { deferral.Complete(); }
             }
         };
 
@@ -320,7 +329,39 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             {
                 return;
             }
+            IsPrimaryButtonEnabled = false;
+            checking = ReviewAsync(++revision);
+        }
+
+        async Task ReviewAsync(int version)
+        {
             var form = Form();
+            try
+            {
+                if (submission.NeedsReview(form))
+                {
+                    await Task.Delay(75);
+                    if (version != revision)
+                    {
+                        return;
+                    }
+                }
+                form = await submission.CheckAsync(form, reviewForm);
+            }
+            catch (Exception error) when (CoreCompat.Caught(error))
+            {
+                if (version == revision)
+                {
+                    changed = form != initial;
+                    MeshDialogs.Say(bar, MeshText.Failure(strings, CoreCompat.Incompatible(error) ? "unsupported" : "other"));
+                }
+                return;
+            }
+            if (version != revision || submission.Pending)
+            {
+                return;
+            }
+            changed = form.Review?.Changed == true;
             IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
             if (editing && problem is { } issue)
             {
@@ -346,16 +387,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             this,
             bar,
             strings,
-            () =>
-            {
-                var form = Form();
-                if (form.Validate(out var line, keepSecret: editing) is { } problem)
-                {
-                    return MeshNetworkForm.Text(strings, problem, line);
-                }
-                return !editing && taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
-            },
-            () => submission.SendAsync(Form(), checkPeers, submit, Busy));
+            () => !editing && taken.Contains(Form().TrimmedName) ? strings["mesh.add.taken"] : null,
+            () => submission.SendAsync(Form(), reviewForm, submit, Busy));
     }
 }
 

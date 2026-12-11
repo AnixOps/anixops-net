@@ -55,14 +55,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
             Listen = MeshJson.Member(answer, "listen") is { ValueKind: JsonValueKind.String } port ? port.GetString() : null,
         };
 
-    public bool EditChanged(MeshNetworkForm initial)
-    {
-        var port = Listen?.Trim();
-        return Secret.Length != 0 || Standard != initial.Standard || Address.Trim() != initial.Address.Trim()
-            || (!string.IsNullOrEmpty(port) && (!Port(port, out var current)
-                || !Port(initial.Listen?.Trim() ?? "", out var saved) || current != saved))
-            || !PeerLines.Select(ReadPeer).SequenceEqual(initial.PeerLines.Select(ReadPeer));
-    }
+    public MeshFormReview? Review { get; init; }
 
     /// <summary>The line that is wrong, for <see cref="MeshFormProblem.Peer"/>.</summary>
     public string? ProblemLine
@@ -92,16 +85,28 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         {
             return MeshFormProblem.Secret;
         }
-        var lines = PeerLines.ToList();
-        if (lines.Count == 0)
+        if (Review is { } review)
         {
-            return MeshFormProblem.Peers;
-        }
-        foreach (var candidate in lines)
-        {
-            if (ReadPeer(candidate) is null)
+            line = review.InvalidPeer;
+            if (line is not null)
             {
-                line = candidate;
+                return MeshFormProblem.Peer;
+            }
+            if (review.Peers.ValueKind != JsonValueKind.Array || review.Peers.GetArrayLength() == 0)
+            {
+                return MeshFormProblem.Peers;
+            }
+        }
+        else
+        {
+            var lines = PeerLines.ToList();
+            if (lines.Count == 0)
+            {
+                return MeshFormProblem.Peers;
+            }
+            line = lines.FirstOrDefault(candidate => ReadPeer(candidate) is null);
+            if (line is not null)
+            {
                 return MeshFormProblem.Peer;
             }
         }
@@ -161,8 +166,12 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         return JsonSerializer.SerializeToElement(config);
     }
 
-    internal JsonArray PeerArray()
+    private JsonArray PeerArray()
     {
+        if (Review is { } review)
+        {
+            return JsonNode.Parse(review.Peers.GetRawText())!.AsArray();
+        }
         var peers = new JsonArray();
         foreach (var line in PeerLines)
         {
@@ -204,14 +213,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
                     return null;
                 }
             }
-            // 与共享层一致，保留作用域原文，不将接口名解析成本机编号。
-            var parts = host.Split('%');
-            if (parts.Length > 2 || (parts.Length == 2 &&
-                (!parts[1].All(char.IsAsciiDigit) || !uint.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out _))))
-            {
-                return null;
-            }
-            if (!IPAddress.TryParse(parts[0], out var v6) || v6.AddressFamily != AddressFamily.InterNetworkV6)
+            if (host.Contains('%') || !IPAddress.TryParse(host, out var v6) || v6.AddressFamily != AddressFamily.InterNetworkV6)
             {
                 return null;
             }
@@ -305,24 +307,45 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
     }
 }
 
+/// <summary>共享层对本次输入的判断。端口仅在需要提交时有值。</summary>
+public sealed record MeshFormReview(bool Changed, string? Listen, JsonElement Peers, string? InvalidPeer)
+{
+    public static MeshFormReview Read(JsonElement value) =>
+        value.ValueKind != JsonValueKind.Object ? new(false, null, default, null) : new(
+            value.GetProperty("changed").GetBoolean(), value.GetProperty("listen").GetString(),
+            value.GetProperty("peers"), value.GetProperty("invalidPeer").GetString());
+}
+
 /// <summary>一次提交包括对端校验和保存。收到结果前不接受重复提交或关闭。</summary>
 public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
 {
     public bool Pending { get; private set; }
+
+    public bool NeedsReview(MeshNetworkForm form) => initial is not null || form.Peers.Contains('%');
+
+    public async Task<MeshNetworkForm> CheckAsync(MeshNetworkForm form, Func<JsonElement, Task<JsonElement>> check)
+    {
+        if (!NeedsReview(form))
+        {
+            return form;
+        }
+        var answer = await check(MeshControl.Review(initial, form));
+        return form with { Review = MeshFormReview.Read(answer) };
+    }
 
     public bool CanSubmit(MeshNetworkForm form) => CanSubmit(form, out _, out _);
 
     public bool CanSubmit(MeshNetworkForm form, out MeshFormProblem? problem, out string? line)
     {
         problem = form.Validate(out line, keepSecret: initial is not null);
-        return !Pending && problem is null && (initial is null || form.EditChanged(initial));
+        return !Pending && problem is null && (initial is null || form.Review?.Changed == true);
     }
 
     public async Task<string?> SendAsync(
-        MeshNetworkForm form, Func<JsonElement, Task<JsonElement>> checkPeers,
+        MeshNetworkForm form, Func<JsonElement, Task<JsonElement>> check,
         Func<MeshNetworkForm, Task<string?>> submit, Action<bool> busy)
     {
-        if (!CanSubmit(form))
+        if (Pending)
         {
             return "invalid_argument";
         }
@@ -330,16 +353,13 @@ public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
         try
         {
             busy(true);
-            if (form.Peers.Contains('%'))
+            var reviewed = await CheckAsync(form, check);
+            if (reviewed.Validate(out _, keepSecret: initial is not null) is not null
+                || (initial is not null && reviewed.Review?.Changed != true))
             {
-                var answer = await checkPeers(MeshControl.PeerLines(form));
-                if (answer.ValueKind != JsonValueKind.String || answer.GetString() is not { Length: > 0 } lines)
-                {
-                    return MeshStatus.RefusalCode(answer) ?? "invalid_argument";
-                }
-                form = form with { Peers = lines };
+                return "invalid_argument";
             }
-            return await submit(form);
+            return await submit(reviewed);
         }
         catch (Exception error) when (CoreCompat.Caught(error))
         {

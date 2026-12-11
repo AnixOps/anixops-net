@@ -150,7 +150,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2344
+baseline = 2271
 owner = "kalijerry"
 deadline = "1.4.0"
 

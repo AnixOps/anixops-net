@@ -391,7 +391,9 @@ public sealed class MeshTests
         listen.SetValue("11011");
         app.WaitUntil(() => save.Current.IsEnabled, "changing only the listen port did not enable Save");
 
-        peers.SetValue("udp://[2001:db8::1%invalid]:11010");
+        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
+        peers.SetValue(invalidPeer);
+        app.WaitForName("Mesh.Edit.Error", strings.Format("mesh.add.problem_peer", invalidPeer));
         app.WaitUntil(() => !save.Current.IsEnabled, "an invalid IPv6 scope did not disable Save");
         const string scopedPeer = "udp://[2001:db8::1%3]:11010";
         peers.SetValue(scopedPeer);

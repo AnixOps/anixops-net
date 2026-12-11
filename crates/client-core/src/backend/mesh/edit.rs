@@ -374,6 +374,41 @@ mod tests {
     }
 
     #[test]
+    fn editing_an_address_preserves_another_clients_new_port() {
+        let (dir, status, _) = setup("concurrent-port");
+        let mut networks = load(&dir).unwrap();
+        let node = &mut networks[0].config["node"];
+        node["listen"] = json!([
+            {"transport": "udp", "port": 11010}, {"transport": "tcp", "port": 11010}
+        ]);
+        store(&dir, &networks).unwrap();
+        let initial = form(&dir, &status, "orchard").unwrap();
+        let mut current = initial.clone();
+        current["address"] = json!("192.0.2.6/24");
+        let review = mesh_form::review(&json!({"initial":initial,"current":current}));
+        assert!(review["listen"].is_null());
+        let edit: Edit = serde_json::from_value(json!({
+            "network":"orchard","address":current["address"],"peers":current["peers"],
+            "standard":current["standard"],"secret":""
+        }))
+        .unwrap();
+        for listener in networks[0].config["node"]["listen"].as_array_mut().unwrap() {
+            listener["port"] = json!(11011);
+        }
+        store(&dir, &networks).unwrap();
+        let expected = &networks[0].config["node"]["listen"];
+        let result = save(&dir, &status, edit, |request| {
+            assert_eq!(&request["config"]["node"]["listen"], expected);
+            Some(json!({"ok": true}))
+        });
+        assert_eq!(result.unwrap()["ok"], true);
+        let saved = load(&dir).unwrap();
+        assert_eq!(&saved[0].config["node"]["listen"], expected);
+        assert_eq!(saved[0].config["node"]["address"], current["address"]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn clearing_the_port_alone_does_not_replace_or_reconnect() {
         let (dir, status, _) = setup("unchanged");
         let mut networks = load(&dir).unwrap();
