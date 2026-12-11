@@ -327,7 +327,7 @@ impl Backend {
         let answer = mesh::edit::save(self.store.dir(), &status, edit, |request| {
             self.mesh_request(request)
         })?;
-        if answer["ok"] == true {
+        if answer["ok"] == true && answer["unchanged"] != true {
             self.mesh_refusals().remove(&name);
             self.mesh_networks_changed();
         } else if answer["error"]["code"] == mesh::edit::OWNER_CONFLICT {

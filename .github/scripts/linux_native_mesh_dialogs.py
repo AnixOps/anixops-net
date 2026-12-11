@@ -33,6 +33,11 @@ def check_edit_network(start, showing, press, walk, until, text, buttons):
     save = until("Save in the editor", lambda: showing(app, text("action.save"), buttons))
     if save.get_state_set().contains(Atspi.StateType.SENSITIVE):
         raise RuntimeError("an unchanged form must not reconnect the network")
+    if not editor.set_text_contents(""):
+        raise RuntimeError("the listening port field could not be cleared")
+    until("the cleared listening port", lambda: port(node) == "")
+    if save.get_state_set().contains(Atspi.StateType.SENSITIVE):
+        raise RuntimeError("clearing the saved port alone must not enable Save")
     if not editor.set_text_contents("11011"):
         raise RuntimeError("the listening port field did not take the new value")
 

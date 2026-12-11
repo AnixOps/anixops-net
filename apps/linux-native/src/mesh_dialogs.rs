@@ -90,6 +90,7 @@ struct Frame {
     body: Option<gtk::Box>,
     errors: adw::PreferencesGroup,
     error: gtk::Label,
+    close: gtk::Button,
     primary: Option<gtk::Button>,
     spinner: gtk::Spinner,
 }
@@ -185,7 +186,14 @@ impl Frame {
         }
         // Closing is asked about: the dialog does not close by itself, whatever closes it asks first.
         dialog.set_can_close(false);
+        let cancel_button = close.downgrade();
         dialog.connect_close_attempt(move |dialog| {
+            if cancel_button
+                .upgrade()
+                .is_some_and(|button| !button.is_sensitive())
+            {
+                return;
+            }
             if dirty.as_ref().is_some_and(|dirty| dirty()) {
                 discard(language, dialog);
             } else {
@@ -204,6 +212,7 @@ impl Frame {
             body,
             errors,
             error,
+            close,
             primary,
             spinner,
         }
@@ -230,6 +239,7 @@ impl Frame {
         self.busy(true);
         let editing = matches!(&change, Change::Edit(_));
         if editing {
+            self.close.set_sensitive(false);
             self.page.set_sensitive(false);
         }
         let frame = self.clone();
@@ -239,6 +249,7 @@ impl Frame {
                 frame.busy(false);
                 if editing {
                     frame.page.set_sensitive(true);
+                    frame.close.set_sensitive(true);
                 }
                 match code {
                     None => frame.dialog.force_close(),
@@ -789,7 +800,14 @@ pub fn network(
     let initial = form();
     let dirty: Rc<dyn Fn() -> bool> = {
         let form = form.clone();
-        Rc::new(move || form() != initial)
+        Rc::new(move || {
+            let current = form();
+            if editing {
+                current.edit_changed(&initial)
+            } else {
+                current != initial
+            }
+        })
     };
     let (id, title, action, height) = if editing {
         ("mesh-edit", "mesh.network.edit", "action.save", 820)
@@ -809,6 +827,7 @@ pub fn network(
     if let Some(button) = &frame.primary {
         let refresh: Rc<dyn Fn()> = Rc::new({
             let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
+            let dirty = dirty.clone();
             move || {
                 let problem = form().problem_for(editing);
                 button.set_sensitive(
@@ -854,6 +873,9 @@ pub fn network(
                     return;
                 }
                 if editing {
+                    if !dirty() || frame.spinner.is_visible() {
+                        return;
+                    }
                     return frame.send(words, &submit, Change::Edit(form));
                 }
                 if taken.iter().any(|known| known == form.trimmed_name()) {
@@ -1336,4 +1358,52 @@ pub fn remove(
         }
     });
     question
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_edit_blocks_close_and_refusal_restores_the_dialog() {
+        adw::init().unwrap();
+        let words = Words(Language::English);
+        let checked = Rc::new(Cell::new(false));
+        let frame = Frame::new(
+            words.0,
+            "mesh-edit",
+            &words.get("mesh.network.edit"),
+            Some(&words.get("action.save")),
+            &words.get("action.cancel"),
+            820,
+            Some(Rc::new({
+                let checked = checked.clone();
+                move || {
+                    checked.set(true);
+                    false
+                }
+            })),
+        );
+        let pending = Rc::new(RefCell::new(None));
+        let submit: Submit = Rc::new({
+            let pending = pending.clone();
+            move |_, done| *pending.borrow_mut() = Some(done)
+        });
+        let answer = mesh::demo::answer("mesh_network_form");
+        let (mut form, _) = NetworkForm::prefill(&answer, "office").unwrap();
+        form.listen = "11011".into();
+        frame.send(words, &submit, Change::Edit(form));
+        assert!(!frame.close.is_sensitive());
+        frame.dialog.emit_by_name::<()>("close-attempt", &[]);
+        assert!(!checked.get());
+        let done = pending.borrow_mut().take().unwrap();
+        done(Some("demo_change".into()));
+        assert!(frame.close.is_sensitive());
+        assert!(frame.page.is_sensitive());
+        assert!(frame.errors.property::<bool>("visible"));
+        assert_eq!(
+            frame.error.label().as_str(),
+            words.get("mesh.failure.demo_change")
+        );
+    }
 }

@@ -2536,7 +2536,7 @@ fn handler(name: &str) -> Option<Handler> {
         },
         "edit_mesh_network" => |client, args| {
             let answer = client.backend().edit_mesh_network(parse(args)?)?;
-            if answer["ok"] == true {
+            if answer["ok"] == true && answer["unchanged"] != true {
                 client.settle_mesh(true);
             }
             Ok(answer)

@@ -170,7 +170,11 @@ impl Edit {
         }
         config["node"]["address"] = json!(mesh_form::address(&self.address)?);
         update_listen(&mut config["node"], &self.listen)?;
-        config["peers"] = mesh_form::peers(&self.peers)?;
+        let peers = mesh_form::peers(&self.peers)?;
+        // 预填会补全默认协议和端口，不应仅因这些默认值重写原记录。
+        if mesh_form::peer_lines(&config["peers"]) != mesh_form::peer_lines(&peers) {
+            config["peers"] = peers;
+        }
         Some(config)
     }
 }
@@ -188,9 +192,14 @@ pub(crate) fn save(
         Err(answer) => return Ok(answer),
     };
     let entry = &mut networks[index];
+    let keep_secret = edit.secret.is_empty();
     let Some(config) = edit.merge(entry.config.clone()) else {
         return Ok(refused("invalid_argument"));
     };
+    // 输入新密钥时不通过应答透露它是否与原值相同。
+    if keep_secret && config == entry.config {
+        return Ok(json!({"ok": true, "unchanged": true}));
+    }
     let config = with_private_key(config, None)?;
     let config = with_instance_id(config, &instance_id(dir)?);
     let previous = std::mem::replace(&mut entry.config, config);
@@ -362,6 +371,24 @@ mod tests {
             assert_eq!(update_listen(&mut node, "443"), None);
             assert_eq!(node, original);
         }
+    }
+
+    #[test]
+    fn clearing_the_port_alone_does_not_replace_or_reconnect() {
+        let (dir, status, _) = setup("unchanged");
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["node"]["listen"] = json!([
+            {"transport": "udp", "port": 11011}, {"transport": "tcp", "port": 11011}
+        ]);
+        store(&dir, &networks).unwrap();
+        let mut edit = draft();
+        edit.address = "192.0.2.5/24".into();
+        edit.peers = "tcp://198.51.100.1:11010".into();
+        edit.standard = false;
+        let answer = save(&dir, &status, edit, |_| panic!("unexpected replacement")).unwrap();
+        assert_eq!(answer, json!({"ok": true, "unchanged": true}));
+        assert!(load(&dir).unwrap()[0].config == networks[0].config);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

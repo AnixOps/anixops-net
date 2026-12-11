@@ -2187,7 +2187,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo clippy --locked -p anixops-net-native --features gui --all-targets -- -D warnings
-          cargo test --locked -p anixops-net-native --features gui
+          xvfb-run -a dbus-run-session -- cargo test --locked -p anixops-net-native --features gui
           cargo build --locked -p anixops-net-native --features gui --release
           test -x target/release/anixops-net
 

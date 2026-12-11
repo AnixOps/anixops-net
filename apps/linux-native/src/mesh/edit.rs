@@ -1,6 +1,6 @@
 //! 组网编辑命令与原生表单之间的转换。
 use super::*;
-use crate::mesh_own::{NetworkForm, Request};
+use crate::mesh_own::{read_peer, NetworkForm, Request};
 
 impl Forms {
     pub fn can_edit(&self) -> bool {
@@ -34,6 +34,20 @@ impl NetworkForm {
         Some((form, listen.is_some()))
     }
 
+    /// 按保存时的含义比较。端口留空保留原值，其他无效输入仍需在关闭时提醒。
+    pub fn edit_changed(&self, initial: &Self) -> bool {
+        self.secret != initial.secret
+            || self.standard != initial.standard
+            || self.address.trim() != initial.address.trim()
+            || (!self.listen.trim().is_empty()
+                && (self.listen_port().is_none() || self.listen_port() != initial.listen_port()))
+            || !self
+                .peer_lines()
+                .into_iter()
+                .map(read_peer)
+                .eq(initial.peer_lines().into_iter().map(read_peer))
+    }
+
     pub fn edit_request(&self, forms: &Forms) -> Result<Request, &'static str> {
         if self.name != forms.network_id || !forms.can_edit() {
             return Err("not_allowed");
@@ -64,6 +78,39 @@ mod tests {
     fn editable() -> Forms {
         let status = Status::read(&demo::status(Language::English, Some("edit")));
         Forms::new(&status, None, None).unwrap()
+    }
+
+    #[test]
+    fn scoped_ipv6_peers_round_trip_with_numeric_scopes_only() {
+        let mut answer = demo::answer("mesh_network_form");
+        answer["peers"] = json!("udp://[2001:db8::1%0007]:443");
+        let (form, _) = NetworkForm::prefill(&answer, "office").unwrap();
+        assert_eq!(
+            form.edit_request(&editable()).unwrap().args["peers"],
+            answer["peers"]
+        );
+        assert_eq!(read_peer(&form.peers).unwrap().server, "2001:db8::1%0007");
+        for scope in ["", "+1", "eth0", "4294967296", "3%4"] {
+            assert!(read_peer(&format!("[2001:db8::1%{scope}]")).is_none());
+        }
+    }
+
+    #[test]
+    fn clearing_a_saved_port_is_not_an_edit() {
+        let (initial, _) =
+            NetworkForm::prefill(&demo::answer("mesh_network_form"), "office").unwrap();
+        let mut form = initial.clone();
+        for port in ["", "  ", " 011010 "] {
+            form.listen = port.into();
+            assert!(!form.edit_changed(&initial));
+        }
+        form.listen = "11011".into();
+        assert!(form.edit_changed(&initial));
+        form.listen.clear();
+        form.address = "192.0.2.6/24".into();
+        assert!(form.edit_changed(&initial));
+        let request = form.edit_request(&editable()).unwrap();
+        assert!(request.args.get("listen").is_none());
     }
 
     #[test]

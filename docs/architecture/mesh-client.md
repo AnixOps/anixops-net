@@ -390,7 +390,7 @@
 |---|---|---|
 | `mesh_networks` | 无 | `[{name, joined, security, peers, address?}]` |
 | `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard, listen}`（`listen` 为共用端口的十进制字符串，未指定时为空串，不可编辑时为 `null`），对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
-| `edit_mesh_network` | `network`（原名）、`peers`（多行文本）、`address`、`standard`（布尔）、`secret`（空串保留）、可选的 `listen`（端口字符串，省略或留空保留原设置） | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态 |
+| `edit_mesh_network` | `network`（原名）、`peers`（多行文本）、`address`、`standard`（布尔）、`secret`（空串保留）、可选的 `listen`（端口字符串，省略或留空保留原设置） | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态。保留密钥且配置无实际变化时返回 `{"ok":true,"unchanged":true}`，不重写记录或触发重连 |
 | `save_mesh_network` | `config`（含密钥） | 引擎的回答；引擎未运行时 `{"ok":true}` |
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
 | `remove_mesh_network` | `network` | 同上 |

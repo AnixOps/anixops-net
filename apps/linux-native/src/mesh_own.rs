@@ -635,7 +635,7 @@ impl NetworkForm {
         self.name.trim()
     }
 
-    fn peer_lines(&self) -> Vec<&str> {
+    pub(crate) fn peer_lines(&self) -> Vec<&str> {
         self.peers
             .split(['\r', '\n'])
             .map(str::trim)
@@ -748,21 +748,13 @@ fn read_port(text: &str) -> Option<u16> {
     text.parse::<u16>().ok().filter(|port| *port != 0)
 }
 
-/// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
+/// IPv6 对端用方括号包围，可带十进制作用域编号。保留原始编号供保存使用。
 pub fn read_peer(line: &str) -> Option<Peer> {
-    let mut rest = line.trim();
-    let mut transport = "tcp";
-    for scheme in ["tcp", "udp"] {
-        let prefix = format!("{scheme}://");
-        if rest
-            .get(..prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(&prefix))
-        {
-            transport = scheme;
-            rest = &rest[prefix.len()..];
-            break;
-        }
-    }
+    let line = line.trim();
+    let (scheme, rest) = line.split_once("://").unwrap_or(("tcp", line));
+    let transport = ["tcp", "udp"]
+        .into_iter()
+        .find(|candidate| scheme.eq_ignore_ascii_case(candidate))?;
     let host;
     let mut port = NetworkForm::DEFAULT_PORT;
     if let Some(inside) = rest.strip_prefix('[') {
@@ -772,7 +764,15 @@ pub fn read_peer(line: &str) -> Option<Peer> {
         if !after.is_empty() {
             port = read_port(after.strip_prefix(':')?)?;
         }
-        Ipv6Addr::from_str(host).ok()?;
+        let address = match host.split_once('%') {
+            Some((address, scope)) if scope.bytes().all(|byte| byte.is_ascii_digit()) => {
+                scope.parse::<u32>().ok()?;
+                address
+            }
+            Some(_) => return None,
+            None => host,
+        };
+        Ipv6Addr::from_str(address).ok()?;
     } else {
         let parts: Vec<&str> = rest.split(':').collect();
         if parts.len() > 2 || parts[0].is_empty() {
