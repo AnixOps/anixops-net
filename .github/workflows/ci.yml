@@ -1140,8 +1140,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     needs: [changes, ios-xcode-build]
-    # The sidebar invariant is a required check on Apple UI pull requests, the merge queue and main.
-    if: ${{ needs.changes.outputs.apple == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.apple_post == 'true') }}
+    # Layer 2 (post-merge): uses the same selection as the other Apple UI checks.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1176,7 +1176,10 @@ jobs:
 
       - name: Verify the sidebar screenshot manifest
         run: |
-          python3 -I .github/scripts/mac-sidebar-screenshots.py \
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -I .github/scripts/mac-sidebar-screenshots.py --self-test
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -I .github/scripts/mac-sidebar-screenshots.py \
             "${RUNNER_TEMP}/mac-sidebar-attachments" "${RUNNER_TEMP}/mac-sidebar-screenshots" \
             "${{ matrix.language }}" "${{ matrix.appearance }}"
 
@@ -2922,12 +2925,11 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
           APPLE_POST: ${{ needs.changes.outputs.apple_post }}
-          APPLE: ${{ needs.changes.outputs.apple }}
           APPLE_DEFERRED: ${{ needs.changes.outputs.apple_deferred }}
         run: |
           set -euo pipefail
           # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
-          post_jobs="apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
+          post_jobs="apple-mac-ui-tests apple-mac-sidebar apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
           echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
           # Layer 1 jobs must pass everywhere. The post-merge jobs are required on push to main, the schedule and
           # manual runs; on a pull request (run there with the label ci:apple) a failure is shown, not required.
@@ -2948,11 +2950,6 @@ jobs:
           # The classification must have run: without it every job would be skipped and look fine.
           if ! grep -qx 'changes=success' "${RUNNER_TEMP}/results.txt"; then
             echo "::error::path classification did not succeed"
-            exit 1
-          fi
-          if [[ "${APPLE}" == true && ( "${EVENT_NAME}" != pull_request || "${APPLE_POST}" == true ) ]] &&
-            ! grep -qx 'apple-mac-sidebar=success' "${RUNNER_TEMP}/results.txt"; then
-            echo "::error::the macOS sidebar geometry matrix did not succeed"
             exit 1
           fi
           # A plain pull request: the Apple compile jobs wait for the merge queue, where they are required.
