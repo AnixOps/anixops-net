@@ -12,7 +12,7 @@
 [iOS App Review Manual Confirmation Source Contract](ios-app-review-manual-confirmation-source-contract.md)、
 [iOS TestFlight App Store Connect Upload Workflow Source Contract](ios-testflight-app-store-connect-upload-workflow-source-contract.md)、
 [iOS Platform Risk Assessment](ios-platform-risk-assessment.md) 和
-[Control Runtime Orchestration Design](control-runtime-orchestration.md)，用于约束
+[Control Runtime Orchestration Design](https://github.com/AnixOps/networkcore_anixops/blob/main/docs/architecture/control-runtime-orchestration.md)，用于约束
 iOS platform adapter 如何把 Apple 平台事实映射为领域层可消费的能力状态。
 
 当前状态：首个纯 Rust `crates/platform-ios` 映射骨架已落地。仓库仍尚未包含 Swift package、
