@@ -2,7 +2,7 @@
 
 本文件定义 iOS 客户端接入 Network Extension 前必须稳定存在的设计边界。它承接
 [iOS Platform Risk Assessment](ios-platform-risk-assessment.md)、
-[Control Runtime Orchestration Design](control-runtime-orchestration.md) 和
+[Control Runtime Orchestration Design](https://github.com/AnixOps/networkcore_anixops/blob/main/docs/architecture/control-runtime-orchestration.md) 和
 [Release Strategy](../release-strategy.md)，用于约束后续 Swift、Xcode project、
 Rust 嵌入式内核和发布 workflow 的形态。
 
