@@ -381,7 +381,7 @@ pub(super) fn saved_mesh_network(backend: &Backend, name: &str) {
     let config = serde_json::json!({
         "config_version": 1,
         "network": { "name": name, "secret": "s", "kind": "managed", "secure_mode": true },
-        "node": { "role": "access" },
+        "node": { "role": "access", "address": "192.0.2.5/24" },
         "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
     });
     mesh::save_network(backend.store.dir(), config, |_| None).unwrap();
@@ -536,7 +536,7 @@ fn settings_must_come_from_the_current_preparation() {
     let old = backend.prepare_staged_join().unwrap().unwrap();
     let prepared = old.plan(&[], &[], &[]).unwrap();
     let mut saved = mesh::load(backend.store.dir()).unwrap();
-    saved[0].config["node"]["address"] = serde_json::json!("192.0.2.7");
+    saved[0].config["node"]["address"] = serde_json::json!("192.0.2.7/24");
     mesh::store(backend.store.dir(), &saved).unwrap();
     let replaced = backend.prepare_staged_join().unwrap().unwrap();
     let current = backend.prepare_staged_join().unwrap().unwrap();
@@ -549,8 +549,11 @@ fn settings_must_come_from_the_current_preparation() {
     pending.cancel();
     let before_restart = backend.prepare_staged_join().unwrap().unwrap();
     backend.engine.stop();
-    backend.connect().unwrap();
+    // 文档网段只用于暂存快照，不能作为内核的组网接口地址。
+    let envelope = engine::direct_envelope();
+    backend.engine.start(&envelope, "direct", 0).unwrap();
     let new = backend.prepare_staged_join().unwrap().unwrap();
+    assert!(new.network() == before_restart.network());
     let pending = backend.pending_mesh_join("orchard");
     let stale = before_restart.plan(&[], &[], &[]).unwrap();
     assert!(pending.begin(stale, now).is_none());

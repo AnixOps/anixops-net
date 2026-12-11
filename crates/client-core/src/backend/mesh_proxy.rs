@@ -1393,17 +1393,20 @@ mod tests {
     fn stop_and_restart_revoke_receipts_and_restore_only_saved_intent() {
         let (mut backend, dir) = proxy("restart-join");
         saved_mesh_network(&backend, "orchard");
+        let saved = backend.load_staged_join().unwrap().unwrap();
         let before_stop = attempt(&mut backend, "orchard");
         backend.engine.stop();
         stale(&mut backend, "orchard", &before_stop);
-        backend.connect().unwrap();
-        saved_mesh_network(&backend, "orchard");
-        let before_restart = attempt(&mut backend, "orchard");
+        // 两次启动均只加载代理配置，组网候选须从原保存记录恢复。
         let envelope = crate::backend::engine::direct_envelope();
+        backend.engine.start(&envelope, "direct", 0).unwrap();
+        assert!(backend.load_staged_join().unwrap().unwrap() == saved);
+        let before_restart = attempt(&mut backend, "orchard");
         backend.engine.start(&envelope, "direct", 0).unwrap();
         assert!(before_restart.generation.upgrade().is_none());
         let staged = backend.load_staged_join().unwrap().unwrap();
         assert_eq!(staged.name, "orchard");
+        assert!(staged == saved);
         let fresh = attempt(&mut backend, "orchard");
         stale(&mut backend, "orchard", &before_restart);
         let pending = backend.pending_mesh_join("orchard");

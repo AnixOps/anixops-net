@@ -947,6 +947,7 @@ public enum MeshView {
                 "peer_not_native": ("mesh.notice.peer_not_native", nil),
                 // `detail` (`empty`, `self_missing`) is for the log, not the page.
                 "native_keys_pending": ("mesh.notice.native_keys_pending", nil),
+                "paused_local_proxy": ("mesh.notice.paused_local_proxy", nil),
                 // Put in by the client while no engine answers: the saved network has no `node.address`, or the engine
                 // refused the configuration at start.
                 "address_missing": ("mesh.notice.address_missing", "network_settings"),
