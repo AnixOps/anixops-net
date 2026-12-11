@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Windows.Automation;
 using AnixOps.Net.Presentation;
@@ -133,8 +135,29 @@ public sealed class MeshTests
         app.Select("Mesh.View.Paths");
         app.Find("Mesh.Paths.Policy");
         app.Find("Mesh.Paths.Link.0");
-        app.Find("Mesh.Paths.Custom.p-1");
-        app.Screenshot($"mesh-paths-{theme}-{language}");
+        var rows = Enumerable.Range(1, 4).Select(id => app.Find($"Mesh.Paths.Custom.p-{id}")).ToArray();
+        var viewport = app.Find("Mesh.ListScroll");
+        if (viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) &&
+            pattern is ScrollPattern scroll && scroll.Current.VerticallyScrollable)
+        {
+            scroll.SetScrollPercent(ScrollPattern.NoScroll, 100);
+        }
+        app.WaitUntil(() => rows.All(row => !row.Current.IsOffscreen &&
+            viewport.Current.BoundingRectangle.Contains(row.Current.BoundingRectangle)), "all four custom paths in view");
+        if (app.Screenshot($"mesh-paths-{theme}-{language}") is { } picture)
+        {
+            var strings = Strings.For(language);
+            using var layout = JsonDocument.Parse(File.ReadAllBytes(Path.ChangeExtension(picture, ".layout.json")));
+            var labels = layout.RootElement.GetProperty("nodes").EnumerateArray()
+                .Where(node => node.GetProperty("role").GetString() == "text")
+                .Select(node => node.GetProperty("label").GetString()).ToHashSet();
+            Assert.Contains(strings["mesh.path.pending"], labels);
+            Assert.Contains(strings["mesh.mark.first_hop_only"], labels);
+            Assert.Contains(strings["mesh.mark.fallback"], labels);
+            Assert.Contains(strings["mesh.path.active"], labels);
+            Assert.Contains(strings.Format("mesh.path.no_forward", "fra-border"), labels);
+            Assert.Contains(strings["mesh.path.hop_limit"], labels);
+        }
     }
 
     [Theory]

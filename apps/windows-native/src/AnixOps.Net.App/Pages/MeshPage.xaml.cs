@@ -1791,12 +1791,7 @@ public sealed partial class MeshPage : Page
             AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
             AutomationProperties.SetName(line, path.Target);
             var target = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            var label = new TextBlock { Text = path.Target, Style = Look("MeshCell") };
-            if (path.Mono)
-            {
-                Monospaced(label);
-            }
-            target.Children.Add(label);
+            target.Children.Add(Plain(path.Target, "MeshCell", path.Mono));
             if (path.Detail is { } detail)
             {
                 target.Children.Add(new TextBlock { Text = detail, Style = Look("MeshNote") });
@@ -1807,7 +1802,11 @@ public sealed partial class MeshPage : Page
             state.HorizontalAlignment = HorizontalAlignment.Right;
             if (path.Problem is { } problem)
             {
-                state.Children.Add(new TextBlock { Text = problem, Style = Look("MeshNote") });
+                var note = Plain(problem, "MeshParagraphNote");
+                line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(note, 1);
+                Grid.SetColumnSpan(note, 3);
+                line.Children.Add(note);
             }
             line.Children.Add(At(state, 2));
             if (paths.CanEdit && !paths.ReadOnly)

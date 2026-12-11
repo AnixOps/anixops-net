@@ -956,7 +956,7 @@ public sealed class MeshTests
         Assert.False(plain.TryGetProperty("paths", out _));
         var demo = MeshDemo.Status(English, "paths");
         Assert.Equal(2, demo.GetProperty("links").GetArrayLength());
-        Assert.Equal(2, demo.GetProperty("paths").GetArrayLength());
+        Assert.Equal(4, demo.GetProperty("paths").GetArrayLength());
         Assert.True(MeshStatus.Read(demo).Available);
         // The other variants are still the ones of the Apple clients.
         Assert.Equal("pending", MeshDemo.Status(English, "pending").GetProperty("self").GetProperty("regionState").GetString());

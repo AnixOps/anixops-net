@@ -503,11 +503,14 @@ fn custom_row(
     paint(&problem, Tone::Warning);
     problem.set_visible(path.problem.is_some());
     let who = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    who.set_hexpand(true);
     who.append(&target);
     who.append(&detail);
-    who.append(&problem);
-    row.append(&who);
+    let description = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    description.set_hexpand(true);
+    description.set_valign(gtk::Align::Center);
+    description.append(&who);
+    description.append(&problem);
+    row.append(&description);
     let via = text_cell(&path.via, routes, VIA_CHARS, false);
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);

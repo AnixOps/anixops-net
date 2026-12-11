@@ -483,10 +483,10 @@ public sealed class MeshOwnTests
     public void TheCustomPathsAreReadWithTheirWaypoints()
     {
         var slots = MeshPathEditing.Current(PathsSnapshot());
-        Assert.Equal(2, slots.Count);
+        Assert.Equal(4, slots.Count);
         Assert.Equal("p-1", slots[0].Id);
         Assert.False(slots[0].Draft.IsMember);
-        Assert.Equal("192.168.20.0/24", slots[0].Draft.Target);
+        Assert.Equal("192.0.2.0/24", slots[0].Draft.Target);
         Assert.Equal(new[] { "m-3" }, slots[0].Draft.Via.ToArray());
         Assert.True(slots[1].Draft.IsMember);
         Assert.Equal("m-5", slots[1].Draft.Target);
@@ -499,23 +499,25 @@ public sealed class MeshOwnTests
     {
         var status = PathsSnapshot();
         var without = MeshPathEditing.Routing(status, remove: "p-1")!;
-        Assert.Single(without);
+        Assert.Equal(3, without.Count);
         Assert.Equal("10.144.144.6", without[0].GetProperty("to_peer").GetString());
         Assert.Equal(new[] { "10.144.144.1", "10.144.144.3" }, without[0].GetProperty("via").EnumerateArray().Select(item => item.GetString()).ToArray());
 
-        var added = MeshPathEditing.Routing(status, add: new MeshPathDraft(false, "172.16.0.0/16", ["m-2"]))!;
-        Assert.Equal(3, added.Count);
-        Assert.Equal("172.16.0.0/16", added[2].GetProperty("to_subnet").GetString());
+        var added = MeshPathEditing.Routing(status, add: new MeshPathDraft(false, "192.0.2.128/25", ["m-2"]))!;
+        Assert.Equal(5, added.Count);
+        Assert.Equal("192.0.2.128/25", added[4].GetProperty("to_subnet").GetString());
     }
 
     [Fact]
     public void APathToTheSameTargetReplacesTheOldOne()
     {
-        var replaced = MeshPathEditing.Routing(PathsSnapshot(), remove: "p-1", add: new MeshPathDraft(false, "192.168.20.0/24", ["m-1", "m-2"]))!;
-        Assert.Equal(2, replaced.Count);
-        var again = MeshPathEditing.Routing(PathsSnapshot(), add: new MeshPathDraft(false, "192.168.20.0/24", ["m-2"]))!;
-        Assert.Equal(2, again.Count);
-        Assert.Equal(new[] { "10.144.144.2" }, again[1].GetProperty("via").EnumerateArray().Select(item => item.GetString()).ToArray());
+        var replaced = MeshPathEditing.Routing(PathsSnapshot(), remove: "p-1", add: new MeshPathDraft(false, "192.0.2.0/24", ["m-1", "m-2"]))!;
+        Assert.Equal(4, replaced.Count);
+        var status = PathsSnapshot();
+        var gateway = status.GetProperty("members").EnumerateArray().Single(member => member.GetProperty("id").GetString() == "m-2");
+        var again = MeshPathEditing.Routing(status, add: new MeshPathDraft(false, "192.0.2.0/24", ["m-2"]))!;
+        Assert.Equal(4, again.Count);
+        Assert.Equal(gateway.GetProperty("address").GetString()!.Split('/')[0], Assert.Single(again[3].GetProperty("via").EnumerateArray()).GetString());
     }
 
     [Fact]

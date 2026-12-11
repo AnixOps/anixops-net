@@ -296,7 +296,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid x:Name="ListHost" Grid.Column="0">
-            <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" ViewChanged="OnListScrolled">
+            <ScrollViewer x:Name="ListScroll" AutomationProperties.AutomationId="Mesh.ListScroll" VerticalScrollBarVisibility="Auto" ViewChanged="OnListScrolled">
                 <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingXs}">
                     <!-- Said once a network was removed, by name (D8): made by the page. -->
                     <InfoBar
