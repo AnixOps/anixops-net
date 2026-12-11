@@ -158,6 +158,7 @@ pub(crate) fn form(dir: &Path, status: &Value, name: &str) -> Result<Value, Stri
         .map(|port| port.map(|port| port.to_string()).unwrap_or_default());
     Ok(json!({
         "name": name,
+        "fieldEdits": true,
         "peers": peers,
         "address": config["node"]["address"].as_str().unwrap_or_default(),
         "standard": standard(&config["network"]),
@@ -291,7 +292,7 @@ mod tests {
         let prefill = form(&dir, &status, "orchard").unwrap();
         assert_eq!(
             prefill,
-            json!({"name": "orchard", "address": "192.0.2.5/24",
+            json!({"name": "orchard", "fieldEdits": true, "address": "192.0.2.5/24",
                    "peers": "tcp://198.51.100.1:11010", "standard": false, "listen": null})
         );
         let mut sent = Vec::new();

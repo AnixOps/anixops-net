@@ -1007,7 +1007,7 @@ public static class MeshDemo
     public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit"];
 
     public static JsonElement EditForm { get; } = Parse(
-        """{"name":"office","peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
+        """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
 
     private static readonly Lazy<string> Base = new(Load);
 

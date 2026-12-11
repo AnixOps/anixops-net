@@ -101,7 +101,7 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
 pub fn answer(command: &str) -> Value {
     match command {
         "mesh_network_form" => json!({
-            "name": "office", "peers": "udp://192.0.2.10:11010",
+            "name": "office", "fieldEdits": true, "peers": "udp://192.0.2.10:11010",
             "address": "192.0.2.5/24", "listen": "11010", "standard": false
         }),
         _ => json!([]),

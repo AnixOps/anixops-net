@@ -20,20 +20,29 @@ impl Forms {
 
 impl NetworkForm {
     /// 只读取允许预填的字段。服务未给出端口字符串时隐藏该栏。
-    pub fn prefill(answer: &Value, target: &str) -> Option<(Self, bool)> {
-        if answer["name"].as_str()? != target {
-            return None;
+    pub fn prefill(answer: &Value, target: &str) -> Result<(Self, bool), &'static str> {
+        if answer["name"].as_str() != Some(target) {
+            return Err("invalid_argument");
+        }
+        if answer["fieldEdits"] != true {
+            return Err("edit_requires_update");
         }
         let listen = answer["listen"].as_str();
         let form = Self {
             name: target.to_owned(),
             secret: String::new(),
-            peers: answer["peers"].as_str()?.to_owned(),
-            address: answer["address"].as_str()?.to_owned(),
-            standard: Some(answer["standard"].as_bool()?),
+            peers: answer["peers"]
+                .as_str()
+                .ok_or("invalid_argument")?
+                .to_owned(),
+            address: answer["address"]
+                .as_str()
+                .ok_or("invalid_argument")?
+                .to_owned(),
+            standard: Some(answer["standard"].as_bool().ok_or("invalid_argument")?),
             listen: listen.unwrap_or_default().to_owned(),
         };
-        Some((form, listen.is_some()))
+        Ok((form, listen.is_some()))
     }
 
     pub(crate) fn review(&self, initial: Option<&Self>) -> Value {
@@ -200,6 +209,27 @@ mod tests {
     }
 
     #[test]
+    fn only_explicit_field_edit_support_opens_the_editor() {
+        let mut answer = demo::answer("mesh_network_form");
+        assert!(NetworkForm::prefill(&answer, "office").is_ok());
+        answer.as_object_mut().unwrap().remove("fieldEdits");
+        let refused = |answer: &Value| {
+            let code = NetworkForm::prefill(answer, "office").unwrap_err();
+            assert_eq!(code, "edit_requires_update");
+            let words = Words(Language::English);
+            assert_eq!(
+                failure(&words, Some(code)),
+                words.get("mesh.failure.edit_requires_update")
+            );
+        };
+        refused(&answer);
+        for flag in [json!(false), Value::Null, json!("true"), json!(1)] {
+            answer["fieldEdits"] = flag;
+            refused(&answer);
+        }
+    }
+
+    #[test]
     fn edits_require_the_same_editable_network_and_an_explicit_mode() {
         let mut forms = editable();
         let mut answer = demo::answer("mesh_network_form");
@@ -217,9 +247,9 @@ mod tests {
             .args
             .get("listen")
             .is_none());
-        assert!(NetworkForm::prefill(&answer, "other").is_none());
+        assert!(NetworkForm::prefill(&answer, "other").is_err());
         answer["standard"] = Value::Null;
-        assert!(NetworkForm::prefill(&answer, "office").is_none());
+        assert!(NetworkForm::prefill(&answer, "office").is_err());
         forms.network_id = "other".into();
         assert!(form.edit_request(&forms, &form).is_err());
         forms.network_id = "office".into();

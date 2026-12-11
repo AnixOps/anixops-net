@@ -199,7 +199,7 @@ public sealed partial class MeshPage
             {
                 return;
             }
-            if (MeshStatus.RefusalCode(answer) is { } problem)
+            if (MeshNetworkForm.EditRefusal(answer) is { } problem)
             {
                 refusal = problem;
                 Draw(force: true);

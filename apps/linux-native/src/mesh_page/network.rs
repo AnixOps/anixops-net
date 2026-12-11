@@ -101,8 +101,9 @@ impl Inner {
                 {
                     return page.say_refusal("not_allowed");
                 }
-                let Some(prefill) = NetworkForm::prefill(&outcome.answer, &target) else {
-                    return page.say_refusal("invalid_argument");
+                let prefill = match NetworkForm::prefill(&outcome.answer, &target) {
+                    Ok(prefill) => prefill,
+                    Err(code) => return page.say_refusal(code),
                 };
                 let dialog =
                     mesh_dialogs::network(page.language, vec![], Some(prefill), page.submit());

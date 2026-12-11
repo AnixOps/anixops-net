@@ -359,6 +359,34 @@ public sealed class MeshTests
     }
 
     [Fact]
+    public void AddingANetworkReportsAnInvalidPeerBeforeTheOtherFieldsAreFilled()
+    {
+        var strings = Strings.For("en");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", "en", "--theme", "light", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.Find("Mesh.Add.Dialog");
+        var join = app.Find("PrimaryButton");
+
+        const string firstPeer = "udp://192.0.2.10:11010";
+        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
+        var peerError = strings.Format("mesh.add.problem_peer", invalidPeer);
+        app.SetText("Mesh.Add.Peers", firstPeer + "\r\n" + invalidPeer);
+        app.WaitForName("Mesh.Add.Error", peerError);
+        Assert.False(join.Current.IsEnabled);
+
+        const string scopedPeer = "udp://[2001:db8::1%3]:11010";
+        app.SetText("Mesh.Add.Peers", firstPeer + "\r\n" + scopedPeer);
+        app.WaitUntil(() => app.Elements().All(element =>
+            element.Current.AutomationId != "Mesh.Add.Error" || element.Current.Name != peerError),
+            "the peer error stayed after the scope was corrected");
+        Assert.False(join.Current.IsEnabled);
+    }
+
+    [Fact]
     public void TheNetworkEditorPrefillsTheProfileAndAllowsAnEmptySecret()
     {
         var strings = Strings.For("zh");

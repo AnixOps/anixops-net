@@ -537,6 +537,7 @@
   "mesh.failure.demo": { "zh": "演示模式下无法加入或退出。", "zh-Hant": "示範模式下無法加入或退出。", "en": "Joining and leaving are not available in demo mode." },
   "mesh.failure.demo_change": { "zh": "演示模式下无法更改。请连接核心服务后再试。", "zh-Hant": "示範模式下無法變更。請連線核心服務後再試。", "en": "Changes are not available in demo mode. Connect to the core service and try again." },
   "mesh.failure.edit_not_saved": { "zh": "未能保存网络设置，已恢复原设置。", "zh-Hant": "未能儲存網路設定，已還原原有設定。", "en": "The network settings could not be saved. The previous settings were restored." },
+  "mesh.failure.edit_requires_update": { "zh": "当前服务不支持按字段保存。请更新本机服务后再编辑网络。", "zh-Hant": "目前的服務不支援按欄位儲存。請更新本機服務後再編輯網路。", "en": "This service cannot save individual fields. Update the local service before editing the network." },
   "mesh.failure.edit_restore_failed": { "zh": "未能保存或恢复网络设置。重新启动组网后将使用原设置。", "zh-Hant": "未能儲存或還原網路設定。重新啟動組網後將使用原有設定。", "en": "The network settings could not be saved or restored. The previous settings will apply when the mesh network restarts." },
   "mesh.failure.edit_unencrypted": { "zh": "此网络未加密，无法在此表单中编辑。", "zh-Hant": "此網路未加密，無法在此表單中編輯。", "en": "This network is unencrypted and cannot be edited in this form." },
   "mesh.failure.engine_unavailable": { "zh": "操作未完成：组网引擎未运行。", "zh-Hant": "操作未完成：組網引擎未執行。", "en": "Operation not completed: the mesh engine is not running." },

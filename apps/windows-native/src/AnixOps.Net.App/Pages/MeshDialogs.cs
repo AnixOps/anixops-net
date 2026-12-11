@@ -366,14 +366,18 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             }
             changed = submission.IsDirty(form);
             IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
-            if (editing && problem is { } issue)
+            string? message = null;
+            if (!editing && form.Review?.InvalidPeer is { } invalidPeer)
             {
-                MeshDialogs.Say(bar, MeshNetworkForm.Text(strings, issue, line));
-                AutomationProperties.SetName(bar, bar.Message);
-                return;
+                message = MeshNetworkForm.Text(strings, MeshFormProblem.Peer, invalidPeer);
             }
-            var said = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing;
-            MeshDialogs.Say(bar, said ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
+            else if (problem is { } issue
+                && (editing || issue is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing))
+            {
+                message = MeshNetworkForm.Text(strings, issue, line);
+            }
+            MeshDialogs.Say(bar, message);
+            AutomationProperties.SetName(bar, bar.Message);
         }
         name.TextChanged += (_, _) => Refresh();
         secret.PasswordChanged += (_, _) => Refresh();

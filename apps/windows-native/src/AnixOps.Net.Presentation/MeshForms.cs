@@ -44,6 +44,11 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
     /// <summary>The first thing wrong with the form, or null when it can be saved.</summary>
     public MeshFormProblem? Problem => Validate(out _);
 
+    /// <summary>保留服务的拒绝原因。旧服务不能按字段保存时不打开编辑窗口。</summary>
+    public static string? EditRefusal(JsonElement answer) =>
+        MeshStatus.RefusalCode(answer) ??
+        (MeshJson.Member(answer, "fieldEdits") is { ValueKind: JsonValueKind.True } ? null : "edit_requires_update");
+
     public static MeshNetworkForm Prefill(JsonElement answer) => new(
         MeshJson.Text(answer, "name") ?? "",
         "",

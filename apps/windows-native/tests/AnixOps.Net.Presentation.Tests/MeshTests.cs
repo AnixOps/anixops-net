@@ -58,6 +58,24 @@ public sealed class MeshTests
         form with { Review = MeshFormReview.Read(ReviewAnswer(MeshControl.Review(MeshNetworkForm.Prefill(MeshDemo.EditForm), form))) };
 
     [Fact]
+    public void EditingRequiresExplicitFieldEditSupportAndPreservesRefusals()
+    {
+        Assert.Null(MeshNetworkForm.EditRefusal(MeshDemo.EditForm));
+        var answer = JsonNode.Parse(MeshDemo.EditForm.GetRawText())!.AsObject();
+        answer.Remove("fieldEdits");
+        var code = MeshNetworkForm.EditRefusal(MeshControl.Element(answer));
+        Assert.Equal("edit_requires_update", code);
+        Assert.Equal(Chinese["mesh.failure.edit_requires_update"], MeshText.Failure(Chinese, code));
+        foreach (var flag in new[] { "false", "null", "1", "\"true\"" })
+        {
+            answer["fieldEdits"] = JsonNode.Parse(flag);
+            Assert.Equal(code, MeshNetworkForm.EditRefusal(MeshControl.Element(answer)));
+        }
+        var refused = JsonSerializer.SerializeToElement(new { ok = false, error = new { code = "not_allowed" } });
+        Assert.Equal("not_allowed", MeshNetworkForm.EditRefusal(refused));
+    }
+
+    [Fact]
     public void EditingKeepsTheOriginalTargetAndSendsOnlyTheFormFields()
     {
         var lines = Assert.Single(Cases("view.mesh_peer_lines")).GetProperty("answer").GetString()!;
