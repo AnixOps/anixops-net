@@ -221,6 +221,10 @@ public struct MeshNetworkDraft: Equatable {
 
     /// The saved network (configuration without the secret); nil while `problem` is not nil.
     public func network() -> MeshNetwork? {
+        network(desktop: MeshListen.desktop)
+    }
+
+    func network(desktop: Bool) -> MeshNetwork? {
         guard problem == nil, let security else {
             return nil
         }
@@ -233,7 +237,8 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        let node: [String: Any] = ["role": "access", "address": address.trimmingCharacters(in: .whitespaces)]
+        var node: [String: Any] = ["address": address.trimmingCharacters(in: .whitespaces)]
+        if !desktop { node["role"] = "access" }
         let peers: [[String: Any]] = peerLines.compactMap(Self.peer).map { peer in
             ["server": peer.server, "port": Int(peer.port), "transport": peer.transport]
         }
@@ -243,7 +248,8 @@ public struct MeshNetworkDraft: Equatable {
         else {
             return nil
         }
-        return MeshNetwork(name: network["name"] as? String ?? "", config: text, joined: true)
+        let added = MeshNetwork(name: network["name"] as? String ?? "", config: text, joined: true)
+        return MeshListen.defaults([added], enabled: desktop).first
     }
 
     /// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
@@ -359,11 +365,16 @@ public enum MeshNetworkLibrary {
         guard let data = defaults.data(forKey: defaultsKey) else {
             return []
         }
-        return (try? JSONDecoder().decode([MeshNetwork].self, from: data)) ?? []
+        let saved = (try? JSONDecoder().decode([MeshNetwork].self, from: data)) ?? []
+        let migrated = MeshListen.defaults(saved)
+        if migrated != saved, let data = try? JSONEncoder().encode(migrated) {
+            defaults.set(data, forKey: defaultsKey)
+        }
+        return migrated
     }
 
     public static func store(_ networks: [MeshNetwork], _ defaults: UserDefaults = .standard) {
-        defaults.set(try? JSONEncoder().encode(networks), forKey: defaultsKey)
+        defaults.set(try? JSONEncoder().encode(MeshListen.defaults(networks)), forKey: defaultsKey)
     }
 
     /// Saves `network` with its secret, in place of a saved network of the same name. Only one network is joined
@@ -485,7 +496,7 @@ public enum MeshNetworkLibrary {
         guard let value, let networks = try? JSONDecoder().decode([MeshNetwork].self, from: value) else {
             return []
         }
-        return networks.filter(\.joined)
+        return MeshListen.defaults(networks.filter(\.joined))
     }
 
     /// The `routing.outbounds` entries of `networks`, each with the secret `secret` gives for its name and the

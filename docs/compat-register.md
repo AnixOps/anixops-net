@@ -22,6 +22,7 @@
 | `crates/desktop-mitm/src/mappings.rs`（`Stored::migrate`） | 旧版映射文件只有 `hosts`，读取时转成域名列表 | 待定 | 待定 | `mappings.rs` 注释 |
 | `crates/desktop-mitm/src/capture.rs`（`remove_legacy_open_dir`） | 早期版本把打开的响应体写到 `<temp>/anixops-net-bodies`，权限宽松；新版本在属于本用户时清空并删除 | 待定 | 待定 | `capture.rs` 注释 |
 | `crates/client-health/src/crash.rs`（导出诊断时再脱敏一次） | 旧版本写的崩溃报告可能未脱敏，导出时再脱敏一次 | 待定 | 待定 | `crash.rs` 注释 |
+| `apps/ios/Sources/NetworkCoreBridge/MeshListen.swift` | macOS 旧表单固定写入接入端角色，已加入的网络在没有显式监听时迁移为完整节点 | 所有支持的升级来源及可恢复的隧道配置均不再含旧表单写入的接入端配置 | 保留 | [默认监听](architecture/mesh-client.md#默认监听) |
 | `apps/ios/Sources/NetworkCoreBridge/MeshKeyStore.swift`（`legacy`、`deleteLegacy`） | core#406 之前的版本把组网私钥存在共享钥匙串；新版本首次读取时迁入专用访问组并删除共享副本，面板登记的公钥保持有效 | 待定 | 待定 | `MeshKeyStore.swift` 注释；`docs/architecture/mesh-client.md` |
 | `apps/ios/Sources/NetworkCoreBridge/SubscriptionGroup.swift`（`migrating`）；`apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift` 的调用 | 订阅分组出现之前保存的节点库，迁移成唯一且启用的分组 | 待定 | 待定 | `SubscriptionGroup.swift` 注释 |
 | `apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift`（旧引擎与旧扩展回落：旧引擎改用重启隧道、旧扩展用运行状态里的旧版组网读取、旧版本保存的非 HTTPS 分组等） | App 与网络扩展、引擎可能不是同一版本：新命令旧端不认识时退回旧做法 | 待定（随引擎与扩展版本同时升级的约束没有写成条件） | 待定 | `TunnelController.swift` 注释（多处「an older engine / extension」） |
