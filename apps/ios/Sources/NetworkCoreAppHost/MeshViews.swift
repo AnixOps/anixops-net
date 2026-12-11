@@ -659,6 +659,7 @@ struct MeshPage: View {
                     if let address = own.string("address") {
                         MeshCopyRow(title: "虚拟地址", value: address)
                     }
+                    MeshNatRow(own: own)
                     if let region = own.string("region") {
                         GeoLabeledContent("地区") {
                             Text(regionLine(own, code: region))
@@ -1781,8 +1782,7 @@ struct MeshMemberDetail: View {
                     Section("当前路径") {
                         GeoLabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
-                                .foregroundStyle(brand.text2)
-                                .geometryValue()
+                                .foregroundStyle(brand.text2).geometryValue()
                                 .meshSingleLine(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0), when: embedded)
                         }
                         .listRowBackground(brand.surface)
@@ -1806,10 +1806,10 @@ struct MeshMemberDetail: View {
                         }
                         GeoLabeledContent(pathStateTitle) {
                             Text(MeshText.pathState(member.string("pathState")))
-                                .foregroundStyle(brand.text2)
-                                .geometryValue()
+                                .foregroundStyle(brand.text2).geometryValue()
                         }
                         .listRowBackground(brand.surface)
+                        MeshDirectRows(member: member)
                         GeoLabeledContent("延迟") {
                             latency(member)
                         }
