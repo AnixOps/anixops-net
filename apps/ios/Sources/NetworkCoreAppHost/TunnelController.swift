@@ -2340,7 +2340,7 @@ final class TunnelController {
     }
 
     /// 已在 profileWrites 中，启动前必须等待配置保存并重新加载。
-    private func syncMeshNetworks(_ ports: [String: UInt16] = [:]) async -> Bool {
+    private func syncMeshNetworks(_ ports: [String: UInt16] = [:], beforeStart: Bool = false) async -> Bool {
         do {
             try await writeProfile { target in
                 guard let tunnel = target.protocolConfiguration as? NETunnelProviderProtocol else { return false }
@@ -2351,8 +2351,14 @@ final class TunnelController {
                 return true
             }
         } catch {
-            message = String(localized: "保存组网网络到 VPN 配置失败") + Self.errorCode(error)
             refresh()
+            #if os(macOS)
+            notice = .meshSyncFailure(beforeStart: beforeStart && vpnConnection != .connected)
+            notice?.detail = Self.errorCode(error)
+            if let notice { logApp(notice.text + Self.errorCode(error), level: .warning) }
+            #else
+            message = String(localized: "保存组网网络到 VPN 配置失败") + Self.errorCode(error)
+            #endif
             return false
         }
         refresh()
@@ -2564,18 +2570,11 @@ final class TunnelController {
     /// Starts the saved tunnel; runs in `profileWrites`.
     private func start() async {
         #if os(macOS)
-        // A newer build may carry a newer System Extension; activation replaces the running one first. When the user
-        // still has to allow the extension, the tunnel starts by itself once they do.
+        // 等待系统扩展获准后再连接。
         guard await activateSystemExtension(afterApproval: { [weak self] in
-            guard let self else {
-                return
-            }
-            Task {
-                await self.startAfterApproval()
-            }
-        }) else {
-            return
-        }
+            guard let self else { return }
+            Task { await self.startAfterApproval() }
+        }) else { return }
         #endif
         await startNow()
     }
@@ -2584,9 +2583,7 @@ final class TunnelController {
     /// The connect that waited for the user to allow the System Extension, in `profileWrites` like any other.
     private func startAfterApproval() async {
         await writing {
-            guard manager != nil, !isConnected else {
-                return
-            }
+            guard manager != nil, !isConnected else { return }
             await startNow()
         }
     }
@@ -2595,7 +2592,7 @@ final class TunnelController {
     /// Starts the tunnel as saved now; runs in `profileWrites`.
     private func startNow() async {
         #if os(macOS)
-        guard await syncMeshNetworks() else { return }
+        guard await syncMeshNetworks(beforeStart: true) else { return }
         #endif
         if onDemand.rules != nil, manager?.isOnDemandEnabled == false {
             do {
@@ -2640,11 +2637,7 @@ final class TunnelController {
         localized: "请在“系统设置 › 通用 › 登录项与扩展 › 网络扩展”中允许 AnixOps Net，然后再连接"
     )
 
-    /// On macOS the tunnel may be a System Extension, which runs as root and cannot read the user's Keychain, so
-    /// the app hands over the node key, node library and MITM root at start (`TunnelStartSecrets`). iOS shares the
-    /// Keychain with the extension and passes no secrets.
-    /// Every start from the app is the user's own (`AutoReconnect.userStart`): it goes ahead even after reconnecting
-    /// stopped, and counts failed starts from one again.
+    /// 系统扩展无法读取用户钥匙串，应用启动时传入所需凭据。
     private static func startOptions(for manager: NETunnelProviderManager) -> [String: NSObject] {
         #if os(macOS)
         return AutoReconnect.userStart(TunnelStartSecrets.fromKeychain(nodeKeyVersion: nodeKeyVersion(of: manager)).options)
@@ -2739,12 +2732,7 @@ final class TunnelController {
         }
     }
 
-    /// Starts the tunnel with options once more after a start failed because the System Extension's copy of the start
-    /// secrets belongs to an older profile (`TunnelStartSecrets.staleCopyReason`): the profile was saved again while
-    /// the tunnel was not running (a new node key version, a new HTTPS decryption payload after a plugin or debug
-    /// mapping change, or a new MITM root), and the system then started it without the app. Once for each saved
-    /// profile, so a start that fails again does not loop; `requiresOnDemand` (on launch and on becoming active)
-    /// leaves a tunnel the user turned off alone. Runs in `profileWrites`. Returns whether it started the tunnel.
+    /// 系统扩展的启动副本过期时，每份配置只重试一次。自动恢复须遵守按需连接设置。
     private func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) async -> Bool {
         guard let manager, manager.isEnabled, manager.connection.status == .disconnected,
               !requiresOnDemand || manager.isOnDemandEnabled
@@ -2762,7 +2750,8 @@ final class TunnelController {
         ) else {
             return false
         }
-        guard await syncMeshNetworks(), let current = self.manager, current.connection.status == .disconnected else { return false }
+        guard await syncMeshNetworks(beforeStart: true), let current = self.manager,
+              current.connection.status == .disconnected else { return false }
         staleCopyRetriedProfile = profile
         startTunnel(current)
         return true
@@ -3188,7 +3177,7 @@ final class TunnelController {
         vpnConnection = manager?.connection.status ?? .invalid
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
-        if isConnected, let notice, !notice.origin.applies(whileConnected: true) {
+        if let notice, !notice.origin.applies(whileConnected: isConnected || (notice.retryMeshStart && vpnConnection == .connected)) {
             // The tunnel is back (On Demand, the widget, Control Center): the stop card and its Retry are out of date.
             self.notice = nil
         }
@@ -3261,7 +3250,7 @@ final class TunnelController {
         }
         restartStartQueued = false
         #if os(macOS)
-        guard await syncMeshNetworks() else { resumeCapture = false; return }
+        guard await syncMeshNetworks(beforeStart: true) else { resumeCapture = false; return }
         #endif
         guard let manager else {
             // The configuration was removed meanwhile.
@@ -3400,17 +3389,13 @@ final class TunnelController {
     }
 
     #if os(macOS)
-    /// A start failed because the System Extension's copy of the start secrets belongs to an older profile: starts
-    /// the tunnel again with options (`startAfterStaleCopy`); when it already did for this profile, asks the user
-    /// to connect from the app instead of blaming the node.
+    /// 仅在自动恢复未能处理错误时提示用户重新连接。
     private func recoverStaleCopy(_ text: String) async {
         let started = await writing {
             await startAfterStaleCopy(failure: text, requiresOnDemand: false)
         }
         lastDisconnectError = text
-        guard !started else {
-            return
-        }
+        guard !started, notice?.retryMeshStart != true else { return }
         if AppNotifications.settings.connection {
             AppNotifications.post(
                 title: String(localized: "AnixOps Net 已断开"),
@@ -3651,6 +3636,14 @@ struct AppNotice: Equatable {
     var actions: [Action] = []
     /// What made it, so a status change can drop it once it no longer applies (`NoticeOrigin`).
     var origin: NoticeOrigin = .other
+    var retryMeshStart = false
+
+    static func meshSyncFailure(beforeStart: Bool) -> Self {
+        if beforeStart {
+            return Self(text: String(localized: "组网设置同步失败，连接未启动。请检查 VPN 配置后重试。"), origin: .tunnelStopped, retryMeshStart: true)
+        }
+        return Self(text: String(localized: "组网设置未能写入 VPN 配置。请在下次连接前检查 VPN 配置。"))
+    }
 }
 
 #if DEBUG
@@ -3754,7 +3747,8 @@ extension TunnelController {
         mode = Self.demoShowsRules ? .rule : .global
         // `-AnixOpsDemoSession last-session`: the tunnel is off and the activity page shows the saved last session
         // (DashboardModel.loadDemoLastSession); the kept connection list stays, so the host rows are enabled.
-        let connected = !Self.demoLastSession
+        let variant = UserDefaults.standard.string(forKey: "AnixOpsDemoVariant")
+        let connected = !Self.demoLastSession && variant != "mesh-sync-failed"
         connection = connected ? .connected : .disconnected
         vpnConnection = connected ? .connected : .disconnected
         connectedSince = connected ? Self.demoClock.addingTimeInterval(-4521) : nil
@@ -3767,6 +3761,8 @@ extension TunnelController {
         // The UI tests pass `-AnixOpsNotice <text>` to check that a failure shows on every page.
         if let text = UserDefaults.standard.string(forKey: "AnixOpsNotice"), !text.isEmpty {
             message = text
+        } else if variant == "mesh-sync-failed" || variant == "mesh-write-failed" {
+            notice = .meshSyncFailure(beforeStart: !connected)
         }
         // Made-up Map Local and Map Remote entries for the extensions page (ASCII, so the pictures do not depend on
         // the language).

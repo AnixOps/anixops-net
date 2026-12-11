@@ -33,10 +33,8 @@ struct MacHomePage: View {
     var body: some View {
         VStack(spacing: 0) {
             if let message = tunnel.message {
-                MacNotice(text: message) {
-                    tunnel.clearMessage()
-                }
-                .padding(12)
+                MacNotice(text: message, tunnel: tunnel)
+                    .padding(12)
             }
             if tunnel.phase == .unconfigured {
                 emptyState
@@ -1353,7 +1351,7 @@ struct MacCard<Content: View>: View {
 struct MacNotice: View {
     @Environment(\.brand) private var brand
     let text: String
-    let dismiss: () -> Void
+    let tunnel: TunnelController
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -1366,11 +1364,27 @@ struct MacNotice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
                 .accessibilityIdentifier("app-notice")
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
+            HStack(spacing: 8) {
+                Button(action: tunnel.clearMessage) {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("关闭提示")
+                .help("关闭提示")
+                if tunnel.notice?.retryMeshStart == true {
+                    Button("重试") {
+                        tunnel.clearMessage()
+                        if tunnel.meshOnly {
+                            Task { await tunnel.meshJoinedChanged() }
+                        } else {
+                            tunnel.connect()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .accessibilityIdentifier("mesh-start-retry")
+                }
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("关闭提示")
         }
         .padding(14)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
