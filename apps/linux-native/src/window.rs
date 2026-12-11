@@ -1058,7 +1058,7 @@ fn mesh_sender(
             } else {
                 Outcome {
                     code: None,
-                    answer: json!([]),
+                    answer: mesh::demo::answer(request.command),
                 }
             };
             answered(outcome);

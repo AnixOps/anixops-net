@@ -48,6 +48,7 @@ import gi
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
+from linux_native_mesh_dialogs import check_edit_network  # noqa: E402
 
 LANGUAGES = ("zh", "zh-Hant", "en")
 # (id, title wording id, the wording id of a sentence only that page shows), in sidebar order. Settings is not a
@@ -2261,9 +2262,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
 
 
 def check_mesh(binary: str, daemon: str, wording: dict) -> None:
-    """The mesh page in demo mode, against a real daemon (it answers the shared `view.mesh_*` questions): the
-    segments of the subnets and the paths, the sorting by a column's name, and the details at the side, which
-    open for the member named on the command line and close with their button."""
+    """Exercise the demo mesh page against a real daemon, including the editor in each language."""
     language = "zh"
     text = lambda key: wording[key][language]  # noqa: E731
 
@@ -2351,14 +2350,11 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
             stop(windows.pop())
 
-            # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络
-            # (its button stays off until the name is typed).
             app = start("--mesh-dialog", "settings")
             until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
             until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
             # The dialog has no button of its own at the foot: it is closed by the close button of its title bar,
-            # which is the library's. The library names it in the system's language ("Close" here), the page's
-            # words are accepted too; either way it has to be named. It is looked for from the dialog's title up,
+            # named by the library in the system's language ("Close" here). Find it from the dialog's title up,
             # so that the close button of the window itself is not taken for it.
             close_names = {text("action.close"), "Close"}
 
@@ -2399,6 +2395,10 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             until("the cancel button", lambda: showing(app, text("action.cancel"), buttons))
             press(app, text("action.cancel"), buttons)
             until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
+            stop(windows.pop())
+            for language in LANGUAGES:
+                check_edit_network(start, showing, press, walk, until, text, buttons)
+                stop(windows.pop())
             print("[mesh] subnets, paths, details, this device and its forms")
         finally:
             for window in windows:

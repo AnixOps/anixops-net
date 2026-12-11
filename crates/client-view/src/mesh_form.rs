@@ -25,12 +25,12 @@ fn parse_peer(line: &str) -> Option<Value> {
         let port = if suffix.is_empty() {
             DEFAULT_PORT
         } else {
-            decimal(suffix.strip_prefix(':')?)?
+            port(suffix.strip_prefix(':')?)?
         };
         (server, port)
     } else {
         let (server, port) = match endpoint.split_once(':') {
-            Some((server, port)) => (server, decimal(port)?),
+            Some((server, text)) => (server, port(text)?),
             None => (endpoint, DEFAULT_PORT),
         };
         if !hostname(server) {
@@ -38,7 +38,7 @@ fn parse_peer(line: &str) -> Option<Value> {
         }
         (server, port)
     };
-    (port != 0).then(|| json!({"server": server, "port": port, "transport": transport}))
+    Some(json!({"server": server, "port": port, "transport": transport}))
 }
 
 /// Format saved peers for the form, using profile defaults for absent fields.
@@ -101,6 +101,11 @@ fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
     } else {
         None
     }
+}
+
+/// Parse a nonzero decimal port without signs or whitespace.
+pub fn port(text: &str) -> Option<u16> {
+    decimal(text).filter(|port| *port != 0)
 }
 
 /// Validate the virtual IPv4 address and return the trimmed form value.

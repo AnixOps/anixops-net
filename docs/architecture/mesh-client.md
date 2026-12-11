@@ -337,7 +337,7 @@
   客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。服务停止时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时 `--purge` 由清理程序移除这些主机改动（NRPT 规则与防火墙规则）。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
 - Linux 只开组网：代理断开而有网络已加入时，由后台守护进程（`apps/linux-daemon`，`anixops-netd`，systemd 单元以 root 运行，只留
   `CAP_NET_ADMIN`、`CAP_NET_RAW`、`CAP_NET_BIND_SERVICE`）在自己创建的 TUN 设备 `anxmeshN` 上启动只带组网出站的引擎。窗口（`apps/linux-native`）
-  只经 Unix 套接字发 `save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
+  只经 Unix 套接字发 `mesh_network_form`、`edit_mesh_network`、`save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
   授权；界面没有改动：未运行时的占位快照、`failed` 与 `failure.code` 沿用共用投影（`engineRunning: false`、「组网未运行」）。
   此前 `mesh_changed` 在 `!has_system_vpn()` 时直接返回，而只有安卓覆盖 `has_system_vpn`，Linux 的 `open_mesh_only` 是死代码：
   保存的网络在代理关闭时永远显示占位的「正在加入」。现已删除这条死路径，改走与 Windows 相同的流程（`Platform::mesh_only_host()` 为
@@ -389,8 +389,8 @@
 | 命令 | 参数 | 回答 |
 |---|---|---|
 | `mesh_networks` | 无 | `[{name, joined, security, peers, address?}]` |
-| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard}`，对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
-| `edit_mesh_network` | `network`（原名）、`peers`（多行文本）、`address`、`standard`（布尔）、`secret`（空串保留） | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态 |
+| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard, listen}`（`listen` 为共用端口的十进制字符串，未指定时为空串，不可编辑时为 `null`），对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
+| `edit_mesh_network` | `network`（原名）、`peers`（多行文本）、`address`、`standard`（布尔）、`secret`（空串保留）、可选的 `listen`（端口字符串，省略或留空保留原设置） | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态 |
 | `save_mesh_network` | `config`（含密钥） | 引擎的回答；引擎未运行时 `{"ok":true}` |
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
 | `remove_mesh_network` | `network` | 同上 |

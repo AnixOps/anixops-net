@@ -75,7 +75,7 @@ Options for tests and screenshots: `--language zh|zh-Hant|en`, `--theme light|da
 `--size <width>x<height>`, `--socket <path>` (where the daemon listens, instead of
 `/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections` (open the list of subscriptions, the policy groups, the first
 node's details or the open connections), and
-`--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected|joining`), and
+`--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit`, `--mesh-variant edit --mesh-dialog edit`), and
 `--screenshot <file.png>`, which draws the window into the file with the
 window's own renderer and quits. Next to the picture it writes `<name>.layout.json`, the frames, roles and
 text metrics of the widgets on it, which `.github/scripts/ui_geometry.py` checks against the alignment rules

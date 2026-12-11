@@ -805,6 +805,14 @@ pub fn shown(
             action: NoticeAction::read(notice.action.as_deref()),
         })
         .collect();
+    if let Some(code) = status.raw["network"]["editRefusal"].as_str() {
+        notices.push(NoticeShown {
+            key: "mesh.editRefusal".to_owned(),
+            text: failure(&words, Some(code)),
+            detail: None,
+            action: None,
+        });
+    }
     if offline {
         // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass
         // for progress.
@@ -1226,6 +1234,7 @@ pub use self::words::*;
 /// waiting or was refused. It replaces the core's answer to `mesh_status` only; the shared `view.mesh_*` questions
 /// are still answered by the service.
 pub mod demo;
+mod edit;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reading JSON by hand: a missing or null member reads as absent.

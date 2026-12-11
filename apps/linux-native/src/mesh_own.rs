@@ -608,9 +608,7 @@ pub struct Peer {
     pub transport: &'static str,
 }
 
-/// What the form of 添加网络 holds: name, secret, peers, virtual address and encryption. The region is assigned by
-/// the network. The configuration it makes is the core's `config_version: 1` structure, with the secret, which is
-/// what `save_mesh_network` takes.
+/// 添加与编辑共用的表单。编辑时密钥始终从空值开始。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetworkForm {
     pub name: String,
@@ -647,6 +645,10 @@ impl NetworkForm {
 
     /// The first thing wrong with the form, or `None` when it can be saved.
     pub fn problem(&self) -> Option<FormProblem> {
+        self.problem_for(false)
+    }
+
+    pub fn problem_for(&self, editing: bool) -> Option<FormProblem> {
         let name = self.trimmed_name();
         if name.is_empty()
             || name.chars().count() > Self::MAX_NAME
@@ -654,7 +656,7 @@ impl NetworkForm {
         {
             return Some(FormProblem::Name);
         }
-        if self.secret.is_empty() {
+        if !editing && self.secret.is_empty() {
             return Some(FormProblem::Secret);
         }
         let lines = self.peer_lines();
@@ -699,10 +701,7 @@ impl NetworkForm {
         }
     }
 
-    /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
-    /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies
-    /// (a full node; an access node is refused a listening port), and the core adds the default listening port when
-    /// the network is saved. The address is always written, as the kernel assigns none to a network of one's own.
+    /// 新建时由内核补全本机角色和默认端口，虚拟地址由用户指定。
     pub fn config(&self) -> Option<Value> {
         if self.problem().is_some() {
             return None;
@@ -746,10 +745,7 @@ fn read_port(text: &str) -> Option<u16> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    text.parse::<u32>()
-        .ok()
-        .filter(|port| (1..=65535).contains(port))
-        .map(|port| port as u16)
+    text.parse::<u16>().ok().filter(|port| *port != 0)
 }
 
 /// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
@@ -1147,7 +1143,10 @@ pub enum Change {
     /// Stop advertising a range.
     Withdraw(String),
     /// Internal domain names: whether they resolve, and the suffix.
-    Dns { enabled: bool, suffix: String },
+    Dns {
+        enabled: bool,
+        suffix: String,
+    },
     /// The default routing: `latency` or `hops`.
     Policy(String),
     /// The custom paths, after taking one out and putting one in.
@@ -1157,13 +1156,13 @@ pub enum Change {
     },
     /// Save a network (the configuration, with its secret) and join it.
     Save(Value),
+    Edit(NetworkForm),
     /// Remove a saved network, by name.
     Remove(String),
 }
 
 impl Change {
-    /// The command that makes the change, or the code of why it cannot be made (`path_address`: a member of a
-    /// path has no virtual address).
+    /// 构造请求，不能提交时返回拒绝码。
     pub fn request(&self, forms: &Forms) -> Result<Request, &'static str> {
         let network = || json!(forms.network_id);
         Ok(match self {
@@ -1215,6 +1214,7 @@ impl Change {
                     vec![("network", network()), ("paths", json!(paths))],
                 )
             }
+            Change::Edit(form) => return form.edit_request(forms),
             Change::Save(config) => Request {
                 command: SAVE_COMMAND,
                 args: json!({ "config": config }),

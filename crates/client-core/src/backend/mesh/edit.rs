@@ -37,6 +37,8 @@ pub(crate) struct Edit {
     address: String,
     standard: bool,
     secret: String,
+    #[serde(default)]
+    listen: String,
 }
 
 fn standard(network: &Value) -> bool {
@@ -47,6 +49,62 @@ fn standard(network: &Value) -> bool {
 
 fn refused(code: &str) -> Value {
     json!({"ok": false, "error": {"code": code}})
+}
+
+// The outer option controls whether the field is shown. The inner option is the saved port.
+fn listen_port(node: &Value) -> Option<Option<u16>> {
+    if !LISTENS_BY_DEFAULT || node.get("role").is_some_and(|role| role != "full") {
+        return None;
+    }
+    if !node.is_null() && !node.is_object() {
+        return None;
+    }
+    let Some(listen) = node.get("listen") else {
+        return Some(None);
+    };
+    let [first, second] = listen.as_array()?.as_slice() else {
+        return None;
+    };
+    match (first["transport"].as_str()?, second["transport"].as_str()?) {
+        ("tcp", "udp") | ("udp", "tcp") => (),
+        _ => return None,
+    }
+    let port = listener_port(first)?;
+    (port == listener_port(second)?).then_some(Some(port))
+}
+
+fn listener_port(listener: &Value) -> Option<u16> {
+    let fields = listener.as_object()?;
+    if fields.keys().any(|key| key != "transport" && key != "port") {
+        return None;
+    }
+    match fields.get("port") {
+        None | Some(Value::Null) => Some(mesh_only::DEFAULT_LISTEN_PORT),
+        Some(port) => u16::try_from(port.as_u64()?).ok().filter(|port| *port != 0),
+    }
+}
+
+fn update_listen(node: &mut Value, text: &str) -> Option<()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(());
+    }
+    let port = mesh_form::port(text)?;
+    match listen_port(node)? {
+        Some(current) if current == port => (),
+        Some(_) => {
+            for listener in node["listen"].as_array_mut()? {
+                listener["port"] = json!(port);
+            }
+        }
+        None => {
+            node["listen"] = json!([
+                {"transport": "tcp", "port": port},
+                {"transport": "udp", "port": port},
+            ]);
+        }
+    }
+    Some(())
 }
 
 fn target(status: &Value, name: &str, networks: &[SavedNetwork]) -> Result<usize, Value> {
@@ -84,11 +142,14 @@ pub(crate) fn form(dir: &Path, status: &Value, name: &str) -> Result<Value, Stri
     let Some(peers) = mesh_form::peer_lines(&config["peers"]) else {
         return Ok(refused("config_rejected"));
     };
+    let listen = listen_port(&config["node"])
+        .map(|port| port.map(|port| port.to_string()).unwrap_or_default());
     Ok(json!({
         "name": name,
         "peers": peers,
         "address": config["node"]["address"].as_str().unwrap_or_default(),
         "standard": standard(&config["network"]),
+        "listen": listen,
     }))
 }
 
@@ -108,6 +169,7 @@ impl Edit {
             config["network"]["secure_mode"] = json!(!self.standard);
         }
         config["node"]["address"] = json!(mesh_form::address(&self.address)?);
+        update_listen(&mut config["node"], &self.listen)?;
         config["peers"] = mesh_form::peers(&self.peers)?;
         Some(config)
     }
@@ -146,7 +208,9 @@ pub(crate) fn save(
     // 已存在的网络由引擎保留加入状态。没有运行实例时只更新本机记录。
     let applied = request(save(&entry.config));
     if let Some(answer) = applied.as_ref().filter(|answer| !took_effect(answer)) {
-        let code = answer["error"]["code"].as_str().unwrap_or("config_rejected");
+        let code = answer["error"]["code"]
+            .as_str()
+            .unwrap_or("config_rejected");
         return Ok(refused(code));
     }
     if store(dir, &networks).is_err() {
@@ -169,6 +233,7 @@ mod tests {
             peers: "udp://[2001:db8::1]:443".into(),
             standard: true,
             secret: String::new(),
+            listen: String::new(),
         }
     }
 
@@ -197,7 +262,7 @@ mod tests {
         assert_eq!(
             prefill,
             json!({"name": "orchard", "address": "192.0.2.5/24",
-                   "peers": "tcp://198.51.100.1:11010", "standard": false})
+                   "peers": "tcp://198.51.100.1:11010", "standard": false, "listen": null})
         );
         let mut sent = Vec::new();
         let answer = save(&dir, &status, draft(), |request| {
@@ -244,6 +309,59 @@ mod tests {
         assert!(config["network"]["secret"] == replacement);
         assert!(config["node"]["private_key"] == original["node"]["private_key"]);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn listener_field_prefills_and_updates_the_common_port() {
+        let (dir, status, _) = setup("listen");
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["node"]["listen"] = json!([
+            {"transport": "udp"}, {"transport": "tcp", "port": 11010}
+        ]);
+        store(&dir, &networks).unwrap();
+
+        assert_eq!(form(&dir, &status, "orchard").unwrap()["listen"], "11010");
+        let mut edit = draft();
+        edit.listen = "65535".into();
+        let expected = json!([
+            {"transport": "udp", "port": 65535}, {"transport": "tcp", "port": 65535}
+        ]);
+        let result = save(&dir, &status, edit, |request| {
+            assert_eq!(request["config"]["node"]["listen"], expected);
+            Some(json!({"ok": true}))
+        });
+        assert_eq!(result.unwrap()["ok"], true);
+        assert_eq!(load(&dir).unwrap()[0].config["node"]["listen"], expected);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn listener_edit_validates_input_and_preserves_hidden_settings() {
+        let mut node = json!({"relay": false});
+        assert_eq!(listen_port(&node), Some(None));
+        for invalid in ["0", "65536", "+1", "1 0"] {
+            assert_eq!(update_listen(&mut node, invalid), None);
+        }
+        assert!(node.get("listen").is_none());
+        assert_eq!(update_listen(&mut node, "1"), Some(()));
+        assert_eq!(listen_port(&node), Some(Some(1)));
+        assert_eq!(node["relay"], false);
+
+        for mut node in [
+            json!({"role": "access"}),
+            json!({"listen": []}),
+            json!({"listen": [{"transport": "tcp", "port": 443}]}),
+            json!({"listen": [{"transport": "tcp", "port": 443}, {"transport": "udp", "port": 444}]}),
+            json!({"listen": [{"transport": "tcp", "bind": "192.0.2.1"}, {"transport": "udp"}]}),
+        ] {
+            let original = node.clone();
+            assert_eq!(listen_port(&node), None);
+            assert_eq!(update_listen(&mut node, ""), Some(()));
+            assert_eq!(update_listen(&mut node, "443"), None);
+            assert_eq!(node, original);
+        }
     }
 
     #[test]
@@ -318,7 +436,10 @@ mod tests {
             with_refusals(&mut status, &networks, &mut refusals);
             assert_eq!(status["network"]["id"], "orchard");
             assert_eq!(status["network"]["state"], "failed");
-            assert_eq!(status["network"]["failure"]["code"], "managed_owner_conflict");
+            assert_eq!(
+                status["network"]["failure"]["code"],
+                "managed_owner_conflict"
+            );
             assert_eq!(status["network"]["deviceManaged"], true);
             assert_eq!(status["network"]["canEdit"], false);
             assert_eq!(form(&dir, &status, "orchard").unwrap(), answer);

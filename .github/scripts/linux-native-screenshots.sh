@@ -112,14 +112,14 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-detail-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-select ams-gw --size "${MESH_DETAIL_WIDTH}x${MESH_DETAIL_HEIGHT}" --socket "${core}/run/core.sock"
   done
   # The segment of this device, with the region as it is, as a request that waits and as one that was refused, and the
-  # forms the page opens (network settings, 添加网络, editing a custom path, 移除网络), which are dialogs over the page
-  # at the usual size.
+  # forms the page opens (settings, adding or editing a network, editing a custom path, and removing a network).
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-own-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-own-rejected-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant rejected --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-own-pending-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant pending --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-settings-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog settings --socket "${core}/run/core.sock"
     shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant edit --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
@@ -166,12 +166,12 @@ files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
-# the four forms over the page, and the page while no engine runs.
+# the five forms over the page, and the page while no engine runs.
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "subnets", "paths", "detail",
-        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove", "offline",
+        "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "offline",
     )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
@@ -179,7 +179,7 @@ mesh = [
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 28) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -204,6 +204,7 @@ asked = {
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
+    "mesh-edit-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
     "rules-demo-mine-": (1080, int(os.environ["RULES_HEIGHT"])),
 }

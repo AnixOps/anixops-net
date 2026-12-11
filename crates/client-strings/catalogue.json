@@ -521,6 +521,7 @@
   "mesh.domain": { "zh": "内网域名", "zh-Hant": "內網網域名稱", "en": "Internal domain name" },
   "mesh.domain.copy": { "zh": "复制内网域名", "zh-Hant": "複製內網網域名稱", "en": "Copy internal domain name" },
   "mesh.edit.keep_secret": { "zh": "留空保留原密钥", "zh-Hant": "留空保留原有金鑰", "en": "Leave blank to keep the current secret" },
+  "mesh.edit.listen": { "zh": "监听端口（留空保留原设置）", "zh-Hant": "監聽連接埠（留空保留原設定）", "en": "Listening port (leave blank to keep the current setting)" },
   "mesh.edit.reconnect": { "zh": "更改设置后，已加入的网络将重新连接，现有连接可能中断。", "zh-Hant": "變更設定後，已加入的網路將重新連線，現有連線可能中斷。", "en": "Changing settings reconnects a joined network. Existing connections may be interrupted." },
   "mesh.empty": { "zh": "暂无网络", "zh-Hant": "暫無網路", "en": "No networks" },
   "mesh.empty.detail": { "zh": "加入网络后显示成员与子网。", "zh-Hant": "加入網路後顯示成員與子網。", "en": "Members and subnets appear after joining a network." },

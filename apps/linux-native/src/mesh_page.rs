@@ -41,14 +41,14 @@ use crate::mesh::{
 };
 use crate::mesh_detail::DetailPane;
 use crate::mesh_dialogs::{self, Done, Submit};
-use crate::mesh_own::{
-    networks_request, saved_names, Change, Forms, Outcome, OwnShown, PathDraft, Request,
-};
+use crate::mesh_own::{Change, Forms, Outcome, OwnShown, PathDraft, Request};
 use crate::mesh_own_page::{self, Act, Do, TOOL};
 use crate::mesh_paths_page::{self, PathTable, Sort};
 use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
 use crate::optical::OpticalBox;
 use crate::Language;
+
+mod network;
 
 /// The widest the page's column gets, in logical pixels.
 const COLUMN: i32 = 960;
@@ -1230,7 +1230,7 @@ impl MeshPage {
         *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
     }
 
-    /// Opens the form with this name (`settings`, `add`, `region`, `path-edit`, `remove`) as soon as the page has
+    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
         self.inner.dialog_wanted.set(Some(name));
@@ -1290,6 +1290,11 @@ impl MeshPage {
             .add_button
             .set_visible(shown.kind == PageKind::NoNetwork && shown.demo.is_none());
 
+        let editable = |page: &Shown| page.forms.as_ref().is_some_and(Forms::can_edit);
+        let was_editable = inner.state.borrow().shown.as_ref().is_some_and(editable);
+        if editable(shown) != was_editable {
+            inner.network_menu(editable(shown));
+        }
         let sorting = inner.sorting.get();
         let (members, subnets, paths) = {
             let mut state = inner.state.borrow_mut();
@@ -2835,22 +2840,6 @@ impl Inner {
         self.present(&dialog);
     }
 
-    /// The names of the networks that are saved are asked for first, so that the form can say a name is taken.
-    fn open_add(self: &Rc<Self>) {
-        self.say(None);
-        let page = Rc::downgrade(self);
-        (self.send)(
-            networks_request(),
-            Box::new(move |outcome| {
-                if let Some(page) = page.upgrade() {
-                    let taken = saved_names(&outcome.answer);
-                    let dialog = mesh_dialogs::add(page.language, taken, page.submit());
-                    page.present(&dialog);
-                }
-            }),
-        );
-    }
-
     fn open_path(self: &Rc<Self>, id: Option<&str>) {
         let Some(forms) = self.forms().filter(Forms::custom_paths_supported) else {
             return;
@@ -2987,51 +2976,6 @@ impl Inner {
         self.banner_generation
             .set(self.banner_generation.get().wrapping_add(1));
         self.banner.set_revealed(false);
-    }
-
-    /// The menu of the network, and the button that adds one where there is none.
-    fn connect_network_menu(self: &Rc<Self>) {
-        let words = Words(self.language);
-        let page = Rc::downgrade(self);
-        let item = |label: String, destructive: bool, separated: bool, press: fn(&Rc<Inner>)| {
-            let page = page.clone();
-            MenuItem {
-                label,
-                destructive,
-                separated,
-                press: Rc::new(move || {
-                    if let Some(page) = page.upgrade() {
-                        press(&page);
-                    }
-                }),
-            }
-        };
-        fill_menu(
-            &self.more,
-            vec![
-                item(
-                    words.get("mesh.action.network_settings"),
-                    false,
-                    false,
-                    Inner::open_settings,
-                ),
-                item(words.get("mesh.network.add"), false, false, Inner::open_add),
-                item(
-                    words.get("mesh.network.remove"),
-                    true,
-                    true,
-                    Inner::open_remove,
-                ),
-            ],
-        );
-        self.add_button.connect_clicked({
-            let page = page.clone();
-            move |_| {
-                if let Some(page) = page.upgrade() {
-                    page.open_add();
-                }
-            }
-        });
     }
 
     /// While the segment of this device shows, the domain, the address and the region are its identity and its
@@ -3240,6 +3184,7 @@ impl Inner {
         };
         let ready = match wanted {
             "settings" => forms.settings.is_some(),
+            "edit" => forms.can_edit(),
             "region" => !forms.targets.is_empty(),
             "path-edit" => !forms.paths.is_empty(),
             _ => true,
@@ -3257,6 +3202,7 @@ impl Inner {
             match wanted {
                 "settings" => page.open_settings(),
                 "add" => page.open_add(),
+                "edit" => page.open_edit(),
                 "region" => page.open_region(),
                 "remove" => page.open_remove(),
                 _ => {

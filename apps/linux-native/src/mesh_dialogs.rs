@@ -166,6 +166,12 @@ impl Frame {
             Some(body) => view.set_content(Some(body)),
             None => view.set_content(Some(&page)),
         }
+        // 编辑表单可滚动，拒绝原因须始终与保存按钮一同可见。
+        if name == "mesh-edit" {
+            errors.set_margin_start(12);
+            errors.set_margin_end(12);
+            view.add_bottom_bar(&errors);
+        }
         if primary.is_some() {
             view.add_bottom_bar(&footer);
         }
@@ -222,11 +228,18 @@ impl Frame {
     fn send(&self, words: Words, submit: &Submit, change: Change) {
         self.say(None);
         self.busy(true);
+        let editing = matches!(&change, Change::Edit(_));
+        if editing {
+            self.page.set_sensitive(false);
+        }
         let frame = self.clone();
         submit(
             change,
             Box::new(move |code| {
                 frame.busy(false);
+                if editing {
+                    frame.page.set_sensitive(true);
+                }
                 match code {
                     None => frame.dialog.force_close(),
                     Some(code) => {
@@ -250,7 +263,9 @@ impl Frame {
                 for group in groups {
                     self.page.add(*group);
                 }
-                self.page.add(&self.errors);
+                if self.errors.parent().is_none() {
+                    self.page.add(&self.errors);
+                }
             }
         }
     }
@@ -659,10 +674,15 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
     frame.dialog
 }
 
-/// 添加网络: name, secret, peers, virtual address, listening port and encryption. The region is the network's to assign. `taken`
-/// are the names a new network cannot have: the saved ones.
-pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialog {
+/// 两种操作共用输入控件。仅添加时检查重名，编辑时按原名保存。
+pub fn network(
+    language: Language,
+    taken: Vec<String>,
+    prefill: Option<(NetworkForm, bool)>,
+    submit: Submit,
+) -> adw::Dialog {
     let words = Words(language);
+    let editing = prefill.is_some();
 
     let name = adw::EntryRow::new();
     name.set_widget_name("mesh-add-name");
@@ -692,11 +712,15 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     hint.set_selectable(false);
     hint.add_css_class("mesh-quiet");
     address_group.add(&hint);
-    // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
-    // keeps the core's default, which its title says.
     let listen = adw::EntryRow::new();
     listen.set_widget_name("mesh-add-listen");
-    listen.set_title(&markup(&words.get("mesh.add.listen")));
+    let port_label = words.get(if editing {
+        "mesh.edit.listen"
+    } else {
+        "mesh.add.listen"
+    });
+    listen.set_title(&markup(&port_label));
+    listen.update_property(&[gtk::accessible::Property::Label(port_label.as_str())]);
     listen.set_input_purpose(gtk::InputPurpose::Digits);
     address_group.add(&listen);
 
@@ -724,6 +748,19 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         }
     });
 
+    if let Some((saved, show_listen)) = prefill {
+        identity.set_description(Some(&markup(&words.get("mesh.edit.keep_secret"))));
+        address_group.set_description(Some(&markup(&words.get("mesh.edit.reconnect"))));
+        name.set_text(&saved.name);
+        name.set_editable(false);
+        peers.buffer().set_text(&saved.peers);
+        address.set_text(&saved.address);
+        listen.set_text(&saved.listen);
+        listen.set_visible(show_listen);
+        standard.set_active(saved.standard == Some(true));
+        secure.set_active(saved.standard == Some(false));
+    }
+
     let form = {
         let (name, secret, address, listen, peers, secure, standard) = (
             name.clone(),
@@ -749,33 +786,38 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
             },
         }
     };
-    let blank = form();
+    let initial = form();
     let dirty: Rc<dyn Fn() -> bool> = {
         let form = form.clone();
-        Rc::new(move || form() != blank)
+        Rc::new(move || form() != initial)
+    };
+    let (id, title, action, height) = if editing {
+        ("mesh-edit", "mesh.network.edit", "action.save", 820)
+    } else {
+        ("mesh-add", "mesh.network.add", "mesh.join", -1)
     };
     let frame = Frame::new(
         language,
-        "mesh-add",
-        &words.get("mesh.network.add"),
-        Some(&words.get("mesh.join")),
+        id,
+        &words.get(title),
+        Some(&words.get(action)),
         &words.get("action.cancel"),
-        // As high as its groups, like the settings: a guessed height left the second encryption choice under the
-        // footer once the listening port row was added.
-        -1,
-        Some(dirty),
+        height,
+        Some(dirty.clone()),
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);
-    // The form joins only when the kernel takes it: the button stays off until every field is valid. The address is the
-    // field that can be the last one wrong, so its problem is said at once, and so is the encryption mode left unchosen;
-    // the others are said on pressing the button.
     if let Some(button) = &frame.primary {
         let refresh: Rc<dyn Fn()> = Rc::new({
             let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
             move || {
-                let problem = form().problem();
-                button.set_sensitive(problem.is_none());
+                let problem = form().problem_for(editing);
+                button.set_sensitive(
+                    problem.is_none() && (!editing || dirty()) && !frame.spinner.is_visible(),
+                );
                 match problem {
+                    Some(problem) if editing => {
+                        frame.say(Some(&NetworkForm::problem_text(&words, &problem)))
+                    }
                     Some(
                         problem @ (mesh_own::FormProblem::AddressMissing
                         | mesh_own::FormProblem::Address
@@ -807,9 +849,12 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
             let frame = frame.clone();
             move |_| {
                 let form = form();
-                if let Some(problem) = form.problem() {
+                if let Some(problem) = form.problem_for(editing) {
                     frame.say(Some(NetworkForm::problem_text(&words, &problem).as_str()));
                     return;
+                }
+                if editing {
+                    return frame.send(words, &submit, Change::Edit(form));
                 }
                 if taken.iter().any(|known| known == form.trimmed_name()) {
                     frame.say(Some(words.get("mesh.add.taken").as_str()));
