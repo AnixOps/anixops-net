@@ -652,6 +652,8 @@ public sealed class ProxiesTests
         Wait(
             () => Says(Row(app, title)).Any(line => expected.All(part => line.Contains(part))),
             () => $"the row of '{title}' says [{string.Join(" | ", Says(Row(app, title)))}], expected one line with [{string.Join(" | ", expected)}]");
+        // The time of the last download is said as how long ago, like the proxies page does, not as the core's UTC stamp.
+        Assert.DoesNotContain(Says(Row(app, title)), line => line.Contains("UTC"));
 
         // Pasted links have a row too, named in the window's language, and nothing to download again.
         var pasted = strings["proxies.group.pasted"];

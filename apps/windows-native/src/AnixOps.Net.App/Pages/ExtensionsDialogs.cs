@@ -27,6 +27,7 @@ internal static class ExtensionsDialogs
             DefaultButton = ContentDialogButton.Primary,
             Language = UiLanguage.Tag(strings.Language),
         };
+        DialogLife.Tidy(dialog);
         AutomationProperties.SetAutomationId(dialog, id);
         return dialog;
     }

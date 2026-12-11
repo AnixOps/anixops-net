@@ -596,6 +596,60 @@ enum MeshText {
         }
     }
 
+    /// The direct-connection state of a member in words (`members[].direct`).
+    static func direct(_ word: MeshDirect.Word) -> String {
+        switch word {
+        case .connected:
+            return String(localized: "mesh.direct.connected")
+        case .connectedListener:
+            return String(localized: "mesh.direct.connected_listener")
+        case .connectedPunch:
+            return String(localized: "mesh.direct.connected_punch")
+        case .trying:
+            return String(localized: "mesh.direct.trying")
+        case .backoff(let failures):
+            return String(localized: "mesh.direct.backoff \(failures)")
+        case .backoffWait:
+            return String(localized: "mesh.direct.backoff_wait")
+        case .disabled:
+            return String(localized: "mesh.direct.disabled")
+        case .notAttempted:
+            return String(localized: "mesh.direct.not_attempted")
+        }
+    }
+
+    /// Why a member is not connected directly.
+    static func directReason(_ reason: MeshDirect.Reason) -> String {
+        switch reason {
+        case .peerDisableP2p:
+            return String(localized: "mesh.direct.reason.peer_disable_p2p")
+        case .symmetricNat:
+            return String(localized: "mesh.direct.reason.symmetric_nat")
+        case .punchFailed:
+            return String(localized: "mesh.direct.reason.punch_failed")
+        case .noCandidates:
+            return String(localized: "mesh.direct.reason.no_candidates")
+        case .natUnknown:
+            return String(localized: "mesh.direct.reason.nat_unknown")
+        case .onDemandIdle:
+            return String(localized: "mesh.direct.reason.on_demand_idle")
+        }
+    }
+
+    /// This device's NAT type.
+    static func nat(_ nat: MeshDirect.Nat) -> String {
+        switch nat {
+        case .open:
+            return String(localized: "mesh.nat.open")
+        case .cone:
+            return String(localized: "mesh.nat.cone")
+        case .symmetric:
+            return String(localized: "mesh.nat.symmetric")
+        case .unknown:
+            return String(localized: "mesh.nat.unknown")
+        }
+    }
+
     /// Whether a member cannot be reached: its state or its connection says so. A relayed member is reachable; the
     /// kernel just does not measure its latency.
     static func unreachable(_ member: MeshObject) -> Bool {

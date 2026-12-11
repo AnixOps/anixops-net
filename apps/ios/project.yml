@@ -206,6 +206,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/ImportView.swift
       - path: Sources/NetworkCoreAppHost/LiveViews.swift
       - path: Sources/NetworkCoreAppHost/MappingsViews.swift
+      - path: Sources/NetworkCoreAppHost/MeshDirectRows.swift
       - path: Sources/NetworkCoreAppHost/MeshModel.swift
       - path: Sources/NetworkCoreAppHost/MeshNetworkSheet.swift
       - path: Sources/NetworkCoreAppHost/MeshOwnSections.swift

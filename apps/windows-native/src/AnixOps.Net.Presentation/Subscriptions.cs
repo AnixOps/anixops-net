@@ -194,8 +194,11 @@ public static class Subscriptions
         return read;
     }
 
-    /// <summary>The list for what is known now. <paramref name="busy"/> holds the ids of the subscriptions the core is still working on.</summary>
-    public static IReadOnlyList<SubscriptionRow> Show(Strings strings, IReadOnlyList<Subscription> subscriptions, IReadOnlyCollection<string> busy)
+    /// <summary>
+    /// The list for what is known now. <paramref name="busy"/> holds the ids of the subscriptions the core is still working on;
+    /// <paramref name="nowUtc"/> is the time that "updated" is counted back from ("2 h ago").
+    /// </summary>
+    public static IReadOnlyList<SubscriptionRow> Show(Strings strings, IReadOnlyList<Subscription> subscriptions, IReadOnlyCollection<string> busy, DateTime nowUtc)
     {
         var rows = new List<SubscriptionRow>();
         foreach (var subscription in subscriptions)
@@ -208,7 +211,7 @@ public static class Subscriptions
             }
             if (subscription.Updated is { } updated)
             {
-                details.Add(strings.Format("subscriptions.updated", updated));
+                details.Add(strings.Format("subscriptions.updated", UpdatedAgo(strings, updated, nowUtc)));
             }
             if (subscription.Used is { } used)
             {

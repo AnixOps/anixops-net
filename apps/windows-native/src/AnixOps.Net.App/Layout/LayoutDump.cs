@@ -26,8 +26,15 @@ namespace AnixOps.Net.App;
 ///
 /// A node the picture or a scroll area cuts is left out, as only what is whole on the picture can be measured; the
 /// page content is kept with its visible part, as only its left and right edges are measured.
+///
+/// What the nodes leave out is not lost: <c>.github/scripts/ui_controls.py</c> reads two more arrays (written by
+/// <c>LayoutDump.Controls.cs</c>). <c>cut</c> lists the controls and texts that stick out of what can be reached
+/// (G13): the picture, the visible panel of a ContentDialog, and the frame of every scroll area that does not scroll
+/// sideways, so a control a dialog clips is on the dump even though it is not whole and has no node. <c>controls</c>
+/// lists the push buttons, popups and single-line fields with the panel that holds them, for the heights of
+/// controls on one line (G14).
 /// </summary>
-internal sealed class LayoutDump
+internal sealed partial class LayoutDump
 {
     /// <summary>Set by the UI tests (to 1) when they start the app: the window then answers a request for a dump.</summary>
     public const string Variable = "ANIXOPS_NET_LAYOUT_DUMP";
@@ -88,6 +95,7 @@ internal sealed class LayoutDump
         var scale = root.XamlRoot.RasterizationScale;
         var dump = new LayoutDump(language, scale, clientLeft - left, clientTop - top);
         var clip = new Box(0, 0, width, height);
+        var reach = clip;
         var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot);
         if (form)
         {
@@ -100,13 +108,13 @@ internal sealed class LayoutDump
         else
         {
             dump.FindOccluders(root);
-            dump.Walk(root, null, clip, false, false);
+            dump.Walk(root, null, clip, reach, false, false);
         }
         foreach (var popup in popups)
         {
             if (popup.Child is { } child)
             {
-                dump.Walk(child, null, clip, false, false);
+                dump.Walk(child, null, clip, dump.ReachOf(child, clip), false, false);
             }
         }
         var theme = root.ActualTheme == ElementTheme.Dark ? "dark" : "light";
@@ -138,7 +146,7 @@ internal sealed class LayoutDump
     private bool Covered(Box frame) =>
         occluders.Any(o => frame.X0 < o.X1 && frame.X1 > o.X0 && frame.Y0 < o.Y1 && frame.Y1 > o.Y0);
 
-    private void Walk(DependencyObject current, string? parent, Box clip, bool chrome, bool inBadge, bool covering = false)
+    private void Walk(DependencyObject current, string? parent, Box clip, Box reach, bool chrome, bool inBadge, bool covering = false)
     {
         if (current is UIElement shown && (shown.Visibility != Visibility.Visible || shown.Opacity < 0.01))
         {
@@ -148,6 +156,10 @@ internal sealed class LayoutDump
         if (element is not null && (element.ActualWidth <= 0 || element.ActualHeight <= 0))
         {
             return;
+        }
+        if (element is not null)
+        {
+            Observe(element, reach, covering);
         }
         if (element is not null && UiGeometry.GetChrome(element))
         {
@@ -195,9 +207,10 @@ internal sealed class LayoutDump
             }
         }
 
-        if (element is ScrollViewer)
+        if (element is ScrollViewer viewer)
         {
             clip = clip.Intersect(frame);
+            reach = NarrowReach(viewer, frame, reach);
         }
         if (Leaf(current, role))
         {
@@ -206,7 +219,7 @@ internal sealed class LayoutDump
         var children = VisualTreeHelper.GetChildrenCount(current);
         for (var index = 0; index < children; index++)
         {
-            Walk(VisualTreeHelper.GetChild(current, index), here, clip, chrome, inBadge || role == "badge", covering || (current is DependencyObject sheet && UiGeometry.GetOccludes(sheet)));
+            Walk(VisualTreeHelper.GetChild(current, index), here, clip, reach, chrome, inBadge || role == "badge", covering || (current is DependencyObject sheet && UiGeometry.GetOccludes(sheet)));
         }
     }
 
@@ -413,6 +426,7 @@ internal sealed class LayoutDump
                 node.Write(json);
             }
             json.WriteEndArray();
+            WriteControls(json);
             json.WriteEndObject();
         }
         File.WriteAllBytes(file, stream.ToArray());

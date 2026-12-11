@@ -15,13 +15,7 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="ui:UiGeometry.Role" Value="section" />
         </Style>
-        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource MacToolButtonStyle}" />
     </Page.Resources>
 
     <!-- Session state, capture, diagnostics, traffic statistics and the app log. What stands here is decided by the core and in
@@ -216,9 +210,9 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="LevelBox" Grid.Column="0" MinWidth="168" AutomationProperties.AutomationId="Activity.LogLevel" SelectionChanged="OnLogFilterChanged" />
-                    <ComboBox x:Name="ModuleBox" Grid.Column="1" MinWidth="152" AutomationProperties.AutomationId="Activity.LogModule" SelectionChanged="OnLogFilterChanged" />
-                    <TextBox x:Name="LogSearch" Grid.Column="2" AutomationProperties.AutomationId="Activity.LogSearch" TextChanged="OnLogSearchChanged" />
+                    <ComboBox x:Name="LevelBox" Grid.Column="0" MinWidth="168" VerticalAlignment="Center" AutomationProperties.AutomationId="Activity.LogLevel" SelectionChanged="OnLogFilterChanged" />
+                    <ComboBox x:Name="ModuleBox" Grid.Column="1" MinWidth="152" VerticalAlignment="Center" AutomationProperties.AutomationId="Activity.LogModule" SelectionChanged="OnLogFilterChanged" />
+                    <TextBox x:Name="LogSearch" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.AutomationId="Activity.LogSearch" TextChanged="OnLogSearchChanged" />
                     <Button x:Name="CopyLogsButton" Grid.Column="3" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Activity.LogsCopy" Click="OnCopyLogs">
                         <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
                     </Button>

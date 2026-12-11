@@ -2109,6 +2109,24 @@ jobs:
           python .github/scripts/ui_geometry.py $shots --out $out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # What the geometry check cannot see (ui_controls.py, G13 and G14): LayoutDump.cs also lists the controls that stick
+      # out sideways of the picture, of the dialog's panel or of a scroll area that does not scroll sideways (the nodes
+      # leave out what is not whole), and the controls with the panel that holds them. A dump without these arrays fails.
+      # Blocks the job; the report goes into the geometry artifact below.
+      - name: Control reach and heights (ui-ux#control-reach, ui-ux#control-height)
+        id: controls
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -I .github/scripts/ui_controls.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw "the controls self-test failed" }
+          $shots = Join-Path $env:RUNNER_TEMP "windows-native-screenshots"
+          $out = Join-Path $env:RUNNER_TEMP "windows-native-geometry"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          python -I .github/scripts/ui_controls.py $shots --out $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
