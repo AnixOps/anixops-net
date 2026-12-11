@@ -85,6 +85,8 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         // An unpackaged window does not take the program's icon on its own (title bar, Alt+Tab).
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "AnixOpsNet.ico"));
+        // No smaller than every page lays out in (WindowLimits); the opening size below is larger.
+        WindowMinimum.Install(this);
 
         // What the command line names wins over what the user chose in the settings.
         ApplyAppearance(launch.Appearance != Appearance.System ? launch.Appearance : prefs.Appearance);

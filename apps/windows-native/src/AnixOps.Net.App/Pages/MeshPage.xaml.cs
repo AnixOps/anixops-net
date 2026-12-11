@@ -1980,7 +1980,8 @@ public sealed partial class MeshPage : Page
     // A group's title with how many it holds, and what is worst in it.
     private FrameworkElement BuildHeader(MeshGroupShown group, bool open, bool pinned)
     {
-        var line = new Grid { ColumnSpacing = 8, MinHeight = 28, Padding = new Thickness(16, 0, 16, 0) };
+        // The title starts where a member's dot does (16 + the 28 of the unfold button's place + 6), with or without a chevron.
+        var line = new Grid { ColumnSpacing = 6, MinHeight = 28, Padding = new Thickness(16, 0, 16, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

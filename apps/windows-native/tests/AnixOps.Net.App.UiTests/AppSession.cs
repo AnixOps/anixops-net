@@ -12,7 +12,7 @@ using System.Windows.Automation;
 namespace AnixOps.Net.App.UiTests;
 
 /// <summary>One run of the built app, seen through UI Automation.</summary>
-public sealed class AppSession : IDisposable
+public sealed partial class AppSession : IDisposable
 {
     /// <summary>The app's executable: named by ANIXOPS_NET_APP_EXE, or the one this solution built.</summary>
     public const string ExecutableVariable = "ANIXOPS_NET_APP_EXE";
