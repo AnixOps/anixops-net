@@ -95,6 +95,17 @@ public sealed class MeshTests
     }
 
     [Fact]
+    public async Task UnchangedEditNeverReachesTheSaveCommand()
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var submission = new MeshNetworkSubmission(initial);
+        var result = await submission.SendAsync(initial, args => Task.FromResult(ReviewAnswer(args)),
+            _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
+        Assert.Equal("invalid_argument", result);
+        Assert.False(submission.Pending);
+    }
+
+    [Fact]
     public void EditRequiresAnEffectiveChangeAndPreservesHiddenOrClearedPorts()
     {
         var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
@@ -216,7 +227,7 @@ public sealed class MeshTests
     }
 
     [Fact]
-    public async Task MissingReviewServiceKeepsTheAddressEdit()
+    public async Task MissingReviewServiceKeepsTheAddressEditForRetry()
     {
         var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
         var form = initial with { Address = "192.0.2.6/24" };
@@ -228,6 +239,17 @@ public sealed class MeshTests
         Assert.True(submission.IsDirty(form));
         Assert.True(submission.ReviewFailed);
         Assert.False(submission.Pending);
+
+        Task<JsonElement> Check(JsonElement args) => Task.FromResult(ReviewAnswer(args));
+        var reviewed = await submission.CheckAsync(form, Check);
+        Assert.True(submission.CanSubmit(reviewed));
+        Assert.Null(await submission.SendAsync(form, Check, value =>
+        {
+            Assert.Equal(form.Address, value.Address);
+            Assert.Empty(value.Secret);
+            return Task.FromResult<string?>(null);
+        }, _ => { }));
+        Assert.False(submission.ReviewFailed);
     }
 
     [Fact]

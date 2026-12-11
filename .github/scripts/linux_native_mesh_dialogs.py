@@ -8,7 +8,9 @@ def check_edit_network(start, showing, press, walk, until, text, buttons):
     until("the editable demo network", lambda: showing(app, "ams-gw"))
     press(app, text("mesh.menu"), (*buttons, "menu button"))
     press(app, text("mesh.network.edit"), buttons)
-    for key in ("mesh.network.edit", "mesh.edit.keep_secret", "mesh.edit.reconnect"):
+    title = text("mesh.edit.title").replace("{0}", "office")
+    until("the edit dialog title to name the network", lambda: showing(app, title, ("label", "dialog")))
+    for key in ("mesh.edit.keep_secret", "mesh.edit.reconnect"):
         until(f"the edit form to say {text(key)!r}", lambda: showing(app, text(key)))
 
     def listener():
@@ -50,3 +52,4 @@ def check_edit_network(start, showing, press, walk, until, text, buttons):
     press(app, text("action.save"), buttons)
     until("the demo refusal to stay in the edit form", lambda: showing(app, text("mesh.failure.demo_change")))
     until("the refused edit to keep the new port", lambda: port(node) == "11011")
+    until("Save to become available after the refusal", save_ready)

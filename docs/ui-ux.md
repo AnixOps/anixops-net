@@ -24,6 +24,8 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
+组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
+
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
 macOS 上设置类页面（带开关、键值行的页面）用分组表单样式（`Form` + `.formStyle(.grouped)`），分割线、行高和分区间距统一；不要把开关行和键值行混在 `List` 里。

@@ -263,6 +263,19 @@ public sealed class AppSession : IDisposable
     public IReadOnlyList<AutomationElement> Elements() =>
         Windows().SelectMany(window => window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()).ToList();
 
+    public void ResizeWidth(int width)
+    {
+        var handle = new IntPtr(mainHandle);
+        var pixels = (int)Math.Round(width * GetDpiForWindow(handle) / 96.0);
+        var height = (int)Window.Current.BoundingRectangle.Height;
+        const uint noZOrder = 0x0004;
+        if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, pixels, height, NoMove | noZOrder | NoActivate))
+        {
+            throw new InvalidOperationException("the test window could not be resized");
+        }
+        Wait(() => Math.Abs(Window.Current.BoundingRectangle.Width - pixels) <= 1, $"the test window did not resize to {pixels} px");
+    }
+
     /// <summary>
     /// Saves a picture of the window as <paramref name="name"/>.png, if a screenshot directory is set, and the layout of
     /// what is on it as <paramref name="name"/>.layout.json (ui_geometry.py). <paramref name="form"/> declares a picture

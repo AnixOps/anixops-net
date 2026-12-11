@@ -1004,10 +1004,15 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit", "edit-no-listen"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
+
+    public static JsonElement EditFormFor(string? variant) => variant == "edit-no-listen" ? EditFormWithoutListen : EditForm;
+
+    private static JsonElement EditFormWithoutListen { get; } = Parse(
+        """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","standard":true}""");
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -1024,9 +1029,14 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
-        if (variant == "edit")
+        if (variant is "edit" or "edit-no-listen")
         {
-            root["network"]!["canEdit"] = true;
+            var network = root["network"]!.AsObject();
+            network["canEdit"] = true;
+            if (variant == "edit-no-listen")
+            {
+                network["security"] = "standard";
+            }
             return Parse(root.ToJsonString());
         }
         if (variant == "joining" || variant == "offline")

@@ -2,6 +2,37 @@
 use super::*;
 use crate::mesh_own::{networks_request, saved_names, NetworkForm};
 
+pub(super) struct NetworkMenu {
+    pub(super) button: gtk::MenuButton,
+    pub(super) progress: gtk::Label,
+    loading: Cell<bool>,
+}
+
+impl NetworkMenu {
+    pub(super) fn set_visible(&self, visible: bool) {
+        self.button.set_visible(visible);
+        if !visible {
+            self.progress.set_visible(false);
+        }
+    }
+
+    pub(super) fn new(words: Words) -> Self {
+        let button = menu_button(&words.get("mesh.menu"), "mesh-more");
+        let progress = gtk::Label::new(Some(&words.get("mesh.edit.loading")));
+        progress.set_xalign(0.0);
+        progress.set_wrap(true);
+        progress.set_margin_start(ROW_MARGIN);
+        progress.set_margin_end(ROW_MARGIN);
+        progress.add_css_class("mesh-quiet");
+        progress.set_visible(false);
+        Self {
+            button,
+            progress,
+            loading: Cell::new(false),
+        }
+    }
+}
+
 impl Inner {
     pub(super) fn connect_network_menu(self: &Rc<Self>) {
         self.network_menu(false);
@@ -57,7 +88,7 @@ impl Inner {
             true,
             Inner::open_remove,
         ));
-        fill_menu(&self.more, items);
+        fill_menu(&self.more.button, items);
     }
 
     /// The names of the networks that are saved are asked for first, so that the form can say a name is taken.
@@ -77,6 +108,9 @@ impl Inner {
     }
 
     pub(super) fn open_edit(self: &Rc<Self>) {
+        if self.more.loading.get() || self.dialog_open.get() {
+            return;
+        }
         let Some(forms) = self.forms() else {
             return;
         };
@@ -85,30 +119,63 @@ impl Inner {
         };
         let target = forms.network_id;
         self.say(None);
+        self.more.loading.set(true);
+        self.more.button.set_sensitive(false);
+        let spinner = gtk::Spinner::new();
+        spinner.update_property(&[gtk::accessible::Property::Label(
+            self.more.progress.label().as_str(),
+        )]);
+        let page = Rc::downgrade(self);
+        let finish = mesh_dialogs::edit_progress(move |detailed| {
+            if let Some(page) = page.upgrade() {
+                if spinner.parent().is_none() {
+                    spinner.start();
+                    page.more.button.set_child(Some(&spinner));
+                }
+                page.more.progress.set_visible(detailed);
+            }
+        });
         let page = Rc::downgrade(self);
         (self.send)(
             request,
             Box::new(move |outcome| {
-                let Some(page) = page.upgrade() else {
-                    return;
-                };
-                if let Some(code) = outcome.code {
-                    return page.say_refusal(&code);
-                }
-                if !page
-                    .forms()
-                    .is_some_and(|now| now.network_id == target && now.can_edit())
-                {
-                    return page.say_refusal("not_allowed");
-                }
-                let prefill = match NetworkForm::prefill(&outcome.answer, &target) {
-                    Ok(prefill) => prefill,
-                    Err(code) => return page.say_refusal(code),
-                };
-                let dialog =
-                    mesh_dialogs::network(page.language, vec![], Some(prefill), page.submit());
-                page.present(&dialog);
+                finish(Box::new(move || {
+                    if let Some(page) = page.upgrade() {
+                        page.finish_edit_load(&target, outcome);
+                    }
+                }));
             }),
         );
+    }
+
+    fn finish_edit_load(self: &Rc<Self>, target: &str, outcome: Outcome) {
+        self.more.loading.set(false);
+        self.more.button.set_icon_name("view-more-symbolic");
+        self.more.progress.set_visible(false);
+        self.more.button.set_sensitive(true);
+        let Some(forms) = self.forms().filter(|now| now.network_id == target) else {
+            return self.say_refusal("edit_switched");
+        };
+        if let Some(code) = outcome.code {
+            return self.say_refusal(match code.as_str() {
+                "not_found" => "edit_switched",
+                "edit_requires_update"
+                | "edit_switched"
+                | "edit_unencrypted"
+                | "not_allowed"
+                | "managed_owner_conflict" => &code,
+                _ => "edit_load_failed",
+            });
+        }
+        if !forms.can_edit() {
+            return self.say_refusal("not_allowed");
+        }
+        let prefill = match NetworkForm::prefill(&outcome.answer, target) {
+            Ok(prefill) => prefill,
+            Err("edit_requires_update") => return self.say_refusal("edit_requires_update"),
+            Err(_) => return self.say_refusal("edit_load_failed"),
+        };
+        let dialog = mesh_dialogs::network(self.language, vec![], Some(prefill), self.submit());
+        self.present(&dialog);
     }
 }

@@ -303,7 +303,7 @@ struct Inner {
     banner_action: BannerAction,
     banner_generation: Cell<u32>,
     /// The menu of the network, and the button that adds a network where there is none.
-    more: gtk::MenuButton,
+    more: network::NetworkMenu,
     add_button: gtk::Button,
     /// All the custom paths are shown, not the first few.
     custom_all: Cell<bool>,
@@ -765,10 +765,9 @@ impl MeshPage {
         name.set_selectable(true);
         name.add_css_class("title-2");
         name.set_hexpand(true);
-        // The menu of the network (its settings, adding one, removing this one) is at the end of the name's row.
-        let more = menu_button(words.get("mesh.menu").as_str(), "mesh-more");
-        more.set_visible(false);
-        // The button is centred in the row and not in the line, which is moved to centre the glyphs of the name.
+        let more = network::NetworkMenu::new(words);
+        more.button.set_visible(false);
+        // The button is centred in the row, outside the optically centred text line.
         name.set_margin_end(TOOL + 12);
         let name_line = line();
         name_line.append(&name);
@@ -778,7 +777,7 @@ impl MeshPage {
             &[],
             false,
             TITLE_HEIGHT,
-            Some(more.upcast_ref()),
+            Some(more.button.upcast_ref()),
         );
         name_row.set_focusable(false);
 
@@ -1042,6 +1041,7 @@ impl MeshPage {
         // The notices are what is wrong with the network: at the top of the page, over what they are about.
         network.append(&notices);
         network.append(&card);
+        network.append(&more.progress);
         network.append(&refusal);
         network.append(&change_error);
         network.append(&segments);

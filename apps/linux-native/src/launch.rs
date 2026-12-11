@@ -1,7 +1,7 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
 //! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
-//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
+//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit|edit-hidden|edit-error`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
 //! `--mesh-dialog settings|add|edit|region|path-edit|remove`. What is not understood is ignored.
 
 use std::path::PathBuf;

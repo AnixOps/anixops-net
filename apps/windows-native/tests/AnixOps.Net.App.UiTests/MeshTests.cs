@@ -340,6 +340,7 @@ public sealed class MeshTests
 
     [Theory]
     [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
     [InlineData("en", "light")]
     public void TheFormOfAddingANetworkIsPictured(string language, string theme)
     {
@@ -386,18 +387,17 @@ public sealed class MeshTests
         Assert.False(join.Current.IsEnabled);
     }
 
-    [Fact]
-    public void TheNetworkEditorPrefillsTheProfileAndAllowsAnEmptySecret()
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheNetworkEditorPrefillsTheProfileAndAllowsAnEmptySecret(string language, string theme)
     {
-        var strings = Strings.For("zh");
+        var strings = Strings.For(language);
         using var service = ServiceProcess.Start();
-        using var app = AppSession.Start("--language", "zh", "--theme", "light", "--page", Sections.Mesh,
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh,
             "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
-        app.Find("Mesh.Network");
-        app.Select("Mesh.More");
-        Assert.Equal(strings["mesh.network.edit"], app.Find("Mesh.More.Edit").Current.Name);
-        app.Select("Mesh.More.Edit");
-        app.Find("Mesh.Edit.Dialog");
+        OpenNetworkEditor(app, strings);
         var name = (ValuePattern)app.Find("Mesh.Edit.Name").GetCurrentPattern(ValuePattern.Pattern);
         Assert.True(name.Current.IsReadOnly);
         Assert.Equal("office", name.Current.Value);
@@ -408,16 +408,32 @@ public sealed class MeshTests
         var listen = (ValuePattern)app.Find("Mesh.Edit.Listen").GetCurrentPattern(ValuePattern.Pattern);
         Assert.Equal("11010", listen.Current.Value);
         Assert.True(app.Find("Mesh.Edit.Secret").Current.IsPassword);
+        AssertEncryptionSelected(app, strings, "ForwardSecrecy", "mesh.security.forward_secrecy");
         var save = app.Find("PrimaryButton");
         Assert.Equal(strings["action.save"], save.Current.Name);
+        app.Screenshot($"mesh-edit-{theme}-{language}", form: true);
         Assert.False(save.Current.IsEnabled);
-        app.Screenshot("mesh-edit-light-zh", form: true);
 
+        if (language == "zh" && theme == "light")
+        {
+            CheckEditValidationAndRefusal(app, strings, save, listen, peers);
+        }
+    }
+
+    private static void CheckEditValidationAndRefusal(AppSession app, Strings strings, AutomationElement save,
+        ValuePattern listen, ValuePattern peers)
+    {
+        listen.SetValue("11011");
+        app.WaitUntil(() => save.Current.IsEnabled, "changing only the listen port did not enable Save");
+        listen.SetValue("11010");
+        app.WaitUntil(() => !save.Current.IsEnabled, "restoring the original port did not disable Save");
         listen.SetValue("");
         Assert.Equal("", listen.Current.Value);
         Assert.False(save.Current.IsEnabled);
+        listen.SetValue("65536");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.add.problem_port"]);
+        Assert.False(save.Current.IsEnabled);
         listen.SetValue("11011");
-        app.WaitUntil(() => save.Current.IsEnabled, "changing only the listen port did not enable Save");
 
         const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
         peers.SetValue(invalidPeer);
@@ -435,6 +451,60 @@ public sealed class MeshTests
         Assert.True(save.Current.IsEnabled);
         app.Select("CloseButton");
         app.Find("Mesh.Discard.Dialog");
+    }
+
+    [Fact]
+    public void TheNarrowEditorShowsTheStandardExplanationAndTheSaveRefusalWithoutAListenPort()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "dark", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit-no-listen", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        app.ResizeWidth(480);
+        app.WaitUntilGone("Mesh.Edit.Listen");
+        AssertEncryptionSelected(app, strings, "Standard", "mesh.add.standard");
+        app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
+        var note = app.Find("Mesh.Edit.StandardNote");
+        if (note.Current.IsOffscreen && note.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        var save = app.Find("PrimaryButton");
+        Assert.False(save.Current.IsEnabled);
+        app.Screenshot("mesh-edit-narrow-dark-zh", form: true);
+
+        const string changedAddress = "192.0.2.6/24";
+        var address = (ValuePattern)app.Find("Mesh.Edit.Address").GetCurrentPattern(ValuePattern.Pattern);
+        address.SetValue(changedAddress);
+        app.WaitUntil(() => save.Current.IsEnabled, "changing the address did not enable Save");
+        app.Select("PrimaryButton");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.edit_not_saved"]);
+        app.WaitUntil(() => !app.Find("Mesh.Edit.Error").Current.IsOffscreen, "the save refusal is outside the viewport");
+        app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
+        Assert.Equal(changedAddress, address.Current.Value);
+        app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);
+    }
+
+    private static void OpenNetworkEditor(AppSession app, Strings strings)
+    {
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        Assert.Equal(strings["mesh.network.edit"], app.Find("Mesh.More.Edit").Current.Name);
+        app.Select("Mesh.More.Edit");
+        var dialog = app.Find("Mesh.Edit.Dialog");
+        var title = strings.Format("mesh.edit.title", "office");
+        app.WaitUntil(() => dialog.Current.Name == title || dialog.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, title)) is not null, "the edit title did not name the network");
+    }
+
+    private static void AssertEncryptionSelected(AppSession app, Strings strings, string option, string label)
+    {
+        var radio = app.Find("Mesh.Edit.Security." + option);
+        Assert.Equal(strings[label], radio.Current.Name);
+        Assert.Equal(ControlType.RadioButton, radio.Current.ControlType);
+        Assert.True(((SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
     }
 
     [Theory]

@@ -250,6 +250,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
                 x:Name="Heading"
@@ -257,9 +258,15 @@
                 AutomationProperties.AutomationId="Page.Title"
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel x:Name="EditLoadingProgress" Grid.Column="1" Orientation="Horizontal"
+                        Spacing="8" VerticalAlignment="Center" Visibility="Collapsed">
+                <ProgressRing x:Name="EditLoadingRing" Width="16" Height="16"
+                              AutomationProperties.AutomationId="Mesh.Edit.Loading" />
+                <TextBlock x:Name="EditLoadingLabel" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+            </StackPanel>
             <DropDownButton
                 x:Name="MoreButton"
-                Grid.Column="1"
+                Grid.Column="2"
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="Mesh.More"
                 Visibility="Collapsed">

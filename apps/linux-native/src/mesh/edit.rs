@@ -61,7 +61,10 @@ impl NetworkForm {
     }
 
     pub fn edit_request(&self, forms: &Forms, initial: &Self) -> Result<Request, &'static str> {
-        if self.name != forms.network_id || !forms.can_edit() {
+        if self.name != forms.network_id {
+            return Err("edit_switched");
+        }
+        if !forms.can_edit() {
             return Err("not_allowed");
         }
         let review = self.review(Some(initial));
@@ -167,6 +170,12 @@ mod tests {
         assert_eq!(form.problem_for(true), Some(FormProblem::Port));
         assert!(form.edit_request(&forms, &initial).is_err());
         form.listen = "11011".into();
+        let mut switched = editable();
+        switched.network_id = "other".into();
+        assert!(matches!(
+            form.edit_request(&switched, &initial),
+            Err("edit_switched")
+        ));
         let save = Change::Edit {
             current: form,
             initial,

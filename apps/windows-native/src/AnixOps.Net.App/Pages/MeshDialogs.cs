@@ -90,6 +90,40 @@ internal static class MeshDialogs
         bar.IsOpen = message is not null;
     }
 
+    public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)
+    {
+        var delay = Task.Delay(300);
+        if (await Task.WhenAny(operation, delay) == operation || operation.IsCompleted)
+        {
+            return await operation;
+        }
+
+        var minimum = Task.Delay(400);
+        progress.Visibility = Visibility.Visible;
+        ring.IsActive = true;
+        ring.StartBringIntoView();
+        try
+        {
+            // The first 300 ms precede the indicator.
+            if (await Task.WhenAny(operation, Task.Delay(1700)) != operation && !operation.IsCompleted)
+            {
+                label.Text = message;
+                label.Visibility = Visibility.Visible;
+                if (FrameworkElementAutomationPeer.CreatePeerForElement(label) is { } peer)
+                {
+                    peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            }
+            return await operation;
+        }
+        finally
+        {
+            await minimum;
+            ring.IsActive = false;
+            progress.Visibility = label.Visibility = Visibility.Collapsed;
+        }
+    }
+
     /// <summary>
     /// Makes the primary button wait for what it sends: the button is off meanwhile, a refusal keeps the dialog open and is said in
     /// the dialog's bar, and a success closes it.
@@ -218,11 +252,12 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         var submission = new MeshNetworkSubmission(prefill);
         var editing = prefill is not null;
         var id = editing ? "Mesh.Edit." : "Mesh.Add.";
-        MeshDialogs.Prepare(this, strings, strings[editing ? "mesh.network.edit" : "mesh.network.add"], id + "Dialog");
+        var title = editing ? strings.Format("mesh.edit.title", prefill!.Name) : strings["mesh.network.add"];
+        MeshDialogs.Prepare(this, strings, title, id + "Dialog");
         PrimaryButtonText = strings[editing ? "action.save" : "mesh.join"];
         CloseButtonText = strings["action.cancel"];
         DefaultButton = ContentDialogButton.Primary;
-        var column = MeshDialogs.Column(440);
+        var column = new StackPanel { MaxWidth = 440, Spacing = 16 };
 
         var name = new TextBox { Header = strings["mesh.add.name"], Text = prefill?.Name ?? "", IsReadOnly = editing, IsSpellCheckEnabled = false };
         AutomationProperties.SetAutomationId(name, id + "Name");
@@ -246,16 +281,29 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         address.Text = prefill?.Address ?? "";
         AutomationProperties.SetAutomationId(address, id + "Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
-        var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
-        security.Items.Add(strings["mesh.security.forward_secrecy"]);
-        security.Items.Add(strings["mesh.add.standard"]);
+        var security = new RadioButtons { Header = strings["mesh.security"], MaxColumns = 1 };
+        var forwardSecrecy = new RadioButton { Content = strings["mesh.security.forward_secrecy"] };
+        var standard = new RadioButton { Content = strings["mesh.add.standard"] };
+        AutomationProperties.SetAutomationId(forwardSecrecy, id + "Security.ForwardSecrecy");
+        AutomationProperties.SetAutomationId(standard, id + "Security.Standard");
+        security.Items.Add(forwardSecrecy);
+        security.Items.Add(standard);
         security.SelectedIndex = prefill?.Standard switch { true => 1, false => 0, _ => -1 };
         AutomationProperties.SetAutomationId(security, id + "Security");
         AutomationProperties.SetName(security, strings["mesh.security"]);
         var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], id + "StandardNote");
-        standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        security.SelectionChanged += (_, _) => standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         var bar = MeshDialogs.ErrorBar(id + "Error");
+        var retry = new Button { Content = strings["mesh.retry"] };
+        AutomationProperties.SetAutomationId(retry, id + "Retry");
+        var ring = new ProgressRing { Width = 16, Height = 16 };
+        AutomationProperties.SetAutomationId(ring, id + "Saving");
+        AutomationProperties.SetName(ring, strings["mesh.edit.saving"]);
+        var saving = MeshDialogs.Note("");
+        saving.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(saving, AutomationLiveSetting.Polite);
+        var progress = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+        progress.Children.Add(ring);
+        progress.Children.Add(saving);
 
         column.Children.Add(name);
         column.Children.Add(secret);
@@ -281,6 +329,10 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             column.Children.Add(MeshDialogs.Note(strings["mesh.edit.reconnect"], id + "Reconnect"));
         }
         column.Children.Add(bar);
+        if (editing)
+        {
+            column.Children.Add(progress);
+        }
         Content = column;
 
         MeshNetworkForm Form() => new(
@@ -294,12 +346,14 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         };
         var initial = Form();
         var changed = false;
+        var submitting = false;
+        var canSubmit = false;
         var revision = 0;
         var checking = Task.CompletedTask;
         dirty = () => editing ? changed : Form() != initial;
         Closing += async (_, args) =>
         {
-            if (submission.Pending)
+            if (submitting)
             {
                 args.Cancel = true;
             }
@@ -326,11 +380,12 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 
         void Refresh()
         {
-            if (submission.Pending)
+            if (submitting)
             {
                 return;
             }
-            IsPrimaryButtonEnabled = false;
+            retry.IsEnabled = canSubmit = IsPrimaryButtonEnabled = false;
+            standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
             checking = ReviewAsync(++revision);
         }
 
@@ -354,30 +409,73 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 if (version == revision)
                 {
                     changed = submission.IsDirty(form);
-                    MeshDialogs.Say(bar, MeshText.Failure(strings, CoreCompat.Incompatible(error) ? "unsupported" : "other"));
+                    ShowRetry();
+                    MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
                     AutomationProperties.SetName(bar, bar.Message);
                     bar.StartBringIntoView();
                 }
                 return;
             }
-            if (version != revision || submission.Pending)
+            if (version != revision || submitting)
             {
                 return;
             }
             changed = submission.IsDirty(form);
-            IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
+            canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
+            bar.ActionButton = null;
             string? message = null;
             if (!editing && form.Review?.InvalidPeer is { } invalidPeer)
             {
                 message = MeshNetworkForm.Text(strings, MeshFormProblem.Peer, invalidPeer);
             }
             else if (problem is { } issue
-                && (editing || issue is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing))
+                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address
+                    or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing))
             {
                 message = MeshNetworkForm.Text(strings, issue, line);
             }
             MeshDialogs.Say(bar, message);
             AutomationProperties.SetName(bar, bar.Message);
+        }
+
+        void ShowRetry()
+        {
+            retry.IsEnabled = true;
+            bar.ActionButton = retry;
+        }
+
+        async Task<string?> SaveAsync()
+        {
+            if (submitting || !canSubmit)
+            {
+                return "invalid_argument";
+            }
+            submitting = true;
+            try
+            {
+                Busy(true);
+                var save = submission.SendAsync(Form(), reviewForm, submit, static _ => { });
+                var problem = editing
+                    ? await MeshDialogs.WithProgressAsync(save, progress, ring, saving, strings["mesh.edit.saving"])
+                    : await save;
+                if (submission.ReviewFailed)
+                {
+                    canSubmit = false;
+                    ShowRetry();
+                    return "edit_validation";
+                }
+                return (editing, problem) switch
+                {
+                    (true, "not_found") => "edit_switched",
+                    (true, "other") => "edit_save_failed",
+                    _ => problem,
+                };
+            }
+            finally
+            {
+                Busy(false);
+                submitting = false;
+            }
         }
         name.TextChanged += (_, _) => Refresh();
         secret.PasswordChanged += (_, _) => Refresh();
@@ -388,6 +486,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             listen.TextChanged += (_, _) => Refresh();
         }
         security.SelectionChanged += (_, _) => Refresh();
+        retry.Click += (_, _) => Refresh();
         Refresh();
 
         MeshDialogs.OnPrimary(
@@ -395,8 +494,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             bar,
             strings,
             () => !editing && taken.Contains(Form().TrimmedName) ? strings["mesh.add.taken"] : null,
-            () => submission.SendAsync(Form(), reviewForm, submit, Busy),
-            () => !submission.ReviewFailed);
+            SaveAsync,
+            () => canSubmit && !submitting);
     }
 }
 

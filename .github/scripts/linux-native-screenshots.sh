@@ -123,6 +123,9 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
+  # 英文标准模式不显示端口，窄窗显示端口错误和保存按钮。
+  shoot "${out}/mesh-edit-hidden-en-light.png" --language en --theme light --page mesh --demo-mesh --mesh-variant edit-hidden --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+  shoot "${out}/narrow-mesh-edit-error-zh-dark.png" --language zh --theme dark --page mesh --demo-mesh --mesh-variant edit-error --mesh-dialog edit --size 420x720 --socket "${core}/run/core.sock"
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
@@ -176,10 +179,15 @@ mesh = [
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
+if mesh:
+    mesh.extend(["mesh-edit-hidden-en-light.png", "narrow-mesh-edit-error-zh-dark.png"])
+    for name in mesh:
+        if not (out / name).is_file():
+            sys.exit(f"missing {name}")
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 28) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 30) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -231,6 +239,8 @@ for path in settings:
 narrow = sizes["narrow-rules-en-light.png"]
 if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
     sys.exit(f"the narrow window is {narrow[0]}x{narrow[1]}, expected about 420 wide and {height} high")
+if mesh and sizes["narrow-mesh-edit-error-zh-dark.png"] != narrow:
+    sys.exit("the narrow mesh editor does not fit the narrow window")
 doubled = sizes["scale2-overview-en-light.png"]
 if doubled != (2 * width, 2 * height):
     sys.exit(f"at twice the scale the picture is {doubled[0]}x{doubled[1]}, expected {2 * width}x{2 * height}")

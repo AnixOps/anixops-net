@@ -144,7 +144,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/window.rs"
-baseline = 2545
+baseline = 2543
 owner = "kalijerry"
 deadline = "1.4.0"
 

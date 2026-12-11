@@ -13,7 +13,7 @@ public enum Appearance
 /// How the app was started. The options exist so that tests and screenshots can fix what otherwise follows
 /// the system: <c>--language zh|zh-Hant|en</c>, <c>--theme light|dark</c>, <c>--page &lt;id&gt;</c>,
 /// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>, <c>--demo-mesh</c> (no value) and
-/// <c>--mesh-variant pending|rejected|paths|joining|offline|edit</c> and
+/// <c>--mesh-variant pending|rejected|paths|joining|offline|edit|edit-no-listen</c> and
 /// <c>--settings-tab general|network|appearance|notifications|privacy|advanced</c>, <c>--first-run show|skip</c>; an argument that is an
 /// <c>anixops://</c> link is kept as a link.
 /// </summary>

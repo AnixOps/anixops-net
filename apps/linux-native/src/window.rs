@@ -1045,21 +1045,19 @@ fn ask_mesh(
 /// this one. A change that was taken makes the window ask for the network as it is now.
 fn mesh_sender(
     link: Arc<CoreLink>,
-    demo: bool,
+    state: &MeshState,
     sender: ComponentSender<Shell>,
 ) -> impl Fn(MeshRequest, Box<dyn FnOnce(Outcome)>) + 'static {
+    let (demo, variant) = (state.demo, state.variant);
     move |request, answered| {
         if demo {
-            let outcome = if request.changes {
-                Outcome {
-                    code: Some("demo_change".to_owned()),
-                    answer: Value::Null,
-                }
-            } else {
-                Outcome {
-                    code: None,
-                    answer: mesh::demo::answer(request.command),
-                }
+            let outcome = Outcome {
+                code: request.changes.then(|| "demo_change".to_owned()),
+                answer: if request.changes {
+                    Value::Null
+                } else {
+                    mesh::demo::form_answer(request.command, variant)
+                },
             };
             answered(outcome);
             return;
@@ -1431,7 +1429,7 @@ impl SimpleComponent for Shell {
                 let sender = sender.clone();
                 move |asked| sender.input(Show::MeshAsk(asked))
             },
-            mesh_sender(Arc::clone(&model.link), launch.demo_mesh, sender.clone()),
+            mesh_sender(Arc::clone(&model.link), &model.mesh, sender.clone()),
         );
         // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
         if launch.screenshot.is_none() {
