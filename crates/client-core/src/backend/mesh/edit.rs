@@ -33,12 +33,24 @@ pub(super) fn mark(network: &mut Value, saved: Option<&SavedNetwork>) {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Edit {
     pub network: String,
-    peers: String,
-    address: String,
-    standard: bool,
-    secret: String,
-    #[serde(default)]
-    listen: String,
+    #[serde(default, deserialize_with = "present")]
+    peers: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    address: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    standard: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    secret: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    listen: Option<String>,
+}
+
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 fn standard(network: &Value) -> bool {
@@ -158,22 +170,31 @@ impl Edit {
         if !config["node"].is_object() && !config["node"].is_null() {
             return None;
         }
-        if !self.secret.is_empty() {
-            config["network"]["secret"] = Value::String(self.secret);
+        if let Some(secret) = self.secret.filter(|secret| !secret.is_empty()) {
+            config["network"]["secret"] = Value::String(secret);
         }
         if validate(&config).ok()? != self.network {
             return None;
         }
-        if standard(&config["network"]) != self.standard {
-            config["network"]["kind"] = json!(if self.standard { "legacy" } else { "managed" });
-            config["network"]["secure_mode"] = json!(!self.standard);
+        if let Some(next) = self
+            .standard
+            .filter(|next| *next != standard(&config["network"]))
+        {
+            config["network"]["kind"] = json!(if next { "legacy" } else { "managed" });
+            config["network"]["secure_mode"] = json!(!next);
         }
-        config["node"]["address"] = json!(mesh_form::address(&self.address)?);
-        update_listen(&mut config["node"], &self.listen)?;
-        let peers = mesh_form::peers(&self.peers)?;
-        // 预填会补全默认协议和端口，不应仅因这些默认值重写原记录。
-        if mesh_form::peer_lines(&config["peers"]) != mesh_form::peer_lines(&peers) {
-            config["peers"] = peers;
+        if let Some(address) = self.address {
+            config["node"]["address"] = json!(mesh_form::address(&address)?);
+        }
+        if let Some(listen) = self.listen {
+            update_listen(&mut config["node"], &listen)?;
+        }
+        if let Some(peers) = self.peers {
+            let peers = mesh_form::peers(&peers)?;
+            // 预填会补全默认协议和端口，不应仅因这些默认值重写原记录。
+            if mesh_form::peer_lines(&config["peers"]) != mesh_form::peer_lines(&peers) {
+                config["peers"] = peers;
+            }
         }
         Some(config)
     }
@@ -192,7 +213,7 @@ pub(crate) fn save(
         Err(answer) => return Ok(answer),
     };
     let entry = &mut networks[index];
-    let keep_secret = edit.secret.is_empty();
+    let keep_secret = edit.secret.as_deref().unwrap_or_default().is_empty();
     let Some(config) = edit.merge(entry.config.clone()) else {
         return Ok(refused("invalid_argument"));
     };
@@ -238,11 +259,11 @@ mod tests {
     fn draft() -> Edit {
         Edit {
             network: "orchard".into(),
-            address: "192.0.2.6/24".into(),
-            peers: "udp://[2001:db8::1]:443".into(),
-            standard: true,
-            secret: String::new(),
-            listen: String::new(),
+            address: Some("192.0.2.6/24".into()),
+            peers: Some("udp://[2001:db8::1]:443".into()),
+            standard: Some(true),
+            secret: None,
+            listen: None,
         }
     }
 
@@ -309,8 +330,8 @@ mod tests {
         status["network"]["engineRunning"] = json!(false);
         set_joined(&dir, "orchard", false, |_| None).unwrap();
         let mut edit = draft();
-        edit.secret = format!("sample-{}", std::process::id());
-        let replacement = edit.secret.clone();
+        let replacement = format!("sample-{}", std::process::id());
+        edit.secret = Some(replacement.clone());
         assert_eq!(save(&dir, &status, edit, |_| None).unwrap()["ok"], true);
         let saved = load(&dir).unwrap();
         assert!(!saved[0].joined);
@@ -332,7 +353,7 @@ mod tests {
 
         assert_eq!(form(&dir, &status, "orchard").unwrap()["listen"], "11010");
         let mut edit = draft();
-        edit.listen = "65535".into();
+        edit.listen = Some("65535".into());
         let expected = json!([
             {"transport": "udp", "port": 65535}, {"transport": "tcp", "port": 65535}
         ]);
@@ -387,9 +408,9 @@ mod tests {
         current["address"] = json!("192.0.2.6/24");
         let review = mesh_form::review(&json!({"initial":initial,"current":current}));
         assert!(review["listen"].is_null());
+        assert_eq!(review["fields"], json!(["address"]));
         let edit: Edit = serde_json::from_value(json!({
-            "network":"orchard","address":current["address"],"peers":current["peers"],
-            "standard":current["standard"],"secret":""
+            "network":"orchard","address":current["address"]
         }))
         .unwrap();
         for listener in networks[0].config["node"]["listen"].as_array_mut().unwrap() {
@@ -409,6 +430,67 @@ mod tests {
     }
 
     #[test]
+    fn editing_an_address_merges_with_another_clients_changes() {
+        let (dir, status, _) = setup("concurrent-fields");
+        let mut networks = load(&dir).unwrap();
+        let edit = serde_json::from_value(json!({
+            "network": "orchard", "address": "192.0.2.6/24"
+        }))
+        .unwrap();
+        let peers_only = serde_json::from_value(json!({
+            "network": "orchard", "peers": "udp://[2001:db8::2]:443"
+        }))
+        .unwrap();
+        let latest = &mut networks[0].config;
+        latest["node"]["address"] = json!("192.0.2.7/24");
+        latest["node"]["listen"] = json!([
+            {"transport": "udp", "port": 11011}, {"transport": "tcp", "port": 11011}
+        ]);
+        latest["peers"] = json!([{"server": "192.0.2.2"}]);
+        latest["network"]["kind"] = json!("legacy");
+        latest["network"]["secure_mode"] = json!(false);
+        latest["network"]["secret"] = json!(format!("sample-{}", std::process::id()));
+        store(&dir, &networks).unwrap();
+        let mut expected = networks[0].config.clone();
+        expected["node"]["address"] = json!("192.0.2.6/24");
+        let result = save(&dir, &status, edit, |request| {
+            assert!(request["config"] == expected);
+            Some(json!({"ok": true}))
+        });
+        assert_eq!(result.unwrap()["ok"], true);
+        assert!(load(&dir).unwrap()[0].config == expected);
+
+        // 另一份提前打开的表单只改对端，不能撤回刚保存的地址。
+        expected["peers"] = json!([{"transport":"udp","server":"2001:db8::2","port":443}]);
+        let result = save(&dir, &status, peers_only, |request| {
+            assert!(request["config"] == expected);
+            Some(json!({"ok":true}))
+        });
+        assert_eq!(result.unwrap()["ok"], true);
+        assert!(load(&dir).unwrap()[0].config == expected);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn partial_edit_fields_require_their_declared_types() {
+        for field in ["peers", "address", "standard", "listen", "secret"] {
+            for invalid in [Value::Null, json!([])] {
+                let mut input = json!({"network": "orchard"});
+                input[field] = invalid;
+                assert!(serde_json::from_value::<Edit>(input).is_err(), "{field}");
+            }
+        }
+        for invalid in [
+            json!({}),
+            json!({"network": null}),
+            json!({"network": "orchard", "extra": ""}),
+        ] {
+            assert!(serde_json::from_value::<Edit>(invalid).is_err());
+        }
+        assert!(serde_json::from_value::<Edit>(json!({"network": "orchard"})).is_ok());
+    }
+
+    #[test]
     fn clearing_the_port_alone_does_not_replace_or_reconnect() {
         let (dir, status, _) = setup("unchanged");
         let mut networks = load(&dir).unwrap();
@@ -416,12 +498,15 @@ mod tests {
             {"transport": "udp", "port": 11011}, {"transport": "tcp", "port": 11011}
         ]);
         store(&dir, &networks).unwrap();
-        let mut edit = draft();
-        edit.address = "192.0.2.5/24".into();
-        edit.peers = "tcp://198.51.100.1:11010".into();
-        edit.standard = false;
-        let answer = save(&dir, &status, edit, |_| panic!("unexpected replacement")).unwrap();
-        assert_eq!(answer, json!({"ok": true, "unchanged": true}));
+        for args in [
+            json!({"network": "orchard", "listen": "", "secret": ""}),
+            json!({"network":"orchard", "address":"192.0.2.5/24", "standard":false,
+                   "peers":"tcp://198.51.100.1:11010", "secret":""}),
+        ] {
+            let edit = serde_json::from_value(args).unwrap();
+            let answer = save(&dir, &status, edit, |_| panic!("unexpected replacement")).unwrap();
+            assert_eq!(answer, json!({"ok": true, "unchanged": true}));
+        }
         assert!(load(&dir).unwrap()[0].config == networks[0].config);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -435,7 +520,7 @@ mod tests {
         assert_eq!(managed["network"]["canEdit"], false);
         assert_eq!(form(&dir, &managed, "orchard").unwrap()["ok"], false);
         let mut invalid = draft();
-        invalid.peers.clear();
+        invalid.peers = Some(String::new());
         let mut stale = draft();
         stale.network = "missing".into();
         for (shown, edit) in [(&managed, draft()), (&status, invalid), (&status, stale)] {
@@ -550,7 +635,7 @@ mod tests {
         assert_eq!(form(&dir, &fresh, "orchard").unwrap(), answer);
         for standard in [true, false] {
             let mut edit = draft();
-            edit.standard = standard;
+            edit.standard = Some(standard);
             assert_eq!(
                 save(&dir, &status, edit, |_| panic!("unexpected request")).unwrap(),
                 answer

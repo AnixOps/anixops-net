@@ -178,7 +178,7 @@ public sealed partial class MeshPage
     }
 
     private Task<JsonElement> ReviewFormAsync(JsonElement args) =>
-        core is null ? Task.FromResult(default(JsonElement))
+        core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
             : core.AskAsync(MeshControl.ReviewCommand, args, patience: AskPatience);
 
     private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };

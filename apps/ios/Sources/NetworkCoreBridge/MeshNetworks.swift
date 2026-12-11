@@ -246,9 +246,9 @@ public struct MeshNetworkDraft: Equatable {
         return MeshNetwork(name: network["name"] as? String ?? "", config: text, joined: true)
     }
 
-    /// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
+    /// 对端格式为 `[tcp://|udp://]host[:port]`，IPv6 地址须用方括号括起，可附加数字作用域。
     public static func peer(_ line: String) -> (server: String, port: UInt16, transport: String)? {
-        var rest = line.trimmingCharacters(in: .whitespaces)
+        var rest = line.trimmingCharacters(in: .whitespacesAndNewlines)
         var transport = "tcp"
         for scheme in ["tcp", "udp"] where rest.lowercased().hasPrefix("\(scheme)://") {
             transport = scheme
@@ -263,12 +263,12 @@ public struct MeshNetworkDraft: Equatable {
             host = String(rest[rest.index(after: rest.startIndex)..<close])
             let after = rest[rest.index(after: close)...]
             if !after.isEmpty {
-                guard after.hasPrefix(":"), let value = UInt16(after.dropFirst()), value > 0 else {
+                guard after.hasPrefix(":"), let value = peerPort(after.dropFirst()) else {
                     return nil
                 }
                 port = value
             }
-            guard IPAddressText.isIPv6(host) else {
+            guard validPeerIPv6(host) else {
                 return nil
             }
         } else {
@@ -278,7 +278,7 @@ public struct MeshNetworkDraft: Equatable {
             }
             host = String(first)
             if parts.count == 2 {
-                guard let value = UInt16(parts[1]), value > 0 else {
+                guard let value = peerPort(parts[1]) else {
                     return nil
                 }
                 port = value
@@ -288,6 +288,22 @@ public struct MeshNetworkDraft: Equatable {
             }
         }
         return (host, port, transport)
+    }
+
+    private static func peerPort(_ text: Substring) -> UInt16? {
+        guard text.utf8.allSatisfy({ (48...57).contains($0) }),
+              let port = UInt16(text), port > 0 else { return nil }
+        return port
+    }
+
+    private static func validPeerIPv6(_ host: String) -> Bool {
+        let parts = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let address = parts.first, !address.contains("\0"), IPAddressText.isIPv6(String(address)) else {
+            return false
+        }
+        guard parts.count == 2 else { return true }
+        let scope = parts[1]
+        return scope.utf8.allSatisfy({ (48...57).contains($0) }) && UInt32(scope) != nil
     }
 
     /// An IPv4 address with a prefix of /8 to /30 (mesh-module.md, `node.address`).

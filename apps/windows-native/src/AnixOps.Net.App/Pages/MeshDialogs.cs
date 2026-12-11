@@ -94,7 +94,8 @@ internal static class MeshDialogs
     /// Makes the primary button wait for what it sends: the button is off meanwhile, a refusal keeps the dialog open and is said in
     /// the dialog's bar, and a success closes it.
     /// </summary>
-    public static void OnPrimary(ContentDialog dialog, InfoBar bar, Strings strings, Func<string?> check, Func<Task<string?>> send)
+    public static void OnPrimary(ContentDialog dialog, InfoBar bar, Strings strings, Func<string?> check, Func<Task<string?>> send,
+        Func<bool>? canRetry = null)
     {
         dialog.PrimaryButtonClick += async (_, args) =>
         {
@@ -123,7 +124,7 @@ internal static class MeshDialogs
             }
             finally
             {
-                dialog.IsPrimaryButtonEnabled = true;
+                dialog.IsPrimaryButtonEnabled = canRetry?.Invoke() ?? true;
                 deferral.Complete();
             }
         };
@@ -352,8 +353,10 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             {
                 if (version == revision)
                 {
-                    changed = form != initial;
+                    changed = submission.IsDirty(form);
                     MeshDialogs.Say(bar, MeshText.Failure(strings, CoreCompat.Incompatible(error) ? "unsupported" : "other"));
+                    AutomationProperties.SetName(bar, bar.Message);
+                    bar.StartBringIntoView();
                 }
                 return;
             }
@@ -361,7 +364,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             {
                 return;
             }
-            changed = form.Review?.Changed == true;
+            changed = submission.IsDirty(form);
             IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
             if (editing && problem is { } issue)
             {
@@ -388,7 +391,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             bar,
             strings,
             () => !editing && taken.Contains(Form().TrimmedName) ? strings["mesh.add.taken"] : null,
-            () => submission.SendAsync(Form(), reviewForm, submit, Busy));
+            () => submission.SendAsync(Form(), reviewForm, submit, Busy),
+            () => !submission.ReviewFailed);
     }
 }
 

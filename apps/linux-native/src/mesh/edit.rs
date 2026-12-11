@@ -59,12 +59,17 @@ impl NetworkForm {
         if self.problem_with_review(true, &review).is_some() {
             return Err("invalid_argument");
         }
-        let mut args = json!({
-            "network": self.name, "secret": self.secret, "peers": self.peers,
-            "address": self.address, "standard": self.standard,
-        });
-        if let Some(listen) = review["listen"].as_str() {
-            args["listen"] = json!(listen);
+        let mut args = json!({"network": self.name});
+        for field in review["fields"].as_array().ok_or("invalid_argument")? {
+            let key = field.as_str().ok_or("invalid_argument")?;
+            args[key] = match key {
+                "peers" => json!(self.peers),
+                "address" => json!(self.address),
+                "standard" => json!(self.standard),
+                "listen" => json!(review["listen"].as_str().ok_or("invalid_argument")?),
+                "secret" => json!(self.secret),
+                _ => return Err("invalid_argument"),
+            };
         }
         Ok(Request {
             command: "edit_mesh_network",
@@ -87,10 +92,11 @@ mod tests {
     #[test]
     fn scoped_ipv6_peers_round_trip_with_numeric_scopes_only() {
         let mut answer = demo::answer("mesh_network_form");
+        let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
         answer["peers"] = json!("udp://[2001:db8::1%0007]:443");
         let (form, _) = NetworkForm::prefill(&answer, "office").unwrap();
         assert_eq!(
-            form.edit_request(&editable(), &form).unwrap().args["peers"],
+            form.edit_request(&editable(), &initial).unwrap().args["peers"],
             answer["peers"]
         );
         assert_eq!(read_peer(&form.peers).unwrap().server, "2001:db8::1%0007");
@@ -115,8 +121,23 @@ mod tests {
             form.listen = port.into();
             assert_eq!(form.review(Some(&initial))["changed"], true);
             let request = form.edit_request(&editable(), &initial).unwrap();
-            assert!(request.args.get("listen").is_none());
+            assert_eq!(
+                request.args,
+                json!({"network":"office","address":"192.0.2.6/24"})
+            );
         }
+    }
+
+    #[test]
+    fn editing_security_omits_equivalent_peers_and_address() {
+        let (initial, _) =
+            NetworkForm::prefill(&demo::answer("mesh_network_form"), "office").unwrap();
+        let mut form = initial.clone();
+        form.peers = " UDP://192.0.2.10 ".into();
+        form.address.push(' ');
+        form.standard = Some(true);
+        let request = form.edit_request(&editable(), &initial).unwrap();
+        assert_eq!(request.args, json!({"network":"office","standard":true}));
     }
 
     #[test]
@@ -145,13 +166,7 @@ mod tests {
         .unwrap();
         assert!(save.changes);
         assert_eq!(save.command, "edit_mesh_network");
-        assert_eq!(
-            save.args,
-            json!({
-                "network": "office", "peers": "udp://192.0.2.10:11010", "secret": "",
-                "address": "192.0.2.5/24", "listen": "11011", "standard": false,
-            })
-        );
+        assert_eq!(save.args, json!({"network": "office", "listen": "11011"}));
     }
 
     #[test]

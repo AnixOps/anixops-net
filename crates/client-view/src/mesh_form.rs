@@ -135,7 +135,7 @@ pub fn address(text: &str) -> Option<&str> {
     (8..=30).contains(&decimal::<u8>(prefix)?).then_some(text)
 }
 
-/// 比较打开表单时和当前的有效值。只返回用户主动改过的监听端口。
+/// 比较打开表单时和当前的有效值。按固定顺序列出编辑时应提交的字段。
 pub fn review(args: &Value) -> Value {
     let current = &args["current"];
     let initial = &args["initial"];
@@ -144,15 +144,28 @@ pub fn review(args: &Value) -> Value {
     let next = port(listen);
     let previous = port(super::text(initial, "listen").trim());
     let port_changed = !listen.is_empty() && (next.is_none() || next != previous);
-    let changed = !initial.is_object()
-        || args["secretEntered"] == true
-        || current["standard"] != initial["standard"]
-        || super::text(current, "address").trim() != super::text(initial, "address").trim()
-        || port_changed
-        || parsed != parse_lines(super::text(initial, "peers"));
+    let mut fields = Vec::new();
+    if initial.is_object() {
+        if parsed != parse_lines(super::text(initial, "peers")) {
+            fields.push("peers");
+        }
+        if super::text(current, "address").trim() != super::text(initial, "address").trim() {
+            fields.push("address");
+        }
+        if current["standard"] != initial["standard"] {
+            fields.push("standard");
+        }
+        if port_changed {
+            fields.push("listen");
+        }
+        if args["secretEntered"] == true {
+            fields.push("secret");
+        }
+    }
     let write_port = initial.is_object() && port_changed;
     json!({
-        "changed": changed,
+        "changed": !initial.is_object() || !fields.is_empty(),
+        "fields": fields,
         "listen": next.filter(|_| write_port).map(|p| p.to_string()),
         "invalidPeer": parsed.as_ref().err(),
         "peers": parsed.as_ref().ok().and_then(Option::as_ref),
@@ -173,6 +186,7 @@ mod tests {
             args["secretEntered"] = json!(true);
             let answer = review(&args);
             assert_eq!(answer["changed"], true);
+            assert_eq!(answer["fields"], json!(["secret"]));
             assert!(answer["listen"].is_null());
             args["secretEntered"] = json!(false);
         }

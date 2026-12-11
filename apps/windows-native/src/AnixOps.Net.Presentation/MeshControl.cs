@@ -36,17 +36,22 @@ public static class MeshControl
 
     public static JsonElement Edit(string network, MeshNetworkForm form)
     {
-        var args = new JsonObject
+        var args = new JsonObject { ["network"] = network };
+        if (form.Review is { } review)
         {
-            ["network"] = network,
-            ["peers"] = form.Peers,
-            ["address"] = form.Address,
-            ["standard"] = form.Standard,
-            ["secret"] = form.Secret,
-        };
-        if (form.Review?.Listen is { } port)
-        {
-            args["listen"] = port;
+            foreach (var field in review.Fields.EnumerateArray())
+            {
+                var key = field.GetString()!;
+                args[key] = key switch
+                {
+                    "peers" => form.Peers,
+                    "address" => form.Address,
+                    "standard" => form.Standard,
+                    "listen" => review.Listen,
+                    "secret" => form.Secret,
+                    _ => throw new JsonException(),
+                };
+            }
         }
         return Element(args);
     }

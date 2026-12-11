@@ -308,18 +308,35 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
 }
 
 /// <summary>共享层对本次输入的判断。端口仅在需要提交时有值。</summary>
-public sealed record MeshFormReview(bool Changed, string? Listen, JsonElement Peers, string? InvalidPeer)
+public sealed record MeshFormReview(bool Changed, JsonElement Fields, string? Listen, JsonElement Peers, string? InvalidPeer)
 {
-    public static MeshFormReview Read(JsonElement value) =>
-        value.ValueKind != JsonValueKind.Object ? new(false, null, default, null) : new(
-            value.GetProperty("changed").GetBoolean(), value.GetProperty("listen").GetString(),
+    public static MeshFormReview Read(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException();
+        }
+        var fields = value.GetProperty("fields");
+        foreach (var field in fields.EnumerateArray())
+        {
+            if (field.GetString() is not ("peers" or "address" or "standard" or "listen" or "secret"))
+            {
+                throw new JsonException();
+            }
+        }
+        return new(value.GetProperty("changed").GetBoolean(), fields, value.GetProperty("listen").GetString(),
             value.GetProperty("peers"), value.GetProperty("invalidPeer").GetString());
+    }
 }
 
 /// <summary>一次提交包括对端校验和保存。收到结果前不接受重复提交或关闭。</summary>
 public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
 {
     public bool Pending { get; private set; }
+    public bool ReviewFailed { get; private set; }
+
+    public bool IsDirty(MeshNetworkForm form) =>
+        form.Review?.Changed ?? (form != initial);
 
     public bool NeedsReview(MeshNetworkForm form) => initial is not null || form.Peers.Contains('%');
 
@@ -330,7 +347,12 @@ public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
             return form;
         }
         var answer = await check(MeshControl.Review(initial, form));
-        return form with { Review = MeshFormReview.Read(answer) };
+        var review = MeshFormReview.Read(answer);
+        if (initial is not null && review.Changed != (review.Fields.GetArrayLength() != 0))
+        {
+            throw new JsonException();
+        }
+        return form with { Review = review };
     }
 
     public bool CanSubmit(MeshNetworkForm form) => CanSubmit(form, out _, out _);
@@ -353,12 +375,14 @@ public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
         try
         {
             busy(true);
+            ReviewFailed = true;
             var reviewed = await CheckAsync(form, check);
             if (reviewed.Validate(out _, keepSecret: initial is not null) is not null
                 || (initial is not null && reviewed.Review?.Changed != true))
             {
                 return "invalid_argument";
             }
+            ReviewFailed = false;
             return await submit(reviewed);
         }
         catch (Exception error) when (CoreCompat.Caught(error))

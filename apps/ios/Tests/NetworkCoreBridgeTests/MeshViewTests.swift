@@ -73,18 +73,8 @@ final class MeshViewTests: XCTestCase {
     }
 
     private static func peerLine(_ line: String) -> [String: AnyHashable]? {
-        guard !line.contains("\0"), !line.contains(":+") else { return nil }
-        var endpoint = line
-        var scope = ""
-        if let mark = line.firstIndex(of: "%") {
-            guard let close = line.firstIndex(of: "]"), mark < close else { return nil }
-            let digits = line[line.index(after: mark)..<close]
-            guard let _: UInt32 = decimal(String(digits)) else { return nil }
-            scope = "%\(digits)"
-            endpoint.removeSubrange(mark..<close)
-        }
-        guard let peer = MeshNetworkDraft.peer(endpoint) else { return nil }
-        return ["server": peer.server + scope, "port": Int(peer.port), "transport": peer.transport]
+        guard let peer = MeshNetworkDraft.peer(line) else { return nil }
+        return ["server": peer.server, "port": Int(peer.port), "transport": peer.transport]
     }
 
     private static func meshForm(_ args: [String: Any]) -> [String: Any] {
@@ -111,13 +101,17 @@ final class MeshViewTests: XCTestCase {
         let previous: UInt16? = decimal(trimmed(initial, "listen"))
         let portChanged = !rawPort.isEmpty && (next == nil || next != previous)
         let listen = initial != nil && portChanged ? next.map { String($0) } : nil
-        let changed = initial == nil || MeshView.bool(args, "secretEntered") == true
-            || MeshView.bool(current, "standard") != MeshView.bool(initial, "standard")
-            || trimmed(current, "address") != trimmed(initial, "address")
-            || entered.values != saved.values || entered.invalid != saved.invalid
-            || portChanged
+        var fields: [String] = []
+        if initial != nil {
+            if entered.values != saved.values || entered.invalid != saved.invalid { fields.append("peers") }
+            if trimmed(current, "address") != trimmed(initial, "address") { fields.append("address") }
+            if MeshView.bool(current, "standard") != MeshView.bool(initial, "standard") { fields.append("standard") }
+            if portChanged { fields.append("listen") }
+            if MeshView.bool(args, "secretEntered") == true { fields.append("secret") }
+        }
         return [
-            "changed": changed,
+            "changed": initial == nil || !fields.isEmpty,
+            "fields": fields,
             "listen": listen as Any? ?? NSNull(),
             "peers": entered.values.isEmpty ? NSNull() as Any : entered.values,
             "invalidPeer": entered.invalid as Any? ?? NSNull(),
