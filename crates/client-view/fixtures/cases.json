@@ -7759,6 +7759,30 @@
   "command": "view.mesh_notices",
   "args": {
    "status": {
+    "network": {
+     "state": "joining",
+     "engineRunning": false,
+     "failure": {
+      "code": "paused_local_proxy",
+      "detail": null
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.paused_local_proxy",
+    "key": "failure:paused_local_proxy",
+    "values": [],
+    "action": null,
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
     "members": [
      {
       "id": "m-4",

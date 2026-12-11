@@ -57,9 +57,20 @@ impl Backend {
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|command| command.starts_with("mesh_"))
         {
-            // A running local proxy carries no mesh: answer `unsupported` here, the same code the engine itself gives,
-            // without asking it. A redundant guard (the engine answers the same), pinned by
+            // A running local proxy carries no mesh. `mesh_status` with a joined saved network says the mesh is paused
+            // by the proxy ([`mesh_only::paused_status`]); every other `mesh_*` request is answered `unsupported` here,
+            // the same code the engine itself gives, without asking it. Pinned by
             // `a_running_local_proxy_answers_mesh_commands_unsupported`.
+            if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status")
+                && mesh::supported()
+            {
+                if let Some(paused) = mesh::load(self.store.dir())
+                    .ok()
+                    .and_then(|networks| mesh_only::paused_status(&networks))
+                {
+                    return Ok(paused);
+                }
+            }
             return Ok(serde_json::json!({ "ok": false, "error": { "code": "unsupported" } }));
         }
         self.engine.control(request)
