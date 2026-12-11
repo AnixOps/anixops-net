@@ -1,8 +1,8 @@
 [
  {
   "command": "view.mesh_peer_lines",
-  "args": {"peers": [{"server": "192.0.2.10"}, {"server": "2001:db8::1", "transport": "udp", "port": 443}]},
-  "answer": "tcp://192.0.2.10:11010\nudp://[2001:db8::1]:443"
+  "args": {"peers": [{"server": "192.0.2.10"}, {"server": "2001:db8::1", "transport": "udp", "port": 443}, {"server": "2001:db8::2%0003", "transport": "udp"}]},
+  "answer": "tcp://192.0.2.10:11010\nudp://[2001:db8::1]:443\nudp://[2001:db8::2%0003]:11010"
  },
  {
   "command": "view.parse_app_link",

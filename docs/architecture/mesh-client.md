@@ -499,7 +499,7 @@
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
-| `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null` |
+| `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null`。IPv6 作用域须为十进制无符号 32 位整数，保留原文 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |

@@ -20,15 +20,27 @@ public static class MeshControl
     public const string FormCommand = "mesh_network_form";
     public const string EditCommand = "edit_mesh_network";
 
-    public static JsonElement Edit(string network, MeshNetworkForm form) =>
-        JsonSerializer.SerializeToElement(new
+    public const string PeerLinesCommand = "view.mesh_peer_lines";
+
+    public static JsonElement PeerLines(MeshNetworkForm form) =>
+        Element(new JsonObject { ["peers"] = form.PeerArray() });
+
+    public static JsonElement Edit(string network, MeshNetworkForm form)
+    {
+        var args = new JsonObject
         {
-            network,
-            peers = form.Peers,
-            address = form.Address,
-            standard = form.Standard,
-            secret = form.Secret,
-        });
+            ["network"] = network,
+            ["peers"] = form.Peers,
+            ["address"] = form.Address,
+            ["standard"] = form.Standard,
+            ["secret"] = form.Secret,
+        };
+        if (!string.IsNullOrWhiteSpace(form.Listen))
+        {
+            args["listen"] = form.Listen.Trim();
+        }
+        return Element(args);
+    }
 
     /// <summary>The core's command that removes a saved network and its secret.</summary>
     public const string RemoveCommand = "remove_mesh_network";

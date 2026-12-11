@@ -17,6 +17,7 @@ public enum MeshFormProblem
     Address,
     AddressMissing,
     EncryptionMissing,
+    Listen,
 }
 
 /// <summary>A peer line read: `[tcp://|udp://]host[:port]`.</summary>
@@ -34,6 +35,9 @@ public sealed record MeshPeer(string Server, int Port, string Transport);
 /// <param name="Standard">The encryption mode: true runs the older mode without forward secrecy, false forward secrecy. Null until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.</param>
 public sealed record MeshNetworkForm(string Name, string Secret, string Peers, string Address, bool? Standard)
 {
+    /// <summary>未提供或不可编辑时为 null，空串保留原设置。</summary>
+    public string? Listen { get; init; }
+
     /// <summary>The default listening port of mesh members.</summary>
     public const int DefaultPort = 11010;
 
@@ -46,7 +50,19 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         MeshJson.Text(answer, "peers") ?? "",
         MeshJson.Text(answer, "address") ?? "",
         MeshJson.Member(answer, "standard") is { } standard && standard.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? standard.GetBoolean() : null);
+            ? standard.GetBoolean() : null)
+        {
+            Listen = MeshJson.Member(answer, "listen") is { ValueKind: JsonValueKind.String } port ? port.GetString() : null,
+        };
+
+    public bool EditChanged(MeshNetworkForm initial)
+    {
+        var port = Listen?.Trim();
+        return Secret.Length != 0 || Standard != initial.Standard || Address.Trim() != initial.Address.Trim()
+            || (!string.IsNullOrEmpty(port) && (!Port(port, out var current)
+                || !Port(initial.Listen?.Trim() ?? "", out var saved) || current != saved))
+            || !PeerLines.Select(ReadPeer).SequenceEqual(initial.PeerLines.Select(ReadPeer));
+    }
 
     /// <summary>The line that is wrong, for <see cref="MeshFormProblem.Peer"/>.</summary>
     public string? ProblemLine
@@ -102,6 +118,10 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         {
             return MeshFormProblem.EncryptionMissing;
         }
+        if (!string.IsNullOrWhiteSpace(Listen) && !Port(Listen.Trim(), out _))
+        {
+            return MeshFormProblem.Listen;
+        }
         return null;
     }
 
@@ -113,6 +133,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         MeshFormProblem.Peers => strings["mesh.add.problem_peers"],
         MeshFormProblem.Peer => strings.Format("mesh.add.problem_peer", line ?? ""),
         MeshFormProblem.AddressMissing => strings["mesh.add.problem_address_missing"],
+        MeshFormProblem.Listen => strings["mesh.add.problem_port"],
         MeshFormProblem.EncryptionMissing => strings["mesh.add.problem_encryption_missing"],
         _ => strings["mesh.add.problem_address"],
     };
@@ -136,16 +157,19 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         };
         var node = new JsonObject();
         node["address"] = Address.Trim();
+        var config = new JsonObject { ["config_version"] = 1, ["network"] = network, ["node"] = node, ["peers"] = PeerArray() };
+        return JsonSerializer.SerializeToElement(config);
+    }
+
+    internal JsonArray PeerArray()
+    {
         var peers = new JsonArray();
         foreach (var line in PeerLines)
         {
-            if (ReadPeer(line) is { } peer)
-            {
-                peers.Add(new JsonObject { ["server"] = peer.Server, ["port"] = peer.Port, ["transport"] = peer.Transport });
-            }
+            var peer = ReadPeer(line) ?? throw new InvalidOperationException(nameof(Peers));
+            peers.Add(new JsonObject { ["server"] = peer.Server, ["port"] = peer.Port, ["transport"] = peer.Transport });
         }
-        var config = new JsonObject { ["config_version"] = 1, ["network"] = network, ["node"] = node, ["peers"] = peers };
-        return JsonSerializer.SerializeToElement(config);
+        return peers;
     }
 
     /// <summary>A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.</summary>
@@ -180,7 +204,14 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
                     return null;
                 }
             }
-            if (!IPAddress.TryParse(host, out var v6) || v6.AddressFamily != AddressFamily.InterNetworkV6)
+            // 与共享层一致，保留作用域原文，不将接口名解析成本机编号。
+            var parts = host.Split('%');
+            if (parts.Length > 2 || (parts.Length == 2 &&
+                (!parts[1].All(char.IsAsciiDigit) || !uint.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out _))))
+            {
+                return null;
+            }
+            if (!IPAddress.TryParse(parts[0], out var v6) || v6.AddressFamily != AddressFamily.InterNetworkV6)
             {
                 return null;
             }
@@ -206,7 +237,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
     }
 
     private static bool Port(string text, out int port) =>
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= 65535;
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= 65535 && text.All(char.IsAsciiDigit);
 
     /// <summary>An IPv4 address with a prefix of /8 to /30 (<c>node.address</c>).</summary>
     public static bool ValidAddress(string text)
@@ -271,5 +302,53 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
             && labels.All(label => label.Length > 0 && label.All(character => character < 128 && (char.IsAsciiLetterOrDigit(character) || character == '-')))
             && string.Equals(labels[^1], "internal", StringComparison.OrdinalIgnoreCase)
             && Encoding.UTF8.GetByteCount(suffix) <= MaxSuffixBytes;
+    }
+}
+
+/// <summary>一次提交包括对端校验和保存。收到结果前不接受重复提交或关闭。</summary>
+public sealed class MeshNetworkSubmission(MeshNetworkForm? initial)
+{
+    public bool Pending { get; private set; }
+
+    public bool CanSubmit(MeshNetworkForm form) => CanSubmit(form, out _, out _);
+
+    public bool CanSubmit(MeshNetworkForm form, out MeshFormProblem? problem, out string? line)
+    {
+        problem = form.Validate(out line, keepSecret: initial is not null);
+        return !Pending && problem is null && (initial is null || form.EditChanged(initial));
+    }
+
+    public async Task<string?> SendAsync(
+        MeshNetworkForm form, Func<JsonElement, Task<JsonElement>> checkPeers,
+        Func<MeshNetworkForm, Task<string?>> submit, Action<bool> busy)
+    {
+        if (!CanSubmit(form))
+        {
+            return "invalid_argument";
+        }
+        Pending = true;
+        try
+        {
+            busy(true);
+            if (form.Peers.Contains('%'))
+            {
+                var answer = await checkPeers(MeshControl.PeerLines(form));
+                if (answer.ValueKind != JsonValueKind.String || answer.GetString() is not { Length: > 0 } lines)
+                {
+                    return MeshStatus.RefusalCode(answer) ?? "invalid_argument";
+                }
+                form = form with { Peers = lines };
+            }
+            return await submit(form);
+        }
+        catch (Exception error) when (CoreCompat.Caught(error))
+        {
+            return CoreCompat.Incompatible(error) ? "unsupported" : "other";
+        }
+        finally
+        {
+            Pending = false;
+            busy(false);
+        }
     }
 }

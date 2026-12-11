@@ -135,6 +135,19 @@ mod tests {
     }
 
     #[test]
+    fn scoped_peers_preserve_the_numeric_scope_in_both_directions() {
+        for scope in ["0", "0003", "4294967295"] {
+            let line = format!("udp://[2001:db8::1%{scope}]:11010");
+            assert_eq!(peer_lines(&peers(&line).unwrap()), Some(line));
+        }
+        for scope in ["", "+1", "eth0", "4294967296", "3%4"] {
+            let server = format!("2001:db8::1%{scope}");
+            assert!(peers(&format!("[{server}]")).is_none());
+            assert!(peer_lines(&json!([{"server": server}])).is_none());
+        }
+    }
+
+    #[test]
     fn rejects_invalid_peers_and_addresses() {
         for text in [
             "\r\n",

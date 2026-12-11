@@ -39,7 +39,7 @@
 
 ## 模块表
 
-组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端格式、地址与端口校验。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。
+组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端格式、地址与端口校验。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。Windows 的 `MeshForms.cs` 记录提交状态，`MeshControl.cs` 分别构造对端校验与保存请求。
 
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |

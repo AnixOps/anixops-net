@@ -174,8 +174,12 @@ public sealed partial class MeshPage
             return;
         }
         var taken = await TakenAsync();
-        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, JoinAsync));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, CheckPeersAsync, JoinAsync));
     }
+
+    private Task<JsonElement> CheckPeersAsync(JsonElement args) =>
+        core is null ? Task.FromResult(default(JsonElement))
+            : core.AskAsync(MeshControl.PeerLinesCommand, args, patience: AskPatience);
 
     private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
 
@@ -191,7 +195,7 @@ public sealed partial class MeshPage
         try
         {
             var answer = demo ? MeshDemo.EditForm : await core.AskAsync(MeshControl.FormCommand, args, patience: AskPatience);
-            if (from != era || answers?.Status.Network?.Id != network.Id || !CanEditNetwork)
+            if (from != era || answers?.Status.Network?.Id != network.Id)
             {
                 return;
             }
@@ -201,8 +205,17 @@ public sealed partial class MeshPage
                 Draw(force: true);
                 return;
             }
-            await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), form =>
-                SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form)), MeshNetworkForm.Prefill(answer)));
+            var initial = MeshNetworkForm.Prefill(answer);
+            if (!CanEditNetwork || initial.Name != network.Id)
+            {
+                refusal = "not_allowed";
+                Draw(force: true);
+                return;
+            }
+            await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), CheckPeersAsync, form =>
+                CanEditNetwork && answers?.Status.Network?.Id == network.Id && from == era
+                    ? SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form))
+                    : Task.FromResult<string?>("not_allowed"), initial));
         }
         catch (Exception error) when (LinkFailure(error))
         {

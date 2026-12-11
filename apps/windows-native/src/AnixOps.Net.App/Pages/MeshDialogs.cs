@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AnixOps.Net.App.Controls;
 using AnixOps.Net.Presentation;
 using Microsoft.UI.Xaml;
@@ -113,6 +114,11 @@ internal static class MeshDialogs
                 {
                     args.Cancel = true;
                     Say(bar, MeshText.Failure(strings, problem));
+                    if (dialog is MeshNetworkDialog)
+                    {
+                        AutomationProperties.SetName(bar, bar.Message);
+                        bar.StartBringIntoView();
+                    }
                 }
             }
             finally
@@ -201,13 +207,14 @@ internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
 /// <summary>添加或编辑网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
 internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
-    private Func<string> state = () => "";
-    private string initial = "";
+    private readonly Func<bool> dirty;
+    public bool IsDirty => dirty();
 
-    public bool IsDirty => state() != initial;
-
-    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
+    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
+        Func<JsonElement, Task<JsonElement>> checkPeers,
+        Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
     {
+        var submission = new MeshNetworkSubmission(prefill);
         var editing = prefill is not null;
         var id = editing ? "Mesh.Edit." : "Mesh.Add.";
         MeshDialogs.Prepare(this, strings, strings[editing ? "mesh.network.edit" : "mesh.network.add"], id + "Dialog");
@@ -256,6 +263,14 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], id + "PeersHint"));
         column.Children.Add(peerBlock);
         column.Children.Add(address);
+        TextBox? listen = null;
+        if (prefill?.Listen is { } port)
+        {
+            listen = new TextBox { Header = strings["mesh.edit.listen"], Text = port, IsSpellCheckEnabled = false };
+            AutomationProperties.SetAutomationId(listen, id + "Listen");
+            AutomationProperties.SetName(listen, strings["mesh.edit.listen"]);
+            column.Children.Add(listen);
+        }
         var securityBlock = new StackPanel { Spacing = 4 };
         securityBlock.Children.Add(security);
         securityBlock.Children.Add(standardNote);
@@ -272,20 +287,45 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             secret.Password,
             peers.Text,
             address.Text,
-            security.SelectedIndex switch { 0 => false, 1 => true, _ => null });
-        state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
-        initial = state();
+            security.SelectedIndex switch { 0 => false, 1 => true, _ => null })
+        {
+            Listen = listen?.Text,
+        };
+        var initial = Form();
+        dirty = () => editing ? Form().EditChanged(initial) : Form() != initial;
+        Closing += (_, args) =>
+        {
+            if (submission.Pending)
+            {
+                args.Cancel = true;
+            }
+        };
 
-        // Joining needs a form the kernel takes: the button stays off until every field is valid. The address and the
-        // encryption mode are the last fields of the form that can keep it off, so their problems are said at once; the
-        // others are said on pressing the button.
+        void Busy(bool pending)
+        {
+            name.IsEnabled = secret.IsEnabled = peers.IsEnabled = address.IsEnabled = security.IsEnabled = !pending;
+            if (listen is not null)
+            {
+                listen.IsEnabled = !pending;
+            }
+            if (GetTemplateChild("CloseButton") is Button cancel)
+            {
+                cancel.IsEnabled = !pending;
+            }
+        }
+
         void Refresh()
         {
-            var problem = Form().Validate(out var line, keepSecret: editing);
-            IsPrimaryButtonEnabled = problem is null;
+            if (submission.Pending)
+            {
+                return;
+            }
+            var form = Form();
+            IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
             if (editing && problem is { } issue)
             {
                 MeshDialogs.Say(bar, MeshNetworkForm.Text(strings, issue, line));
+                AutomationProperties.SetName(bar, bar.Message);
                 return;
             }
             var said = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing;
@@ -295,6 +335,10 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         secret.PasswordChanged += (_, _) => Refresh();
         peers.TextChanged += (_, _) => Refresh();
         address.TextChanged += (_, _) => Refresh();
+        if (listen is not null)
+        {
+            listen.TextChanged += (_, _) => Refresh();
+        }
         security.SelectionChanged += (_, _) => Refresh();
         Refresh();
 
@@ -311,7 +355,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 }
                 return !editing && taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
             },
-            () => submit(Form()));
+            () => submission.SendAsync(Form(), checkPeers, submit, Busy));
     }
 }
 

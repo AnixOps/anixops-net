@@ -377,13 +377,34 @@ public sealed class MeshTests
         Assert.Equal("udp://192.0.2.10:11010", peers.Current.Value);
         var address = (ValuePattern)app.Find("Mesh.Edit.Address").GetCurrentPattern(ValuePattern.Pattern);
         Assert.Equal("192.0.2.5/24", address.Current.Value);
+        var listen = (ValuePattern)app.Find("Mesh.Edit.Listen").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("11010", listen.Current.Value);
         Assert.True(app.Find("Mesh.Edit.Secret").Current.IsPassword);
         var save = app.Find("PrimaryButton");
         Assert.Equal(strings["action.save"], save.Current.Name);
-        Assert.True(save.Current.IsEnabled);
+        Assert.False(save.Current.IsEnabled);
         app.Screenshot("mesh-edit-light-zh", form: true);
+
+        listen.SetValue("");
+        Assert.Equal("", listen.Current.Value);
+        Assert.False(save.Current.IsEnabled);
+        listen.SetValue("11011");
+        app.WaitUntil(() => save.Current.IsEnabled, "changing only the listen port did not enable Save");
+
+        peers.SetValue("udp://[2001:db8::1%invalid]:11010");
+        app.WaitUntil(() => !save.Current.IsEnabled, "an invalid IPv6 scope did not disable Save");
+        const string scopedPeer = "udp://[2001:db8::1%3]:11010";
+        peers.SetValue(scopedPeer);
+        app.WaitUntil(() => save.Current.IsEnabled, "a valid IPv6 scope did not enable Save");
+
         app.Select("PrimaryButton");
-        app.Find("Mesh.Edit.Error");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.demo_change"]);
+        app.WaitUntil(() => app.Find("CloseButton").Current.IsEnabled, "Cancel stayed disabled after the edit was refused");
+        Assert.Equal("11011", listen.Current.Value);
+        Assert.Equal(scopedPeer, peers.Current.Value);
+        Assert.True(save.Current.IsEnabled);
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
     }
 
     [Theory]
