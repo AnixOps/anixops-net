@@ -52,6 +52,10 @@ fn accepted(reply: &Value) -> bool {
         && reply.get("ok").is_none_or(|ok| ok.as_bool() == Some(true))
 }
 
+pub(super) fn succeeded(reply: &Value) -> bool {
+    reply["ok"] == true && accepted(reply)
+}
+
 fn live_status(status: &Value) -> bool {
     let network = &status["network"];
     let enabled = |value: Option<&Value>| value.is_none_or(|v| v.as_bool() == Some(true));
@@ -107,7 +111,13 @@ impl Capabilities {
         send: impl FnOnce(&Value) -> Result<Value, String>,
     ) -> Result<Value, String> {
         match request["cmd"].as_str() {
-            Some(command) if self.allows(command) => send(request),
+            Some(command) if self.allows(command) => {
+                let reply = send(request)?;
+                if command == "mesh_leave" && reply["ok"] == true && !accepted(&reply) {
+                    return Ok(unsupported());
+                }
+                Ok(reply)
+            }
             _ => Ok(unsupported()),
         }
     }
@@ -201,6 +211,10 @@ impl Generation {
         self.switch_target.as_deref() == Some(name)
     }
 
+    pub(super) fn defer_leave(&mut self, name: &str) {
+        self.leaving.get_or_insert_with(|| name.to_owned());
+    }
+
     pub(super) fn mark_join_sent(&mut self) {
         self.switch_target = None;
     }
@@ -242,6 +256,7 @@ impl Generation {
         let entry = self.pending.entry(name.to_owned());
         entry.or_insert_with(|| Pending {
             generation: Arc::downgrade(&self.id),
+            preparation: None,
             current: None,
             confirmed: None,
             config: None,
@@ -257,14 +272,29 @@ impl Backend {
     }
 
     /// 宿主从这里取得首次暂存所需的配置。仅供当前已授权的组合实例在进程内使用。
-    pub fn staged_mesh_join(&mut self) -> Result<Option<mesh::SavedNetwork>, String> {
+    pub fn staged_mesh_join(&mut self) -> Result<Option<StagedJoin>, String> {
         if self.mesh_proxy_capabilities().is_none() {
             return Ok(None);
         }
-        self.load_staged_join()
+        self.prepare_staged_join()
     }
 
-    pub(super) fn load_staged_join(&mut self) -> Result<Option<mesh::SavedNetwork>, String> {
+    pub(super) fn prepare_staged_join(&mut self) -> Result<Option<StagedJoin>, String> {
+        let Some(network) = self.load_staged_join()? else {
+            return Ok(None);
+        };
+        let pending = self.pending_mesh_join(&network.name);
+        if pending.current.is_some() || pending.confirmed.is_some() {
+            return Ok(None);
+        }
+        let token = pending.preparation.insert(Arc::new(()));
+        Ok(Some(StagedJoin {
+            network,
+            token: Arc::downgrade(token),
+        }))
+    }
+
+    fn load_staged_join(&mut self) -> Result<Option<mesh::SavedNetwork>, String> {
         if !self.engine.is_running() || self.engine.carries_mesh() {
             return Ok(None);
         }
@@ -338,7 +368,7 @@ impl Backend {
         }
         let answer = self.replay_join(caps, &network, send);
         self.note_mesh_answer(&network.name, &answer);
-        if answer.is_ok_and(|reply| reply["ok"] == true && accepted(&reply)) {
+        if answer.is_ok_and(|reply| succeeded(&reply)) {
             self.engine.mesh_proxy.forget(&network.name);
         } else {
             self.engine.mesh_proxy.retry.failed(now, "other");
@@ -361,8 +391,7 @@ impl Backend {
             let leave = json!({"cmd":"mesh_leave","network":name});
             let answer = caps.dispatch(&leave, |r| send(&self.engine, r));
             if !answer.is_ok_and(|reply| {
-                (reply["ok"] == true && accepted(&reply))
-                    || (reply["ok"] == false && reply["error"]["code"] == "not_found")
+                succeeded(&reply) || (reply["ok"] == false && reply["error"]["code"] == "not_found")
             }) {
                 return false;
             }
@@ -382,7 +411,7 @@ impl Backend {
         if caps.allows("mesh_save_network") {
             let save = json!({"cmd":"mesh_save_network","config":network.config});
             let reply = caps.dispatch(&save, |r| send(&self.engine, r))?;
-            if reply["ok"] != true || !accepted(&reply) {
+            if !succeeded(&reply) {
                 return Ok(reply);
             }
             let pending = self.engine.mesh_proxy.pending(&network.name);
@@ -523,6 +552,35 @@ impl Applied {
     }
 }
 
+/// 宿主从此快照读取配置，异步返回的设置只能由原快照签发。
+pub struct StagedJoin {
+    network: mesh::SavedNetwork,
+    token: Weak<()>,
+}
+
+pub struct Prepared {
+    settings: Settings,
+    token: Weak<()>,
+}
+
+impl StagedJoin {
+    pub fn network(&self) -> &mesh::SavedNetwork {
+        &self.network
+    }
+
+    pub fn plan(
+        &self,
+        routes: &[String],
+        domains: &[String],
+        servers: &[String],
+    ) -> Result<Prepared, &'static str> {
+        Ok(Prepared {
+            settings: Settings::plan(routes, domains, servers)?,
+            token: self.token.clone(),
+        })
+    }
+}
+
 struct Snapshot {
     dir: std::path::PathBuf,
     network: mesh::SavedNetwork,
@@ -538,19 +596,20 @@ impl Snapshot {
 /// 每次暂存独占一个标识，绑定当前实例和候选。宿主将它与内核凭据一同保存。
 #[derive(Clone)]
 pub struct Attempt {
-    settings: Arc<Settings>,
+    prepared: Arc<Prepared>,
     generation: Weak<()>,
     config: Weak<Snapshot>,
 }
 
 impl Attempt {
     pub fn settings(&self) -> &Settings {
-        &self.settings
+        &self.prepared.settings
     }
 }
 
 pub struct Pending {
     generation: Weak<()>,
+    preparation: Option<Arc<()>>,
     current: Option<Attempt>,
     confirmed: Option<Attempt>,
     config: Option<Arc<Snapshot>>,
@@ -569,18 +628,22 @@ impl Pending {
     }
 
     /// 宿主按运行代次和网络持有，替换同一网络的候选前先取消旧候选。
-    pub fn begin(&mut self, settings: Settings, now: Instant) -> Option<Attempt> {
+    pub fn begin(&mut self, prepared: Prepared, now: Instant) -> Option<Attempt> {
         if self.current.is_some() || self.confirmed.is_some() || !self.retry.due(now) {
             return None;
         }
         let _generation = self.generation.upgrade()?;
+        if !Arc::ptr_eq(self.preparation.as_ref()?, &prepared.token.upgrade()?) {
+            return None;
+        }
+        self.preparation = None;
         let config = self.config.as_ref()?;
         if !config.current() {
             self.config = None;
             return None;
         }
         let attempt = Attempt {
-            settings: Arc::new(settings),
+            prepared: Arc::new(prepared),
             generation: self.generation.clone(),
             config: Arc::downgrade(config),
         };
@@ -589,6 +652,7 @@ impl Pending {
     }
 
     pub fn cancel(&mut self) {
+        self.preparation = None;
         self.current = None;
         self.confirmed = None;
         self.retry.reset();
@@ -606,7 +670,7 @@ impl Pending {
         let _generation = attempt.generation.upgrade()?;
         if !Weak::ptr_eq(&self.generation, &attempt.generation)
             || !Weak::ptr_eq(&current.config, &attempt.config)
-            || !Arc::ptr_eq(&current.settings, &attempt.settings)
+            || !Arc::ptr_eq(&current.prepared, &attempt.prepared)
         {
             return None;
         }
@@ -854,10 +918,12 @@ mod tests {
     }
 
     fn attempt(backend: &mut Backend, name: &str) -> Attempt {
-        assert_eq!(backend.load_staged_join().unwrap().unwrap().name, name);
+        let staged = backend.prepare_staged_join().unwrap().unwrap();
+        assert_eq!(staged.network().name, name);
+        let prepared = staged.plan(&[], &[], &[]).unwrap();
         backend
             .pending_mesh_join(name)
-            .begin(empty(), Instant::now())
+            .begin(prepared, Instant::now())
             .unwrap()
     }
 
@@ -899,12 +965,17 @@ mod tests {
         let now = Instant::now();
         saved_mesh_network(&backend, "orchard");
         let saved = mesh::load(backend.store.dir()).unwrap();
+        let unbound = Prepared {
+            settings: empty(),
+            token: Weak::new(),
+        };
         let pending = backend.pending_mesh_join("orchard");
-        assert!(pending.begin(empty(), now).is_none());
-        backend.load_staged_join().unwrap().unwrap();
+        assert!(pending.begin(unbound, now).is_none());
+        let staged = backend.prepare_staged_join().unwrap().unwrap();
         mesh::store(backend.store.dir(), &[]).unwrap();
         let pending = backend.pending_mesh_join("orchard");
-        assert!(pending.begin(empty(), now).is_none());
+        let settings = staged.plan(&[], &[], &[]).unwrap();
+        assert!(pending.begin(settings, now).is_none());
         for change in ["replace", "leave", "rename", "remove"] {
             mesh::store(backend.store.dir(), &saved).unwrap();
             let old = attempt(&mut backend, "orchard");
@@ -1082,6 +1153,60 @@ mod tests {
             Ok(json!({"ok":true}))
         });
         assert!(backend.load_staged_join().unwrap().is_none());
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_capabilities_preserve_departure_and_staged_replacement() {
+        let (mut backend, dir) = proxy("proxy-query-failure");
+        saved_mesh_network(&backend, "orchard");
+        let mut config = mesh::load(backend.store.dir()).unwrap().remove(0).config;
+        config["network"]["name"] = json!("grove");
+        let answer = backend.save_mesh_network_with_adapter(config, None);
+        assert_eq!(answer.unwrap(), unsupported());
+        let now = Instant::now();
+        backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+        confirm(&mut backend, "grove");
+        let mut caps = ready();
+        caps.mesh_commands.push("mesh_leave".into());
+        let mut calls = Vec::new();
+        let later = now + mesh_dns::retry_wait(0);
+        backend.apply_staged_join(&caps, later, |_, request| {
+            calls.push(request["cmd"].as_str().unwrap().to_owned());
+            if request["cmd"] == "mesh_leave" {
+                assert_eq!(request["network"], "orchard");
+            }
+            Ok(json!({"ok":true}))
+        });
+        assert_eq!(calls, ["mesh_leave", "mesh_save_network", "mesh_join"]);
+        let remove = backend.remove_mesh_network_with_adapter("grove", None);
+        assert_eq!(remove.unwrap(), unsupported());
+        backend.apply_staged_join(&caps, later, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"grove"}));
+            calls.push("removed".into());
+            Ok(json!({"ok":true}))
+        });
+        assert_eq!(calls.len(), 4);
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unsent_switch_needs_no_second_leave_grant() {
+        let (mut backend, dir, caps) = switching("proxy-preflight");
+        let mut config = backend.load_staged_join().unwrap().unwrap().config;
+        config["network"]["name"] = json!("meadow");
+        let answer = backend.save_mesh_network_with_adapter(config, Some(&ready()));
+        assert_eq!(answer.unwrap()["ok"], true);
+        let mut left = false;
+        backend.apply_staged_join(&caps, Instant::now(), |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"orchard"}));
+            left = true;
+            Ok(json!({"ok":true}))
+        });
+        assert!(left);
+        confirm(&mut backend, "meadow");
         backend.engine.stop();
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1299,27 +1424,34 @@ mod tests {
     fn only_the_current_attempt_commits_once_and_failures_back_off() {
         let (mut backend, dir) = proxy("attempt-backoff");
         saved_mesh_network(&backend, "orchard");
-        backend.load_staged_join().unwrap().unwrap();
+        let plan = |s: &StagedJoin| s.plan(&[], &[], &[]).unwrap();
+        let staged = backend.prepare_staged_join().unwrap().unwrap();
         let pending = backend.pending_mesh_join("orchard");
         let now = Instant::now();
-        let first = pending.begin(empty(), now).unwrap();
-        assert!(pending.begin(empty(), now).is_none());
+        let first = pending.begin(plan(&staged), now).unwrap();
+        assert!(pending.begin(plan(&staged), now).is_none());
         pending.cancel();
-        let second = pending.begin(empty(), now).unwrap();
+        let next = backend.prepare_staged_join().unwrap().unwrap();
+        let pending = backend.pending_mesh_join("orchard");
+        assert!(pending.begin(plan(&staged), now).is_none());
+        let second = pending.begin(plan(&next), now).unwrap();
         let checks = applied();
         let stale = pending.finish(&first, Ok(&checks), now, || unreachable!());
         assert!(stale.is_none());
         let denied = Err("permission_denied");
         let failure = pending.finish(&second, denied, now, || unreachable!());
         assert_eq!(failure, Some(Err("permission_denied")));
-        assert!(pending.begin(empty(), now).is_none());
+        let retry = backend.prepare_staged_join().unwrap().unwrap();
+        let pending = backend.pending_mesh_join("orchard");
+        assert!(pending.begin(plan(&retry), now).is_none());
         let later = now + mesh_dns::retry_wait(0);
-        let third = pending.begin(empty(), later).unwrap();
+        assert!(pending.begin(plan(&next), later).is_none());
+        let third = pending.begin(plan(&retry), later).unwrap();
         let success = pending.finish(&third, Ok(&checks), later, || Ok(()));
         assert_eq!(success, Some(Ok(())));
         let repeated = pending.finish(&third, Ok(&checks), later, || unreachable!());
         assert!(repeated.is_none());
-        assert!(pending.begin(empty(), later).is_none());
+        assert!(pending.begin(plan(&retry), later).is_none());
         backend.engine.stop();
         let _ = std::fs::remove_dir_all(dir);
     }

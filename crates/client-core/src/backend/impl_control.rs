@@ -61,10 +61,24 @@ impl Backend {
                     }
                     return caps.dispatch(request, |request| self.engine.control(request));
                 }
+                if command == "mesh_status" {
+                    return Ok(self.legacy_proxy_status());
+                }
                 return Ok(mesh_proxy::unsupported());
             }
         }
         self.engine.control(request)
+    }
+
+    /// 未声明共存能力时，沿用已加入网络的暂停提示，不授予运行时命令。
+    fn legacy_proxy_status(&self) -> Value {
+        if !mesh::supported() {
+            return mesh_proxy::unsupported();
+        }
+        mesh::load(self.store.dir())
+            .ok()
+            .and_then(|saved| mesh_only::paused_status(&saved))
+            .unwrap_or_else(mesh_proxy::unsupported)
     }
 
     /// 组网页的状态和能力须来自同一运行实例。
@@ -116,8 +130,11 @@ impl Backend {
             if let Some(caps) = self.mesh_proxy_capabilities() {
                 return self.proxy_mesh_page(&caps, &request);
             }
+            let mut status = self.legacy_proxy_status();
+            mesh::mark_saved(self.store.dir(), &mut status);
+            self.with_mesh_refusals(&mut status);
             return Ok(mesh::StatusWithCapabilities {
-                status: mesh_proxy::unsupported(),
+                status,
                 capabilities: None,
             });
         }

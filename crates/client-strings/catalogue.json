@@ -548,6 +548,7 @@
   "mesh.failure.not_found": { "zh": "操作未完成：网络不存在。", "zh-Hant": "操作未完成：網路不存在。", "en": "Operation not completed: the network does not exist." },
   "mesh.failure.other": { "zh": "操作未完成。", "zh-Hant": "操作未完成。", "en": "Operation not completed." },
   "mesh.failure.path_address": { "zh": "路径上有成员没有虚拟地址。请从路径中移除该成员，或待其获得地址后再试。", "zh-Hant": "路徑上有成員沒有虛擬位址。請從路徑中移除該成員，或待其取得位址後再試。", "en": "A member on the path has no virtual address. Remove it from the path, or try again once it has one." },
+  "mesh.failure.paused_local_proxy": { "zh": "本地代理模式下组网已暂停。改用 TUN 模式可同时使用代理和组网。", "zh-Hant": "本機代理模式下組網已暫停。改用 TUN 模式可同時使用代理與組網。", "en": "Mesh networking is paused in local proxy mode. Switch to TUN mode to use the proxy and mesh networking together." },
   "mesh.failure.peer_not_native": { "zh": "已拒绝对端连接：对端非本系统节点。", "zh-Hant": "已拒絕對端連線：對端非本系統節點。", "en": "Peer connection refused: the peer is not a node of this system." },
   "mesh.failure.permission_denied": { "zh": "无法启动组网：缺少系统权限。", "zh-Hant": "無法啟動組網：缺少系統權限。", "en": "Mesh cannot start: a system permission is missing." },
   "mesh.failure.port_in_use": { "zh": "无法启动组网：监听端口已被占用。", "zh-Hant": "無法啟動組網：監聽連接埠已被占用。", "en": "Mesh cannot start: the listening port is in use." },

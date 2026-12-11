@@ -803,13 +803,9 @@ impl MeshOnly {
         if unsafe { libc::geteuid() } != 0 {
             return;
         }
-        // The table has one name for the machine: while a mesh device is there, a daemon runs that owns it (started by
-        // hand beside this one), and its guard is not a leftover.
-        if !super::mesh_device::devices().is_empty() {
-            return;
-        }
-        if let Err(error) = super::mesh_device::remove_guard() {
-            let _ = app_log::append(log, app_log::Level::Warn, &format!("mesh only: {error}"));
+        // Each table is a leftover only while none of its devices is there (`mesh_device::clear_leftover_guards`).
+        for error in super::mesh_device::clear_leftover_guards() {
+            let _ = app_log::append(log, app_log::Level::Warn, &error);
         }
     }
 

@@ -43,6 +43,10 @@ impl Backend {
         }))
     }
 
+    fn local_mesh_proxy(&self) -> bool {
+        self.engine.is_running() && !self.engine.carries_mesh()
+    }
+
     /// 保存会先写盘，切换网络还会生成退出命令，故须在写盘前核对整组操作。
     fn can_select_mesh(
         &self,
@@ -59,7 +63,7 @@ impl Backend {
         Ok(caps.allows("mesh_leave")
             || !mesh::load(self.store.dir())?
                 .iter()
-                .any(|network| network.joined && network.name != name))
+                .any(|n| n.joined && n.name != name && !self.engine.mesh_proxy.unsent(&n.name)))
     }
 
     /// 组合模式单独记录原网络的退出，暂缓目标网络的保存和加入。
@@ -69,15 +73,17 @@ impl Backend {
         caps: Option<&mesh_proxy::Capabilities>,
         leaving: &mut Option<String>,
     ) -> Option<Value> {
+        let command = request["cmd"].as_str()?;
+        // 保存先写盘。查询能力失败也须记住旧网络，待下次协调时重新授权。
+        if command == "mesh_leave" && self.local_mesh_proxy() {
+            *leaving = request["network"].as_str().map(str::to_owned);
+            return None;
+        }
         let Some(caps) = caps else {
             return self.mesh_request(request, None);
         };
-        let command = request["cmd"].as_str()?;
         if caps.state() == mesh_proxy::State::Ready && !caps.allows(command) {
             return Some(mesh_proxy::unsupported());
-        }
-        if command == "mesh_leave" {
-            *leaving = request["network"].as_str().map(str::to_owned);
         }
         None
     }
@@ -309,6 +315,12 @@ impl Backend {
     #[cfg(target_os = "linux")]
     pub(super) fn with_local_issues(&self, status: serde_json::Value) -> serde_json::Value {
         if !self.mesh_only.is_running() {
+            // The proxy's TUN device carries the joined networks in TUN mode; its guard is the daemon's, not the engine's.
+            if self.engine.carries_mesh() {
+                let issues =
+                    mesh_only::tun_guard_issues(super::tun_helper::guard_failure().as_deref());
+                return mesh_only::with_local_issues(status, issues);
+            }
             return status;
         }
         let mut issues = self.mesh_only.dns_issues();
@@ -398,9 +410,8 @@ impl Backend {
         if let Some(name) = name {
             // save_network 在请求引擎前已写盘，即使引擎拒绝，旧候选也已失效。
             if answer.is_ok() {
-                self.engine
-                    .mesh_proxy
-                    .select(&name, adapter.is_some(), leaving);
+                let stage = self.local_mesh_proxy();
+                self.engine.mesh_proxy.select(&name, stage, leaving);
             }
             self.note_mesh_answer(&name, &answer);
         }
@@ -430,7 +441,7 @@ impl Backend {
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             if joined {
                 self.stage_mesh_request(request, adapter, &mut leaving)
-            } else if adapter.is_some() && self.engine.mesh_proxy.unsent(name) {
+            } else if self.local_mesh_proxy() && self.engine.mesh_proxy.unsent(name) {
                 None
             } else {
                 self.mesh_request(request, adapter)
@@ -463,7 +474,7 @@ impl Backend {
         name: &str,
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
-        let unsent = adapter.is_some() && self.engine.mesh_proxy.unsent(name);
+        let unsent = self.local_mesh_proxy() && self.engine.mesh_proxy.unsent(name);
         if let Some(caps) = adapter {
             if !unsent
                 && caps.state() == mesh_proxy::State::Ready
@@ -473,14 +484,24 @@ impl Backend {
             }
         }
         self.mesh_networks_changed();
+        let active = self.local_mesh_proxy()
+            && !unsent
+            && mesh::load(self.store.dir())?
+                .iter()
+                .any(|n| n.name == name && n.joined);
         let answer = mesh::remove_network(self.store.dir(), name, |request| {
-            if unsent {
+            if unsent && adapter.is_some() {
                 None
             } else {
                 self.mesh_request(request, adapter)
             }
         });
-        if answer.is_ok() {
+        if let Ok(reply) = &answer {
+            let confirmed = adapter.is_some_and(|c| c.state() == mesh_proxy::State::Ready)
+                && mesh_proxy::succeeded(reply);
+            if active && !confirmed {
+                self.engine.mesh_proxy.defer_leave(name);
+            }
             self.engine.mesh_proxy.forget(name);
             self.mesh_refusals().remove(name);
         }
