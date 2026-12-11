@@ -198,7 +198,7 @@ internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
     }
 }
 
-/// <summary>添加网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
+/// <summary>添加或编辑网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
 internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
     private Func<string> state = () => "";
@@ -206,19 +206,21 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 
     public bool IsDirty => state() != initial;
 
-    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> join)
+    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
     {
-        MeshDialogs.Prepare(this, strings, strings["mesh.network.add"], "Mesh.Add.Dialog");
-        PrimaryButtonText = strings["mesh.join"];
+        var editing = prefill is not null;
+        var id = editing ? "Mesh.Edit." : "Mesh.Add.";
+        MeshDialogs.Prepare(this, strings, strings[editing ? "mesh.network.edit" : "mesh.network.add"], id + "Dialog");
+        PrimaryButtonText = strings[editing ? "action.save" : "mesh.join"];
         CloseButtonText = strings["action.cancel"];
         DefaultButton = ContentDialogButton.Primary;
         var column = MeshDialogs.Column(440);
 
-        var name = new TextBox { Header = strings["mesh.add.name"], IsSpellCheckEnabled = false };
-        AutomationProperties.SetAutomationId(name, "Mesh.Add.Name");
+        var name = new TextBox { Header = strings["mesh.add.name"], Text = prefill?.Name ?? "", IsReadOnly = editing, IsSpellCheckEnabled = false };
+        AutomationProperties.SetAutomationId(name, id + "Name");
         AutomationProperties.SetName(name, strings["mesh.add.name"]);
-        var secret = new PasswordBox { Header = strings["mesh.add.secret"] };
-        AutomationProperties.SetAutomationId(secret, "Mesh.Add.Secret");
+        var secret = new PasswordBox { Header = strings["mesh.add.secret"], PlaceholderText = editing ? strings["mesh.edit.keep_secret"] : "" };
+        AutomationProperties.SetAutomationId(secret, id + "Secret");
         AutomationProperties.SetName(secret, strings["mesh.add.secret"]);
         var peers = new TextBox
         {
@@ -229,34 +231,39 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             MinHeight = 76,
             IsSpellCheckEnabled = false,
         };
-        AutomationProperties.SetAutomationId(peers, "Mesh.Add.Peers");
+        peers.Text = prefill?.Peers ?? "";
+        AutomationProperties.SetAutomationId(peers, id + "Peers");
         AutomationProperties.SetName(peers, strings["mesh.add.peers"]);
         var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = "10.144.144.5/24", IsSpellCheckEnabled = false };
-        AutomationProperties.SetAutomationId(address, "Mesh.Add.Address");
+        address.Text = prefill?.Address ?? "";
+        AutomationProperties.SetAutomationId(address, id + "Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
         var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
         security.Items.Add(strings["mesh.security.forward_secrecy"]);
         security.Items.Add(strings["mesh.add.standard"]);
-        // No selection until the user picks a mode: nothing is preselected.
-        security.SelectedIndex = -1;
-        AutomationProperties.SetAutomationId(security, "Mesh.Add.Security");
+        security.SelectedIndex = prefill?.Standard switch { true => 1, false => 0, _ => -1 };
+        AutomationProperties.SetAutomationId(security, id + "Security");
         AutomationProperties.SetName(security, strings["mesh.security"]);
-        var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], "Mesh.Add.StandardNote");
-        standardNote.Visibility = Visibility.Collapsed;
+        var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], id + "StandardNote");
+        standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         security.SelectionChanged += (_, _) => standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        var bar = MeshDialogs.ErrorBar("Mesh.Add.Error");
+        var bar = MeshDialogs.ErrorBar(id + "Error");
 
         column.Children.Add(name);
         column.Children.Add(secret);
         var peerBlock = new StackPanel { Spacing = 4 };
         peerBlock.Children.Add(peers);
-        peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], "Mesh.Add.PeersHint"));
+        peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], id + "PeersHint"));
         column.Children.Add(peerBlock);
         column.Children.Add(address);
         var securityBlock = new StackPanel { Spacing = 4 };
         securityBlock.Children.Add(security);
         securityBlock.Children.Add(standardNote);
         column.Children.Add(securityBlock);
+        if (editing)
+        {
+            column.Children.Add(MeshDialogs.Note(strings["mesh.edit.reconnect"], id + "Reconnect"));
+        }
         column.Children.Add(bar);
         Content = column;
 
@@ -274,8 +281,13 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         // others are said on pressing the button.
         void Refresh()
         {
-            var problem = Form().Problem;
+            var problem = Form().Validate(out var line, keepSecret: editing);
             IsPrimaryButtonEnabled = problem is null;
+            if (editing && problem is { } issue)
+            {
+                MeshDialogs.Say(bar, MeshNetworkForm.Text(strings, issue, line));
+                return;
+            }
             var said = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing;
             MeshDialogs.Say(bar, said ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
         }
@@ -293,13 +305,13 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             () =>
             {
                 var form = Form();
-                if (form.Problem is { } problem)
+                if (form.Validate(out var line, keepSecret: editing) is { } problem)
                 {
-                    return MeshNetworkForm.Text(strings, problem, form.ProblemLine);
+                    return MeshNetworkForm.Text(strings, problem, line);
                 }
-                return taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
+                return !editing && taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
             },
-            () => join(Form()));
+            () => submit(Form()));
     }
 }
 

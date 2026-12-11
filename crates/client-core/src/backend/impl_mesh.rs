@@ -316,6 +316,24 @@ impl Backend {
         }
     }
 
+    pub(crate) fn mesh_network_form(&self, name: &str) -> Result<Value, String> {
+        let status = self.runtime_control(&serde_json::json!({"cmd": "mesh_status"}))?;
+        mesh::edit::form(self.store.dir(), &status, name)
+    }
+
+    pub(crate) fn edit_mesh_network(&mut self, edit: mesh::edit::Edit) -> Result<Value, String> {
+        let status = self.runtime_control(&serde_json::json!({"cmd": "mesh_status"}))?;
+        let name = edit.network.clone();
+        let answer = mesh::edit::save(self.store.dir(), &status, edit, |request| {
+            self.mesh_request(request)
+        })?;
+        if answer["ok"] == true {
+            self.mesh_refusals().remove(&name);
+            self.mesh_networks_changed();
+        }
+        Ok(answer)
+    }
+
     /// Saves a network and joins it ([`mesh::save_network`]), in a running engine at once.
     pub fn save_mesh_network(&mut self, config: Value) -> Result<Value, String> {
         self.mesh_networks_changed();

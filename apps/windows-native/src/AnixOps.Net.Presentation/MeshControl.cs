@@ -17,6 +17,19 @@ public static class MeshControl
     /// <summary>The core's command that saves a network with its secret and joins it.</summary>
     public const string SaveCommand = "save_mesh_network";
 
+    public const string FormCommand = "mesh_network_form";
+    public const string EditCommand = "edit_mesh_network";
+
+    public static JsonElement Edit(string network, MeshNetworkForm form) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            network,
+            peers = form.Peers,
+            address = form.Address,
+            standard = form.Standard,
+            secret = form.Secret,
+        });
+
     /// <summary>The core's command that removes a saved network and its secret.</summary>
     public const string RemoveCommand = "remove_mesh_network";
 

@@ -50,7 +50,8 @@ public sealed record MeshTag(string Text, MeshTone Tone);
 /// <param name="JoiningStage">While joining: `connecting`, `assigning_address` or `measuring_regions`.</param>
 /// <param name="PeersConnected">While joining: the peers connected so far.</param>
 /// <param name="EngineRunning">False when the snapshot is the core's placeholder for "no engine runs" (<c>engineRunning: false</c>): the saved network without members, not a live answer. Missing means running.</param>
-public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected, bool EngineRunning = true);
+/// <param name="CanEdit">The core allows editing the saved network configuration.</param>
+public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected, bool EngineRunning = true, bool CanEdit = false);
 
 /// <summary>This device in the snapshot.</summary>
 public sealed record MeshSelf(string? Name, string? Domain, string? Address, string? Region, string? RegionState, string? RegionBorder);
@@ -98,7 +99,8 @@ public sealed record MeshStatus(bool Available, MeshNetwork? Network, MeshSelf? 
                 MeshJson.Text(found, "security"),
                 joining is { } stage ? MeshJson.Text(stage, "stage") : null,
                 joining is { } peers ? MeshJson.Int(peers, "peersConnected") : null,
-                MeshJson.Member(found, "engineRunning") is not { ValueKind: JsonValueKind.False });
+                MeshJson.Member(found, "engineRunning") is not { ValueKind: JsonValueKind.False },
+                MeshJson.Member(found, "canEdit") is { ValueKind: JsonValueKind.True });
         }
         MeshSelf? self = null;
         if (MeshJson.Member(answer, "self") is { ValueKind: JsonValueKind.Object } own)
@@ -998,7 +1000,10 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit"];
+
+    public static JsonElement EditForm { get; } = Parse(
+        """{"name":"office","peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","standard":false}""");
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -1015,6 +1020,11 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
+        if (variant == "edit")
+        {
+            root["network"]!["canEdit"] = true;
+            return Parse(root.ToJsonString());
+        }
         if (variant == "joining" || variant == "offline")
         {
             // A network that is being joined and has no members yet (the page's loading state): before the first member

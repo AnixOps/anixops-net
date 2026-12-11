@@ -1,0 +1,263 @@
+//! 编辑只替换表单中的字段。原配置及运行中的请求均不离开服务。
+use super::*;
+use client_view::mesh_form;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Edit {
+    pub network: String,
+    peers: String,
+    address: String,
+    standard: bool,
+    secret: String,
+}
+
+fn standard(network: &Value) -> bool {
+    !network["secure_mode"]
+        .as_bool()
+        .unwrap_or(network["kind"] != "legacy")
+}
+
+fn refused(code: &str) -> Value {
+    json!({"ok": false, "error": {"code": code}})
+}
+
+fn target(status: &Value, name: &str, networks: &[SavedNetwork]) -> Result<usize, Value> {
+    let shown = &status["network"];
+    if shown["id"] != name {
+        return Err(refused("not_found"));
+    }
+    if shown["deviceManaged"] == true {
+        return Err(refused("managed_owner_conflict"));
+    }
+    if shown["canEdit"] != true || shown["savedHere"] != true {
+        return Err(refused("not_allowed"));
+    }
+    networks
+        .iter()
+        .position(|entry| entry.name == name && entry.config["network"]["name"] == name)
+        .ok_or_else(|| refused("not_found"))
+}
+
+pub(crate) fn form(dir: &Path, status: &Value, name: &str) -> Result<Value, String> {
+    gate_for(ENABLED)?;
+    let networks = load(dir)?;
+    let index = match target(status, name, &networks) {
+        Ok(index) => index,
+        Err(answer) => return Ok(answer),
+    };
+    let config = &networks[index].config;
+    let Some(peers) = mesh_form::peer_lines(&config["peers"]) else {
+        return Ok(refused("config_rejected"));
+    };
+    Ok(json!({
+        "name": name,
+        "peers": peers,
+        "address": config["node"]["address"].as_str().unwrap_or_default(),
+        "standard": standard(&config["network"]),
+    }))
+}
+
+impl Edit {
+    fn merge(self, mut config: Value) -> Option<Value> {
+        if !config["node"].is_object() && !config["node"].is_null() {
+            return None;
+        }
+        if !self.secret.is_empty() {
+            config["network"]["secret"] = Value::String(self.secret);
+        }
+        if validate(&config).ok()? != self.network {
+            return None;
+        }
+        if standard(&config["network"]) != self.standard {
+            config["network"]["kind"] = json!(if self.standard { "legacy" } else { "managed" });
+            config["network"]["secure_mode"] = json!(!self.standard);
+        }
+        config["node"]["address"] = json!(mesh_form::address(&self.address)?);
+        config["peers"] = mesh_form::peers(&self.peers)?;
+        Some(config)
+    }
+}
+
+pub(crate) fn save(
+    dir: &Path,
+    status: &Value,
+    edit: Edit,
+    mut request: impl FnMut(Value) -> Option<Value>,
+) -> Result<Value, String> {
+    gate_for(ENABLED)?;
+    let mut networks = load(dir)?;
+    let index = match target(status, &edit.network, &networks) {
+        Ok(index) => index,
+        Err(answer) => return Ok(answer),
+    };
+    let entry = &mut networks[index];
+    let Some(config) = edit.merge(entry.config.clone()) else {
+        return Ok(refused("invalid_argument"));
+    };
+    let config = with_private_key(config, None)?;
+    let config = with_instance_id(config, &instance_id(dir)?);
+    let previous = std::mem::replace(&mut entry.config, config);
+    if status["network"]["engineRunning"] == false {
+        let mut candidate = entry.clone();
+        candidate.joined = true;
+        let Some(profile) = only_profile(&outbounds(&[candidate])) else {
+            return Ok(refused("config_rejected"));
+        };
+        if check_envelope(&profile.to_string(), std::convert::identity).is_err() {
+            return Ok(refused("config_rejected"));
+        }
+    }
+    let save = |config: &Value| json!({"cmd": "mesh_save_network", "config": config});
+    // 已存在的网络由引擎保留加入状态。没有运行实例时只更新本机记录。
+    let applied = request(save(&entry.config));
+    if let Some(answer) = applied.as_ref().filter(|answer| !took_effect(answer)) {
+        let code = answer["error"]["code"].as_str().unwrap_or("config_rejected");
+        return Ok(refused(code));
+    }
+    if store(dir, &networks).is_err() {
+        if applied.is_some() && !request(save(&previous)).as_ref().is_some_and(took_effect) {
+            return Ok(refused("edit_restore_failed"));
+        }
+        return Ok(refused("edit_not_saved"));
+    }
+    Ok(json!({"ok": true}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draft() -> Edit {
+        Edit {
+            network: "orchard".into(),
+            address: "192.0.2.6/24".into(),
+            peers: "udp://[2001:db8::1]:443".into(),
+            standard: true,
+            secret: String::new(),
+        }
+    }
+
+    fn setup(case: &str) -> (PathBuf, Value, Value) {
+        let dir = std::env::temp_dir().join(format!("mesh-edit-{case}-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let config = json!({
+            "config_version": 1,
+            "network": {"name": "orchard", "secret": instance_id(&dir).unwrap(),
+                        "kind": "managed", "secure_mode": true},
+            "node": {"address": "192.0.2.5/24", "listen": [], "relay": false},
+            "peers": [{"server": "198.51.100.1"}],
+            "routing": {"policy": "hops"},
+        });
+        save_network(&dir, config, |_| None).unwrap();
+        let original = load(&dir).unwrap().remove(0).config;
+        let mut status = json!({"network": {"id": "orchard", "kind": "managed"}});
+        mark_saved(&dir, &mut status);
+        (dir, status, original)
+    }
+
+    #[test]
+    fn edit_sends_one_replacement_and_keeps_identity_and_other_settings() {
+        let (dir, status, original) = setup("joined");
+        let prefill = form(&dir, &status, "orchard").unwrap();
+        assert_eq!(
+            prefill,
+            json!({"name": "orchard", "address": "192.0.2.5/24",
+                   "peers": "tcp://198.51.100.1:11010", "standard": false})
+        );
+        let mut sent = Vec::new();
+        let answer = save(&dir, &status, draft(), |request| {
+            sent.push(request);
+            Some(json!({"ok": true}))
+        })
+        .unwrap();
+        assert_eq!(answer, json!({"ok": true}));
+        let saved = load(&dir).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].joined);
+        let config = &saved[0].config;
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["cmd"], "mesh_save_network");
+        assert!(sent[0]["config"] == *config);
+        assert_eq!(config["peers"][0]["server"], "2001:db8::1");
+        assert_eq!(config["node"]["address"], "192.0.2.6/24");
+        assert_eq!(config["network"]["kind"], "legacy");
+        for field in [
+            "/network/secret",
+            "/node/private_key",
+            "/node/instance_id",
+            "/node/listen",
+            "/node/relay",
+            "/routing",
+        ] {
+            assert!(config.pointer(field) == original.pointer(field));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn new_secret_replaces_only_the_shared_value_and_does_not_join() {
+        let (dir, mut status, original) = setup("left");
+        status["network"]["engineRunning"] = json!(false);
+        set_joined(&dir, "orchard", false, |_| None).unwrap();
+        let mut edit = draft();
+        edit.secret = format!("sample-{}", std::process::id());
+        let replacement = edit.secret.clone();
+        assert_eq!(save(&dir, &status, edit, |_| None).unwrap()["ok"], true);
+        let saved = load(&dir).unwrap();
+        assert!(!saved[0].joined);
+        let config = &saved[0].config;
+        assert!(config["network"]["secret"] == replacement);
+        assert!(config["node"]["private_key"] == original["node"]["private_key"]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn managed_stale_invalid_and_refused_edits_leave_the_file_intact() {
+        let (dir, status, original) = setup("refusal");
+        let mut managed = status.clone();
+        managed["network"]["deviceManaged"] = json!(true);
+        mark_saved(&dir, &mut managed);
+        assert_eq!(managed["network"]["canEdit"], false);
+        assert_eq!(form(&dir, &managed, "orchard").unwrap()["ok"], false);
+        let mut invalid = draft();
+        invalid.peers.clear();
+        let mut stale = draft();
+        stale.network = "missing".into();
+        for (shown, edit) in [(&managed, draft()), (&status, invalid), (&status, stale)] {
+            let result = save(&dir, shown, edit, |_| panic!("unexpected request")).unwrap();
+            assert_eq!(result["ok"], false);
+        }
+        let result = save(&dir, &status, draft(), |_| Some(refused("not_allowed"))).unwrap();
+        assert_eq!(result, refused("not_allowed"));
+        assert!(load(&dir).unwrap()[0].config == original);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_write_restores_the_live_network_or_reports_a_failed_restore() {
+        for restore in [true, false] {
+            let (dir, status, original) = setup("rollback");
+            let mut calls = 0;
+            let result = save(&dir, &status, draft(), |request| {
+                calls += 1;
+                if calls == 1 {
+                    fs::remove_file(path(&dir)).unwrap();
+                    fs::create_dir(path(&dir)).unwrap();
+                    return Some(json!({"ok": true}));
+                }
+                assert!(request["config"] == original);
+                Some(json!({"ok": restore}))
+            })
+            .unwrap();
+            assert_eq!(calls, 2);
+            let code = if restore {
+                "edit_not_saved"
+            } else {
+                "edit_restore_failed"
+            };
+            assert_eq!(result, refused(code));
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+}

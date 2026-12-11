@@ -39,6 +39,8 @@
 
 ## 模块表
 
+组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端格式和地址校验。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。
+
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `apps/android-native/rust/**` | Android 原生应用到客户端服务的桥：`client-core` 之上的 JNI 入口，以及回调 Kotlin 的 `Platform` | JNI：`NativeCore.nativeInit`、`nativeInvoke`、`nativeShutdown`（命令名与 JSON 参数同 `client-core`）；产物 `libanixops_net.so` | `app-notifications`、`client-core` | `android-native`、`android-native-smoke`；Rust 路径同时触发 `rust-linux`、`rust-deps`、`third-party-notices` | kalijerry | JNI 签名、线程与生命周期；命令信封 `{"ok"}`/`{"error"}` 不变 |

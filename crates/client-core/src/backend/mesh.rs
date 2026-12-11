@@ -20,6 +20,8 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+pub(crate) mod edit;
+
 /// The running tunnel's status and separate capability reply for a mesh page.
 #[derive(Serialize)]
 pub(crate) struct StatusWithCapabilities {
@@ -277,8 +279,7 @@ pub fn save_network(
     save_network_gated(dir, config, ENABLED, request)
 }
 
-/// [`save_network`] with the release gate as a value, so that a test sees what a closed gate does: it refuses
-/// before it saves anything or asks the engine.
+/// Check the release gate before touching the file or engine.
 fn save_network_gated(
     dir: &Path,
     config: Value,
@@ -1306,11 +1307,7 @@ pub fn strip_v04(status: &mut Value) {
     }
 }
 
-/// Adds `network.savedHere` to a `mesh_status` answer: whether the network the snapshot names is one of the saved
-/// networks under `dir`. A network that runs but is not saved here came from the user's own profile (a
-/// `{"type":"mesh"}` outbound); its configuration is the profile's, so a window shows its path settings read-only
-/// (`view.mesh_paths`, `notSaved`). The saved file is left unmarked when it cannot be read: a window then offers the
-/// edit and the write reports why it failed.
+/// Marks local ownership and editability only after a successful read.
 pub fn mark_saved(dir: &Path, status: &mut Value) {
     let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) else {
         return;
@@ -1323,6 +1320,8 @@ pub fn mark_saved(dir: &Path, status: &mut Value) {
     };
     let saved = networks.iter().any(|network| network.name == id);
     network.insert("savedHere".to_string(), Value::Bool(saved));
+    let editable = saved && network.get("deviceManaged") != Some(&Value::Bool(true));
+    network.insert("canEdit".into(), Value::Bool(editable));
 }
 
 /// A `mesh_status` answer as a window may see it: without the 0.4 fields while [`V04_ENABLED`] is off.
@@ -1502,6 +1501,7 @@ pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mu
             "failure": failure(first_code),
             "security": security,
             "savedHere": true,
+            "canEdit": first_code != "managed_owner_conflict",
         });
         return;
     };

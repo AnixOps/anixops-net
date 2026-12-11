@@ -48,6 +48,8 @@ public sealed partial class MeshPage
         var any = network ? Visibility.Visible : Visibility.Collapsed;
         MoreButton.Visibility = network || none ? Visibility.Visible : Visibility.Collapsed;
         MoreSettings.Visibility = any;
+        MoreEdit.Text = strings!["mesh.network.edit"];
+        MoreEdit.Visibility = network && CanEditNetwork ? Visibility.Visible : Visibility.Collapsed;
         MoreSeparator.Visibility = any;
         MoreRemove.Visibility = any;
         AddButton.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
@@ -173,6 +175,43 @@ public sealed partial class MeshPage
         }
         var taken = await TakenAsync();
         await ShowDialogAsync(new MeshNetworkDialog(strings, taken, JoinAsync));
+    }
+
+    private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
+
+    private async void OnEditNetwork(object sender, RoutedEventArgs e)
+    {
+        if (!CanEditNetwork || core is null || strings is null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+
+        var from = era;
+        var args = JsonSerializer.SerializeToElement(new { network = network.Id });
+        try
+        {
+            var answer = demo ? MeshDemo.EditForm : await core.AskAsync(MeshControl.FormCommand, args, patience: AskPatience);
+            if (from != era || answers?.Status.Network?.Id != network.Id || !CanEditNetwork)
+            {
+                return;
+            }
+            if (MeshStatus.RefusalCode(answer) is { } problem)
+            {
+                refusal = problem;
+                Draw(force: true);
+                return;
+            }
+            await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), form =>
+                SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form)), MeshNetworkForm.Prefill(answer)));
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            if (from == era && active)
+            {
+                refusal = MeshFailureCode(error);
+                Draw(force: true);
+            }
+        }
     }
 
     // The names a new network cannot have: the saved ones.

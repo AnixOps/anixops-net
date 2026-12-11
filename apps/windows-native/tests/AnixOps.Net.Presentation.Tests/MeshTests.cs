@@ -51,6 +51,24 @@ public sealed class MeshTests
         MeshShown.Show(strings, MeshLink.Connected, demo: false, answers, unavailable: false, query ?? new MeshQuery(), refusal: null);
 
     [Fact]
+    public void EditingKeepsTheOriginalTargetAndSendsOnlyTheFormFields()
+    {
+        var lines = Assert.Single(Cases("view.mesh_peer_lines")).GetProperty("answer").GetString()!;
+        var form = MeshNetworkForm.Prefill(MeshDemo.EditForm) with { Peers = lines };
+        Assert.Empty(form.Secret);
+        Assert.False(MeshNetworkForm.ValidAddress("192.0.2.010/24"));
+        Assert.Null(form.Validate(out _, keepSecret: true));
+        Assert.Equal(MeshFormProblem.Secret, form.Problem);
+        var args = MeshControl.Edit("orchard", form);
+        Assert.Equal("orchard", args.GetProperty("network").GetString());
+        Assert.Equal(lines, args.GetProperty("peers").GetString());
+        Assert.Equal("", args.GetProperty("secret").GetString());
+        Assert.False(args.GetProperty("standard").GetBoolean());
+        Assert.Equal(form.Address, args.GetProperty("address").GetString());
+        Assert.False(args.TryGetProperty("config", out _));
+    }
+
+    [Fact]
     public void TheEntrySitsRightAfterTheProxies()
     {
         var ids = Sections.All.Select(section => section.Id).ToList();

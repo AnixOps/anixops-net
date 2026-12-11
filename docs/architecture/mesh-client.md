@@ -240,7 +240,7 @@
   入口照常显示；引擎是否支持组网由能否接受只开组网的配置判断。断开时加入网络先取得 VPN 授权。
 - Windows 只开组网：代理断开而有网络已加入时，由后台服务（`apps/windows-service`，LocalSystem，TUN 代理也在其中创建 Wintun 网卡）在
   自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，两者不同时运行）。窗口只经 IPC 发 `save_mesh_network`、
-  `set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
+  `mesh_network_form`、`edit_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
   - 谁决定：`Platform::mesh_only_host()`（`MeshOnlyHost`：`None`、`SystemVpn`、`OwnAdapter`）。安卓为 `SystemVpn`（沿用系统 VPN 的流程），
     Windows 服务的平台（`client-service` 的 `WindowPlatform`）显式返回 `OwnAdapter`（核心自己建网卡，`has_system_vpn()` 仍为假：Wi-Fi 规则、诊断报告等只认系统 VPN），
     `Platform` 的默认值与其他系统为 `None`，所以单元测试里的平台不会建 Wintun 网卡。
@@ -389,6 +389,8 @@
 | 命令 | 参数 | 回答 |
 |---|---|---|
 | `mesh_networks` | 无 | `[{name, joined, security, peers, address?}]` |
+| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard}`，对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口 |
+| `edit_mesh_network` | `network`（原名）、`peers`（多行文本）、`address`、`standard`（布尔）、`secret`（空串保留） | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态 |
 | `save_mesh_network` | `config`（含密钥） | 引擎的回答；引擎未运行时 `{"ok":true}` |
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
 | `remove_mesh_network` | `network` | 同上 |
@@ -497,6 +499,7 @@
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
+| `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null` |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |

@@ -114,7 +114,7 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 
 [[oversize]]
 path = "crates/client-core/src/client.rs"
-baseline = 5144
+baseline = 5142
 owner = "kalijerry"
 deadline = "1.4.0"
 

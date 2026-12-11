@@ -830,15 +830,12 @@ impl Client {
         Err("this platform has no system VPN".to_string())
     }
 
-    /// After a network was saved, joined, left or removed: where the platform runs the engine for the mesh alone
-    /// ([`Platform::mesh_only_host`]), it starts when the proxy is off and a network is now joined, and stops when
-    /// none is.
+    /// Reconcile the mesh-only engine with the saved join state after a change.
     fn mesh_changed(&self, answer: Value) -> Value {
         match self.platform.mesh_only_host() {
             MeshOnlyHost::None => answer,
             MeshOnlyHost::SystemVpn => self.mesh_changed_in_vpn(answer),
-            // A start that fails is not the answer to this command: the network is saved and joined, and the page
-            // shows that the engine does not run (`network.failure`) while it is tried again.
+            // The page reports start failures while the adapter retries.
             MeshOnlyHost::OwnAdapter => {
                 self.settle_mesh(true);
                 answer
@@ -846,8 +843,7 @@ impl Client {
         }
     }
 
-    /// [`Client::mesh_changed`] where the mesh alone runs in the system VPN: opened and closed with the engine. A
-    /// start that failed is answered as the engine's refusal, in place of `answer`.
+    /// Open or close the system VPN with the mesh engine, reporting a failed start.
     fn mesh_changed_in_vpn(&self, answer: Value) -> Value {
         let (wants, running) = {
             let backend = self.backend();
@@ -869,12 +865,8 @@ impl Client {
         }
     }
 
-    /// Brings the engine for the mesh alone in line with the rest where the core makes its adapter itself
-    /// ([`MeshOnlyHost::OwnAdapter`], Windows and the Linux daemon): it runs while the proxy is off and a network is
-    /// joined, and stops otherwise; `force` (a network was saved, joined, left or removed, or the proxy went off) tries a
-    /// start at once instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]). Nothing while a
-    /// connect is in flight, which takes the adapter, and then settles by itself when it fails, nor once the service is
-    /// stopping.
+    /// Reconcile desktop mesh after a network or proxy change. Force bypasses the retry delay.
+    /// A pending connection takes the adapter and settles it on failure. Shutdown never restarts it.
     #[cfg(any(target_os = "linux", windows))]
     fn settle_mesh(&self, force: bool) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter
@@ -922,11 +914,8 @@ impl Client {
     #[cfg(not(any(target_os = "linux", windows)))]
     fn settle_mesh(&self, _force: bool) {}
 
-    /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`]. It settles
-    /// the engine for the mesh alone (start at boot and after a failed one, stop when it was left), puts the engine's
-    /// mesh routes and the name resolution rules for the internal domain names on its adapter, and keeps the
-    /// inbound firewall rules of the joined networks in line with the engines that run them ([`mesh_firewall`]). It
-    /// does nothing where the core does not make its own adapter.
+    /// Every [`MESH_ROUTES_POLL`], reconcile the Windows mesh engine, adapter routes, DNS
+    /// and inbound firewall rules for joined networks on the desktop adapter.
     #[cfg(windows)]
     fn start_mesh_host(self: &Arc<Self>) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
@@ -2541,8 +2530,17 @@ fn handler(name: &str) -> Option<Handler> {
             let DataSourceName { name } = parse(args)?;
             json(client.backend().remove_data_source(&name)?)
         },
-        // 组网 networks (`backend::mesh`): the saved ones without secrets, saving one with its secret, joining,
-        // leaving and removing. They change a running engine at once and the saved profile for the next start.
+        "mesh_network_form" => |client, args| {
+            let MeshNetworkName { network } = parse(args)?;
+            client.backend().mesh_network_form(&network)
+        },
+        "edit_mesh_network" => |client, args| {
+            let answer = client.backend().edit_mesh_network(parse(args)?)?;
+            if answer["ok"] == true {
+                client.settle_mesh(true);
+            }
+            Ok(answer)
+        },
         "mesh_networks" => |client, _| json(client.backend().mesh_networks()?),
         "save_mesh_network" => |client, args| {
             let MeshConfig { config } = parse(args)?;

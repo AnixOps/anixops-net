@@ -38,14 +38,22 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
     public const int DefaultPort = 11010;
 
     /// <summary>The first thing wrong with the form, or null when it can be saved.</summary>
-    public MeshFormProblem? Problem => Check(out _);
+    public MeshFormProblem? Problem => Validate(out _);
+
+    public static MeshNetworkForm Prefill(JsonElement answer) => new(
+        MeshJson.Text(answer, "name") ?? "",
+        "",
+        MeshJson.Text(answer, "peers") ?? "",
+        MeshJson.Text(answer, "address") ?? "",
+        MeshJson.Member(answer, "standard") is { } standard && standard.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? standard.GetBoolean() : null);
 
     /// <summary>The line that is wrong, for <see cref="MeshFormProblem.Peer"/>.</summary>
     public string? ProblemLine
     {
         get
         {
-            Check(out var line);
+            Validate(out var line);
             return line;
         }
     }
@@ -56,7 +64,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
     private IEnumerable<string> PeerLines =>
         Peers.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Length > 0);
 
-    private MeshFormProblem? Check(out string? line)
+    public MeshFormProblem? Validate(out string? line, bool keepSecret = false)
     {
         line = null;
         var name = TrimmedName;
@@ -64,7 +72,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         {
             return MeshFormProblem.Name;
         }
-        if (Secret.Length == 0)
+        if (!keepSecret && Secret.Length == 0)
         {
             return MeshFormProblem.Secret;
         }
@@ -208,6 +216,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
             && parts[0].Count(character => character == '.') == 3
             && IPAddress.TryParse(parts[0], out var address)
             && address.AddressFamily == AddressFamily.InterNetwork
+            && address.ToString() == parts[0]
             && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var prefix)
             && prefix is >= 8 and <= 30;
     }

@@ -270,6 +270,11 @@
                                 <FontIcon Glyph="&#xE713;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="MoreEdit" AutomationProperties.AutomationId="Mesh.More.Edit" Click="OnEditNetwork">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE70F;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="MoreAdd" AutomationProperties.AutomationId="Mesh.More.Add" Click="OnAddNetwork">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE710;" />

@@ -305,6 +305,7 @@ public sealed class MeshTests
         app.Find("Mesh.More.Settings");
         app.Find("Mesh.More.Add");
         app.Find("Mesh.More.Remove");
+        app.WaitUntilGone("Mesh.More.Edit");
         var ids = app.Elements().Select(element => element.Current.AutomationId).ToList();
         Assert.True(ids.IndexOf("Mesh.More.Settings") < ids.IndexOf("Mesh.More.Add") && ids.IndexOf("Mesh.More.Add") < ids.IndexOf("Mesh.More.Remove"));
         app.Select("Mesh.More.Remove");
@@ -355,6 +356,34 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
         app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Fact]
+    public void TheNetworkEditorPrefillsTheProfileAndAllowsAnEmptySecret()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "light", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        Assert.Equal(strings["mesh.network.edit"], app.Find("Mesh.More.Edit").Current.Name);
+        app.Select("Mesh.More.Edit");
+        app.Find("Mesh.Edit.Dialog");
+        var name = (ValuePattern)app.Find("Mesh.Edit.Name").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.True(name.Current.IsReadOnly);
+        Assert.Equal("office", name.Current.Value);
+        var peers = (ValuePattern)app.Find("Mesh.Edit.Peers").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("udp://192.0.2.10:11010", peers.Current.Value);
+        var address = (ValuePattern)app.Find("Mesh.Edit.Address").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("192.0.2.5/24", address.Current.Value);
+        Assert.True(app.Find("Mesh.Edit.Secret").Current.IsPassword);
+        var save = app.Find("PrimaryButton");
+        Assert.Equal(strings["action.save"], save.Current.Name);
+        Assert.True(save.Current.IsEnabled);
+        app.Screenshot("mesh-edit-light-zh", form: true);
+        app.Select("PrimaryButton");
+        app.Find("Mesh.Edit.Error");
     }
 
     [Theory]
