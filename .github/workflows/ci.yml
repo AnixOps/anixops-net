@@ -143,6 +143,13 @@ jobs:
           python3 -I .github/scripts/check-todo-markers.py --self-test
           python3 -I .github/scripts/check-todo-markers.py
 
+      # The iOS app and its extensions must not be offered on Apple-silicon Macs as "Designed for iPhone/iPad"; the Mac
+      # gets the native NetworkCoreMac app.
+      - name: iOS not offered on Mac
+        run: |
+          python3 -I .github/scripts/check-ios-not-on-mac.py --self-test
+          python3 -I .github/scripts/check-ios-not-on-mac.py
+
       # A new direct third-party dependency (Cargo, Gradle, NuGet, Swift, npm) needs a row with licence and reason in
       # docs/dependency-register.md. Licence and advisory checks of the Rust crates stay with cargo-deny (rust-deps).
       - name: Third-party dependency register
