@@ -68,12 +68,12 @@ impl Backend {
             .invalidate();
     }
 
-    /// Whether mesh networks run here now: this build's engine runs them ([`mesh::supported`]) and the engine that
-    /// runs, if one does, carries them (the local proxy does not, as `capabilities.mesh` says). Both callers
-    /// ([`Self::wants_mesh_only`], [`Self::mesh_control`]) ask only while no engine runs, where this is
-    /// `mesh::supported()`; the running-engine clause is a safeguard for a caller that asks otherwise.
+    /// 组合模式在网卡就绪前也能读取保存的网络，命令另按当前实例的能力表开放。
     pub fn mesh_supported(&self) -> bool {
-        mesh::supported() && (!self.engine.is_running() || self.engine.carries_mesh())
+        mesh::supported()
+            && (!self.engine.is_running()
+                || self.engine.carries_mesh()
+                || self.mesh_proxy_capabilities().is_some())
     }
 
     pub fn mesh_only_running(&self) -> bool {

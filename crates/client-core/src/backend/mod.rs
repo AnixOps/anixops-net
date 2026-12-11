@@ -1,6 +1,5 @@
-//! Shared client backend: saved state, the embedded engine,
-//! the desktop's proxy settings and the autostart entry. The window layer (`app.rs`) only moves values in and
-//! out and does network fetches and delay tests outside the lock.
+//! 客户端后端管理保存的状态、嵌入式引擎、系统代理与自动启动。
+//! 窗口层传递数据，在锁外执行网络请求和延迟测试。
 
 pub mod agent;
 pub mod cli;
@@ -21,6 +20,7 @@ pub mod mesh_device;
 pub mod mesh_dns;
 pub mod mesh_firewall;
 pub mod mesh_only;
+pub mod mesh_proxy;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]

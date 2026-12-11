@@ -51,21 +51,25 @@ impl Backend {
             if let Some(answer) = self.mesh_control(request) {
                 return answer;
             }
-        } else if !self.engine.carries_mesh()
-            && request
-                .get("cmd")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|command| command.starts_with("mesh_"))
-        {
-            // A running local proxy carries no mesh: answer `unsupported` here, the same code the engine itself gives,
-            // without asking it. A redundant guard (the engine answers the same), pinned by
-            // `a_running_local_proxy_answers_mesh_commands_unsupported`.
-            return Ok(serde_json::json!({ "ok": false, "error": { "code": "unsupported" } }));
+        } else if !self.engine.carries_mesh() {
+            let command = request["cmd"].as_str().unwrap_or_default();
+            if command.starts_with("mesh_") {
+                let caps = self.mesh_proxy_capabilities();
+                if let Some(caps) = &caps {
+                    if command == "mesh_status" {
+                        return self.proxy_mesh_status(caps, request);
+                    }
+                    if caps.allows(command) {
+                        return self.engine.control(request);
+                    }
+                }
+                return Ok(mesh_proxy::unsupported());
+            }
         }
         self.engine.control(request)
     }
 
-    /// A mesh page's status and capability answers from a single running tunnel.
+    /// 组网页的状态和能力须来自同一运行实例。
     pub(crate) fn mesh_status_with_capabilities(
         &self,
     ) -> Result<mesh::StatusWithCapabilities, String> {
@@ -109,6 +113,15 @@ impl Backend {
                     capabilities,
                 });
             }
+        }
+        if self.engine.is_running() && !self.engine.carries_mesh() {
+            if let Some(caps) = self.mesh_proxy_capabilities() {
+                return self.proxy_mesh_page(&caps, &request);
+            }
+            return Ok(mesh::StatusWithCapabilities {
+                status: mesh_proxy::unsupported(),
+                capabilities: None,
+            });
         }
         let status = self.runtime_control(&request)?;
         Ok(mesh::StatusWithCapabilities {

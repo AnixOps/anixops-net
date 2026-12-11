@@ -1,5 +1,25 @@
 [
  {
+  "command": "view.mesh_adapter",
+  "args": { "status": {} },
+  "answer": null
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "idle" } } },
+  "answer": { "state": "starting", "reason": null, "canRetry": false, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "failed", "errorCode": "policy_override" } } },
+  "answer": { "state": "failed", "reason": "policy_override", "canRetry": true, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "ready" } } },
+  "answer": { "state": "ready", "reason": null, "canRetry": false, "canCancel": false }
+ },
+ {
   "command": "view.parse_app_link",
   "args": {
    "link": "anixops://connect"
