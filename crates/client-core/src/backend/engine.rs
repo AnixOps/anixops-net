@@ -1191,10 +1191,10 @@ fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: 
     }
 }
 
-/// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
-/// desktop in TUN mode the device the polkit helper made ([`super::tun_helper`]).
+/// 当前运行的本地代理或隧道引擎。
 #[derive(Default)]
 pub struct Engine {
+    pub(super) mesh_proxy: super::mesh_proxy::Generation,
     #[cfg(not(target_os = "android"))]
     proxy: Option<LocalProxy>,
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -1273,6 +1273,7 @@ impl Engine {
     }
 
     fn stop_runtime(&mut self) {
+        self.mesh_proxy = Default::default();
         #[cfg(not(target_os = "android"))]
         if let Some(mut proxy) = self.proxy.take() {
             proxy.stop();
@@ -1283,8 +1284,7 @@ impl Engine {
         }
     }
 
-    /// Stops the engine; a kept TUN descriptor is closed too, which takes the interface (and on the Linux
-    /// desktop its routes) down.
+    /// 停止引擎并关闭保留的隧道描述符，随之移除网卡和相应路由。
     pub fn stop(&mut self) {
         self.stop_runtime();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]

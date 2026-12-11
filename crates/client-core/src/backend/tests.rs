@@ -5,7 +5,7 @@ use engine_embedded::config::RuntimeConfig;
 const LINK: &str =
     "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@82.47.34.99:11111#HK";
 
-fn backend(name: &str) -> (Backend, PathBuf) {
+pub(super) fn backend(name: &str) -> (Backend, PathBuf) {
     let dir =
         std::env::temp_dir().join(format!("anixops-net-backend-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -377,7 +377,7 @@ fn https_decryption_adds_the_root_and_plugins_to_the_envelope() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn saved_mesh_network(backend: &Backend, name: &str) {
+pub(super) fn saved_mesh_network(backend: &Backend, name: &str) {
     let config = serde_json::json!({
         "config_version": 1,
         "network": { "name": name, "secret": "s", "kind": "managed", "secure_mode": true },

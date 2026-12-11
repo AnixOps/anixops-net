@@ -408,7 +408,6 @@ pub struct Backend {
     /// by [`Backend::settle_mesh_only`] under its own, so that no engine starts after the stop.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: bool,
-    mesh_proxy_pending: BTreeMap<String, mesh_proxy::Pending>,
     /// 按保存文件的变更缓存加入状态与监听端口。
     mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
     /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
@@ -516,7 +515,6 @@ impl Backend {
             mesh_retry: mesh_only::StartRetry::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: false,
-            mesh_proxy_pending: BTreeMap::new(),
             mesh_joined: std::sync::Mutex::default(),
             mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]

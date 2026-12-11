@@ -17,9 +17,11 @@ impl Backend {
         mesh::load(self.store.dir()).map(|networks| mesh::summaries(&networks))
     }
 
-    /// One mesh request to a running engine; `None` while none runs, else the engine's answer (`{"ok":true}` or its
-    /// refusal, `{"ok":false,"error":{code,detail}}`).
-    fn mesh_request(&self, request: Value) -> Option<Value> {
+    /// 组合模式暂存期间与没有运行实例时只写入保存的网络。
+    fn mesh_request(&self, request: Value, stage: bool) -> Option<Value> {
+        if stage {
+            return None;
+        }
         let answer = if self.engine.is_running() {
             self.engine.request(&request)
         } else if self.mesh_only.is_running() {
@@ -136,6 +138,9 @@ impl Backend {
     #[cfg(any(target_os = "linux", windows))]
     pub fn settle_mesh_only(&mut self, force: bool) {
         let now = std::time::Instant::now();
+        if !self.mesh_ending {
+            self.settle_proxy_join(now);
+        }
         if self.mesh_only.ended() {
             self.log(LogLevel::Error, "mesh only: the engine ended by itself");
             self.mesh_only.stop();
@@ -292,7 +297,7 @@ impl Backend {
     /// Keeps what the engine answered to a join or save of `name`: its refusal stays on the page as the network's
     /// failure until it is removed, left, edited, joined again successfully or run by the engine; any other answer
     /// ends it. Nothing is kept while no engine runs (the start's own failure is reported on its own).
-    fn note_mesh_answer(&self, name: &str, answer: &Result<Value, String>) {
+    pub(super) fn note_mesh_answer(&self, name: &str, answer: &Result<Value, String>) {
         let running = self.engine.is_running() || self.mesh_only.is_running();
         let mut refused = self.mesh_refusals();
         match answer.as_ref().ok().and_then(mesh::refusal_code) {
@@ -316,30 +321,40 @@ impl Backend {
         }
     }
 
-    /// Saves a network and joins it ([`mesh::save_network`]), in a running engine at once.
+    /// 保存即加入。组合模式就绪前仅更新持久化意图。
     pub fn save_mesh_network(&mut self, config: Value) -> Result<Value, String> {
+        let adapter = self.mesh_proxy_capabilities().map(|caps| caps.state());
+        self.save_mesh_network_with_adapter(config, adapter)
+    }
+
+    pub(super) fn save_mesh_network_with_adapter(
+        &mut self,
+        config: Value,
+        adapter: Option<mesh_proxy::State>,
+    ) -> Result<Value, String> {
         self.mesh_networks_changed();
+        let stage = adapter.is_some_and(|state| state != mesh_proxy::State::Ready);
         let name = config
             .pointer("/network/name")
             .and_then(Value::as_str)
-            .map(str::to_string);
+            .map(|name| name.trim().to_owned());
         let answer = mesh::save_network(self.store.dir(), config, |request| {
-            self.mesh_request(request)
+            self.mesh_request(request, stage)
         });
         if let Some(name) = name {
+            // save_network 在请求引擎前已写盘，即使引擎拒绝，旧候选也已失效。
+            if answer.is_ok() {
+                self.engine.mesh_proxy.select(&name, stage);
+            }
             self.note_mesh_answer(&name, &answer);
         }
         self.mesh_networks_changed();
         answer
     }
 
-    /// 未就绪的组合模式由宿主取消加入，其余情况沿用引擎的确认流程。
+    /// 组合模式就绪前由宿主暂存或取消加入，其余情况沿用引擎的确认流程。
     pub fn set_mesh_joined(&mut self, name: &str, joined: bool) -> Result<Value, String> {
-        let adapter = if joined {
-            None
-        } else {
-            self.mesh_proxy_capabilities().map(|caps| caps.state())
-        };
+        let adapter = self.mesh_proxy_capabilities().map(|caps| caps.state());
         self.set_mesh_joined_with_adapter(name, joined, adapter)
     }
 
@@ -350,19 +365,18 @@ impl Backend {
         adapter: Option<mesh_proxy::State>,
     ) -> Result<Value, String> {
         self.mesh_networks_changed();
-        let cancel = !joined && adapter.is_some_and(|state| state != mesh_proxy::State::Ready);
+        let stage = adapter.is_some_and(|state| state != mesh_proxy::State::Ready);
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
-            if cancel {
-                None
-            } else {
-                self.mesh_request(request)
-            }
+            self.mesh_request(request, stage)
         });
+        let persisted = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
         if joined {
+            if persisted {
+                self.engine.mesh_proxy.select(name, stage);
+            }
             self.note_mesh_answer(name, &answer);
-        } else if answer.as_ref().is_ok_and(|answer| answer["ok"] == true) {
-            // 保存成功后再作废本网络的候选和重试，迟到回执不能匹配下次加入。
-            self.mesh_proxy_pending.remove(name);
+        } else if persisted {
+            self.engine.mesh_proxy.forget(name);
             self.mesh_refusals().remove(name);
         }
         self.mesh_networks_changed();
@@ -372,9 +386,16 @@ impl Backend {
     /// Removes a saved network and its secret ([`mesh::remove_network`]), from a running engine too.
     pub fn remove_mesh_network(&mut self, name: &str) -> Result<Value, String> {
         self.mesh_networks_changed();
-        let answer =
-            mesh::remove_network(self.store.dir(), name, |request| self.mesh_request(request));
-        self.mesh_refusals().remove(name);
+        let local = self
+            .mesh_proxy_capabilities()
+            .is_some_and(|caps| caps.state() != mesh_proxy::State::Ready);
+        let answer = mesh::remove_network(self.store.dir(), name, |request| {
+            self.mesh_request(request, local)
+        });
+        if answer.is_ok() {
+            self.engine.mesh_proxy.forget(name);
+            self.mesh_refusals().remove(name);
+        }
         self.mesh_networks_changed();
         answer
     }
