@@ -78,6 +78,8 @@ CHECKS = {
     **{f"ui_geometry:G{n}": SCRIPTS + "ui_geometry.py" for n in (1, 3, 4, 5, 6, 7, 8, 9, 11, 12)},
     # The sizes of the macOS-like style on the Linux screenshots: switch, sidebar row, node-table row.
     **{f"ui_geometry:L{n}": SCRIPTS + "ui_geometry.py" for n in (1, 2, 3)},
+    # Controls that are cut off (G13) and controls of one line that differ in height (G14), from the Windows layout dump.
+    **{f"ui_controls:G{n}": SCRIPTS + "ui_controls.py" for n in (13, 14)},
 }
 
 STATUSES = ("automated", "partial", "selfcheck", "not-applicable", "pending-kernel")

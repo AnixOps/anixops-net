@@ -308,6 +308,8 @@
     {"id":"ui-ux#layer3-daily-review","source":"ui-ux","platforms":["all"],"status":"selfcheck","selfcheck":"每日审阅产生的问题已被分流处理，而不是被忽略？（ui-ux#layer3-daily-review）"},
     {"id":"ui-ux#screenshot-compare","source":"ui-ux","platforms":["ios","macos","android"],"status":"selfcheck","selfcheck":"截图对比中的每处差异都是有意的并已在 PR 中确认？（ui-ux#screenshot-compare）"},
     {"id":"ui-ux#screenshot-list","source":"ui-ux","platforms":["all"],"status":"selfcheck","selfcheck":"新增的页面和状态已列入截图清单？（ui-ux#screenshot-list）"},
+    {"id":"ui-ux#control-reach","source":"ui-ux","platforms":["windows-native"],"status":"partial","checks":["ui_controls:G13"],"selfcheck":"对话框和页面里的每个按钮、输入框、开关和文字都完整落在可见范围内：对话框内容不比对话框面板宽，不能横向滚动的区域里没有被裁掉或挤出去的控件？（ui-ux#control-reach）"},
+    {"id":"ui-ux#control-height","source":"ui-ux","platforms":["windows-native"],"status":"partial","checks":["ui_controls:G14"],"selfcheck":"同一行并排的按钮、弹出菜单和单行输入框高度一致，不会一个 24、一个 31？（ui-ux#control-height）"},
     {"id":"ui-ux#mac-style-windows","source":"ui-ux","platforms":["windows-native"],"status":"partial","checks":["ui_lint:U19","ui_lint:U20","ui_lint:U21","ui_lint:U22","ui_lint:U23","design_tokens","ui_contrast","ui_geometry:G3","ui_geometry:G4","ui_geometry:G12","windows:UiTests"],"selfcheck":"Windows 的控件仍是原生控件，外观只来自 Theme/Mac*.xaml 的样式和模板；开关没有「开 / 关」文字，按钮、行高、圆角和边距取自令牌，高对比度下回退为系统颜色？（ui-ux#mac-style-windows）"},
     {"id":"linux-style#theme","source":"ui-ux","platforms":["linux-native"],"status":"automated","checks":["ui_lint:UL1","design_tokens"]},
     {"id":"linux-style#switch","source":"ui-ux","platforms":["linux-native"],"status":"automated","checks":["ui_lint:UL1","ui_lint:UL2","ui_geometry:L1"]},

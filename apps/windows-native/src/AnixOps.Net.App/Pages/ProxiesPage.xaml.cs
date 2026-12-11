@@ -1078,7 +1078,7 @@ public sealed partial class ProxiesPage : Page
             }
             else
             {
-                dialog.Show(Subscriptions.Show(strings, subscriptions, changing));
+                dialog.Show(Subscriptions.Show(strings, subscriptions, changing, DateTime.UtcNow));
             }
         }
 

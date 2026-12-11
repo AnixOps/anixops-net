@@ -8,13 +8,7 @@
 
     <Page.Resources>
         <!-- A button that shows only a picture: no frame, named by its tooltip and its automation name (E3). -->
-        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource MacToolButtonStyle}" />
     </Page.Resources>
 
     <!-- The request list: a toolbar over a virtualising table and the inspector of the selected request. WinUI has no data
@@ -62,7 +56,7 @@
                 x:Name="QuickButton"
                 Grid.Column="1"
                 Width="52"
-                Height="32"
+                Height="{StaticResource MacToolButtonSize}"
                 Padding="0"
                 Background="Transparent"
                 BorderThickness="0"
@@ -88,7 +82,7 @@
                 x:Name="MoreButton"
                 Grid.Column="5"
                 Width="52"
-                Height="32"
+                Height="{StaticResource MacToolButtonSize}"
                 Padding="0"
                 Background="Transparent"
                 BorderThickness="0"
@@ -101,9 +95,7 @@
             <ToggleButton
                 x:Name="InspectorToggle"
                 Grid.Column="6"
-                Width="36"
-                Height="32"
-                Padding="0"
+                Style="{StaticResource MacToolToggleStyle}"
                 AutomationProperties.AutomationId="Requests.InspectorToggle"
                 Click="OnInspectorToggle"
                 IsChecked="True">

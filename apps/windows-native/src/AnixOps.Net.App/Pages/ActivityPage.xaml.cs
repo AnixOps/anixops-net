@@ -538,6 +538,7 @@ public sealed partial class ActivityPage : Page
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Language = UiLanguage.Tag(strings.Language),
         };
+        DialogLife.Tidy(dialog);
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
             return;

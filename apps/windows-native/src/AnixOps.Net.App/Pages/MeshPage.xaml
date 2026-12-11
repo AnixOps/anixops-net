@@ -605,10 +605,12 @@
                             AutomationProperties.AutomationId="Mesh.Search"
                             IsSpellCheckEnabled="False"
                             SizeChanged="OnSearchSized"
+                            Style="{StaticResource MacSearchBoxStyle}"
                             TextChanged="OnSearchChanged" />
                         <DropDownButton
                             x:Name="FilterButton"
                             Grid.Column="1"
+                            MinHeight="{StaticResource MacToolButtonSize}"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Mesh.Filter">
                             <DropDownButton.Flyout>
@@ -619,6 +621,7 @@
                         <Button
                             x:Name="FilterTag"
                             Grid.Column="2"
+                            MinHeight="{StaticResource MacToolButtonSize}"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Mesh.FilterTag"
                             Click="OnClearFilter"
@@ -642,17 +645,17 @@
                             Orientation="Horizontal"
                             Spacing="{StaticResource BrandSpacingXs}"
                             Visibility="Collapsed">
-                            <DropDownButton x:Name="GroupButton" AutomationProperties.AutomationId="Mesh.Group">
+                            <DropDownButton x:Name="GroupButton" MinHeight="{StaticResource MacToolButtonSize}" AutomationProperties.AutomationId="Mesh.Group">
                                 <DropDownButton.Flyout>
                                     <MenuFlyout x:Name="GroupMenu" Placement="BottomEdgeAlignedRight" />
                                 </DropDownButton.Flyout>
                             </DropDownButton>
-                            <DropDownButton x:Name="SortButton" AutomationProperties.AutomationId="Mesh.Sort">
+                            <DropDownButton x:Name="SortButton" MinHeight="{StaticResource MacToolButtonSize}" AutomationProperties.AutomationId="Mesh.Sort">
                                 <DropDownButton.Flyout>
                                     <MenuFlyout x:Name="SortMenu" Placement="BottomEdgeAlignedRight" />
                                 </DropDownButton.Flyout>
                             </DropDownButton>
-                            <DropDownButton x:Name="ColumnsButton" AutomationProperties.AutomationId="Mesh.Columns">
+                            <DropDownButton x:Name="ColumnsButton" MinHeight="{StaticResource MacToolButtonSize}" AutomationProperties.AutomationId="Mesh.Columns">
                                 <DropDownButton.Flyout>
                                     <MenuFlyout x:Name="ColumnsMenu" Placement="BottomEdgeAlignedRight" Opening="OnColumnsOpening" />
                                 </DropDownButton.Flyout>

@@ -181,6 +181,7 @@ internal static class RulesDialogs
         AutomationProperties.SetAutomationId(text, "Rules.MyRules");
         var bar = MeshDialogs.ErrorBar("Rules.Edit.Error");
         var column = MeshDialogs.Column(560);
+        MeshDialogs.WidenFor(dialog, 560);
         column.Children.Add(Note(strings["rules.my_edit.note"], "Rules.Edit.Note"));
         column.Children.Add(text);
         column.Children.Add(bar);

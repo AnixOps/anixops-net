@@ -55,7 +55,7 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
 - 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
 - 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
-- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是部分自动、部分自查的项；Linux 的样式与门禁见 `linux-style#*`（UL1、UL2、L1–L3）。
+- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12，Windows 另有 `ui_controls.py` 的 G13、G14）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是部分自动、部分自查的项；Linux 的样式与门禁见 `linux-style#*`（UL1、UL2、L1–L3）。
 - 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
@@ -502,7 +502,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
 | iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。其余页面按同一规则逐步纳入 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
+| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有）；`ui_controls.py` 的 G13 控件不被裁掉（`ui-ux#control-reach`）、G14 同一行控件等高（`ui-ux#control-height`） |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | iOS（几何） | “iOS screenshots (part 1/2)” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
@@ -535,6 +535,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
 | G11 | 一行里的徽标多于一个 |
 | G12 | 两个可见文字的字形框相交（两个方向都超过 1 px）：字形框是文字的框按字号和基线向上扩到大写字母 / 表意文字的高度、向下扩到下伸笔画的深度，所以 `TextLineBounds="Tight"`（框只到大写字母和基线）叠在另一行上方时也会被抓到。只检查 Windows 和 Linux 的布局文件（`G12_PLATFORMS`）；没有 `fontPx` / `baselinePx` 的文字按它的框算；私有区图标字形和空标签不参与；自检各有用例 |
+| G13 | 控件被裁掉或挤出可见范围（`ui-ux#control-reach`，由 `ui_controls.py` 检查，不在 `ui_geometry.py` 里）：布局文件的 `cut` 数组里有任何一项即失败，信息写明页面、控件和超出的像素数。Windows 的 `LayoutDump.cs` 在遍历时记录「可达区域」：起点是图；对话框取其可见面板（ContentDialog 模板部件 `BackgroundElement`，找不到则导出失败，不会悄悄通过）；进入不能横向滚动的 ScrollViewer（`HorizontalScrollMode` 或 `HorizontalScrollBarVisibility` 为 Disabled）时与它的框求交，能横向滚动的则解除横向限制。可见的按钮（含 ToggleButton、CheckBox、RadioButton）、开关、ComboBox、TextBox、PasswordBox、AutoSuggestBox、NumberBox、Slider 和有文字的 TextBlock，其框在水平方向超出可达区域超过 1.5 px 就记入 `cut`，不管节点列表是否收录它（节点列表只收完整落在图和滚动区内的节点，被裁掉的控件在那里是看不见的，PR 的订阅对话框正是因此没被拦下：内容 560 宽，对话框最宽 548）。Windows 的布局文件必须同时有 `cut` 和 `controls`，缺少即失败 |
+| G14 | 同一行的控件高度不一致（`ui-ux#control-height`，`ui_controls.py`）：布局文件的 `controls` 数组列出可见的描边按钮（`BorderThickness` 非零的 ButtonBase）、弹出菜单（ComboBox）和单行输入框（`AcceptsReturn` 为假的 TextBox、PasswordBox、AutoSuggestBox、NumberBox），带最近的父 Panel 的编号 `group`。同一 `group` 内两个控件的竖直范围相交、竖直中心相差不超过 4 px，高度相差超过 1 pt（`scale` 个像素）即失败；不同 `group` 的控件不比较（并排的控件要放在同一个 Panel 里）；非表单页里被遮盖层盖住的控件与节点一样不计入 |
 
 文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。标签里没有字母和数字的文字（表示缺失值的破折号、分隔点）是占位符：它的字形没有大写字母的高度，墨迹不能说明文字行的位置，所以按「基线上的一个大写字母」计入文字块：顶为基线上方 0.7 倍字号，底为基线（布局文件没有写 `fontPx` 和 `baselinePx` 时仍按墨迹）。
 侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
@@ -546,7 +548,7 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 |---|---|
 | Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
 | Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
-| Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；产物 `windows-native-geometry-<sha>` |
+| Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；同一份布局还带 `cut` 和 `controls` 两个数组，由紧随其后的 “Control reach and heights” 步骤（`ui_controls.py`，G13、G14，阻断）读取，报告 `controls-report.json` 放进同一个产物；产物 `windows-native-geometry-<sha>` |
 | iOS | 已接入：“iOS screenshots (part N)” job（两台 macOS 各拍一半，各自跑一次）的 “Screenshot geometry (alignment.md G1–G11)”，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`UIGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（应用的 Documents 目录），`ios-screenshots.sh` 在截图稳定后用 `simctl get_app_container` 取出，放在同名 PNG 旁；产物 `ios-geometry-part<N>-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，由 `TunnelController.isDemo` 加启动参数触发，发布版不变 |
 | macOS | 已接入：“macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，在 UI 测试之后跑，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`MacGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（App 的临时目录，沙盒内在容器里），`mac-screenshots.sh` 只在页面静止后才写，并在每份布局里写入就绪文件的令牌（`readyToken`），`mac-screenshots.sh` 等到带当前令牌的布局出现才拍图，再把它放在同名 PNG 旁；产物 `mac-geometry-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，发布版不变 |
 
