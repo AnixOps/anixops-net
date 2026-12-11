@@ -132,7 +132,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
+baseline = 3203
 owner = "kalijerry"
 deadline = "1.4.0"
 

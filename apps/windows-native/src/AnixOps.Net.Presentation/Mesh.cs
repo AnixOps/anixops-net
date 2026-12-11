@@ -567,6 +567,10 @@ public sealed record MeshShown(
                 notice.Action == "network_settings" ? notice.Action : null,
                 notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
+        if (MeshJson.Member(status.Raw, "network") is { } raw && MeshJson.Text(raw, "editRefusal") is { } reason)
+        {
+            notices.Add(new MeshNoticeShown(reason, MeshText.Failure(strings, reason), null));
+        }
         if (offline)
         {
             // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass for progress.

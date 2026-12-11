@@ -537,6 +537,7 @@
   "mesh.failure.demo_change": { "zh": "演示模式下无法更改。请连接核心服务后再试。", "zh-Hant": "示範模式下無法變更。請連線核心服務後再試。", "en": "Changes are not available in demo mode. Connect to the core service and try again." },
   "mesh.failure.edit_not_saved": { "zh": "未能保存网络设置，已恢复原设置。", "zh-Hant": "未能儲存網路設定，已還原原有設定。", "en": "The network settings could not be saved. The previous settings were restored." },
   "mesh.failure.edit_restore_failed": { "zh": "未能保存或恢复网络设置。重新启动组网后将使用原设置。", "zh-Hant": "未能儲存或還原網路設定。重新啟動組網後將使用原有設定。", "en": "The network settings could not be saved or restored. The previous settings will apply when the mesh network restarts." },
+  "mesh.failure.edit_unencrypted": { "zh": "此网络未加密，无法在此表单中编辑。", "zh-Hant": "此網路未加密，無法在此表單中編輯。", "en": "This network is unencrypted and cannot be edited in this form." },
   "mesh.failure.engine_unavailable": { "zh": "操作未完成：组网引擎未运行。", "zh-Hant": "操作未完成：組網引擎未執行。", "en": "Operation not completed: the mesh engine is not running." },
   "mesh.failure.existing_program": { "zh": "无法启动组网：本机正在运行现有组网程序。", "zh-Hant": "無法啟動組網：本機正在執行現有組網程式。", "en": "Mesh cannot start: an existing mesh program is running on this device." },
   "mesh.failure.handshake_refused": { "zh": "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。", "zh-Hant": "加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。", "en": "Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer's." },

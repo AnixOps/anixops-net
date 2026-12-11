@@ -330,6 +330,9 @@ impl Backend {
         if answer["ok"] == true {
             self.mesh_refusals().remove(&name);
             self.mesh_networks_changed();
+        } else if answer["error"]["code"] == mesh::edit::OWNER_CONFLICT {
+            self.mesh_refusals()
+                .insert(name, mesh::edit::OWNER_CONFLICT.into());
         }
         Ok(answer)
     }

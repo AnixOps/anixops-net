@@ -521,6 +521,22 @@ public sealed class MeshTests
         []);
 
     [Fact]
+    public void UnencryptedNetworksShowTheReasonEditingIsUnavailable()
+    {
+        using var snapshot = JsonDocument.Parse("""
+            {"network":{"id":"orchard","state":"joined","security":"none","canEdit":false,"editRefusal":"edit_unencrypted"}}
+            """);
+        var answers = Offline() with { Status = MeshStatus.Read(snapshot.RootElement) };
+        Assert.False(answers.Status.Network!.CanEdit);
+        foreach (var strings in new[] { English, Chinese, Traditional })
+        {
+            var shown = Network(strings, answers);
+            Assert.Equal(strings["mesh.security.none"], shown.Header!.Security);
+            Assert.Equal(strings["mesh.failure.edit_unencrypted"], Assert.Single(shown.Notices).Text);
+        }
+    }
+
+    [Fact]
     public void ThePlaceholderWithNoEngineIsNotLoadingAndSaysSo()
     {
         var answers = Offline();

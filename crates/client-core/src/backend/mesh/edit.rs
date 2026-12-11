@@ -2,6 +2,33 @@
 use super::*;
 use client_view::mesh_form;
 
+pub(crate) const OWNER_CONFLICT: &str = "managed_owner_conflict";
+const UNENCRYPTED: &str = "edit_unencrypted";
+
+fn unencrypted(entry: &SavedNetwork) -> bool {
+    entry.config["network"]["cipher"] == "none"
+}
+
+fn managed(network: &Value) -> bool {
+    network["deviceManaged"] == true || network["failure"]["code"] == OWNER_CONFLICT
+}
+
+pub(super) fn mark(network: &mut Value, saved: Option<&SavedNetwork>) {
+    let managed = managed(network);
+    let plain = saved.is_some_and(unencrypted);
+    network["savedHere"] = json!(saved.is_some());
+    network["canEdit"] = json!(saved.is_some() && !managed && !plain);
+    if let Some(fields) = network.as_object_mut() {
+        fields.remove("editRefusal");
+    }
+    if managed {
+        network["deviceManaged"] = json!(true);
+    } else if plain {
+        network["security"] = json!("none");
+        network["editRefusal"] = json!(UNENCRYPTED);
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Edit {
@@ -27,16 +54,23 @@ fn target(status: &Value, name: &str, networks: &[SavedNetwork]) -> Result<usize
     if shown["id"] != name {
         return Err(refused("not_found"));
     }
-    if shown["deviceManaged"] == true {
-        return Err(refused("managed_owner_conflict"));
+    if managed(shown) {
+        return Err(refused(OWNER_CONFLICT));
     }
-    if shown["canEdit"] != true || shown["savedHere"] != true {
+    if shown["savedHere"] != true {
         return Err(refused("not_allowed"));
     }
-    networks
+    let index = networks
         .iter()
         .position(|entry| entry.name == name && entry.config["network"]["name"] == name)
-        .ok_or_else(|| refused("not_found"))
+        .ok_or_else(|| refused("not_found"))?;
+    if unencrypted(&networks[index]) {
+        return Err(refused(UNENCRYPTED));
+    }
+    if shown["canEdit"] != true {
+        return Err(refused("not_allowed"));
+    }
+    Ok(index)
 }
 
 pub(crate) fn form(dir: &Path, status: &Value, name: &str) -> Result<Value, String> {
@@ -259,5 +293,87 @@ mod tests {
             assert_eq!(result, refused(code));
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn managed_owner_refusal_blocks_edit_even_without_an_address() {
+        let (dir, _, _) = setup("owner-conflict");
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["node"]
+            .as_object_mut()
+            .unwrap()
+            .remove("address");
+        store(&dir, &networks).unwrap();
+
+        let answer = refused("managed_owner_conflict");
+        let code = refusal_code(&answer);
+        assert_eq!(code.as_deref(), Some("managed_owner_conflict"));
+        for mut status in [
+            json!({}),
+            json!({"network": {"id": "orchard", "state": "joining"}}),
+        ] {
+            mark_saved(&dir, &mut status);
+            let mut refusals = Refused::new();
+            refusals.insert("orchard".into(), code.clone().unwrap());
+            with_refusals(&mut status, &networks, &mut refusals);
+            assert_eq!(status["network"]["id"], "orchard");
+            assert_eq!(status["network"]["state"], "failed");
+            assert_eq!(status["network"]["failure"]["code"], "managed_owner_conflict");
+            assert_eq!(status["network"]["deviceManaged"], true);
+            assert_eq!(status["network"]["canEdit"], false);
+            assert_eq!(form(&dir, &status, "orchard").unwrap(), answer);
+            assert_eq!(
+                save(&dir, &status, draft(), |_| panic!("unexpected request")).unwrap(),
+                answer
+            );
+        }
+        assert!(load(&dir).unwrap()[0].config == networks[0].config);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn running_managed_namesake_does_not_clear_the_conflict() {
+        let (dir, _, _) = setup("namesake");
+        let networks = load(&dir).unwrap();
+        let mut refused = Refused::from([("orchard".into(), OWNER_CONFLICT.into())]);
+        for managed in [true, false] {
+            let mut status = json!({"network": {
+                "id": "orchard", "state": "joined", "deviceManaged": managed
+            }});
+            mark_saved(&dir, &mut status);
+            with_refusals(&mut status, &networks, &mut refused);
+            assert_eq!(status["network"]["canEdit"], !managed);
+            assert_eq!(refused.contains_key("orchard"), managed);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unencrypted_profile_cannot_be_edited_in_either_mode() {
+        let (dir, status, _) = setup("unencrypted");
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["network"]["kind"] = json!("legacy");
+        networks[0].config["network"]["secure_mode"] = json!(false);
+        networks[0].config["network"]["cipher"] = json!("none");
+        store(&dir, &networks).unwrap();
+
+        let answer = refused("edit_unencrypted");
+        assert_eq!(form(&dir, &status, "orchard").unwrap(), answer);
+        let mut fresh = status.clone();
+        mark_saved(&dir, &mut fresh);
+        assert_eq!(fresh["network"]["canEdit"], false);
+        assert_eq!(fresh["network"]["security"], "none");
+        assert_eq!(fresh["network"]["editRefusal"], "edit_unencrypted");
+        assert_eq!(form(&dir, &fresh, "orchard").unwrap(), answer);
+        for standard in [true, false] {
+            let mut edit = draft();
+            edit.standard = standard;
+            assert_eq!(
+                save(&dir, &status, edit, |_| panic!("unexpected request")).unwrap(),
+                answer
+            );
+        }
+        assert!(load(&dir).unwrap()[0].config == networks[0].config);
+        fs::remove_dir_all(dir).unwrap();
     }
 }
