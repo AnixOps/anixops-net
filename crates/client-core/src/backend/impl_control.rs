@@ -59,9 +59,7 @@ impl Backend {
                     if command == "mesh_status" {
                         return self.proxy_mesh_status(caps, request);
                     }
-                    if caps.allows(command) {
-                        return self.engine.control(request);
-                    }
+                    return caps.dispatch(request, |request| self.engine.control(request));
                 }
                 return Ok(mesh_proxy::unsupported());
             }

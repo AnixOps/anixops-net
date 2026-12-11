@@ -493,23 +493,45 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
     backend.set_direct_egress(true).unwrap();
     backend.state.listen_port = 0;
     backend.connect().unwrap();
-    let saved = [mesh::SavedNetwork {
-        name: "orchard".into(),
-        joined: true,
-        config: serde_json::json!({"node":{"address":"192.0.2.3"}}),
-    }];
+    saved_mesh_network(&backend, "orchard");
+    saved_mesh_network(&backend, "grove");
+    let saved = mesh::load(backend.store.dir()).unwrap();
     let now = Instant::now();
     let settings = || Settings::plan(&[], &[], &[]).unwrap();
+    backend.load_staged_join().unwrap().unwrap();
     let other = backend
         .pending_mesh_join("grove")
         .begin(settings(), now)
         .unwrap();
     // 未找到保存记录时取消失败，不能提前丢弃候选。
+    mesh::store(backend.store.dir(), &saved[..1]).unwrap();
     assert!(backend
         .set_mesh_joined_with_adapter("grove", false, Some(&caps("starting")))
         .is_err());
+    mesh::store(backend.store.dir(), &saved).unwrap();
+    backend
+        .set_mesh_joined_with_adapter("orchard", false, Some(&caps("starting")))
+        .unwrap();
+    let pending = backend.pending_mesh_join("grove");
+    let result = pending.finish(&other, Err("route_failed"), now, || unreachable!());
+    assert_eq!(result, Some(Err("route_failed")));
+    assert!(pending.begin(settings(), now).is_none());
+    backend
+        .set_mesh_joined_with_adapter("grove", false, Some(&caps("failed")))
+        .unwrap();
+    let cancelled = backend.pending_mesh_join("grove").begin(settings(), now);
+    assert!(cancelled.is_none());
+    backend
+        .set_mesh_joined_with_adapter("grove", true, Some(&caps("starting")))
+        .unwrap();
+    backend.load_staged_join().unwrap().unwrap();
+    let retry = backend.pending_mesh_join("grove").begin(settings(), now);
+    assert!(retry.is_some());
     for state in ["idle", "starting", "failed"] {
-        mesh::store(backend.store.dir(), &saved).unwrap();
+        backend
+            .set_mesh_joined_with_adapter("orchard", true, Some(&caps(state)))
+            .unwrap();
+        backend.load_staged_join().unwrap().unwrap();
         let attempt = backend
             .pending_mesh_join("orchard")
             .begin(settings(), now)
@@ -519,23 +541,12 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
             .set_mesh_joined_with_adapter("orchard", false, Some(&caps(state)))
             .unwrap();
         assert_eq!(result["ok"], true);
-        assert!(!mesh::load(backend.store.dir()).unwrap()[0].joined);
+        let networks = mesh::load(backend.store.dir()).unwrap();
+        assert!(networks.iter().all(|n| !n.joined));
         let pending = backend.pending_mesh_join("orchard");
         let stale = pending.finish(&attempt, Err("route_failed"), now, || unreachable!());
         assert!(stale.is_none());
     }
-    let pending = backend.pending_mesh_join("grove");
-    let result = pending.finish(&other, Err("route_failed"), now, || unreachable!());
-    assert_eq!(result, Some(Err("route_failed")));
-    assert!(pending.begin(settings(), now).is_none());
-    let mut grove = saved;
-    grove[0].name = "grove".into();
-    mesh::store(backend.store.dir(), &grove).unwrap();
-    backend
-        .set_mesh_joined_with_adapter("grove", false, Some(&caps("failed")))
-        .unwrap();
-    let retry = backend.pending_mesh_join("grove").begin(settings(), now);
-    assert!(retry.is_some());
     assert!(backend.engine.is_running());
     backend.engine.stop();
     let _ = std::fs::remove_dir_all(dir);

@@ -791,9 +791,9 @@ impl Backend {
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
         self.apply_lan_share();
-        // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
-        // remembers a network the user left while it ran (the same as the engine for the mesh alone).
+        // 隧道接手的引擎可能记得用户上次退出的网络，须重新发送加入命令。
         if mesh::supported() && self.engine.carries_mesh() {
+            self.engine.mesh_proxy.mark_join_sent();
             match mesh::load(self.store.dir()) {
                 Ok(networks) => self.rejoin_saved(&networks, "proxy", |request| {
                     Some(self.engine.request(&request).unwrap_or_else(|error| {

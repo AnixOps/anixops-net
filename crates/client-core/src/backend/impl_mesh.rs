@@ -62,7 +62,7 @@ impl Backend {
                 .any(|network| network.joined && network.name != name))
     }
 
-    /// 组合模式将切换涉及的命令一并推迟到候选确认后。
+    /// 组合模式单独记录原网络的退出，暂缓目标网络的保存和加入。
     fn stage_mesh_request(
         &self,
         request: Value,
@@ -76,7 +76,7 @@ impl Backend {
         if caps.state() == mesh_proxy::State::Ready && !caps.allows(command) {
             return Some(mesh_proxy::unsupported());
         }
-        if command == "mesh_leave" && caps.state() == mesh_proxy::State::Ready {
+        if command == "mesh_leave" {
             *leaving = request["network"].as_str().map(str::to_owned);
         }
         None
@@ -159,6 +159,7 @@ impl Backend {
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
         let started = self.mesh_only.start(&envelope);
         if started.is_ok() {
+            self.engine.mesh_proxy.mark_join_sent();
             self.rejoin_saved(&networks, "mesh only", |request| {
                 Some(self.mesh_only.request(&request).unwrap_or_else(|error| {
                     serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
@@ -429,6 +430,8 @@ impl Backend {
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             if joined {
                 self.stage_mesh_request(request, adapter, &mut leaving)
+            } else if adapter.is_some() && self.engine.mesh_proxy.unsent(name) {
+                None
             } else {
                 self.mesh_request(request, adapter)
             }
@@ -460,14 +463,22 @@ impl Backend {
         name: &str,
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
+        let unsent = adapter.is_some() && self.engine.mesh_proxy.unsent(name);
         if let Some(caps) = adapter {
-            if caps.state() == mesh_proxy::State::Ready && !caps.allows("mesh_remove_network") {
+            if !unsent
+                && caps.state() == mesh_proxy::State::Ready
+                && !caps.allows("mesh_remove_network")
+            {
                 return Ok(mesh_proxy::unsupported());
             }
         }
         self.mesh_networks_changed();
         let answer = mesh::remove_network(self.store.dir(), name, |request| {
-            self.mesh_request(request, adapter)
+            if unsent {
+                None
+            } else {
+                self.mesh_request(request, adapter)
+            }
         });
         if answer.is_ok() {
             self.engine.mesh_proxy.forget(name);
