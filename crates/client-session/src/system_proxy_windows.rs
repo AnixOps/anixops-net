@@ -114,16 +114,28 @@ mod tests {
         assert_eq!(serde_json::from_str::<ProxyBackup>(&saved).unwrap(), backup);
     }
 
-    /// Writes the settings that are already there and puts them back, so the machine is left as found.
+    /// Points the proxy at the local port and puts back whatever was there before, so the machine is left
+    /// as found. What was there is not ours to judge: Windows keeps `ProxyEnable` = 1 with an empty
+    /// `ProxyServer` as a valid "no proxy" state (hosted runners sometimes start that way), and the
+    /// client must restore it unchanged rather than refuse it.
     #[test]
-    fn settings_nobody_changed_are_put_back() {
-        let current = read_current_user_system_proxy().unwrap();
-        let previous = apply_current_user_system_proxy(&current).unwrap();
-        let backup = ProxyBackup {
-            previous,
-            applied: current.clone(),
-        };
+    fn whatever_was_there_before_is_put_back() {
+        /// Puts the found settings back even when an assertion fails half way.
+        struct PutBack(WindowsProxySettings);
+        impl Drop for PutBack {
+            fn drop(&mut self) {
+                let _ = restore_current_user_system_proxy(&self.0);
+            }
+        }
+
+        let found = read_current_user_system_proxy().unwrap();
+        let _put_back = PutBack(found.clone());
+
+        let backup = apply(Desktop::Windows, 7890).unwrap();
+        assert_eq!(backup.previous, found);
+        assert_eq!(read_current_user_system_proxy().unwrap(), local_proxy(7890));
+
         restore(&backup).unwrap();
-        assert_eq!(read_current_user_system_proxy().unwrap(), current);
+        assert_eq!(read_current_user_system_proxy().unwrap(), found);
     }
 }
