@@ -19,7 +19,8 @@ check apple-ui 0 docs/parity/features.json
 check apple-ui 0 docs/a.md apps/ios/x.swift
 check apple-ui 1 docs/release-gate-parity.md
 check apple-ui 1 apps/android-native/app/build.gradle.kts crates/client-core/src/lib.rs
-check apple-ui 1 .github/scripts/mac-ui-tests.sh
+check apple-ui 0 .github/scripts/mac-ui-tests.sh
+check apple-ui 0 .github/scripts/mac-sidebar-screenshots.py
 check release-candidate 0 docs/release-notes/v1.4.0.md
 check release-candidate 0 docs/a.md docs/release-notes/v1.4.0-rc.1.md
 check release-candidate 0 .github/release-platforms.json

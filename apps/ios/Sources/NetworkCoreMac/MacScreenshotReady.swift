@@ -19,7 +19,14 @@ enum MacScreenshotReady {
     /// The size of the main window in every picture (points). The window opens at its default size clamped to what the
     /// screen leaves it (1240 x 800 on the 1024 x 768 runner), and while the screen settles the clamp came out a few
     /// points off (mesh-overview-dark was 1024 x 677). The size is set here and the picture waits for it.
-    static let windowSize = CGSize(width: 1024, height: 674)
+    private static var requestedWidth: Int? {
+        let width = UserDefaults.standard.integer(forKey: "AnixOpsSidebarTestWidth")
+        return [900, 1024, 1280, 1440].contains(width) ? width : nil
+    }
+
+    static var windowSize: CGSize {
+        CGSize(width: CGFloat(requestedWidth ?? 1024), height: 674)
+    }
 
     /// `light` or `dark`: the appearance a window or the app is drawn in, from `effectiveAppearance`.
     private static func name(of appearance: NSAppearance) -> String {
@@ -238,6 +245,7 @@ enum MacScreenshotReady {
         var stableSince: Date?
         var previousSignature: String?
         var last: [String: Any]?
+        let windowSize = Self.windowSize
         // Up to 30 s: the window and, for a Settings tab or a sheet, the second window are opened by other tasks.
         for _ in 0..<150 {
             try? await Task.sleep(for: .milliseconds(200))
@@ -259,6 +267,10 @@ enum MacScreenshotReady {
                 var frame = window.frame
                 frame.origin.y += frame.height - windowSize.height
                 frame.size = windowSize
+                if requestedWidth != nil, let screen = window.screen {
+                    let visible = screen.visibleFrame
+                    frame.origin = CGPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2)
+                }
                 window.setFrame(frame, display: true)
                 stableSince = nil
                 previousSignature = nil

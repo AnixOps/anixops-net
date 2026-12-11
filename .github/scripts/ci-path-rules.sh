@@ -3,7 +3,7 @@
 # matches, 1 when none does.
 #
 #   apple-ui            the diff touches what the Apple layer 2 jobs (UI tests, screenshots, parity gates) read:
-#                       the iOS and macOS app sources, and the feature-parity manifest. A pull request that does
+#                       the Apple app sources, feature-parity manifest and sidebar gate scripts. A pull request that does
 #                       gets apple_post=true without the label ci:apple (shift left: the regression shows on the
 #                       pull request instead of after the merge).
 #   release-candidate   the diff touches a file that only a release changes and that no build reads, so a docs-only
@@ -22,6 +22,8 @@ mode="${1:-}"
 while IFS= read -r path; do
   case "${mode}:${path}" in
     apple-ui:apps/ios/* | apple-ui:apps/macos/* | apple-ui:docs/parity/*) exit 0 ;;
+    apple-ui:.github/scripts/mac-sidebar-screenshots.py | apple-ui:.github/scripts/mac-screenshots.sh \
+    | apple-ui:.github/scripts/mac-ui-tests.sh | apple-ui:.github/workflows/ci.yml) exit 0 ;;
     release-candidate:docs/release-notes/* | release-candidate:.github/release-platforms.json) exit 0 ;;
     apple-ui:* | release-candidate:*) ;;
     *) echo "usage: ci-path-rules.sh apple-ui|release-candidate < paths" >&2; exit 2 ;;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The split of the Mac UI tests over the parallel jobs of apple-mac-ui-tests (ci.yml).
+# The split of the Mac UI tests over apple-mac-ui-tests and apple-mac-sidebar (ci.yml).
 # Usage:
 #   mac-ui-shards.sh check          every test method of apps/ios/UITests/NetworkCoreMac is in exactly one shard
 #   mac-ui-shards.sh tests <shard>  the -only-testing filters of a shard, one per line

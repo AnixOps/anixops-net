@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens the unsigned debug build of the macOS app with demo data and saves one picture per page.
 # Usage: mac-screenshots.sh <path to AnixOps Net.app> <output directory> [language, default zh-Hans]
+#        mac-screenshots.sh --with-environment <diagnostics directory> <command> [arguments ...]
 set -euo pipefail
 
 app="$1"
@@ -370,6 +371,25 @@ let readyFile = CommandLine.arguments[1]
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
+if let width = ProcessInfo.processInfo.environment["MAC_SCREENSHOT_MIN_WIDTH"].flatMap(Int.init) {
+    let display = CGMainDisplayID()
+    if (NSScreen.main?.visibleFrame.width ?? 0) < CGFloat(width) {
+        let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+        let mode = modes.filter { $0.width >= width && $0.height >= 720 }
+            .min { ($0.width, $0.height, $0.pixelWidth) < ($1.width, $1.height, $1.pixelWidth) }
+        if let mode {
+            let result = CGDisplaySetDisplayMode(display, mode, nil)
+            print("desktop mode request: \(mode.width) × \(mode.height) pt, result \(result.rawValue)")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+    }
+    guard let screen = NSScreen.main, screen.visibleFrame.width >= CGFloat(width), screen.visibleFrame.height >= 674 else {
+        FileHandle.standardError.write(Data("desktop does not fit a \(width) × 674 pt window\n".utf8))
+        exit(1)
+    }
+    print("desktop: \(screen.frame) at \(screen.backingScaleFactor)x")
+}
+
 var windows: [NSWindow] = []
 for screen in NSScreen.screens {
     let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
@@ -427,6 +447,12 @@ echo "backdrop: $(cat "${backdrop_dir}/ready") (solid gray 0.5 behind every wind
 mkdir -p "${out}/capture-diagnostics"
 sleep 1
 screencapture -x "${out}/capture-diagnostics/desktop-before-app.png" || echo "::warning::could not save the desktop diagnostic" >&2
+
+# The sidebar matrix uses the same WindowServer setup and keeps the backdrop for the duration of its test.
+if [ "${app}" = --with-environment ]; then
+    "${@:3}"
+    exit
+fi
 
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.

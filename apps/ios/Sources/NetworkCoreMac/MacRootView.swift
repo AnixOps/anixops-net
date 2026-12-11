@@ -53,6 +53,7 @@ struct MacRootView: View {
                             // A labelled container, so the accessibility audit finds no anonymous group.
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel("内容")
+                            .accessibilityIdentifier("detail-page-\(detailPageName)")
                             .navigationTitle(windowTitle)
                     }
                     // The overview shows notices in its own place; every other page, and all of debug mode, which
@@ -109,6 +110,21 @@ struct MacRootView: View {
     /// The page on screen: the chosen section, or the mode's first one before a choice.
     private var currentSection: MacSection {
         state.section ?? MacSection.sections(for: tunnel.appMode)[0]
+    }
+
+    private var detailPageName: String {
+        switch currentSection {
+        case .proxies where state.proxiesItem == .policyGroups:
+            return "proxies-groups"
+        case .mesh:
+            return "mesh-\(state.meshSection.rawValue)"
+        case .rules:
+            return "rules-\(state.rulesItem.rawValue)"
+        case .extensions:
+            return "extensions-\(state.extensionsItem.rawValue)"
+        default:
+            return currentSection.rawValue
+        }
     }
 
     /// A row of the sidebar: a section, or a child of 代理, 组网 or 规则.
@@ -302,9 +318,11 @@ struct MacRootView: View {
                 rulesChildren
             } label: {
                 sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-\(section.rawValue)")
             }
         default:
             sidebarLabel(section)
+                .accessibilityIdentifier("sidebar-\(section.rawValue)")
         }
     }
 
@@ -323,6 +341,7 @@ struct MacRootView: View {
                 Section {
                     ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
                         sidebarLabel(section)
+                            .accessibilityIdentifier("sidebar-\(section.rawValue)")
                     }
                 } header: {
                     // One labelled element for the heading, not an anonymous container around its text.
@@ -371,6 +390,7 @@ struct MacRootView: View {
         // The column's root: the page list and the connection status in one labelled container.
         .accessibilityElement(children: .contain)
         .accessibilityLabel("侧边栏")
+        .accessibilityIdentifier("sidebar-column")
     }
 
     @ViewBuilder
