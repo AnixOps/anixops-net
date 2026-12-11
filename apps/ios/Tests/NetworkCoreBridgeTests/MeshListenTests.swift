@@ -56,6 +56,74 @@ final class MeshListenTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testTunnelKeepsOrReplacesStoredAutomaticPort() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = MeshListen.defaults([old], enabled: true) { $0 == 11012 }
+        XCTAssertEqual(original.first?.automaticPort, 11012)
+        var probes = [UInt16]()
+        let available = MeshListen.starting(original, defaults: defaults) {
+            probes.append($0)
+            return true
+        }
+        XCTAssertEqual(probes, [11012])
+        XCTAssertEqual(available, original)
+
+        let replaced = MeshListen.starting(original, defaults: defaults) { $0 == 11011 }
+        let replacement = try XCTUnwrap(replaced.first)
+        XCTAssertEqual(replacement.automaticPort, 11011)
+        XCTAssertEqual(MeshListen.ports(try config(replacement)), [11011])
+        probes.removeAll()
+        let restarted = MeshListen.starting(original, defaults: defaults) {
+            probes.append($0)
+            return true
+        }
+        XCTAssertEqual(probes, [11011])
+        XCTAssertEqual(restarted, replaced)
+
+        var explicit = old
+        explicit.config = #"{"network":{"kind":"legacy","name":"orchard"},"node":{"role":"full","relay":true,"listen":[{"transport":"tcp","port":12000}]}}"#
+        XCTAssertEqual(MeshListen.starting([explicit], defaults: defaults) { _ in
+            XCTFail("显式监听端口不应触发探测")
+            return false
+        }, [explicit])
+    }
+
+    func testTunnelRemembersPortForOldProfile() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let started = MeshListen.starting([old], defaults: defaults) { $0 == 11012 }
+        let network = try XCTUnwrap(started.first)
+        XCTAssertEqual(network.automaticPort, 11012)
+        XCTAssertEqual(MeshListen.ports(try config(network)), [11012])
+        var probes = [UInt16]()
+        XCTAssertEqual(MeshListen.starting([old], defaults: defaults) {
+            probes.append($0)
+            return true
+        }, started)
+        XCTAssertEqual(probes, [11012])
+    }
+
+    func testProfileSyncBeforeStartAndAfterPortChange() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let migrated = MeshListen.defaults([old]) { $0 == 11012 }
+        MeshNetworkLibrary.store(migrated, defaults)
+        let key = TunnelProfileKeys.meshNetworks
+        var profile: [String: Any] = [key: try JSONEncoder().encode([old]), TunnelProfileKeys.meshOnly: true]
+        XCTAssertTrue(MeshNetworkLibrary.syncProfile(&profile, defaults: defaults))
+        XCTAssertEqual(profile[key] as? Data, MeshNetworkLibrary.profileValue(migrated))
+        XCTAssertFalse(MeshNetworkLibrary.syncProfile(&profile, defaults: defaults))
+        XCTAssertTrue(MeshNetworkLibrary.syncProfile(&profile, ports: [old.name: 11014], defaults: defaults))
+        let saved = MeshNetworkLibrary.load(defaults)
+        XCTAssertEqual(saved.first?.automaticPort, 11014)
+        XCTAssertEqual(profile[key] as? Data, MeshNetworkLibrary.profileValue(saved))
+        XCTAssertEqual(profile[TunnelProfileKeys.meshOnly] as? Bool, true)
+    }
+
     func testMacAppAndTunnelPermitPortProbesAndListeners() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { root.deleteLastPathComponent() }

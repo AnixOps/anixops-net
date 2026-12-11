@@ -1091,10 +1091,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // A network the engine now runs is no longer refused.
         meshOutcome.settle(status: status)
         let outcome = meshOutcome.isClear ? nil : meshOutcome
-        let reply = try? JSONEncoder().encode(
-            TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
-        )
-        return session === current ? reply : nil
+        var reply = TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
+        #if os(macOS)
+        reply.automaticPorts = meshJoinedNetworks.reduce(into: [:]) { $0[$1.name] = $1.automaticPort }
+        #endif
+        return session === current ? (try? JSONEncoder().encode(reply)) : nil
     }
 
     /// The engine config of a start: the subscription and local rules (`withRouting` already applied by

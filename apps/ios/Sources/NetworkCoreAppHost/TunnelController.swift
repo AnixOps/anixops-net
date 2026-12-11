@@ -312,7 +312,7 @@ final class TunnelController {
         #if os(macOS)
         // On Demand may have failed to start the tunnel while the app was not running (`startAfterStaleCopy`).
         if manager?.connection.status == .disconnected {
-            _ = startAfterStaleCopy(failure: await lastStopDescription(), requiresOnDemand: true)
+            _ = await startAfterStaleCopy(failure: await lastStopDescription(), requiresOnDemand: true)
         }
         #endif
     }
@@ -2335,48 +2335,29 @@ final class TunnelController {
         }
     }
 
-    /// Writes the joined mesh networks (`MeshNetworkLibrary`) into the profile for the next start, without a
-    /// restart: the running engine already took the change (`mesh_save_network`, `mesh_join`, R23). On macOS the
-    /// running extension gets their secrets with the start secrets. False when the profile could not be saved.
     func applyMeshNetworks() async -> Bool {
-        await profileWrites.run { () async -> Bool in
-            let value = MeshNetworkLibrary.gatedProfileValue(MeshNetworkLibrary.load())
-            let names = MeshSupport.enabled ? MeshNetworkLibrary.savedNamesValue(MeshNetworkLibrary.load()) : nil
-            do {
-                _ = try await writeProfile { target in
-                    // Without a profile the next import picks them up.
-                    guard let tunnelProtocol = target.protocolConfiguration as? NETunnelProviderProtocol else {
-                        return false
-                    }
-                    var configuration = tunnelProtocol.providerConfiguration ?? [:]
-                    guard configuration[TunnelProfileKeys.meshNetworks] as? Data != value
-                        || configuration[TunnelProfileKeys.meshSavedNames] as? Data != names
-                    else {
-                        return false
-                    }
-                    if let names {
-                        configuration[TunnelProfileKeys.meshSavedNames] = names
-                    } else {
-                        configuration.removeValue(forKey: TunnelProfileKeys.meshSavedNames)
-                    }
-                    if let value {
-                        configuration[TunnelProfileKeys.meshNetworks] = value
-                    } else {
-                        configuration.removeValue(forKey: TunnelProfileKeys.meshNetworks)
-                    }
-                    tunnelProtocol.providerConfiguration = configuration
-                    target.protocolConfiguration = tunnelProtocol
-                    return true
-                }
-            } catch {
-                message = String(localized: "保存组网网络到 VPN 配置失败") + Self.errorCode(error)
-                refresh()
-                return false
+        await profileWrites.run { await syncMeshNetworks() }
+    }
+
+    /// 已在 profileWrites 中，启动前必须等待配置保存并重新加载。
+    private func syncMeshNetworks(_ ports: [String: UInt16] = [:]) async -> Bool {
+        do {
+            try await writeProfile { target in
+                guard let tunnel = target.protocolConfiguration as? NETunnelProviderProtocol else { return false }
+                var config = tunnel.providerConfiguration ?? [:]
+                guard MeshNetworkLibrary.syncProfile(&config, ports: ports) else { return false }
+                tunnel.providerConfiguration = config
+                target.protocolConfiguration = tunnel
+                return true
             }
+        } catch {
+            message = String(localized: "保存组网网络到 VPN 配置失败") + Self.errorCode(error)
             refresh()
-            handOverStartSecrets()
-            return true
+            return false
         }
+        refresh()
+        handOverStartSecrets()
+        return true
     }
 
     /// Whether a tunnel is running or coming up, so there is a core to restart.
@@ -2613,7 +2594,9 @@ final class TunnelController {
 
     /// Starts the tunnel as saved now; runs in `profileWrites`.
     private func startNow() async {
-        // The user wants the tunnel up: On Demand keeps it up from here, including after the extension crashes.
+        #if os(macOS)
+        guard await syncMeshNetworks() else { return }
+        #endif
         if onDemand.rules != nil, manager?.isOnDemandEnabled == false {
             do {
                 try await writeProfile { target in
@@ -2751,7 +2734,7 @@ final class TunnelController {
                 guard manager?.connection.status == .disconnected else {
                     return
                 }
-                _ = startAfterStaleCopy(failure: await lastStopDescription(), requiresOnDemand: true)
+                _ = await startAfterStaleCopy(failure: await lastStopDescription(), requiresOnDemand: true)
             }
         }
     }
@@ -2762,7 +2745,7 @@ final class TunnelController {
     /// mapping change, or a new MITM root), and the system then started it without the app. Once for each saved
     /// profile, so a start that fails again does not loop; `requiresOnDemand` (on launch and on becoming active)
     /// leaves a tunnel the user turned off alone. Runs in `profileWrites`. Returns whether it started the tunnel.
-    private func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) -> Bool {
+    private func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) async -> Bool {
         guard let manager, manager.isEnabled, manager.connection.status == .disconnected,
               !requiresOnDemand || manager.isOnDemandEnabled
         else {
@@ -2779,8 +2762,9 @@ final class TunnelController {
         ) else {
             return false
         }
+        guard await syncMeshNetworks(), let current = self.manager, current.connection.status == .disconnected else { return false }
         staleCopyRetriedProfile = profile
-        startTunnel(manager)
+        startTunnel(current)
         return true
     }
     #endif
@@ -3189,6 +3173,18 @@ final class TunnelController {
         let previous = connection
         meshOnly = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?
             .providerConfiguration?[TunnelProfileKeys.meshOnly] as? Bool == true
+        #if os(macOS)
+        if vpnConnection != .connected, manager?.connection.status == .connected, MeshSupport.enabled {
+            Task {
+                guard let date = manager?.connection.connectedDate,
+                      let ports = await meshStatusWithCapabilities()?.automaticPorts, !ports.isEmpty else { return }
+                await profileWrites.run {
+                    guard manager?.connection.connectedDate == date else { return }
+                    _ = await syncMeshNetworks(ports)
+                }
+            }
+        }
+        #endif
         vpnConnection = manager?.connection.status ?? .invalid
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
@@ -3237,7 +3233,7 @@ final class TunnelController {
             restartStartQueued = true
             Task {
                 await profileWrites.run {
-                    startAfterRestart()
+                    await startAfterRestart()
                 }
             }
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
@@ -3259,11 +3255,14 @@ final class TunnelController {
     /// The start that ends a restart; runs in `profileWrites`, so `manager` is the profile the writes before it saved.
     /// Nothing starts when the user disconnected meanwhile (`disconnectNow()`), or when On Demand has started the
     /// tunnel already.
-    private func startAfterRestart() {
+    private func startAfterRestart() async {
         guard restartStartQueued else {
             return
         }
         restartStartQueued = false
+        #if os(macOS)
+        guard await syncMeshNetworks() else { resumeCapture = false; return }
+        #endif
         guard let manager else {
             // The configuration was removed meanwhile.
             resumeCapture = false
@@ -3406,7 +3405,7 @@ final class TunnelController {
     /// to connect from the app instead of blaming the node.
     private func recoverStaleCopy(_ text: String) async {
         let started = await writing {
-            startAfterStaleCopy(failure: text, requiresOnDemand: false)
+            await startAfterStaleCopy(failure: text, requiresOnDemand: false)
         }
         lastDisconnectError = text
         guard !started else {

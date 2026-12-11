@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -12,7 +13,7 @@ enum MeshListen {
     typealias Config = [String: JSONValue]
 
     static func applying(
-        to config: Config, enabled: Bool, taken: Set<UInt16>, free: (UInt16) -> Bool
+        to config: Config, enabled: Bool, taken: Set<UInt16>, preferred: UInt16? = nil, free: (UInt16) -> Bool
     ) -> Config {
         guard enabled else { return config }
         var result = config
@@ -23,7 +24,7 @@ enum MeshListen {
         guard node["role"] == nil || node["role"] == .string("full") else { return config }
         if node["relay"] == nil { node["relay"] = .bool(false) }
         if node["listen"] == nil,
-           let port = (MeshNetworkDraft.defaultPort...UInt16.max).first(where: { !taken.contains($0) && free($0) })
+           let port = preferred ?? (MeshNetworkDraft.defaultPort...UInt16.max).first(where: { !taken.contains($0) && free($0) })
         {
             node["listen"] = .array(["tcp", "udp"].map {
                 .object(["transport": .string($0), "port": .int(Int64(port))])
@@ -48,27 +49,77 @@ enum MeshListen {
     }
 
     static func defaults(
-        _ networks: [MeshNetwork], enabled: Bool = desktop, free: (UInt16) -> Bool = portIsFree
+        _ networks: [MeshNetwork], enabled: Bool = desktop, choices: [String: UInt16] = [:],
+        free: (UInt16) -> Bool = portIsFree
     ) -> [MeshNetwork] {
         guard enabled else { return networks }
         let configs = networks.map { try? JSONDecoder().decode(Config.self, from: Data($0.config.utf8)) }
         var taken = Set<UInt16>()
         for index in networks.indices where networks[index].joined {
-            if let config = configs[index] { taken.formUnion(ports(config)) }
+            if let config = configs[index], choices[networks[index].name] == nil || networks[index].automaticPort == nil {
+                taken.formUnion(ports(config))
+            }
         }
+        taken.formUnion(choices.values)
         var result = networks
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         for index in networks.indices where networks[index].joined {
-            guard let config = configs[index], case let .object(network)? = config["network"],
+            guard var config = configs[index], case let .object(network)? = config["network"],
                   network["kind"] == .string("legacy") || network["kind"] == .string("managed")
             else { continue }
-            let updated = applying(to: config, enabled: enabled, taken: taken, free: free)
+            let choice = choices[networks[index].name]
+            if let choice, choice == networks[index].automaticPort { continue }
+            if choice != nil, let previous = networks[index].automaticPort,
+               ports(config) == [previous], case var .object(node)? = config["node"]
+            {
+                node.removeValue(forKey: "listen")
+                config["node"] = .object(node)
+            }
+            let updated = applying(to: config, enabled: enabled, taken: taken, preferred: choice == 0 ? nil : choice, free: free)
+            if choice == 0, ports(updated).isEmpty { continue }
             guard updated != config, let data = try? encoder.encode(updated) else { continue }
+            if ports(config).isEmpty { result[index].automaticPort = ports(updated).first }
             taken.formUnion(ports(updated))
             result[index].config = String(decoding: data, as: UTF8.self)
         }
         return result
+    }
+
+    /// 系统扩展的偏好设置与应用隔离。只缓存当前配置的摘要和端口，供系统自动重连使用。
+    static func starting(
+        _ networks: [MeshNetwork], defaults storage: UserDefaults, free: (UInt16) -> Bool = portIsFree
+    ) -> [MeshNetwork] {
+        guard desktop, !networks.isEmpty else { return networks }
+        let key = "mesh.automaticPorts"
+        let cached = storage.dictionary(forKey: key) ?? [:]
+        func stamp(_ network: MeshNetwork) -> String {
+            Data(SHA256.hash(data: Data("\(network.automaticPort ?? 0):\(network.config)".utf8))).base64EncodedString()
+        }
+        var choices: [String: UInt16] = [:]
+        var taken = Set<UInt16>()
+        for network in networks where network.automaticPort == nil {
+            if let config = try? JSONDecoder().decode(Config.self, from: Data(network.config.utf8)) {
+                taken.formUnion(ports(config))
+            }
+        }
+        for network in networks {
+            let remembered = (cached[stamp(network)] as? Int).flatMap { UInt16(exactly: $0) }
+            guard let port = remembered ?? network.automaticPort, port >= MeshNetworkDraft.defaultPort else { continue }
+            if !taken.contains(port), free(port) {
+                choices[network.name] = port
+                taken.insert(port)
+            } else {
+                choices[network.name] = 0  // 原端口不可用，按默认顺序重新选择。
+            }
+        }
+        let selected = defaults(networks, choices: choices, free: free)
+        var saved: [String: Int] = [:]
+        for (source, result) in zip(networks, selected) {
+            saved[stamp(source)] = result.automaticPort.map(Int.init)
+        }
+        storage.set(saved, forKey: key)
+        return selected
     }
 
     /// 与共享层一致，分别试绑 IPv4 通配地址。探测结束即关闭套接字。
