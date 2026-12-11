@@ -18,9 +18,10 @@ public sealed record MeshLinkRow(string From, string To, string? Via, IReadOnlyL
 /// <param name="TargetLabel">The member's name or the subnet.</param>
 /// <param name="Advertiser">For a subnet: the member that advertises it, or null.</param>
 /// <param name="Via">The waypoints, by name.</param>
-/// <param name="State">`active` or `fallback`.</param>
-/// <param name="Unreachable">The waypoint that cannot be reached, or null.</param>
-public sealed record MeshCustomRow(string Id, string TargetKind, string TargetLabel, string? Advertiser, IReadOnlyList<string> Via, string State, string? Unreachable);
+/// <param name="State">`pending`, `active`, `first_hop_only` or `fallback`.</param>
+/// <param name="Unreachable">The waypoint involved, or null.</param>
+/// <param name="Reason">Why the path is not fully in effect (`unreachable`, `unsupported`, `not_relay`, `hop_limit`, `no_echo`, `pending_timeout`), or null.</param>
+public sealed record MeshCustomRow(string Id, string TargetKind, string TargetLabel, string? Advertiser, IReadOnlyList<string> Via, string State, string? Unreachable, string? Reason = null);
 
 /// <summary>The path view (<c>view.mesh_paths</c>). <c>Links</c> is null when the core reports none (a single region),
 /// <c>Custom</c> is null before custom paths exist: both are shown as an empty section. <c>DeviceManaged</c> is
@@ -62,7 +63,8 @@ public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links,
                     MeshJson.Text(path, "advertiser"),
                     Texts(path, "via"),
                     MeshJson.Text(path, "state") ?? "active",
-                    MeshJson.Text(path, "unreachable")))
+                    MeshJson.Text(path, "unreachable"),
+                    MeshJson.Text(path, "reason")))
                 .ToList()
             : null;
         var managed = MeshJson.Member(answer, "deviceManaged") is { ValueKind: JsonValueKind.True };
@@ -91,9 +93,9 @@ public sealed record MeshLinkShown(string Title, string State, MeshTone StateTon
 /// <param name="Mono">The target is an address, drawn in the address font.</param>
 /// <param name="Detail">"Advertised by ams-gw" for a subnet, else null.</param>
 /// <param name="Via">The waypoints, joined by arrows, or the unknown mark.</param>
-/// <param name="State">Active or fallen back.</param>
+/// <param name="State">Pending, active, first hop only or fallen back.</param>
 /// <param name="StateTone">The dot in front of the state.</param>
-/// <param name="Problem">"sha-host unreachable" while fallen back, else null.</param>
+/// <param name="Problem">Why it is not fully in effect ("sha-host unreachable"), else null.</param>
 public sealed record MeshCustomShown(string Id, string Target, bool Mono, string? Detail, string Via, string State, MeshTone StateTone, string? Problem);
 
 /// <summary>The paths view as it is drawn: three sections, read only.</summary>
@@ -121,6 +123,34 @@ public sealed record MeshPathsShown(
     public static string PolicyText(Strings strings, string? policy) =>
         strings[policy == "hops" ? "mesh.policy.hops" : "mesh.policy.latency"];
 
+    /// <summary>The catalogue key of a custom path's state word.</summary>
+    public static string CustomStateKey(string state) => state switch
+    {
+        "fallback" => "mesh.mark.fallback",
+        "first_hop_only" => "mesh.mark.first_hop_only",
+        "pending" => "mesh.path.pending",
+        _ => "mesh.path.active",
+    };
+
+    /// <summary>Why a fallen-back or first-hop-only path is not fully in effect, or null.</summary>
+    public static string? CustomProblem(Strings strings, MeshCustomRow path)
+    {
+        if (path.State is not ("fallback" or "first_hop_only"))
+        {
+            return null;
+        }
+        string? Member(string key) => path.Unreachable is { } member ? strings.Format(key, member) : null;
+        return path.Reason switch
+        {
+            null => path.State == "fallback" ? Member("mesh.path.unreachable") : null,
+            "unsupported" or "not_relay" => Member("mesh.path.no_forward"),
+            "hop_limit" => strings["mesh.path.hop_limit"],
+            "no_echo" => Member("mesh.path.no_echo"),
+            "pending_timeout" => Member("mesh.path.pending_timeout"),
+            _ => Member("mesh.path.unreachable"),
+        };
+    }
+
     /// <summary>Works out what the view draws.</summary>
     public static MeshPathsShown From(Strings strings, MeshPaths paths)
     {
@@ -136,16 +166,15 @@ public sealed record MeshPathsShown(
             link.Loss is { } loss ? MeshText.Loss(loss) : MeshShown.Unknown)).ToList();
         var custom = (paths.Custom ?? new List<MeshCustomRow>()).Select(path =>
         {
-            var fallen = path.State == "fallback";
             return new MeshCustomShown(
                 path.Id,
                 path.TargetLabel,
                 path.TargetKind == "subnet",
                 path.Advertiser is { } advertiser ? strings.Format("mesh.path.advertiser", advertiser) : null,
                 path.Via.Count == 0 ? MeshShown.Unknown : string.Join(Arrow, path.Via),
-                strings[fallen ? "mesh.mark.fallback" : "mesh.path.active"],
-                fallen ? MeshTone.Warning : MeshTone.Good,
-                fallen && path.Unreachable is { } member ? strings.Format("mesh.path.unreachable", member) : null);
+                strings[CustomStateKey(path.State)],
+                path.State is "fallback" or "first_hop_only" ? MeshTone.Warning : path.State == "pending" ? MeshTone.Neutral : MeshTone.Good,
+                CustomProblem(strings, path));
         }).ToList();
         var noteKey = MeshPaths.ReadOnlyNote(paths.DeviceManaged, paths.NotSaved);
         return new MeshPathsShown(
