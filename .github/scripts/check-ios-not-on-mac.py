@@ -20,7 +20,10 @@ def indent_of(line: str) -> int:
 
 
 def parse_targets(text: str) -> dict:
-    """target 名 -> {"type", "platform", "setting"}（setting 为 settings.base 下该键的原始值或 None）。"""
+    """target 名 -> {"type", "platform", "setting", "others"}。
+
+    setting 为 settings.base 下该键的原始值或 None；others 收集 settings 子树中其他位置（如 configs.Release）
+    出现的同名键的值，它们也必须为 NO，否则会覆盖 base。写成单行 `Name: {...}` 的 target 无法按缩进读取，直接报错。"""
     targets, in_targets, name, tgt = {}, False, None, None
     settings_indent = base_indent = None
     for raw in text.splitlines():
@@ -35,9 +38,11 @@ def parse_targets(text: str) -> dict:
         if not in_targets:
             continue
         body = line.strip()
-        if ind == 2 and body.endswith(":"):
+        if ind == 2:
+            if not body.endswith(":"):
+                raise ValueError(f"无法按缩进读取 target 行：{body}")
             name = body[:-1]
-            tgt = targets[name] = {"type": None, "platform": None, "setting": None}
+            tgt = targets[name] = {"type": None, "platform": None, "setting": None, "others": []}
             settings_indent = base_indent = None
             continue
         if tgt is None:
@@ -52,11 +57,12 @@ def parse_targets(text: str) -> dict:
             continue
         if settings_indent is not None and ind == 6:
             base_indent = ind if body == "base:" else None
-            continue
-        if base_indent is not None and ind == 8:
-            m = re.match(SETTING + r":\s*(.*?)\s*$", body)
-            if m:
+        m = re.match(SETTING + r":\s*(.*?)\s*$", body)
+        if m and settings_indent is not None:
+            if base_indent is not None and ind == 8:
                 tgt["setting"] = m.group(1)
+            else:
+                tgt["others"].append(m.group(1))
     return targets
 
 
@@ -72,6 +78,9 @@ def violations(text: str) -> list:
                 f"{PROJECT}: target {name} 必须在 settings.base 中设置 {SETTING}: \"NO\"（{shown}），"
                 "否则 iOS 版会作为 Designed for iPhone/iPad 出现在 Mac 的 TestFlight / App Store；Mac 版是原生的 NetworkCoreMac"
             )
+        for other in t["others"]:
+            if other.strip("\"'") != "NO":
+                bad.append(f"{PROJECT}: target {name} 的 settings 中另有 {SETTING}: {other}（如 configs 覆盖），必须为 \"NO\"")
     return bad
 
 
@@ -103,6 +112,11 @@ def self_test() -> None:
         ('"NO"', SAMPLE % '        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"', 0),
         ("'NO'", SAMPLE % "        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: 'NO'", 0),
         ("YES", SAMPLE % "        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES", 1),
+        ("注释掉", SAMPLE % "        # SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO", 1),
+        ("configs 覆盖为 YES", SAMPLE % ("        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO\n      configs:\n"
+                                          "        Release:\n          SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES"), 1),
+        ("写在 info.properties", SAMPLE.replace("    settings:\n      base:\n        FOO: bar\n%s",
+                                                 "    info:\n      properties:\n        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO\n", 1), 1),
     ]
     for label, text, expected in cases:
         got = len(violations(text))
@@ -111,6 +125,11 @@ def self_test() -> None:
     ext = SAMPLE % "        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO" + "  Ext:\n    type: app-extension\n    platform: iOS\n"
     if len(violations(ext)) != 1:
         sys.exit("自测失败：缺少设置的 app-extension 应报错")
+    try:
+        parse_targets("targets:\n  App: {type: application, platform: iOS}\n")
+        sys.exit("自测失败：单行写法的 target 应报错")
+    except ValueError:
+        pass
     print("check-ios-not-on-mac 自测通过")
 
 
@@ -120,7 +139,11 @@ def main() -> int:
         return 0
     with open(PROJECT, encoding="utf-8") as f:
         text = f.read()
-    targets = parse_targets(text)
+    try:
+        targets = parse_targets(text)
+    except ValueError as e:
+        print(f"::error file={PROJECT}::{e}")
+        return 1
     shipped = [n for n, t in targets.items() if t["platform"] == "iOS" and t["type"] in TYPES]
     if not shipped:
         print(f"::error file={PROJECT}::没有找到 iOS 应用或扩展 target，检查脚本的解析可能已失效")
