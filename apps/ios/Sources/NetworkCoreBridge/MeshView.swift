@@ -57,6 +57,33 @@ public enum MeshView {
         value ?? NSNull()
     }
 
+    /// 按 Rust 共享层的规则投影网卡状态，只传递固定原因码。
+    public static func adapter(status: Any?) -> [String: Any]? {
+        let adapter = (status as? [String: Any])?["meshAdapter"]
+        let state: String
+        switch text(adapter, "state") {
+        case "idle", "starting": state = "starting"
+        case "ready": state = "ready"
+        case "failed": state = "failed"
+        default: return nil
+        }
+        return [
+            "state": state,
+            "reason": orNull(state == "failed" ? adapterReason(text(adapter, "errorCode")) : nil),
+            "canRetry": state == "failed",
+            "canCancel": state != "ready",
+        ]
+    }
+
+    private static func adapterReason(_ code: String) -> String {
+        switch code {
+        case "permission_denied", "adapter_unavailable", "firewall_failed", "route_failed", "dns_failed", "policy_override":
+            return code
+        default:
+            return "other"
+        }
+    }
+
     /// Text in the list's order: without regard to case, then as written.
     static func compareText(_ a: String, _ b: String) -> ComparisonResult {
         let (la, lb) = (a.lowercased(), b.lowercased())

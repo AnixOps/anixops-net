@@ -476,6 +476,63 @@ fn a_running_local_proxy_answers_mesh_commands_unsupported() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
+    use super::mesh_proxy::{Settings, State};
+    use std::time::Instant;
+
+    let (mut backend, dir) = backend("proxy-mesh-cancel");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
+    let saved = [mesh::SavedNetwork {
+        name: "orchard".into(),
+        joined: true,
+        config: serde_json::json!({"node":{"address":"192.0.2.3"}}),
+    }];
+    let now = Instant::now();
+    let settings = || Settings::plan(&[], &[], &[]).unwrap();
+    let other = backend
+        .pending_mesh_join("grove")
+        .begin(settings(), now)
+        .unwrap();
+    // 未找到保存记录时取消失败，不能提前丢弃候选。
+    assert!(backend
+        .set_mesh_joined_with_adapter("grove", false, Some(State::Starting))
+        .is_err());
+    for state in [State::Idle, State::Starting, State::Failed] {
+        mesh::store(backend.store.dir(), &saved).unwrap();
+        let attempt = backend
+            .pending_mesh_join("orchard")
+            .begin(settings(), now)
+            .unwrap();
+        // 当前固定的代理拒绝运行时退出。只有待加入路径可以在此保存取消操作。
+        let result = backend
+            .set_mesh_joined_with_adapter("orchard", false, Some(state))
+            .unwrap();
+        assert_eq!(result["ok"], true);
+        assert!(!mesh::load(backend.store.dir()).unwrap()[0].joined);
+        let pending = backend.pending_mesh_join("orchard");
+        let stale = pending.finish(&attempt, Err("route_failed"), now, || unreachable!());
+        assert!(stale.is_none());
+    }
+    let pending = backend.pending_mesh_join("grove");
+    let result = pending.finish(&other, Err("route_failed"), now, || unreachable!());
+    assert_eq!(result, Some(Err("route_failed")));
+    assert!(pending.begin(settings(), now).is_none());
+    let mut grove = saved;
+    grove[0].name = "grove".into();
+    mesh::store(backend.store.dir(), &grove).unwrap();
+    backend
+        .set_mesh_joined_with_adapter("grove", false, Some(State::Failed))
+        .unwrap();
+    let retry = backend.pending_mesh_join("grove").begin(settings(), now);
+    assert!(retry.is_some());
+    assert!(backend.engine.is_running());
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A changed setting restarts the engine, and a new engine starts with capture off and the small default
 /// budget. Capture carries over: it is on again in the new engine with the budget it had.
 #[test]

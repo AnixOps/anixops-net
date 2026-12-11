@@ -20,6 +20,16 @@
   "answer": { "state": "ready", "reason": null, "canRetry": false, "canCancel": false }
  },
  {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "starting", "errorCode": "route_failed" } } },
+  "answer": { "state": "starting", "reason": null, "canRetry": false, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "failed", "errorCode": "unknown" } } },
+  "answer": { "state": "failed", "reason": "other", "canRetry": true, "canCancel": true }
+ },
+ {
   "command": "view.parse_app_link",
   "args": {
    "link": "anixops://connect"

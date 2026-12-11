@@ -101,16 +101,39 @@ impl Capabilities {
         status
     }
 
-    fn live_capabilities(&self) -> Option<Value> {
-        (self.mesh && mesh::V04_ENABLED).then(|| {
-            json!({"capabilities":{
-                "mesh":true, "mesh_commands":self.mesh_commands, "mesh_features":self.mesh_features
-            }})
-        })
+    fn live_capabilities(&self, status: &Value) -> Option<Value> {
+        if !self.mesh || !mesh::V04_ENABLED {
+            return None;
+        }
+        // 申请与撤回共用功能标志，但同一份状态快照只会提供其中一个操作。
+        let pending = status["self"]["regionRequest"]["state"] == "pending";
+        let withdraw = self.allows("mesh_withdraw_region_request");
+        let requests = if pending {
+            withdraw
+        } else {
+            self.allows("mesh_request_region")
+        };
+        let features: Vec<_> = self
+            .mesh_features
+            .iter()
+            .filter(|feature| match feature.as_str() {
+                "mesh_region_requests" => requests,
+                "mesh_region_request_state" => withdraw,
+                _ => true,
+            })
+            .collect();
+        Some(json!({"capabilities":{
+            "mesh":true, "mesh_commands":self.mesh_commands, "mesh_features":features
+        }}))
     }
 }
 
 impl Backend {
+    /// 宿主启动和确认候选时使用同一份按网络保存的状态。
+    pub fn pending_mesh_join(&mut self, name: &str) -> &mut Pending {
+        self.mesh_proxy_pending.entry(name.to_owned()).or_default()
+    }
+
     /// 仅向当前代理查询，切换实例后不能复用上一次的能力。
     pub fn mesh_proxy_capabilities(&self) -> Option<Capabilities> {
         if !self.engine.is_running() || self.engine.carries_mesh() || !mesh::supported() {
@@ -151,7 +174,7 @@ impl Backend {
             return Err("the engine is not running".to_string());
         }
         let capabilities = if live_status(&status) {
-            caps.live_capabilities()
+            caps.live_capabilities(&status)
         } else {
             None
         };
@@ -320,7 +343,7 @@ mod tests {
         assert!(caps.can_stage(&["mesh_region_info"]));
         assert!(!caps.can_stage(&["future"]));
         assert!(!caps.allows("mesh_status"));
-        assert!(caps.live_capabilities().is_none());
+        assert!(caps.live_capabilities(&Value::Null).is_none());
         answer["capabilities"]["mesh_local_proxy_features"] = json!([]);
         let caps = Capabilities::parse(&answer).unwrap();
         assert!(!caps.can_stage(&["mesh_region_info"]));
@@ -356,6 +379,36 @@ mod tests {
     }
 
     #[test]
+    fn region_actions_require_their_own_proxy_command() {
+        let mut answer = reply("ready");
+        answer["capabilities"]["mesh"] = json!(true);
+        answer["capabilities"]["mesh_features"] =
+            json!(["mesh_region_requests", "mesh_region_request_state"]);
+        let request = "mesh_request_region";
+        let withdraw = "mesh_withdraw_region_request";
+        for commands in [
+            vec!["mesh_status"],
+            vec!["mesh_status", request],
+            vec!["mesh_status", withdraw],
+            vec!["mesh_status", request, withdraw],
+        ] {
+            answer["capabilities"]["mesh_commands"] = json!(commands);
+            let caps = Capabilities::parse(&answer).unwrap();
+            let mut status = json!({
+                "network":{"state":"joined"}, "self":{"region":"east"},
+                "regions":[{"code":"east","local":true},{"code":"west"}]
+            });
+            let panel = |status: &Value| {
+                let live = caps.live_capabilities(status).unwrap();
+                client_view::mesh::region_with_capabilities(status, Some(&live))
+            };
+            assert_eq!(panel(&status)["canRequest"], commands.contains(&request));
+            status["self"]["regionRequest"] = json!({"state":"pending","region":"west"});
+            assert_eq!(panel(&status)["canWithdraw"], commands.contains(&withdraw));
+        }
+    }
+
+    #[test]
     fn a_failed_adapter_preserves_intent_and_saved_configuration_errors() {
         let mut answer = reply("failed");
         answer["capabilities"]["mesh_adapter"]["error_code"] = json!("policy_override");
@@ -376,7 +429,7 @@ mod tests {
         saved[0].config = json!({});
         let status = caps.pending_status(&saved);
         assert_eq!(status["network"]["failure"]["code"], "address_missing");
-        assert!(caps.live_capabilities().is_none());
+        assert!(caps.live_capabilities(&Value::Null).is_none());
     }
 
     fn empty() -> Settings {

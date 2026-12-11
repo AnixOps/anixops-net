@@ -333,18 +333,36 @@ impl Backend {
         answer
     }
 
-    /// Joins or leaves a saved network ([`mesh::set_joined`]), in a running engine at once.
+    /// 未就绪的组合模式由宿主取消加入，其余情况沿用引擎的确认流程。
     pub fn set_mesh_joined(&mut self, name: &str, joined: bool) -> Result<Value, String> {
+        let adapter = if joined {
+            None
+        } else {
+            self.mesh_proxy_capabilities().map(|caps| caps.state())
+        };
+        self.set_mesh_joined_with_adapter(name, joined, adapter)
+    }
+
+    pub(super) fn set_mesh_joined_with_adapter(
+        &mut self,
+        name: &str,
+        joined: bool,
+        adapter: Option<mesh_proxy::State>,
+    ) -> Result<Value, String> {
         self.mesh_networks_changed();
+        let cancel = !joined && adapter.is_some_and(|state| state != mesh_proxy::State::Ready);
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
-            self.mesh_request(request)
+            if cancel {
+                None
+            } else {
+                self.mesh_request(request)
+            }
         });
         if joined {
             self.note_mesh_answer(name, &answer);
-        } else if answer
-            .as_ref()
-            .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
-        {
+        } else if answer.as_ref().is_ok_and(|answer| answer["ok"] == true) {
+            // 保存成功后再作废本网络的候选和重试，迟到回执不能匹配下次加入。
+            self.mesh_proxy_pending.remove(name);
             self.mesh_refusals().remove(name);
         }
         self.mesh_networks_changed();
