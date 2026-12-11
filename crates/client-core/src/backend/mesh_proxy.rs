@@ -40,12 +40,23 @@ pub struct Capabilities {
 }
 
 fn accepted(reply: &Value) -> bool {
-    reply.is_object() && reply.get("ok").is_none_or(|ok| ok.as_bool() == Some(true))
+    reply.is_object()
+        && reply["error"].is_null()
+        && reply.get("ok").is_none_or(|ok| ok.as_bool() == Some(true))
 }
 
 fn live_status(status: &Value) -> bool {
-    let available = status.get("available");
-    accepted(status) && available.is_none_or(|v| v.as_bool() == Some(true))
+    let network = &status["network"];
+    let enabled = |value: Option<&Value>| value.is_none_or(|v| v.as_bool() == Some(true));
+    let id = network["id"].as_str().unwrap_or_default();
+    accepted(status)
+        && enabled(status.get("available"))
+        && enabled(network.get("engineRunning"))
+        && !id.trim().is_empty()
+        && matches!(
+            network["state"].as_str(),
+            Some("joined" | "joining" | "partial" | "not_joined" | "failed")
+        )
 }
 
 impl Capabilities {
@@ -82,6 +93,18 @@ impl Capabilities {
         self.mesh && self.mesh_commands.iter().any(|name| name == command)
     }
 
+    /// 发送前以实际命令名核对当前实例的声明，包括保存流程生成的附带命令。
+    pub(super) fn dispatch(
+        &self,
+        request: &Value,
+        send: impl FnOnce(&Value) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        match request["cmd"].as_str() {
+            Some(command) if self.allows(command) => send(request),
+            _ => Ok(unsupported()),
+        }
+    }
+
     fn snapshot(&self) -> Value {
         match self.state() {
             State::Idle => json!({"state":"idle"}),
@@ -102,8 +125,18 @@ impl Capabilities {
         status
     }
 
+    fn attach_live(&self, mut status: Value) -> Value {
+        if let Some(object) = status.as_object_mut() {
+            object.remove("meshAdapter");
+        }
+        if live_status(&status) {
+            status["meshAdapter"] = self.snapshot();
+        }
+        status
+    }
+
     fn live_capabilities(&self, status: &Value) -> Option<Value> {
-        if !self.mesh || !mesh::V04_ENABLED {
+        if !self.mesh || !mesh::V04_ENABLED || !live_status(status) {
             return None;
         }
         // 申请与撤回共用功能标志，但同一份状态快照只会提供其中一个操作。
@@ -143,12 +176,18 @@ pub(super) struct Generation {
     id: Arc<()>,
     pending: BTreeMap<String, Pending>,
     intent: Intent,
+    leaving: Option<String>,
     retry: mesh_only::StartRetry,
 }
 
 impl Generation {
     /// 保存或加入会隐式退出其余网络，原配置的候选也不再适用。
-    pub(super) fn select(&mut self, name: &str, stage: bool) {
+    pub(super) fn select(&mut self, name: &str, stage: bool, leaving: Option<String>) {
+        if !stage || self.leaving.as_deref() == Some(name) {
+            self.leaving = None;
+        } else if self.leaving.is_none() {
+            self.leaving = leaving;
+        }
         self.pending.clear();
         self.retry.reset();
         self.intent = if stage {
@@ -161,8 +200,12 @@ impl Generation {
 
     pub(super) fn forget(&mut self, name: &str) {
         self.pending.remove(name);
+        if self.leaving.as_deref() == Some(name) {
+            self.leaving = None;
+        }
         if matches!(&self.intent, Intent::Staged(id) if id == name) {
             self.intent = Intent::Settled;
+            self.leaving = None;
             self.retry.reset();
         }
     }
@@ -172,6 +215,8 @@ impl Generation {
         entry.or_insert_with(|| Pending {
             generation: Arc::downgrade(&self.id),
             current: None,
+            confirmed: None,
+            config: None,
             retry: mesh_only::StartRetry::default(),
         })
     }
@@ -200,16 +245,22 @@ impl Backend {
             return Ok(None);
         }
         let saved = mesh::load(self.store.dir())?.into_iter().find(|n| n.joined);
-        match (&generation.intent, &saved) {
-            (Intent::Restore, Some(network)) => generation.select(&network.name, true),
-            (Intent::Staged(name), Some(network)) if name == &network.name => {}
-            _ => {
-                generation.intent = Intent::Settled;
-                generation.pending.clear();
-                return Ok(None);
-            }
+        let Some(network) = saved else {
+            generation.intent = Intent::Settled;
+            generation.pending.clear();
+            generation.leaving = None;
+            return Ok(None);
+        };
+        if !matches!(&generation.intent, Intent::Staged(id) if id == &network.name) {
+            generation.select(&network.name, true, None);
         }
-        Ok(saved)
+        // 同名网络也可能在暂存后被修改。新配置必须重新确认，不能复用旧回执。
+        let pending = generation.pending(&network.name);
+        if pending.config.as_deref() != Some(&network.config) {
+            pending.cancel();
+            pending.config = Some(Arc::new(network.config.clone()));
+        }
+        Ok(Some(network))
     }
 
     /// 由桌面宿主的定期协调调用，使用当次能力表，失败时保留意图并退避。
@@ -228,7 +279,7 @@ impl Backend {
         &mut self,
         caps: &Capabilities,
         now: Instant,
-        mut send: impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
+        send: impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
     ) {
         if !self.engine.mesh_proxy.retry.due(now)
             || (caps.state() != State::Ready
@@ -244,29 +295,43 @@ impl Backend {
                 return;
             }
         };
-        if !caps.allows("mesh_join") {
+        let generation = &mut self.engine.mesh_proxy;
+        if !caps.allows("mesh_join") || !generation.pending(&network.name).confirmed() {
             return;
         }
-        let join = json!({"cmd":"mesh_join","network":network.name});
-        // 只支持加入的实例已由宿主提交配置，不能再要求它执行未声明的保存命令。
-        let answer = if caps.allows("mesh_save_network") {
-            let save = json!({"cmd":"mesh_save_network","config":network.config});
-            send(&self.engine, &save).and_then(|reply| {
-                if reply["ok"] == true {
-                    send(&self.engine, &join)
-                } else {
-                    Ok(reply)
-                }
-            })
-        } else {
-            send(&self.engine, &join)
-        };
+        let answer = self.replay_join(caps, &network, send);
         self.note_mesh_answer(&network.name, &answer);
         if answer.is_ok_and(|reply| reply["ok"] == true) {
             self.engine.mesh_proxy.forget(&network.name);
         } else {
             self.engine.mesh_proxy.retry.failed(now, "other");
         }
+    }
+
+    #[cfg(any(target_os = "linux", windows, test))]
+    fn replay_join(
+        &mut self,
+        caps: &Capabilities,
+        network: &mesh::SavedNetwork,
+        mut send: impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        if let Some(name) = &self.engine.mesh_proxy.leaving {
+            let leave = json!({"cmd":"mesh_leave","network":name});
+            let reply = caps.dispatch(&leave, |r| send(&self.engine, r))?;
+            if reply["ok"] != true {
+                return Ok(reply);
+            }
+            self.engine.mesh_proxy.leaving = None;
+        }
+        if caps.allows("mesh_save_network") {
+            let save = json!({"cmd":"mesh_save_network","config":network.config});
+            let reply = caps.dispatch(&save, |r| send(&self.engine, r))?;
+            if reply["ok"] != true {
+                return Ok(reply);
+            }
+        }
+        let join = json!({"cmd":"mesh_join","network":network.name});
+        caps.dispatch(&join, |r| send(&self.engine, r))
     }
 
     /// 仅向当前代理查询，切换实例后不能复用上一次的能力。
@@ -290,11 +355,8 @@ impl Backend {
             }
             return Ok(caps.pending_status(&saved));
         }
-        let mut status = self.engine.control(request)?;
-        if live_status(&status) {
-            status["meshAdapter"] = caps.snapshot();
-        }
-        Ok(status)
+        let status = caps.dispatch(request, |request| self.engine.control(request))?;
+        Ok(caps.attach_live(status))
     }
 
     pub(super) fn proxy_mesh_page(
@@ -303,16 +365,12 @@ impl Backend {
         request: &Value,
     ) -> Result<mesh::StatusWithCapabilities, String> {
         let mut status = self.proxy_mesh_status(caps, request)?;
+        let capabilities = caps.live_capabilities(&status);
         mesh::mark_saved(self.store.dir(), &mut status);
         self.with_mesh_refusals(&mut status);
         if !self.engine.is_running() {
             return Err("the engine is not running".to_string());
         }
-        let capabilities = if live_status(&status) {
-            caps.live_capabilities(&status)
-        } else {
-            None
-        };
         Ok(mesh::StatusWithCapabilities {
             status,
             capabilities,
@@ -408,6 +466,7 @@ impl Applied {
 pub struct Attempt {
     settings: Arc<Settings>,
     generation: Weak<()>,
+    config: Weak<Value>,
 }
 
 impl Attempt {
@@ -419,18 +478,32 @@ impl Attempt {
 pub struct Pending {
     generation: Weak<()>,
     current: Option<Attempt>,
+    confirmed: Option<Attempt>,
+    config: Option<Arc<Value>>,
     retry: mesh_only::StartRetry,
 }
 
 impl Pending {
+    #[cfg(any(target_os = "linux", windows, test))]
+    fn confirmed(&self) -> bool {
+        let (Some(attempt), Some(config)) = (&self.confirmed, &self.config) else {
+            return false;
+        };
+        Weak::ptr_eq(&self.generation, &attempt.generation)
+            && attempt.generation.upgrade().is_some()
+            && Weak::ptr_eq(&Arc::downgrade(config), &attempt.config)
+    }
+
     /// 宿主按运行代次和网络持有，替换同一网络的候选前先取消旧候选。
     pub fn begin(&mut self, settings: Settings, now: Instant) -> Option<Attempt> {
         if self.current.is_some() || !self.retry.due(now) {
             return None;
         }
+        self.confirmed = None;
         let attempt = Attempt {
             settings: Arc::new(settings),
             generation: self.generation.clone(),
+            config: self.config.as_ref().map(Arc::downgrade).unwrap_or_default(),
         };
         self.current = Some(attempt.clone());
         Some(attempt)
@@ -438,6 +511,7 @@ impl Pending {
 
     pub fn cancel(&mut self) {
         self.current = None;
+        self.confirmed = None;
         self.retry.reset();
     }
 
@@ -452,6 +526,7 @@ impl Pending {
         let current = self.current.as_ref()?;
         let _generation = attempt.generation.upgrade()?;
         if !Weak::ptr_eq(&self.generation, &attempt.generation)
+            || !Weak::ptr_eq(&current.config, &attempt.config)
             || !Arc::ptr_eq(&current.settings, &attempt.settings)
         {
             return None;
@@ -461,7 +536,10 @@ impl Pending {
             .and_then(|checks| checks.check(attempt.settings().dns.is_some()))
             .and_then(|()| commit());
         match result {
-            Ok(()) => self.retry.started(now),
+            Ok(()) => {
+                self.confirmed = Some(attempt.clone());
+                self.retry.started(now);
+            }
             Err(code) => self.retry.failed(now, code),
         }
         Some(result)
@@ -516,7 +594,7 @@ mod tests {
         assert!(!caps.allows("mesh_set_paths"));
         assert!(!live_status(&json!({"available":false})));
         assert!(!live_status(&json!({"ok":false})));
-        assert!(live_status(&json!({"network":{"state":"joined"}})));
+        assert!(live_status(&json!({"network":{"id":"orchard","state":"joined"}})));
         answer["ok"] = json!(false);
         assert!(Capabilities::parse(&answer).is_none());
         answer["ok"] = json!(true);
@@ -541,7 +619,7 @@ mod tests {
             answer["capabilities"]["mesh_commands"] = json!(commands);
             let caps = Capabilities::parse(&answer).unwrap();
             let mut status = json!({
-                "network":{"state":"joined"}, "self":{"region":"east"},
+                "network":{"id":"orchard","state":"joined"}, "self":{"region":"east"},
                 "regions":[{"code":"east","local":true},{"code":"west"}]
             });
             let panel = |status: &Value| {
@@ -657,7 +735,7 @@ mod tests {
         let now = Instant::now();
         for state in ["idle", "starting", "failed"] {
             let caps = Capabilities::parse(&reply(state)).unwrap();
-            let adapter = Some(caps.state());
+            let adapter = Some(&caps);
             backend
                 .set_mesh_joined_with_adapter("orchard", false, adapter)
                 .unwrap();
@@ -668,6 +746,8 @@ mod tests {
             assert!(mesh::load(backend.store.dir()).unwrap()[0].joined);
             assert_eq!(backend.load_staged_join().unwrap().unwrap().name, "orchard");
             backend.apply_staged_join(&caps, now, |_, _| unreachable!());
+            backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+            confirm(&mut backend, "orchard");
             let mut limited = ready();
             limited.mesh_commands.retain(|cmd| cmd != "mesh_join");
             backend.apply_staged_join(&limited, now, |_, _| unreachable!());
@@ -701,6 +781,149 @@ mod tests {
         assert!(result.is_none());
     }
 
+    fn confirm(backend: &mut Backend, name: &str) {
+        assert_eq!(backend.load_staged_join().unwrap().unwrap().name, name);
+        let candidate = attempt(backend, name);
+        let pending = backend.pending_mesh_join(name);
+        let result = pending.finish(&candidate, Ok(&applied()), Instant::now(), || Ok(()));
+        assert_eq!(result, Some(Ok(())));
+    }
+
+    #[test]
+    fn invalid_status_never_grants_ready_or_commands() {
+        let caps = ready();
+        for status in [
+            json!({}),
+            json!({"error":{"code":"unsupported"}}),
+            json!({"network":{}}),
+            json!({"network":{"id":"orchard"}}),
+            json!({"network":{"state":"joined"}}),
+            json!({"network":{"id":" ","state":"joined"}}),
+            json!({"network":{"id":"orchard","state":"unknown"}}),
+            json!({"network":{"id":"orchard","state":"joining","engineRunning":false}}),
+            json!({"network":{"id":"orchard","state":"joined"},"error":"failed"}),
+            json!({"meshAdapter":{"state":"ready"},"available":false}),
+        ] {
+            let shown = caps.attach_live(status);
+            assert!(shown.get("meshAdapter").is_none());
+            assert!(caps.live_capabilities(&shown).is_none());
+        }
+        let status = caps.attach_live(json!({"network":{"id":"orchard","state":"partial"}}));
+        assert_eq!(status["meshAdapter"]["state"], "ready");
+        assert!(caps.live_capabilities(&status).is_some());
+    }
+
+    #[test]
+    fn every_proxy_command_needs_an_explicit_grant() {
+        let mut caps = ready();
+        caps.mesh_commands = vec!["mesh_status".into()];
+        for command in [
+            "mesh_save_network",
+            "mesh_join",
+            "mesh_leave",
+            "mesh_remove_network",
+        ] {
+            let request = json!({"cmd":command});
+            let result = caps.dispatch(&request, |_| unreachable!()).unwrap();
+            assert_eq!(result, unsupported());
+            caps.mesh_commands.push(command.into());
+            let echo = caps.dispatch(&request, |value| Ok(value.clone())).unwrap();
+            assert_eq!(echo, request);
+        }
+    }
+
+    #[test]
+    fn missing_command_blocks_ready_edits_before_writing() {
+        let (mut backend, dir) = proxy("proxy-command-table");
+        saved_mesh_network(&backend, "orchard");
+        saved_mesh_network(&backend, "grove");
+        let original = mesh::load(backend.store.dir()).unwrap();
+        let mut config = original[1].config.clone();
+        config["node"]["address"] = json!("192.0.2.7");
+        let mut caps = ready();
+        caps.mesh_commands.retain(|cmd| cmd != "mesh_save_network");
+        let save = backend.save_mesh_network_with_adapter(config.clone(), Some(&caps));
+        assert_eq!(save.unwrap(), unsupported());
+        let caps = ready();
+        let leave = backend.set_mesh_joined_with_adapter("grove", false, Some(&caps));
+        assert_eq!(leave.unwrap(), unsupported());
+        let remove = backend.remove_mesh_network_with_adapter("grove", Some(&caps));
+        assert_eq!(remove.unwrap(), unsupported());
+        let switch = backend.set_mesh_joined_with_adapter("orchard", true, Some(&caps));
+        assert_eq!(switch.unwrap(), unsupported());
+        config["network"]["name"] = json!("orchard");
+        let save = backend.save_mesh_network_with_adapter(config, Some(&caps));
+        assert_eq!(save.unwrap(), unsupported());
+        assert!(mesh::load(backend.store.dir()).unwrap() == original);
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn switch_rechecks_implicit_leave_before_replay() {
+        let (mut backend, dir) = proxy("proxy-switch");
+        saved_mesh_network(&backend, "orchard");
+        saved_mesh_network(&backend, "grove");
+        let mut caps = ready();
+        caps.mesh_commands.push("mesh_leave".into());
+        let selected = backend.set_mesh_joined_with_adapter("orchard", true, Some(&caps));
+        assert_eq!(selected.unwrap()["ok"], true);
+        confirm(&mut backend, "orchard");
+        let now = Instant::now();
+        backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+        let later = now + mesh_dns::retry_wait(0);
+        let mut calls = Vec::new();
+        backend.apply_staged_join(&caps, later, |_, request| {
+            calls.push(request["cmd"].as_str().unwrap().to_owned());
+            if request["cmd"] == "mesh_leave" {
+                assert_eq!(request["network"], "grove");
+            }
+            Ok(json!({"ok":true}))
+        });
+        assert_eq!(calls, ["mesh_leave", "mesh_save_network", "mesh_join"]);
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn replacement_needs_its_own_successful_confirmation() {
+        let (mut backend, dir) = proxy("proxy-confirm-replacement");
+        saved_mesh_network(&backend, "orchard");
+        confirm(&mut backend, "orchard");
+        let mut config = backend.load_staged_join().unwrap().unwrap().config;
+        config["node"]["address"] = json!("192.0.2.8");
+        let caps = ready();
+        let saved = backend.save_mesh_network_with_adapter(config, Some(&caps));
+        assert_eq!(saved.unwrap()["ok"], true);
+        let now = Instant::now();
+        backend.apply_staged_join(&caps, now, |_, _| unreachable!());
+        let candidate = attempt(&mut backend, "orchard");
+        backend.apply_staged_join(&caps, now, |_, _| unreachable!());
+        let pending = backend.pending_mesh_join("orchard");
+        let checks = applied();
+        let failure = pending.finish(&candidate, Ok(&checks), now, || Err("route_failed"));
+        assert_eq!(failure, Some(Err("route_failed")));
+        backend.apply_staged_join(&caps, now, |_, _| unreachable!());
+        backend.pending_mesh_join("orchard").cancel();
+        confirm(&mut backend, "orchard");
+        let mut changed = mesh::load(backend.store.dir()).unwrap();
+        changed[0].config["node"]["address"] = json!("192.0.2.9");
+        mesh::store(backend.store.dir(), &changed).unwrap();
+        backend.apply_staged_join(&caps, now, |_, _| unreachable!());
+        confirm(&mut backend, "orchard");
+        let mut calls = 0;
+        backend.apply_staged_join(&caps, now, |_, request| {
+            if request["cmd"] == "mesh_save_network" {
+                assert_eq!(request["config"]["node"]["address"], "192.0.2.9");
+            }
+            calls += 1;
+            Ok(json!({"ok":true}))
+        });
+        assert_eq!(calls, 2);
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn persisted_replacement_implicit_leave_and_removal_revoke_attempts() {
         let (mut backend, dir) = proxy("replace-join");
@@ -710,7 +933,8 @@ mod tests {
         assert!(backend.save_mesh_network(Value::Null).is_err());
         assert!(backend.pending_mesh_join("orchard").current.is_some());
         config["node"]["address"] = json!("192.0.2.7");
-        let adapter = Some(State::Starting);
+        let caps = Capabilities::parse(&reply("starting")).unwrap();
+        let adapter = Some(&caps);
         backend
             .save_mesh_network_with_adapter(config.clone(), adapter)
             .unwrap();

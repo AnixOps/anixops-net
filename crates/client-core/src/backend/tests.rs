@@ -478,9 +478,17 @@ fn a_running_local_proxy_answers_mesh_commands_unsupported() {
 
 #[test]
 fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
-    use super::mesh_proxy::{Settings, State};
+    use super::mesh_proxy::{Capabilities, Settings};
     use std::time::Instant;
 
+    let caps = |state: &str| {
+        Capabilities::parse(&serde_json::json!({"capabilities":{
+            "mesh":false, "mesh_commands":[], "mesh_features":[],
+            "mesh_local_proxy":true, "mesh_local_proxy_features":[],
+            "mesh_adapter":{"state":state}
+        }}))
+        .unwrap()
+    };
     let (mut backend, dir) = backend("proxy-mesh-cancel");
     backend.set_direct_egress(true).unwrap();
     backend.state.listen_port = 0;
@@ -498,9 +506,9 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
         .unwrap();
     // 未找到保存记录时取消失败，不能提前丢弃候选。
     assert!(backend
-        .set_mesh_joined_with_adapter("grove", false, Some(State::Starting))
+        .set_mesh_joined_with_adapter("grove", false, Some(&caps("starting")))
         .is_err());
-    for state in [State::Idle, State::Starting, State::Failed] {
+    for state in ["idle", "starting", "failed"] {
         mesh::store(backend.store.dir(), &saved).unwrap();
         let attempt = backend
             .pending_mesh_join("orchard")
@@ -508,7 +516,7 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
             .unwrap();
         // 当前固定的代理拒绝运行时退出。只有待加入路径可以在此保存取消操作。
         let result = backend
-            .set_mesh_joined_with_adapter("orchard", false, Some(state))
+            .set_mesh_joined_with_adapter("orchard", false, Some(&caps(state)))
             .unwrap();
         assert_eq!(result["ok"], true);
         assert!(!mesh::load(backend.store.dir()).unwrap()[0].joined);
@@ -524,7 +532,7 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
     grove[0].name = "grove".into();
     mesh::store(backend.store.dir(), &grove).unwrap();
     backend
-        .set_mesh_joined_with_adapter("grove", false, Some(State::Failed))
+        .set_mesh_joined_with_adapter("grove", false, Some(&caps("failed")))
         .unwrap();
     let retry = backend.pending_mesh_join("grove").begin(settings(), now);
     assert!(retry.is_some());
