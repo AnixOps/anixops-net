@@ -497,7 +497,9 @@ impl Settings {
             let (plan, rejected) = mesh_dns::plan(domains, servers, None);
             if rejected != mesh_dns::LeftOut::default()
                 || domains.iter().any(|name| name.trim().is_empty())
-                || servers.iter().any(|ip| ip.trim().parse::<IpAddr>().is_err())
+                || servers
+                    .iter()
+                    .any(|ip| ip.trim().parse::<IpAddr>().is_err())
             {
                 return Err("dns_failed");
             }
@@ -743,7 +745,9 @@ mod tests {
         assert!(!caps.allows("mesh_set_paths"));
         assert!(!live_status(&json!({"available":false})));
         assert!(!live_status(&json!({"ok":false})));
-        assert!(live_status(&json!({"network":{"id":"orchard","state":"joined"}})));
+        assert!(live_status(
+            &json!({"network":{"id":"orchard","state":"joined"}})
+        ));
         answer["ok"] = json!(false);
         assert!(Capabilities::parse(&answer).is_none());
         answer["ok"] = json!(true);
