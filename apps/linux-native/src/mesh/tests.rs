@@ -1337,7 +1337,10 @@ fn the_paths_variant_of_the_demo_has_the_links_and_paths_the_view_needs() {
     let paths = demo::status(Language::English, Some("paths"));
     assert_eq!(paths["links"].as_array().map(Vec::len), Some(2));
     assert_eq!(paths["paths"].as_array().map(Vec::len), Some(4));
-    assert_eq!(paths["members"][1]["subnets"][1], paths["paths"][0]["target"]["subnet"]);
+    assert_eq!(
+        paths["members"][1]["subnets"][1],
+        paths["paths"][0]["target"]["subnet"]
+    );
     assert!(demo::VARIANTS.contains(&"paths"));
 }
 

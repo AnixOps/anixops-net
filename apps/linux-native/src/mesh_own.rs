@@ -2176,7 +2176,10 @@ mod tests {
         assert_eq!(kept.len(), 4);
         assert_eq!(kept[0], json!({"to_subnet": "192.0.2.0/24", "via": [a]}));
         assert_eq!(kept[1], json!({"to_peer": c, "via": [a]}));
-        assert_eq!(kept[2], json!({"to_subnet": "198.51.100.0/24", "via": [a, c]}));
+        assert_eq!(
+            kept[2],
+            json!({"to_subnet": "198.51.100.0/24", "via": [a, c]})
+        );
         assert_eq!(kept[3], json!({"to_subnet": "203.0.113.0/24", "via": [c]}));
         let rest = routing(&status, Some("p-1"), None).unwrap();
         assert_eq!(rest, kept[1..]);
