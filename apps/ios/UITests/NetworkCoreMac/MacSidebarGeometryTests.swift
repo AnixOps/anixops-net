@@ -209,8 +209,8 @@ final class MacSidebarGeometryTests: XCTestCase {
             if visible && (types.contains(node.elementType) || labelledLeaf) {
                 entries.append(node)
             }
-            if node.elementType == .scrollArea && !visible { return }
-            let childViewport = node.elementType == .scrollArea ? viewport.intersection(frame) : viewport
+            if node.elementType == .scrollView && !visible { return }
+            let childViewport = node.elementType == .scrollView ? viewport.intersection(frame) : viewport
             for child in node.children {
                 visit(child, in: childViewport)
             }
