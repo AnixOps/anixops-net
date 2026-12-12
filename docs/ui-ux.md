@@ -24,7 +24,7 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
-组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
+组网的「添加网络」和「编辑网络」均按表单提交。iOS 和 macOS 使用原生分段控件，Windows 使用原生单选组，Linux 使用同组单选行。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
@@ -296,7 +296,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 `MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
 
 - 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
-- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加自定义路径三张表单；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、编辑网络、添加自定义路径四张表单；
 - 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
 - 已知崩溃（`#419` 的 Settings.body 递归的另一个入口）：main 的 push run 47964347628 里，重启的应用在启动 2.3 秒后栈溢出（`MacSettingsLauncher` 的 `.task { openSettings() }` → showSettingsWindow → makeKeyAndOrderFront → updateScenePhase → 7 × `graphDidChange` ↔ `scenesDidChange` → Settings.body），293 个分片任务里出现 1 次。修法：调试启动器改为主窗口成为 key 后、在下一轮主运行循环里打开设置窗口（每次启动一次，不在场景更新里调用）。审计测试的启动参数不改：试过加 `-ApplePersistenceIgnoreState YES`，规则工具页的第一响应者随之改变，登记的焦点输入框 mismatch 从 1 变 0（PR #573 job 147176284038），登记依据的是现有启动状态，所以只修应用。
 
@@ -325,6 +325,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
+   | 组网编辑网络表单（mesh edit sheet） | 1 | 焦点在网络密钥输入框（`secureFieldFocused` = 1） |
    | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：该页出现时输入框用 `@FocusState` 显式取得焦点（原先依赖 AppKit 的初始第一响应者，时序不定，运行 48445648211 的 job 148816438464 实测为 0） |
 
    `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。

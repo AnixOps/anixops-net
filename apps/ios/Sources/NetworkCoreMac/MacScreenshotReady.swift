@@ -76,6 +76,18 @@ enum MacScreenshotReady {
         }
     }
 
+    private static func editIsVisible(in sheet: NSWindow) -> Bool {
+        guard sheet.isVisible, sheet.isKeyWindow, sheet.alphaValue > 0.01 else {
+            return false
+        }
+        return GeometryRegistry.shared.all.contains { marker in
+            guard marker.name == "mesh-edit-save", let view = marker.view else {
+                return false
+            }
+            return view.window === sheet && !view.isHiddenOrHasHiddenAncestor && !view.bounds.isEmpty
+        }
+    }
+
     /// One scroll view's vertical position: the clip view's bounds origin, where the top is, and whether it is there.
     /// The top is where the document's top edge sits under the effective top content inset (the toolbar's, which the
     /// system adds to the clip view's `contentInsets` while `automaticallyAdjustsContentInsets` is true):
@@ -238,6 +250,7 @@ enum MacScreenshotReady {
         var stableSince: Date?
         var previousSignature: String?
         var last: [String: Any]?
+        let wantsEdit = MeshPage.Segment.launchSheet == "edit"
         // Up to 30 s: the window and, for a Settings tab or a sheet, the second window are opened by other tasks.
         for _ in 0..<150 {
             try? await Task.sleep(for: .milliseconds(200))
@@ -281,18 +294,21 @@ enum MacScreenshotReady {
             // polls: neither the scroll offsets nor the appearance nor the window's frame.
             let scroll = scrollState(of: window)
             let accent = accentHex(in: window.effectiveAppearance)
-            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)"
+            let editSheet = wantsEdit ? window.attachedSheet : nil
+            let editReady = !wantsEdit || editSheet.map(editIsVisible) == true
+            let editOffsets = editSheet.map { scrollState(of: $0).offsets } ?? []
+            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)|\(editSheet?.frame ?? .zero)|\(editOffsets)"
             let moving = previousSignature != nil && previousSignature != signature
             previousSignature = signature
             last = [
                 "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": sizeOK,
                 "appearance": windowAppearance, "appAppearance": appAppearance,
-                "accent": accent,
+                "accent": accent, "editReady": editReady,
                 "scrollOffsets": scroll.offsets.map { Double($0) }, "scrollViews": scroll.details,
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),
             ]
-            guard scroll.atRest, sizeOK, appearanceOK, !moving else {
+            guard scroll.atRest, sizeOK, appearanceOK, editReady, !moving else {
                 stableSince = nil
                 continue
             }

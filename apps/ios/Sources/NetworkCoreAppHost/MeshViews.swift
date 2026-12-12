@@ -301,34 +301,28 @@ struct MeshPage: View {
         /// 概览 (the Mac's sidebar page, `MacMeshOverview`).
         case overview
 
-        /// The page opened at launch for CI screenshots (`-AnixOpsMesh`, debug only).
+        /// The page or sheet opened at launch for CI screenshots (`-AnixOpsMesh`, debug only).
+        static var launchDestination: String? {
+            #if DEBUG
+            UserDefaults.standard.string(forKey: "AnixOpsMesh")
+            #else
+            nil
+            #endif
+        }
+
         static var launch: Segment? {
-            #if DEBUG
-            UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap { (value: String) -> Segment? in
-                ["region", "edit"].contains(value) ? .members : Segment(rawValue: value)
-            }
-            #else
-            nil
-            #endif
+            launchDestination.flatMap { ["region", "edit"].contains($0) ? .members : Segment(rawValue: $0) }
         }
 
-        /// The sheet CI screenshots open on the Mac (`-AnixOpsMesh network` or `path-add`, debug builds only).
         static var launchSheet: String? {
-            #if DEBUG && os(macOS)
-            let value = UserDefaults.standard.string(forKey: "AnixOpsMesh")
-            return ["network", "path-add"].contains(value) ? value : nil
+            #if os(macOS)
+            launchDestination
             #else
             nil
             #endif
         }
 
-        static var launchRegion: Bool {
-            #if DEBUG
-            UserDefaults.standard.string(forKey: "AnixOpsMesh") == "region"
-            #else
-            false
-            #endif
-        }
+        static var launchRegion: Bool { launchDestination == "region" }
     }
 
     var tunnel: TunnelController
@@ -352,17 +346,18 @@ struct MeshPage: View {
     /// Groups the user opened or closed, by key; the others follow the answer's `open`.
     @State private var groupOpen: [String: Bool] = [:]
     @State private var detail: String?
-    @State private var adding = MeshPage.Segment.launchSheet == "network"
+    @State private var adding = Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
     /// 添加自定义路径 (a panel on phones).
-    @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
-    #if os(iOS)
+    @State private var addingPath = Segment.launchSheet == "path-add"
     @State private var editingNetwork: MeshNetwork?
+    #if os(iOS)
     @State private var requestingRegion = false
     #else
-    @State private var requestingRegion = MeshPage.Segment.launchRegion
+    @State private var requestingRegion = Segment.launchRegion
     #endif
+    @State private var opensEditDemo = Segment.launchSheet == "edit"
     @State private var regionTarget: String?
 
     private var ownShown: Bool {
@@ -423,7 +418,7 @@ struct MeshPage: View {
             }
         #if DEBUG && os(iOS)
         .background {
-            let launchEdit = UserDefaults.standard.string(forKey: "AnixOpsMesh") == "edit"
+            let launchEdit = Segment.launchDestination == "edit"
             if TunnelController.isDemo && (Segment.launchRegion || launchEdit) {
                 MeshRegionDemoAppearance {
                     if launchEdit { editingNetwork = model.editableNetwork } else { openRegionRequest(nil) }
@@ -450,14 +445,12 @@ struct MeshPage: View {
             }
             .meshSheetPalette()
         }
-        #if os(iOS)
         .sheet(item: $editingNetwork) { network in
             if let draft = network.editDraft {
                 MeshNetworkSheet(editing: draft) { await model.editNetwork(network, draft: $0, tunnel: tunnel) }
                     .meshSheetPalette()
             }
         }
-        #endif
         .confirmationDialog(
             "移除网络“\(removing ?? "")”？",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -484,6 +477,12 @@ struct MeshPage: View {
             MeshMemberDetail(id: id, tunnel: tunnel, model: model)
         }
         .task(id: tunnel.vpnConnection) {
+            #if DEBUG && os(macOS)
+            if opensEditDemo, TunnelController.isDemo {
+                opensEditDemo = false
+                editingNetwork = model.editableNetwork
+            }
+            #endif
             await model.poll(tunnel)
         }
         .onChange(of: tunnel.lastDisconnectError, initial: true) {
@@ -578,13 +577,11 @@ struct MeshPage: View {
 
     private var moreMenu: some View {
         Menu {
-            #if os(iOS)
             if let network = model.editableNetwork {
                 Button("编辑网络", systemImage: "pencil") { editingNetwork = network }
                     .disabled(model.busy)
                     .accessibilityIdentifier("mesh-edit-network")
             }
-            #endif
             Button {
                 adding = true
             } label: {

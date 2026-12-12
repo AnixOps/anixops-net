@@ -1,7 +1,7 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// 添加网络 and the iOS 编辑网络 both use this form (docs/mesh-ui.md).
+/// 添加网络 and 编辑网络 both use this form (docs/mesh-ui.md).
 struct MeshNetworkSheet: View {
     /// Names of the saved networks; a new network may not reuse one.
     let taken: Set<String>
@@ -12,12 +12,15 @@ struct MeshNetworkSheet: View {
     @State private var error: String?
     @State private var saving = false
 
-    #if os(iOS)
-    private var original: MeshNetworkDraft?
-    private var edit: ((MeshNetworkDraft) async -> String?)?
-    @State private var discarding = false
+    private let original: MeshNetworkDraft?
+    private let edit: ((MeshNetworkDraft) async -> String?)?
     @State private var progressStarted: ContinuousClock.Instant?
     @State private var slowSave = false
+    #if os(macOS)
+    @FocusState private var secretFocused: Bool
+    #else
+    @State private var discarding = false
+    #endif
 
     init(editing network: MeshNetworkDraft, save: @escaping (MeshNetworkDraft) async -> String?) {
         taken = []
@@ -26,34 +29,40 @@ struct MeshNetworkSheet: View {
         edit = save
         _draft = State(initialValue: network)
     }
-    #endif
 
     init(taken: Set<String>, join: @escaping (MeshNetwork, String) async -> Bool) {
         self.taken = taken
         self.join = join
+        original = nil
+        edit = nil
     }
 
-    @ViewBuilder
     var body: some View {
-        #if os(macOS)
-        macBody
-        #else
-        phoneBody
-        #endif
+        Group {
+            #if os(macOS)
+            macBody
+            #else
+            phoneBody
+            #endif
+        }
+        .onChange(of: draft) {
+            if editing { error = nil }
+        }
+        .task(id: saving) { await updateProgress() }
     }
 
-    #if os(iOS)
     private var editing: Bool { original != nil }
     private var dirty: Bool { original.map { draft.hasChanges(from: $0) } ?? false }
     private var problem: MeshNetworkDraft.Problem? { editing ? draft.editProblem : draft.problem }
     private var saveDisabled: Bool { saving || problem != nil || (editing && !dirty) }
-    private var phoneTitle: LocalizedStringKey {
+    private var title: LocalizedStringKey {
         if let original { return "编辑网络“\(original.name)”" }
         return "添加网络"
     }
-    private var confirmTitle: LocalizedStringKey { slowSave ? "正在保存" : editing ? "保存" : "加入" }
+    private var confirmTitle: LocalizedStringKey { editing ? "保存" : "加入" }
     private var saveID: String { editing ? "mesh-edit-save" : "mesh-add-join" }
 
+    #if os(iOS)
     private var phoneBody: some View {
         NavigationStack {
             Form {
@@ -120,7 +129,7 @@ struct MeshNetworkSheet: View {
                         if progressStarted != nil {
                             ProgressView().controlSize(.small).accessibilityLabel("正在保存")
                         }
-                        Text(confirmTitle)
+                        Text(slowSave ? "正在保存" : confirmTitle)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -135,7 +144,7 @@ struct MeshNetworkSheet: View {
                 .padding(.vertical, 12)
                 .background(brand.bg)
             }
-            .navigationTitle(phoneTitle)
+            .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -154,11 +163,8 @@ struct MeshNetworkSheet: View {
             Button("放弃", role: .destructive) { dismiss() }
             Button("继续编辑", role: .cancel) {}
         }
-        .onChange(of: draft) {
-            if editing { error = nil }
-        }
-        .task(id: saving) { await updateProgress() }
     }
+    #endif
 
     private var peerNote: String? {
         guard editing, let problem else { return nil }
@@ -173,11 +179,13 @@ struct MeshNetworkSheet: View {
         return Self.text(problem)
     }
 
+    #if os(iOS)
     private func phoneError(_ note: String) -> some View {
         Label(note, systemImage: "exclamationmark.circle.fill")
             .foregroundStyle(brand.danger)
             .accessibilityIdentifier(editing ? "mesh-edit-error" : "row-add-error")
     }
+    #endif
 
     private func updateProgress() async {
         guard editing, saving else { return }
@@ -192,10 +200,11 @@ struct MeshNetworkSheet: View {
 
     private func submitEdit() {
         guard !saveDisabled, let edit else { return }
+        let submitted = draft
         error = nil
         saving = true
         Task {
-            let failure = await edit(draft)
+            let failure = await edit(submitted)
             if let progressStarted {
                 try? await ContinuousClock().sleep(until: progressStarted.advanced(by: .milliseconds(400)))
             }
@@ -205,28 +214,40 @@ struct MeshNetworkSheet: View {
             if let failure { error = failure } else { dismiss() }
         }
     }
-    #endif
 
     #if os(macOS)
-    /// The Mac's sheet (docs/mesh-ui.md): one grouped form with labelled fields in one column, the hints and the
-    /// error as rows of the form, 取消 and the default action 加入 at the trailing edge.
+    /// The Mac's sheet (docs/mesh-ui.md): a grouped form with hints and validation alongside the fields.
     private var macBody: some View {
         MeshSheetFrame(
-            title: "添加网络",
-            confirm: "加入",
-            confirmIdentifier: "mesh-add-join",
-            confirmDisabled: saving || draft.problem != nil,
-            dirty: draft != MeshNetworkDraft(),
+            title: title,
+            confirm: confirmTitle,
+            confirmIdentifier: saveID,
+            confirmDisabled: saveDisabled,
+            dirty: editing ? dirty : draft != MeshNetworkDraft(),
             busy: saving,
+            editSave: editing ? .init(
+                locked: $saving, showsProgress: progressStarted != nil, showsLabel: slowSave, error: error
+            ) : nil,
             height: 560,
-            onConfirm: submit
+            onConfirm: { if editing { submitEdit() } else { submit() } }
         ) {
             Section {
-                TextField("网络名称", text: $draft.name)
-                    .plainTextEntry()
-                    .accessibilityIdentifier("mesh-add-name")
-                SecureField("网络密钥", text: $draft.secret)
-                    .accessibilityIdentifier("mesh-add-secret")
+                if !editing {
+                    TextField("网络名称", text: $draft.name)
+                        .plainTextEntry()
+                        .accessibilityIdentifier("mesh-add-name")
+                }
+                if editing {
+                    SecureField("网络密钥", text: $draft.secret)
+                        .focused($secretFocused)
+                        .task { secretFocused = true }
+                        .accessibilityIdentifier("mesh-edit-secret")
+                    Text("留空保留原密钥。")
+                        .foregroundStyle(brand.text2)
+                } else {
+                    SecureField("网络密钥", text: $draft.secret)
+                        .accessibilityIdentifier("mesh-add-secret")
+                }
             }
             .listRowBackground(brand.surface)
             Section {
@@ -234,36 +255,55 @@ struct MeshNetworkSheet: View {
                     .lineLimit(2...6)
                     .multilineTextAlignment(.leading)
                     .plainTextEntry(url: true)
-                    .accessibilityIdentifier("mesh-add-peers")
+                    .accessibilityIdentifier(editing ? "mesh-edit-peers" : "mesh-add-peers")
                 Text("每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。")
                     .foregroundStyle(brand.text2)
-                    .accessibilityIdentifier("row-add-peers-hint")
+                    .accessibilityIdentifier(editing ? "row-edit-peers-hint" : "row-add-peers-hint")
             }
             .listRowBackground(brand.surface)
-            Section {
+            macAddressSection
+            macValidation
+        }
+    }
+
+    private var macAddressSection: some View {
+        Section {
+            if editing {
+                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
+                    .plainTextEntry(url: true)
+                    .accessibilityIdentifier("mesh-edit-address")
+            } else {
                 TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
                     .plainTextEntry(url: true)
                     .accessibilityIdentifier("mesh-add-address")
-                securityPicker
-                if draft.security == .standard {
-                    Text("标准模式未启用前向保密。")
-                        .foregroundStyle(brand.text2)
-                        .accessibilityIdentifier("row-add-security-hint")
+            }
+            securityPicker
+            if draft.security == .standard {
+                Text("标准模式未启用前向保密。")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier(editing ? "row-edit-security-hint" : "row-add-security-hint")
+            }
+            if editing {
+                Text("保存后，已加入的网络将重新连接，现有连接可能中断。")
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .listRowBackground(brand.surface)
+    }
+
+    @ViewBuilder
+    private var macValidation: some View {
+        if let error = editing ? fieldNote : error ?? fieldNote {
+            Section {
+                Label {
+                    Text(error)
+                } icon: {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(brand.danger)
                 }
+                .accessibilityIdentifier(editing ? "mesh-edit-error" : "row-add-error")
             }
             .listRowBackground(brand.surface)
-            if let error = error ?? fieldNote {
-                Section {
-                    Label {
-                        Text(error)
-                    } icon: {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(brand.danger)
-                    }
-                    .accessibilityIdentifier("row-add-error")
-                }
-                .listRowBackground(brand.surface)
-            }
         }
     }
     #endif
@@ -276,11 +316,7 @@ struct MeshNetworkSheet: View {
             Text("标准").tag(Optional(MeshNetworkDraft.Security.standard))
         }
         .pickerStyle(.segmented)
-        #if os(iOS)
         .accessibilityIdentifier(editing ? "mesh-edit-security" : "row-add-security")
-        #else
-        .accessibilityIdentifier("row-add-security")
-        #endif
     }
 
     /// The address problem, said under the field while 加入 is off: a typed address that is no address, or an empty one
@@ -294,16 +330,12 @@ struct MeshNetworkSheet: View {
 
     /// The missing encryption mode, said once everything before it is valid (the same rule as an empty address).
     private var encryptionNote: String? {
-        #if os(iOS)
         problem == .encryptionMissing ? Self.text(.encryptionMissing) : nil
-        #else
-        draft.problem == .encryptionMissing ? Self.text(.encryptionMissing) : nil
-        #endif
     }
 
     /// What the Mac's sheet says in its one error row.
     private var fieldNote: String? {
-        addressNote ?? encryptionNote
+        (editing ? peerNote ?? editAddressNote : addressNote) ?? encryptionNote
     }
 
     private func submit() {
@@ -343,9 +375,9 @@ struct MeshNetworkSheet: View {
         case let .peer(line):
             return String(localized: "对端地址无效：\(line)")
         case .addressMissing:
-            return String(localized: "须填写虚拟地址，格式如 10.144.144.5/24。")
+            return String(localized: "须填写虚拟地址，格式如 192.0.2.5/24。")
         case .address:
-            return String(localized: "虚拟地址无效，格式如 10.144.144.5/24。")
+            return String(localized: "虚拟地址无效，格式如 192.0.2.5/24。")
         case .encryptionMissing:
             return String(localized: "须选择加密模式。")
         }
