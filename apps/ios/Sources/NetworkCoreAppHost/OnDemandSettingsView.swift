@@ -94,6 +94,104 @@ struct OnDemandSections: View {
     }
 }
 
+/// Removes this app's VPN configurations from the operating system.
+struct VPNConfigurationSection: View {
+    private enum RemovalPhase {
+        case idle, removing, removed, failed
+    }
+
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+    @State private var phase = RemovalPhase.idle
+    @State private var confirmsRemoval = false
+
+    var body: some View {
+        Section {
+            GeoLabeledContent("VPN 配置") {
+                switch phase {
+                case .idle, .failed:
+                    actions
+                case .removing:
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("正在移除 VPN 配置")
+                        .accessibilityIdentifier("settings.remove_vpn_configuration.removing")
+                case .removed:
+                    Text("已从系统移除")
+                        .geometryValue()
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.remove_vpn_configuration.removed")
+                }
+            }
+            #if os(iOS)
+            .listRowBackground(brand.surface)
+            #endif
+        } footer: {
+            switch phase {
+            case .idle, .removing:
+                Text("从系统中移除此应用的 VPN 配置，并断开连接。")
+            case .failed:
+                Text("VPN 配置移除失败。请重试。")
+                    .foregroundStyle(brand.danger)
+                    .accessibilityIdentifier("settings.remove_vpn_configuration.failed")
+            case .removed:
+                EmptyView()
+            }
+        }
+        .alert("移除 VPN 配置？", isPresented: $confirmsRemoval) {
+            Button("取消", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("settings.remove_vpn_configuration.cancel")
+            Button("移除", role: .destructive, action: removeConfiguration)
+                .accessibilityIdentifier("settings.remove_vpn_configuration.confirm")
+        } message: {
+            Text("断开此应用的 VPN 和组网连接，并移除其全部系统 VPN 配置。应用设置、订阅、已保存的节点列表和组网网络会保留，仅存于 VPN 配置的节点需重新导入。")
+        }
+        .onChange(of: tunnel.profileState) { _, next in
+            if next != .missing, phase == .removed {
+                phase = .idle
+            }
+        }
+    }
+
+    private var removalActionTitle: LocalizedStringKey {
+        phase == .failed ? "重试移除 VPN 配置" : "移除 VPN 配置"
+    }
+
+    private var actions: some View {
+        Menu {
+            Button(removalActionTitle, role: .destructive) {
+                confirmsRemoval = true
+            }
+            .accessibilityIdentifier("settings.remove_vpn_configuration")
+        } label: {
+            Label("更多", systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
+                #if os(iOS)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                #endif
+        }
+        #if os(macOS)
+        .menuStyle(.borderlessButton)
+        .help("更多")
+        #endif
+        .accessibilityIdentifier("settings.vpn_configuration_actions")
+    }
+
+    private func removeConfiguration() {
+        guard phase != .removing else { return }
+        phase = .removing
+        Task {
+            if await tunnel.removeVPNConfiguration() {
+                phase = tunnel.profileState == .missing ? .removed : .idle
+            } else {
+                phase = .failed
+            }
+        }
+    }
+}
+
 /// The per Wi-Fi rules, one tap below the connection switch. Edits the owner's settings through a binding; the owner
 /// saves every change.
 struct OnDemandWiFiRulesPage: View {

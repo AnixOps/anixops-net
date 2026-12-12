@@ -10811,6 +10811,18 @@
    "source": "docs/platform-parity.md#平台例外"
   },
   {
+   "id": "P-apple-vpn-profile-removal",
+   "platforms": [
+    "ios",
+    "macos"
+   ],
+   "category": "platform-limit",
+   "title": "移除 VPN 配置",
+   "locator": "settings.remove_vpn_configuration",
+   "reason": "从应用内移除保存在系统中的 VPN 配置。Windows、Linux、Android 不使用这种系统配置，均为 N/A（不适用）。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
    "id": "P-qr-scan-phones",
    "platforms": [
     "ios",

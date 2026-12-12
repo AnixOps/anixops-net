@@ -26451,6 +26451,150 @@
         }
       }
     },
+    "移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "移除 VPN 配置？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove VPN configuration?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 VPN 設定？"
+          }
+        }
+      }
+    },
+    "VPN 配置移除失败。请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN configuration removal failed. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 設定移除失敗。請重試。"
+          }
+        }
+      }
+    },
+    "断开此应用的 VPN 和组网连接，并移除其全部系统 VPN 配置。应用设置、订阅、已保存的节点列表和组网网络会保留，仅存于 VPN 配置的节点需重新导入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnects this app’s VPN and mesh connections and removes all of its system VPN configurations. App settings, subscriptions, saved node lists, and saved mesh networks are kept, and nodes stored only in a VPN configuration must be imported again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中斷此應用程式的 VPN 和組網連線，並移除其全部系統 VPN 設定。應用程式設定、訂閱、已儲存的節點清單和組網網路會保留，僅存於 VPN 設定的節點須重新匯入。"
+          }
+        }
+      }
+    },
+    "从系统中移除此应用的 VPN 配置，并断开连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes this app’s VPN configuration from the system and disconnects the VPN."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從系統中移除此應用程式的 VPN 設定，並中斷連線。"
+          }
+        }
+      }
+    },
+    "已从系统移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from system"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從系統移除"
+          }
+        }
+      }
+    },
+    "正在移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "重试移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry removal of VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 設定"
+          }
+        }
+      }
+    },
     "已移除路径。": {
       "localizations": {
         "en": {

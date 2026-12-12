@@ -1,7 +1,116 @@
 import Foundation
 import NetworkCoreBridge
+import NetworkExtension
 
 extension TunnelController {
+    /// This API returns all configurations created by the calling app, including older and duplicate entries.
+    static func removeSavedVPNConfigurations() async throws -> [NETunnelProviderManager] {
+        try await VPNConfigurationRemoval.removeAll(
+            load: { try await NETunnelProviderManager.loadAllFromPreferences() },
+            remove: { try await stopAndRemoveVPNConfiguration($0) }
+        )
+    }
+
+    private static func stopAndRemoveVPNConfiguration(_ manager: NETunnelProviderManager) async throws {
+        try? await manager.loadFromPreferences()
+        if manager.isOnDemandEnabled {
+            manager.isOnDemandEnabled = false
+            // Disable On Demand before stopping so the system does not immediately try another start.
+            // Still attempt removal if the save fails. The final read checks whether the profile remains.
+            try? await manager.saveToPreferences()
+        }
+        let connection = manager.connection
+        connection.stopVPNTunnel()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while connection.status != .disconnected, connection.status != .invalid, ContinuousClock.now < deadline {
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+            } catch {
+                break
+            }
+        }
+        try? await manager.loadFromPreferences()
+        try await manager.removeFromPreferences()
+    }
+
+    /// The home screen's sentence for a stop: the tunnel stopped, or it stopped reconnecting by itself.
+    static func stopNoticeText(_ stopped: AutoReconnect.Outcome?) -> String {
+        switch stopped {
+        case .stopped(fatal: true):
+            return String(localized: "连接失败：重试无法解决，已停止自动重连。请查看下方原因或更换节点。")
+        case .stopped(fatal: false):
+            return String(localized: "连续 5 次没有连上，已停止自动重连。可以重试，或换一个节点。")
+        case .retry, nil:
+            return String(localized: "连接已断开：节点无响应、被干扰，或网络已切换。请重试或更换节点。")
+        }
+    }
+
+    #if os(macOS)
+    static func stopNotificationBody(_ stopped: AutoReconnect.Outcome?) -> String {
+        switch stopped {
+        case .stopped(fatal: true):
+            return String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
+        case .stopped(fatal: false):
+            return String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
+        case .retry, nil:
+            return String(localized: "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。")
+        }
+    }
+    #endif
+
+    /// The app cannot load the runtime itself: this build ships it inside the extension, which re-checks
+    /// the live handshake on every start.
+    static func platformStatus(saved: Bool) -> IosPlatformStatus {
+        IosPlatformFactsProbe.currentStatus(
+            vpnConfiguration: saved ? .savedAndAuthorized : .notSaved,
+            embeddedRuntime: .available
+        )
+    }
+
+    static func tunnelBundleIdentifier() -> String? {
+        if let identifier = systemExtensionIdentifier() {
+            return identifier
+        }
+        guard let plugins = Bundle.main.builtInPlugInsURL,
+              let urls = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil)
+        else {
+            return nil
+        }
+        for url in urls where url.pathExtension == "appex" {
+            guard let bundle = Bundle(url: url),
+                  let info = bundle.object(forInfoDictionaryKey: "NSExtension") as? [String: Any],
+                  info["NSExtensionPointIdentifier"] as? String == "com.apple.networkextension.packet-tunnel"
+            else {
+                continue
+            }
+            return bundle.bundleIdentifier
+        }
+        return nil
+    }
+
+    /// The packet tunnel System Extension in `Contents/Library/SystemExtensions` of a Developer ID build, or nil.
+    static func systemExtensionIdentifier() -> String? {
+        #if os(macOS)
+        let folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions", isDirectory: true)
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        for url in urls where url.pathExtension == "systemextension" {
+            guard let bundle = Bundle(url: url),
+                  let info = bundle.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any],
+                  let providers = info["NEProviderClasses"] as? [String: Any],
+                  providers["com.apple.networkextension.packet-tunnel"] != nil
+            else {
+                continue
+            }
+            return bundle.bundleIdentifier
+        }
+        return nil
+        #else
+        return nil
+        #endif
+    }
+
     /// Adds a line to the app's event log (`AppLogStore`). Lines name what happened, never an address, link or key.
     func logApp(_ text: String, level: DiagnosticLevel = .info, module: DiagnosticModule = .app) {
         appLog.record(text, level: level, module: module)

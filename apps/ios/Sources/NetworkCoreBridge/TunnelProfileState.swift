@@ -37,3 +37,37 @@ public enum TunnelProfileState: Equatable, Sendable {
         }
     }
 }
+
+public enum VPNConfigurationRemoval {
+    private static let requiresConnectKey = "settings.vpnConfigurationRequiresConnect"
+
+    public static func requiresExplicitConnect(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: requiresConnectKey)
+    }
+
+    public static func requireExplicitConnect(in defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: requiresConnectKey)
+    }
+
+    /// Called when the queued connect is about to run, so a queued automatic connect cannot undo removal.
+    public static func beginConnect(automatic: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        if automatic {
+            return !requiresExplicitConnect(in: defaults)
+        }
+        defaults.removeObject(forKey: requiresConnectKey)
+        return true
+    }
+
+    /// Attempts every removal even when an individual operation fails. The fresh list is authoritative:
+    /// another process may already have removed a configuration, or the system may have refused a removal.
+    @MainActor
+    public static func removeAll<Configuration>(
+        load: () async throws -> [Configuration],
+        remove: (Configuration) async throws -> Void
+    ) async throws -> [Configuration] {
+        for configuration in try await load() {
+            try? await remove(configuration)
+        }
+        return try await load()
+    }
+}
