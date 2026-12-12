@@ -503,6 +503,16 @@ public sealed class MeshTests
         []);
 
     [Fact]
+    public void APausedLocalProxyShowsItsOwnNoticeAndNotTheOfflineOne()
+    {
+        var paused = Offline() with { Notices = [new MeshNotice("mesh.notice.paused_local_proxy", "failure:paused_local_proxy", [], null, false)] };
+        var shown = Network(English, paused);
+        Assert.False(shown.Members!.Loading);
+        Assert.Equal("failure:paused_local_proxy", Assert.Single(shown.Notices).Key);
+        Assert.DoesNotContain(shown.Notices, notice => notice.Key == "mesh.offline");
+    }
+
+    [Fact]
     public void ThePlaceholderWithNoEngineIsNotLoadingAndSaysSo()
     {
         var answers = Offline();

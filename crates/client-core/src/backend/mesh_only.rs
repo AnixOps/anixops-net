@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
 
-use super::mesh::SavedNetwork;
+use super::mesh::{offline_status, SavedNetwork};
 use super::mesh_dns::{dns_server_allowed, private_prefix, retry_wait};
 
 /// How long an engine must have run for its start not to count as part of a crash loop: a start that fails or an
@@ -195,6 +195,31 @@ pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
     status
 }
 
+/// The failure code of a joined network while the proxy runs in local proxy mode (no TUN): that engine carries no
+/// mesh, so the mesh waits for the proxy to disconnect or for TUN mode. The page words it
+/// (`mesh.failure.paused_local_proxy`); it is not a failure of the network.
+pub const PAUSED_LOCAL_PROXY: &str = "paused_local_proxy";
+
+/// The `mesh_status` answer while the local proxy runs and a saved network is joined: the placeholder snapshot of
+/// [`offline_status`] (`engineRunning: false`, the network still `joining` so the join switch stays on) with
+/// `failure.code` [`PAUSED_LOCAL_PROXY`]. `None` when no network is joined (the answer stays `unsupported`) or the
+/// network could not start anyway (`failed`, e.g. `address_missing`), whose own reason is the one to show.
+pub fn paused_status(networks: &[SavedNetwork]) -> Option<Value> {
+    if !networks.iter().any(|network| network.joined) {
+        return None;
+    }
+    let mut status = offline_status(networks);
+    let network = status.get_mut("network").and_then(Value::as_object_mut)?;
+    if network.get("state").and_then(Value::as_str) != Some("joining") {
+        return None;
+    }
+    network.insert(
+        "failure".into(),
+        json!({ "code": PAUSED_LOCAL_PROXY, "detail": null }),
+    );
+    Some(status)
+}
+
 /// The engine's status with what is wrong on this device (`network.local_dns`), when anything is: what keeps the
 /// internal domain names from resolving (`mesh_dns::issues`) and rules that keep inbound traffic from mesh members
 /// off the program's other services missing (`mesh_firewall::issues`), appended to what the status already lists.
@@ -211,6 +236,15 @@ pub fn with_local_issues(mut status: Value, issues: Vec<Value>) -> Value {
         network.insert("local_dns".into(), Value::Array(all));
     }
     status
+}
+
+/// The local issue for the proxy's TUN device without an inbound guard (`failure` is `tun_helper::guard_failure()`),
+/// worded as for the mesh alone's device (`inbound_unprotected`, `detail` `guard`); nothing when it has one.
+pub fn tun_guard_issues(failure: Option<&str>) -> Vec<Value> {
+    failure
+        .map(|_| json!({ "code": "inbound_unprotected", "detail": "guard" }))
+        .into_iter()
+        .collect()
 }
 
 /// A route the client did not put on the adapter because another adapter of the machine already has the range (a route
@@ -615,6 +649,15 @@ mod tests {
     }
 
     #[test]
+    fn a_tun_device_without_a_guard_is_an_unprotected_inbound() {
+        assert!(tun_guard_issues(None).is_empty());
+        assert_eq!(
+            tun_guard_issues(Some("nft: missing")),
+            vec![json!({ "code": "inbound_unprotected", "detail": "guard" })]
+        );
+    }
+
+    #[test]
     fn what_is_wrong_on_this_device_is_listed_on_the_network() {
         let running = json!({ "network": { "id": "office", "state": "running" } });
         assert_eq!(with_local_issues(running.clone(), Vec::new()), running);
@@ -631,6 +674,38 @@ mod tests {
             json!({}),
             "an empty snapshot stays empty"
         );
+    }
+
+    #[test]
+    fn a_joined_network_is_paused_while_the_local_proxy_runs() {
+        let saved = |joined: bool, config: Value| SavedNetwork {
+            name: "office".into(),
+            joined,
+            config,
+        };
+        let with_address = json!({ "node": { "address": "10.144.0.2/24" } });
+        let status = paused_status(&[saved(true, with_address.clone())]).unwrap();
+        // Still joined for the switch, not running, and the reason is the pause: not `failed`, not an engine refusal.
+        assert_eq!(status["network"]["state"], "joining");
+        assert_eq!(status["network"]["engineRunning"], false);
+        assert_eq!(
+            status["network"]["failure"],
+            json!({ "code": PAUSED_LOCAL_PROXY, "detail": null })
+        );
+    }
+
+    #[test]
+    fn nothing_is_paused_without_a_joined_network_that_could_start() {
+        let saved = |joined: bool, config: Value| SavedNetwork {
+            name: "office".into(),
+            joined,
+            config,
+        };
+        let with_address = json!({ "node": { "address": "10.144.0.2/24" } });
+        assert_eq!(paused_status(&[]), None);
+        assert_eq!(paused_status(&[saved(false, with_address)]), None);
+        // Without an address the network could not start in any mode: its own reason stays.
+        assert_eq!(paused_status(&[saved(true, json!({}))]), None);
     }
 
     #[test]
