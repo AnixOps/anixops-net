@@ -95,9 +95,10 @@ struct MacRootView: View {
     }
 
     private var detail: some View {
-        // The split view owns the leading safe area, including the space occupied by the floating sidebar.
+        // Accept the column width even when a page's minimum content width exceeds it.
+        // Leading alignment keeps wide content from extending back into the sidebar.
         page
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("内容")
             .accessibilityIdentifier("detail-page-\(detailPageName)")
