@@ -945,6 +945,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.3.1-rc.1` 发布准备固定内核预发布版 `v0.5.3-rc.1`（`16cf78ae`），`versionCode` 3019；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3019）。
 - [ ] `v1.3.1-rc.2` 发布准备固定内核预发布版 `v0.5.3-rc.2`（`ca1626b2`），`versionCode` 3020（须高于 `v1.3.1-rc.1` 的 3019）；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3020）。
   进度：`v1.3.1` 发布准备固定内核 `v0.5.3`（`5c34fddd`），`versionCode` 3021。
+- [ ] `v1.3.2-rc.1` 固定内核预发布版 `v0.5.4-rc.1`（`83d2c070`），`versionCode` 3022。合并后待目标提交通过发布闸门，用 `release-tag.yml` 打候选版 tag。准备 `v1.3.2` 正式版时，固定稳定内核 `v0.5.4`，同步更新 `stable-core-pin.py` 的 `CORE_PATCH_VERSIONS` 和自测，并将 `versionCode` 提高到最后一个候选版之上。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
