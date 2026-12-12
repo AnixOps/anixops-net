@@ -4,6 +4,10 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
+## macOS 组网入站验收
+
+在已签名的系统扩展上分别验证仅组网和代理共用隧道。确认新建及升级后的网络默认不替其他成员中转，另一成员可经物理接口向选定端口发起 TCP、UDP 直连，经本扩展虚拟接口访问同一端口则被拦截。切换网络后复查，并验证手动选路仍生效。记录系统防火墙是否允许入站。其他虚拟接口的限制见[默认监听](architecture/mesh-client.md#默认监听)。
+
 ## 合并队列（macOS 任务只在队列里跑）
 
 三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：

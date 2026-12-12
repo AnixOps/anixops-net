@@ -45,6 +45,27 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
+    func testMeshSyncFailureOffersRetryBeforeStartOnly() throws {
+        let app = try launch(mode: "proxy", page: "home", extra: ["-AnixOpsDemoVariant", "mesh-sync-failed"])
+        let banner = app.windows.firstMatch.descendants(matching: .any).matching(identifier: "app-notice").firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 10))
+        let text = banner.label + (banner.value as? String ?? "")
+        XCTAssertTrue(text.contains("连接未启动"))
+        XCTAssertTrue(text.contains("请检查 VPN 配置后重试"))
+        let retry = app.buttons["mesh-start-retry"]
+        XCTAssertTrue(retry.isHittable)
+        retry.click()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: retry)
+        wait(for: [dismissed], timeout: 5)
+        app.terminate()
+        let saved = try launch(mode: "proxy", page: "home", extra: ["-AnixOpsDemoVariant", "mesh-write-failed"])
+        assertOne("app-notice", in: saved, on: "home")
+        let write = saved.windows.firstMatch.descendants(matching: .any).matching(identifier: "app-notice").firstMatch
+        XCTAssertTrue((write.label + (write.value as? String ?? "")).contains("组网设置未能写入 VPN 配置"))
+        XCTAssertFalse(saved.buttons["mesh-start-retry"].exists)
+        saved.terminate()
+    }
+
     /// The sidebar lists the objects: every subscription and 策略组 under 代理, 我的规则, 规则集, DNS and 规则工具 under 规则.
     func testSidebarListsTheObjects() throws {
         let proxies = try launch(mode: "proxy", page: "proxies")

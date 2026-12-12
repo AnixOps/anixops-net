@@ -60,11 +60,9 @@ struct MacRootView: View {
                     // network extension waiting for approval, a node or a setting that could not be saved).
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if currentSection != .home, let message = tunnel.message {
-                            MacNotice(text: message) {
-                                tunnel.clearMessage()
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
+                            MacNotice(text: message, tunnel: tunnel)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 10)
                         }
                     }
                 }

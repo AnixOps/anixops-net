@@ -15,6 +15,8 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
     public var config: String
     /// Joined by this device: the network goes into the tunnel profile.
     public var joined: Bool
+    /// 仅记录客户端选择的端口，不向内核传递此标记。
+    public internal(set) var automaticPort: UInt16?
 
     public var id: String { name }
 
@@ -103,7 +105,9 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         else {
             return nil
         }
-        return MeshNetwork(name: name, config: text, joined: joined)
+        var updated = self
+        updated.config = text
+        return updated
     }
 
     /// The encryption mode as the status snapshot words it: `forward_secrecy`, `standard` or `none`; nil when the
@@ -221,6 +225,10 @@ public struct MeshNetworkDraft: Equatable {
 
     /// The saved network (configuration without the secret); nil while `problem` is not nil.
     public func network() -> MeshNetwork? {
+        network(desktop: MeshListen.desktop)
+    }
+
+    func network(desktop: Bool) -> MeshNetwork? {
         guard problem == nil, let security else {
             return nil
         }
@@ -233,7 +241,8 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        let node: [String: Any] = ["role": "access", "address": address.trimmingCharacters(in: .whitespaces)]
+        var node: [String: Any] = ["address": address.trimmingCharacters(in: .whitespaces)]
+        if !desktop { node["role"] = "access" }
         let peers: [[String: Any]] = peerLines.compactMap(Self.peer).map { peer in
             ["server": peer.server, "port": Int(peer.port), "transport": peer.transport]
         }
@@ -243,7 +252,8 @@ public struct MeshNetworkDraft: Equatable {
         else {
             return nil
         }
-        return MeshNetwork(name: network["name"] as? String ?? "", config: text, joined: true)
+        let added = MeshNetwork(name: network["name"] as? String ?? "", config: text, joined: true)
+        return MeshListen.defaults([added], enabled: desktop).first
     }
 
     /// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
@@ -359,11 +369,16 @@ public enum MeshNetworkLibrary {
         guard let data = defaults.data(forKey: defaultsKey) else {
             return []
         }
-        return (try? JSONDecoder().decode([MeshNetwork].self, from: data)) ?? []
+        let saved = (try? JSONDecoder().decode([MeshNetwork].self, from: data)) ?? []
+        let migrated = MeshListen.defaults(saved)
+        if migrated != saved, let data = try? JSONEncoder().encode(migrated) {
+            defaults.set(data, forKey: defaultsKey)
+        }
+        return migrated
     }
 
     public static func store(_ networks: [MeshNetwork], _ defaults: UserDefaults = .standard) {
-        defaults.set(try? JSONEncoder().encode(networks), forKey: defaultsKey)
+        defaults.set(try? JSONEncoder().encode(MeshListen.defaults(networks)), forKey: defaultsKey)
     }
 
     /// Saves `network` with its secret, in place of a saved network of the same name. Only one network is joined
@@ -372,7 +387,7 @@ public enum MeshNetworkLibrary {
         _ = try NodeSecretStore.save(secret, account: secretAccount(network.name))
         var networks = load(defaults).filter { $0.name != network.name }
         if network.joined {
-            networks = networks.map { MeshNetwork(name: $0.name, config: $0.config, joined: false) }
+            for index in networks.indices { networks[index].joined = false }
         }
         networks.append(network)
         store(networks, defaults)
@@ -410,13 +425,31 @@ public enum MeshNetworkLibrary {
     /// Marks `name` joined (and the others not) or not joined.
     public static func setJoined(_ name: String, _ joined: Bool, _ defaults: UserDefaults = .standard) {
         let networks = load(defaults).map { network in
-            MeshNetwork(name: network.name, config: network.config, joined: network.name == name ? joined : (joined ? false : network.joined))
+            var updated = network
+            updated.joined = network.name == name ? joined : (!joined && network.joined)
+            return updated
         }
         store(networks, defaults)
     }
 
     public static func secret(_ name: String) -> String? {
         try? NodeSecretStore.value(account: secretAccount(name))
+    }
+
+    /// 仅同步组网字段。自动重连后以扩展选定的端口更新同一网络，保留其他设置。
+    public static func syncProfile(
+        _ configuration: inout [String: Any], ports: [String: UInt16] = [:], defaults: UserDefaults = .standard
+    ) -> Bool {
+        let saved = load(defaults)
+        let networks = MeshListen.defaults(saved, choices: ports.filter { $0.value >= MeshNetworkDraft.defaultPort })
+        if networks != saved { store(networks, defaults) }
+        let value = gatedProfileValue(networks)
+        let names = MeshSupport.enabled ? savedNamesValue(networks) : nil
+        guard configuration[TunnelProfileKeys.meshNetworks] as? Data != value
+            || configuration[TunnelProfileKeys.meshSavedNames] as? Data != names else { return false }
+        configuration[TunnelProfileKeys.meshNetworks] = value
+        configuration[TunnelProfileKeys.meshSavedNames] = names
+        return true
     }
 
     /// `TunnelProfileKeys.meshNetworks`: the joined networks, without their secrets. Nil when none is joined.
@@ -485,7 +518,7 @@ public enum MeshNetworkLibrary {
         guard let value, let networks = try? JSONDecoder().decode([MeshNetwork].self, from: value) else {
             return []
         }
-        return networks.filter(\.joined)
+        return MeshListen.starting(networks.filter(\.joined), defaults: .standard)
     }
 
     /// The `routing.outbounds` entries of `networks`, each with the secret `secret` gives for its name and the

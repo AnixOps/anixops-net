@@ -638,6 +638,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             session = try EmbeddedRuntimeSession(config: EngineBudget.encoded(config), packetFlow: packetFlow)
+            #if os(macOS)
+            meshOutbounds.values.forEach(session.meshIngress.protect)
+            #endif
         } catch let failure as EmbeddedRuntimeSession.Failure {
             completionHandler(PacketTunnelFailure(
                 reason: "\(EmbeddedRuntimeConfig.meshRejectedReason) (code \(failure.code))", fatal: true
@@ -1088,10 +1091,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // A network the engine now runs is no longer refused.
         meshOutcome.settle(status: status)
         let outcome = meshOutcome.isClear ? nil : meshOutcome
-        let reply = try? JSONEncoder().encode(
-            TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
-        )
-        return session === current ? reply : nil
+        var reply = TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
+        #if os(macOS)
+        reply.automaticPorts = meshJoinedNetworks.reduce(into: [:]) { $0[$1.name] = $1.automaticPort }
+        #endif
+        return session === current ? (try? JSONEncoder().encode(reply)) : nil
     }
 
     /// The engine config of a start: the subscription and local rules (`withRouting` already applied by
@@ -1276,10 +1280,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return (session, alone)
     }
 
-    /// A control request from the app with the mesh key material added: `mesh_save_network` carries the network's
-    /// configuration without `node.private_key` and `node.instance_id`, which only the extension holds; a
-    /// `mesh_remove_network` also deletes the network's key. Other requests, and a request whose key cannot be made,
-    /// pass through unchanged (the engine then refuses the network without a key).
+    /// 扩展补齐组网身份信息，移除网络时同步清理。
     private func withMeshKeys(_ request: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
               let command = object["cmd"] as? String
@@ -1290,6 +1291,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             MeshKeyStore.removeKey(name)
             return request
         }
+        #if os(macOS)
+        if command == "mesh_save_network" { session?.meshIngress.protectSave(request) }
+        #endif
         guard command == "mesh_save_network", MeshSupport.enabled,
               var config = object["config"] as? [String: Any],
               let name = (config["network"] as? [String: Any])?["name"] as? String,
@@ -1303,17 +1307,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         node["instance_id"] = instanceID
         config["node"] = node
         object["config"] = config
-        // The engine can borrow an unescaped key directly from its JSON input.
         return (try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes])) ?? request
     }
 
-    /// The joined mesh networks the profile names (`TunnelProfileKeys.meshNetworks`) as `routing.outbounds` entries,
-    /// each with its secret from the start secrets or the shared Keychain. A network without a readable secret is
-    /// left out, and the diagnostics say how many.
+    /// 仅加载可取得凭据的已加入网络。
     private func readMeshOutbounds(_ value: Data?, saved savedValue: Data?) -> [String: [String: JSONValue]] {
         if MeshSupport.enabled {
-            // The app cannot reach the extension's key store: keys of networks it removed since are deleted here. A profile
-            // without the list (an older app) prunes nothing.
+            // 旧配置没有网络列表时不清理。
             if let saved = MeshNetworkLibrary.savedNames(fromProfileValue: savedValue) {
                 MeshKeyStore.prune(keeping: saved)
             }
@@ -1353,9 +1353,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return outbounds
     }
 
-    /// Creates the runtime for `config` with the joined mesh networks (`EmbeddedRuntimeConfig.withMesh`), or without
-    /// them when the engine refuses them: mesh is an extra, as HTTPS decryption is. The running config the caller
-    /// keeps is `config` alone, since the app changes mesh networks in the engine directly.
+    /// 引擎拒绝组网配置时，保留代理会话。
     private func makeMeshedSession(
         _ config: EmbeddedRuntimeConfig,
         mitmPlugins: [String],
@@ -1363,13 +1361,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         resourceAssets: [String: String]
     ) throws -> EmbeddedRuntimeSession {
         let meshed = config.withMesh(meshOutbounds)
-        // Each attempt starts clear: a later start that takes the networks is not shown as refused.
         meshOutcome.rejectedCode = nil
         if meshed != config {
             do {
                 let session = try makeRuntimeSession(
                     meshed, mitmPlugins: mitmPlugins, mitmScripts: mitmScripts, resourceAssets: resourceAssets
                 )
+                #if os(macOS)
+                meshOutbounds.values.forEach(session.meshIngress.protect)
+                #endif
                 events.record("mesh on, \(meshOutbounds.count) networks")
                 return session
             } catch let failure as EmbeddedRuntimeSession.Failure {
@@ -1384,10 +1384,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         )
     }
 
-    /// Creates the runtime, decrypting HTTPS for the enabled plugins when the device root is in the Keychain and
-    /// running the scripts the user allowed. HTTPS decryption is an extra: when the scripts are refused the tunnel
-    /// retries without them, when the root is missing or the runtime refuses the plugins it starts without
-    /// decryption, and the reason goes to the diagnostics.
+    /// 解密配置不可用时仍启动隧道，原因写入诊断。
     private func makeRuntimeSession(
         _ config: EmbeddedRuntimeConfig,
         mitmPlugins: [String],

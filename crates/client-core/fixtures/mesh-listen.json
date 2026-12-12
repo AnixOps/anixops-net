@@ -1,0 +1,58 @@
+[
+  {
+    "enabled": true,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "legacy", "name": "Example Mesh"}},
+    "expected": {"network": {"kind": "legacy", "name": "Example Mesh"}, "node": {"relay": false, "listen": [{"transport": "tcp", "port": 11010}, {"transport": "udp", "port": 11010}]}}
+  },
+  {
+    "enabled": true,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "managed"}, "node": {"role": "full"}},
+    "expected": {"network": {"kind": "managed"}, "node": {"role": "full", "relay": false, "listen": [{"transport": "tcp", "port": 11010}, {"transport": "udp", "port": 11010}]}}
+  },
+  {
+    "enabled": true,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "legacy"}, "node": {"role": "access", "address": "192.0.2.5/24"}},
+    "expected": {"network": {"kind": "legacy"}, "node": {"address": "192.0.2.5/24", "relay": false, "listen": [{"transport": "tcp", "port": 11010}, {"transport": "udp", "port": 11010}]}}
+  },
+  {
+    "enabled": false,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "legacy"}, "node": {"role": "access", "address": "192.0.2.5/24"}},
+    "expected": {"network": {"kind": "legacy"}, "node": {"role": "access", "address": "192.0.2.5/24"}}
+  },
+  {
+    "enabled": true,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "legacy"}, "node": {"role": "access", "listen": []}},
+    "expected": {"network": {"kind": "legacy"}, "node": {"role": "access", "listen": []}}
+  },
+  {
+    "enabled": true,
+    "taken": [],
+    "busy": [],
+    "input": {"network": {"kind": "managed"}, "node": {"role": "full", "relay": true, "listen": []}},
+    "expected": {"network": {"kind": "managed"}, "node": {"role": "full", "relay": true, "listen": []}}
+  },
+  {
+    "enabled": true,
+    "taken": [12000],
+    "busy": [12000],
+    "input": {"network": {"kind": "legacy"}, "node": {"relay": false, "listen": [{"transport": "tcp", "port": 12000}]}},
+    "expected": {"network": {"kind": "legacy"}, "node": {"relay": false, "listen": [{"transport": "tcp", "port": 12000}]}}
+  },
+  {
+    "enabled": true,
+    "taken": [11010, 11012],
+    "busy": [11011],
+    "input": {"network": {"kind": "legacy"}, "node": {}},
+    "expected": {"network": {"kind": "legacy"}, "node": {"relay": false, "listen": [{"transport": "tcp", "port": 11013}, {"transport": "udp", "port": 11013}]}}
+  }
+]
