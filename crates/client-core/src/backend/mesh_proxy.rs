@@ -851,8 +851,12 @@ mod tests {
     pub(super) fn ready_reply() -> Value {
         let mut answer = reply("ready");
         answer["capabilities"]["mesh"] = json!(true);
-        answer["capabilities"]["mesh_commands"] =
-            json!(["mesh_status", "mesh_leave", "mesh_save_network", "mesh_join"]);
+        answer["capabilities"]["mesh_commands"] = json!([
+            "mesh_status",
+            "mesh_leave",
+            "mesh_save_network",
+            "mesh_join"
+        ]);
         answer
     }
 

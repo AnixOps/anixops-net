@@ -537,7 +537,10 @@ fn contradictory_proxy_leave_cannot_clear_saved_membership() {
             })
             .unwrap();
         assert_eq!(reply["ok"], departed);
-        assert_eq!(mesh::load(backend.store.dir()).unwrap()[0].joined, !departed);
+        assert_eq!(
+            mesh::load(backend.store.dir()).unwrap()[0].joined,
+            !departed
+        );
         assert_eq!(backend.mesh_join_cleanup_pending("orchard"), !departed);
         assert!(backend.mesh_join_cleanup_pending("grove"));
     }
