@@ -416,7 +416,16 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
 
     let names = head("mesh-paths-custom-head");
     let sortable = |title: &str, id: &'static str, name: &str, right: bool| {
-        head_label(words, sorting, PathTable::Custom, title, id, name, None, right)
+        head_label(
+            words,
+            sorting,
+            PathTable::Custom,
+            title,
+            id,
+            name,
+            None,
+            right,
+        )
     };
     // Both sort keys for the two-line text block sit together at its leading edge.
     names.append(&sortable(
