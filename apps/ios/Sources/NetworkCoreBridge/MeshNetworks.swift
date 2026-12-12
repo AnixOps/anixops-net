@@ -415,15 +415,6 @@ public enum MeshNetworkLibrary {
         store(networks, defaults)
     }
 
-    /// A named Join can authorize a connection only while that network is still saved as joined.
-    /// An unnamed request follows the saved state and keeps the explicit-connect requirement.
-    public static func beginTunnelConnection(joining name: String?, in defaults: UserDefaults = .standard) -> Bool {
-        guard load(defaults).contains(where: { $0.joined && (name == nil || $0.name == name) }) else {
-            return false
-        }
-        return VPNConfigurationRemoval.beginConnect(automatic: name == nil, in: defaults)
-    }
-
     public static func secret(_ name: String) -> String? {
         try? NodeSecretStore.value(account: secretAccount(name))
     }

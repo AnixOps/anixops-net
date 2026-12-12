@@ -113,16 +113,6 @@ final class VPNConfigurationRemovalTests: XCTestCase {
         }
     }
 
-    func testExistingBooleanGateRequiresAnExplicitConnect() async throws {
-        let name = "VPNConfigurationRemovalTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        defaults.set(true, forKey: "settings.vpnConfigurationRequiresConnect")
-        XCTAssertFalse(VPNConfigurationRemoval.beginConnect(automatic: true, in: defaults))
-        XCTAssertTrue(VPNConfigurationRemoval.beginConnect(automatic: false, in: defaults))
-        XCTAssertFalse(VPNConfigurationRemoval.requiresExplicitConnect(in: defaults))
-    }
-
     private func withSeparateConnectGates(
         _ body: (VPNConfigurationRemoval.ConnectGate, VPNConfigurationRemoval.ConnectGate) throws -> Void
     ) throws {

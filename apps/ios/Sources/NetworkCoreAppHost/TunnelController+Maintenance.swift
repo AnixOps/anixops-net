@@ -1,8 +1,40 @@
 import Foundation
 import NetworkCoreBridge
+import NetworkCoreMeshC
 import NetworkExtension
 
 extension TunnelController {
+    enum MeshConnectionDecision {
+        case automatic
+        case explicit
+    }
+
+    /// Pass the saved names to the shared decision, keeping the C strings alive for the duration of the call.
+    static func meshConnectionDecision(joining name: String?) -> MeshConnectionDecision? {
+        guard name?.utf8.contains(0) != true else { return nil }
+        var strings: [CChar] = []
+        var offsets: [Int] = []
+        for network in MeshNetworkLibrary.load() where network.joined {
+            guard !network.name.utf8.contains(0) else { return nil }
+            offsets.append(strings.count)
+            strings.append(contentsOf: network.name.utf8CString)
+        }
+        let decision = strings.withUnsafeBufferPointer { strings in
+            let pointers = offsets.map { strings.baseAddress?.advanced(by: $0) }
+            return pointers.withUnsafeBufferPointer { joined in
+                if let name {
+                    return name.withCString { anixops_mesh_connection($0, joined.baseAddress, joined.count) }
+                }
+                return anixops_mesh_connection(nil, joined.baseAddress, joined.count)
+            }
+        }
+        switch decision {
+        case 1: return .automatic
+        case 2: return .explicit
+        default: return nil
+        }
+    }
+
     /// This API returns all configurations created by the calling app, including older and duplicate entries.
     static func removeSavedVPNConfigurations() async throws -> [NETunnelProviderManager] {
         try await VPNConfigurationRemoval.removeAll(

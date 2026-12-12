@@ -105,7 +105,7 @@ public enum VPNConfigurationRemoval {
         }
 
         func requiresExplicitConnect() -> Bool {
-            guard let removal = currentRemoval else { return defaults.bool(forKey: Self.defaultsKey) }
+            guard let removal = currentRemoval else { return false }
             guard read(receiptAccount(for: removal)) == removal else { return true }
             clear(removal)
             return false

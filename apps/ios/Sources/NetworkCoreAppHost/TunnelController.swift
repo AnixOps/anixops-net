@@ -479,7 +479,7 @@ final class TunnelController {
         }
         if runsDirectProfile {
             _ = await saveDirectProfile()
-        } else if subscriptions.activeID != nil, let groups = Self.withSelectedNode(subscriptions),
+        } else if subscriptions.activeID != nil, let groups = subscriptions.withSelectedNode(),
                   await saveActiveProfile(groups) {
             store(groups)
         }
@@ -577,7 +577,7 @@ final class TunnelController {
                     return
                 }
                 saved = await saveDirectProfile()
-            } else if runsDirectProfile, let groups = Self.withSelectedNode(subscriptions) {
+            } else if runsDirectProfile, let groups = subscriptions.withSelectedNode() {
                 saved = await saveActiveProfile(groups)
                 if saved {
                     store(groups)
@@ -2338,14 +2338,20 @@ final class TunnelController {
     func meshJoinedChanged(joining request: (name: String, removalToken: UUID?)? = nil) async {
         await writing {
             guard let vpnRemovalToken, request == nil || request?.removalToken == vpnRemovalToken else { return }
-            if meshJoined {
-                guard vpnConnection == .disconnected || vpnConnection == .invalid,
-                      MeshNetworkLibrary.beginTunnelConnection(joining: request?.name) else {
+            if vpnConnection == .disconnected || vpnConnection == .invalid {
+                guard MeshSupport.available, let decision = Self.meshConnectionDecision(joining: request?.name) else {
                     return
                 }
+                guard manager != nil || subscriptionsRead else {
+                    message = Self.subscriptionsUnreadText
+                    return
+                }
+                guard VPNConfigurationRemoval.beginConnect(automatic: decision == .automatic) else { return }
                 if manager == nil {
-                    // Nothing saved yet: the node-less profile carries the mesh, as debug mode's direct exit does.
-                    guard await saveDirectProfile() else {
+                    if let groups = subscriptions.withSelectedNode(unlessDirectExit: usesDirectExit) {
+                        guard await saveActiveProfile(groups) else { return }
+                        store(groups)
+                    } else if !(await saveDirectProfile()) {
                         return
                     }
                 }
@@ -2353,7 +2359,7 @@ final class TunnelController {
                     return
                 }
                 await start()
-            } else if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
+            } else if meshOnly, !meshJoined {
                 // As the user's disconnect: On Demand would start it again.
                 await disconnectNow()
             }
@@ -2484,7 +2490,7 @@ final class TunnelController {
                 if await saveDirectProfile() {
                     await start()
                 }
-            } else if let groups = Self.withSelectedNode(subscriptions) {
+            } else if let groups = subscriptions.withSelectedNode() {
                 // Nodes are imported but no VPN profile is saved yet (or it was removed in Settings): save the
                 // profile for the selected node, then connect.
                 await saveProfileAndStart(groups)
@@ -2634,26 +2640,6 @@ final class TunnelController {
             return
         }
         await start()
-    }
-
-    /// The groups with an active group that has a selected node: the active group's selection, else the first
-    /// group that has one, else the first node of the first non-empty group. Nil when there is no node at all.
-    static func withSelectedNode(_ subscriptions: SubscriptionGroups) -> SubscriptionGroups? {
-        var groups = subscriptions
-        if groups.active?.library.selected != nil {
-            return groups
-        }
-        if let group = groups.groups.first(where: { $0.library.selected != nil }) {
-            groups.activeID = group.id
-            return groups
-        }
-        guard var group = groups.groups.first(where: { !$0.library.nodes.isEmpty }) else {
-            return nil
-        }
-        group.library.selectedID = NodeLibrary.defaultNode(in: group.library.nodes)?.id
-        groups.upsert(group)
-        groups.activeID = group.id
-        return groups
     }
 
     /// Starts the saved tunnel; runs in `profileWrites`.
