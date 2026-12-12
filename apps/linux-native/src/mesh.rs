@@ -813,7 +813,12 @@ pub fn shown(
             action: None,
         });
     }
-    if offline {
+    // A paused local proxy run has its own notice; the generic offline one would repeat it.
+    let paused = answers
+        .notices
+        .iter()
+        .any(|notice| notice.id == "mesh.notice.paused_local_proxy");
+    if offline && !paused {
         // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass
         // for progress.
         notices.insert(
@@ -1287,3 +1292,41 @@ pub(crate) fn list(value: &Value, name: &str) -> Vec<Value> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod paused_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_paused_local_proxy_shows_its_own_notice_and_not_the_offline_one() {
+        let answers = Answers {
+            status: Status::read(&demo::status(Language::English, Some("offline"))),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: vec![Notice {
+                id: "mesh.notice.paused_local_proxy".into(),
+                key: "failure:paused_local_proxy".into(),
+                values: Vec::new(),
+                action: None,
+                notify: false,
+            }],
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
+        };
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            false,
+            Some(&answers),
+            false,
+            &Query::default(),
+            None,
+        );
+        assert_eq!(page.notices.len(), 1);
+        assert_eq!(page.notices[0].key, "failure:paused_local_proxy");
+        assert!(!page.members.unwrap().loading);
+    }
+}
