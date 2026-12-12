@@ -795,7 +795,9 @@ pub fn network(
         "mesh.add.listen"
     });
     listen.set_title(&markup(&port_label));
-    listen.update_property(&[gtk::accessible::Property::Label(port_label.as_str())]);
+    listen
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(port_label.as_str())]);
     listen.set_input_purpose(gtk::InputPurpose::Digits);
     address_group.add(&listen);
 
