@@ -795,7 +795,9 @@ pub fn network(
         "mesh.add.listen"
     });
     listen.set_title(&markup(&port_label));
-    listen.update_property(&[gtk::accessible::Property::Label(port_label.as_str())]);
+    listen
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(port_label.as_str())]);
     listen.set_input_purpose(gtk::InputPurpose::Digits);
     address_group.add(&listen);
 
@@ -834,8 +836,8 @@ pub fn network(
         listen.set_visible(show_listen);
         standard.set_active(saved.standard == Some(true));
         secure.set_active(saved.standard == Some(false));
+        crate::optical::centre_preference_rows(&[&identity, &address_group, &security]);
     }
-
     let form = {
         let (name, secret, address, listen, peers, secure, standard) = (
             name.clone(),
