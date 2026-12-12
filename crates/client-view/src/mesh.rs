@@ -1287,9 +1287,8 @@ pub fn notices(status: &Value) -> Value {
             }));
         };
     // `network.failure` stands on its own (mesh-status.md): a network that runs carries
-    // `unreachable_peers` or `peer_not_native` with its state unchanged, and a paused managed
-    // network `native_keys_pending` while `not_joined`. A failed network without a code is
-    // `other`.
+    // `unreachable_peers` or `peer_not_native` with its state unchanged, a paused managed network `native_keys_pending`
+    // while `not_joined`; the client's own `paused_local_proxy` (local proxy runs, no mesh). No code on `failed`: `other`.
     let failure = network
         .get("failure")
         .filter(|failure| !failure.is_null())
@@ -1339,6 +1338,7 @@ pub fn notices(status: &Value) -> Value {
             // Paused until the panel lists this device's key; `detail` (`empty`, `self_missing`)
             // is for the log, not the page.
             "native_keys_pending" => ("mesh.notice.native_keys_pending", None),
+            "paused_local_proxy" => ("mesh.notice.paused_local_proxy", None),
             _ => ("mesh.notice.join_failed", None),
         };
         // A refused peer is named by its node ID, with the member name where the snapshot lists that

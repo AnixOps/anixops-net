@@ -23,7 +23,7 @@ pub const HELPER_FLAG: &str = "--tun-helper";
 pub const POLKIT_ACTION: &str = "io.anixops.net.tun";
 
 /// The device name pattern; the kernel picks the first free number.
-const DEVICE_PATTERN: &str = "anxtun%d";
+pub(super) const DEVICE_PATTERN: &str = "anxtun%d";
 /// The interface addresses, as Android's VPN (`TunnelInterface::proxy`): the userspace stack answers on any
 /// address, and DNS to 198.18.0.2 is answered by the engine.
 const ADDRESS_V4: &str = "198.18.0.1/24";
@@ -40,6 +40,20 @@ const MAX_MTU: u32 = 9000;
 
 /// Set while this module's socket protector is installed.
 static PROTECTING: AtomicBool = AtomicBool::new(false);
+
+/// Why the inbound guard of the device is not in place (`mesh_device::install_tun_guard`), while the device is open.
+static GUARD_TRIED: AtomicBool = AtomicBool::new(false);
+static GUARD_FAILURE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Why the proxy's TUN device has no inbound guard, `None` when it has one or no device is open. Joined networks
+/// are carried by this device in TUN mode, so a missing guard leaves their members able to reach the machine's
+/// other services (`inbound_unprotected`, as for the mesh alone's device).
+pub fn guard_failure() -> Option<String> {
+    GUARD_FAILURE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
 
 /// Set while the device's DNS routing to the engine (Fake-IP) took effect; see [`fake_ip_in_effect`].
 static DNS_ROUTED: AtomicBool = AtomicBool::new(false);
@@ -75,8 +89,21 @@ pub fn open(mtu: u32, route_dns: bool) -> Result<(RawFd, Option<String>), String
     // failure while configuring drops it, and the device with it.
     // SAFETY: plain getter.
     if unsafe { libc::geteuid() } == 0 {
-        let (device, name) = create_device()?;
-        configure(&name, mtu)?;
+        // The guard first, as for the mesh alone: it matches the device by name, so from the moment the device is up
+        // nothing the engine writes into it (a mesh member's traffic included) reaches the machine unguarded. A
+        // guard that cannot be set does not stop the proxy: the failure is shown (`guard_failure`) and logged.
+        let guard = put_guard();
+        let (device, name) = match create_device() {
+            Ok(made) => made,
+            Err(error) => {
+                drop_guard();
+                return Err(error);
+            }
+        };
+        if let Err(error) = configure(&name, mtu) {
+            drop_guard();
+            return Err(error);
+        }
         let warning = if route_dns {
             route_dns_to_engine(&name).err()
         } else {
@@ -84,6 +111,10 @@ pub fn open(mtu: u32, route_dns: bool) -> Result<(RawFd, Option<String>), String
         };
         DNS_ROUTED.store(route_dns && warning.is_none(), Ordering::Release);
         protect_sockets(physical);
+        let warning = match (warning, guard) {
+            (Some(dns), Some(guard)) => Some(format!("{dns}; {guard}")),
+            (dns, guard) => dns.or(guard),
+        };
         return Ok((device.into_raw_fd(), warning));
     }
     let program = helper_program()?;
@@ -126,8 +157,25 @@ pub fn open(mtu: u32, route_dns: bool) -> Result<(RawFd, Option<String>), String
 /// Removes the socket protector [`open`] installed; the descriptor itself is closed by the engine.
 pub fn release() {
     DNS_ROUTED.store(false, Ordering::Release);
+    drop_guard();
     if PROTECTING.swap(false, Ordering::AcqRel) {
         set_socket_protector(None);
+    }
+}
+
+/// Puts the inbound guard of the proxy's TUN devices in place; the error text when that failed.
+fn put_guard() -> Option<String> {
+    GUARD_TRIED.store(true, Ordering::Release);
+    let failure = super::mesh_device::install_tun_guard().err();
+    *GUARD_FAILURE.lock().unwrap_or_else(|e| e.into_inner()) = failure.clone();
+    failure
+}
+
+/// Takes the guard away (the device is closed or never came up). Nothing to remove is not an error.
+fn drop_guard() {
+    *GUARD_FAILURE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if GUARD_TRIED.swap(false, Ordering::AcqRel) {
+        let _ = super::mesh_device::remove_tun_guard();
     }
 }
 
