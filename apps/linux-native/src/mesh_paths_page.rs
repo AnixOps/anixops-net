@@ -14,8 +14,8 @@ use gtk::{glib, pango};
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_own_page::TOOL;
 use crate::mesh_page::{
-    cell, dot, fill_menu, frame_tailed, frame_with, latency_cell, line, menu_button, paint, quiet,
-    spacer, Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
+    cell, dot, fill_menu, frame_tailed, frame_with, latency_cell, line, menu_button, quiet, spacer,
+    Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
 };
 
 /// How one of the two tables is sorted: the column (one of [`LINK_SORTS`] or [`CUSTOM_SORTS`]) and whether the

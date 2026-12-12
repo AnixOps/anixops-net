@@ -487,7 +487,12 @@ public sealed partial class MeshPage
             VerticalAlignment = VerticalAlignment.Center,
             StretchDirection = StretchDirection.DownOnly,
         };
-        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        // Tight text bounds leave descenders and taller glyphs outside their layout frames.
+        var text = new StackPanel
+        {
+            Spacing = (double)Application.Current.Resources["BrandSpacingXs"],
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         text.Children.Add(PathTitle(fittedTarget, CustomPathState(path)));
         text.Children.Add(detail);
         line.Children.Add(text);
