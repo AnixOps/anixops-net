@@ -12,7 +12,7 @@
 #     `ANIXOPS_MESH04_PREVIEW`, `MESH_PREVIEW`, `MESH04_PREVIEW`) or the retired 1.3 one (`MESH05_PREVIEW`), or one is set in the
 #     environment that runs this;
 #   - an engine start path loses its gate call, or `allow_mesh` is written as a literal `true` (below).
-# Usage: mesh-release-gate.sh   (from the repository root)
+# Usage: mesh-release-gate.sh [--self-test]   (from the repository root)
 set -euo pipefail
 
 # The names are split so that this file does not match its own search.
@@ -22,48 +22,78 @@ if [ -n "${ANIXOPS_MESH_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH04_PREVIEW:-}" ] ||
     exit 1
 fi
 
-# Everything that configures a release build: the workflows other than ci.yml, the composite actions, the scripts
-# the workflows run, cargo's configuration and every build script, the Apple project
-# and package, and the Android build scripts.
-# Read without `mapfile` and associative arrays, which the macOS runners' bash 3.2 lacks.
-files=()
-while IFS= read -r file; do
-    files+=("${file}")
-done < <(
-    {
-        find .github/workflows -name '*.yml' ! -name ci.yml
-        find .github/actions -type f
-        find .github/scripts -type f ! -name mesh-release-gate.sh
-        find .cargo -type f
-        find . -name build.rs -not -path './target/*' -not -path '*/node_modules/*' -not -path './.git/*'
-        echo apps/ios/project.yml
-        echo apps/ios/Package.swift
-        find apps/android-native -name '*.gradle.kts' -not -path '*/build/*'
-        find apps/android-native -name 'gradle.properties' -not -path '*/build/*'
-    } 2> /dev/null | sort -u
+# No source writes the engine's gate open by itself: `allow_mesh` is only ever the release gate's value. Tests may spell
+# it (Rust: every `#[cfg(test)]` item is skipped through its closing brace, see `lex`; Swift, Kotlin and TypeScript:
+# the folders named test, tests, Tests and androidTest). A line of code (comments stripped) that names the field or one
+# of its helpers (`allow_mesh`, `allowMesh`, `AllowMesh`) and the word `true` is refused, which covers `allow_mesh: true`,
+# `allowMesh = true`, `withAllowMesh(true)`, `withAllowMesh(dict, open: true)`, `set_allow_mesh(x, true)`,
+# `allow_mesh_text(x, true)`, `Value::Bool(true)` on the insert line, `["allow_mesh"] = true` and an escaped
+# `\"allow_mesh\":true`. The helpers that take a value are also refused when called with it spelled `true` on a line of
+# their own (`prepared_start`, `start_gated`, `through_proxy_gated`, `runs_mesh`, `joined_into`). That only sees the literal
+# written on one line; a value passed in a variable, `!false`, a constant, a macro, a multi-line `insert` or a renamed
+# serde field gets past it. So the writers are also counted below: a new call to one of them in non-test code, which is
+# how a new start path would get the gate open, changes a count and fails until this script is updated with it.
+forbidden='[aA]llow_?[mM]esh.*(^|[^[:alnum:]_])true([^[:alnum:]_]|$)'
+helpers='(prepared_start|start_gated|through_proxy_gated|runs_mesh|joined_into|settingAllowMesh|available)\(([^)]*[^[:alnum:]_])?true([^[:alnum:]_]|$)'
+# The writers and how many calls of each the non-test code has, in every file together (a call is the name followed by
+# `(`, its own `fn`/`func` line not counted): exactly, not at least.
+writers=(
+    "allow_mesh_text|3"
+    "set_allow_mesh|4"
+    "prepared_start|2"
+    "start_envelope|1"
+    "start_gated|1"
+    "through_proxy_gated|1"
+    "joined_into|1"
+    "runs_mesh|1"
+    "check_envelope|5"
+    "with_allow_mesh|0"
+    "with_allow_mesh_text|1"
+    "withAllowMesh|2"
+    "settingAllowMesh|2"
 )
-found=0
-for file in "${files[@]}"; do
-    [ -f "${file}" ] || continue
-    for flag in "${flags[@]}"; do
-        # Comments (`#`, `//`) may name the gate; settings may not.
-        if grep -n "${flag}" "${file}" | grep -Ev '^[0-9]+:[[:space:]]*(#|//)'; then
-            echo "::error file=${file}::${file} opens the 组网 release gate (${flag}); only ci.yml test steps may."
-            found=1
-        fi
-    done
-done
 
 # Source as code, one lexer for every scan below: comments are removed (whole-line `//`, `///`, `//!`, `/* */` blocks and
 # spans, a trailing `//`), and a `//` or `/*` inside a "..." string literal (`"http://x"`) stays: strings are read
 # (escapes included, one line at a time), as are the char literals `'"'`, `'{'`, `'\"'`; in TypeScript a '...' string too.
-# A line that held only a comment is dropped. With `skip-tests` a Rust file is read without its test code: a
+# A line that held only a comment is dropped. In the writer scan a Rust file is read without its test code: a
 # `#[cfg(test)]` item (a `mod`, a `use`, an `fn`, an `impl`) is skipped through its own closing brace (or its `;`),
 # braces counted outside strings and comments, and the production code after it is read again; a `#![cfg(test)]` file
 # is skipped whole.
 lex() {
-    local file="$1" skip="${2:-}"
-    awk -v skiptests="${skip}" -v single="$([[ "${file}" == *.ts ]] && echo 1 || echo 0)" '
+    local mode="$1"
+    shift
+    if [ "$#" -eq 0 ]; then
+        echo "::error::no sources for mesh gate"
+        return 1
+    fi
+    # Pass the expression verbatim: awk -v would interpret the escape before the literal opening parenthesis.
+    MESH_LITERAL_RULE="${forbidden}|${helpers}" awk -v mode="${mode}" -v writers="${writers[*]}" '
+        BEGIN {
+            literal = ENVIRON["MESH_LITERAL_RULE"]
+            count = split(writers, rules, " ")
+            for (w = 1; w <= count; w++) {
+                split(rules[w], parts, /[|]/)
+                names[w] = parts[1]
+                expected[w] = parts[2]
+                call[w] = "(^|[^[:alnum:]_])" names[w] "[[:space:]]*[(]"
+                declaration[w] = "(fn|func)[[:space:]]+" names[w] "([^[:alnum:]_]|$)"
+            }
+        }
+        # Like grep -c, each writer counts at most once per line, excluding its own declaration.
+        function production(text,   w) {
+            if (text ~ literal) {
+                print "::error file=" FILENAME ",line=" FNR "::hard-coded allow_mesh true; use the release gate value."
+                bad = 1
+            }
+            for (w = 1; w <= count; w++) {
+                if (text ~ call[w] && text !~ declaration[w]) calls[w]++
+            }
+        }
+        FNR == 1 {
+            block = skipall = skipping = pending = depth = opened = semi = 0
+            single = FILENAME ~ /[.]ts$/
+        }
         # Starts or goes on skipping an item: bracket depth over the string-free shape of the line.
         function skip_item(shape,   k, ch) {
             for (k = 1; k <= length(shape); k++) {
@@ -96,7 +126,14 @@ lex() {
                 out = out c; shape = shape c; i++
             }
             if (hadc && out ~ /^[[:space:]]*$/) { next }
-            if (skiptests == "") { print out; next }
+            if (mode == "code") { print out; next }
+            # Check preview switches even in Rust test items. C# participates only in this check.
+            if (out ~ /ANIXOPS_MESH[0-9]*_PREVIEW|(^|[^[:alnum:]_])MESH[0-9]*_PREVIEW|[Mm]esh0?5(Enabled|_ENABLED)|V05_ENABLED|v05Enabled/) {
+                print "::error file=" FILENAME ",line=" FNR "::source reads a 组网 preview switch or a 1.3 gate."
+                bad = 1
+            }
+            if (FILENAME ~ /[.]cs$/) next
+            if (FILENAME !~ /[.]rs$/) { production(out); next }
             if (skipall) { next }
             if (skipping) { skip_item(shape); next }
             if (out ~ /^[[:space:]]*#!\[cfg\(test\)\]/) { skipall = 1; next }
@@ -111,20 +148,99 @@ lex() {
                 skip_item(shape)
                 next
             }
-            print out
+            production(out)
         }
-    ' "${file}"
+        END {
+            if (mode == "scan") {
+                for (w = 1; w <= count; w++) {
+                    if ((calls[w] + 0) != expected[w]) {
+                        print "::error::" names[w] "( call count in non-test code is " (calls[w] + 0) ", expected exactly " expected[w] ". Review the start paths and writer list in mesh-release-gate.sh."
+                        bad = 1
+                    }
+                }
+                if (bad) exit 1
+            }
+        }
+    ' "$@"
 }
+
+# Exercise the same awk on Linux and macOS. A file must not inherit a comment, a Rust test item
+# or the TypeScript string mode from its predecessor. Failed probes must fail for the expected reason.
+if [[ "${1:-}" == --self-test ]]; then
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "${tmp}"' EXIT
+    writers=("set_allow_mesh|1" "runs_mesh|0")
+    printf '%s\n' '#![cfg(test)]' 'runs_mesh(true);' '/*' > "${tmp}/file.rs"
+    printf '%s\n' 'fn set_allow_mesh() {}' 'set_allow_mesh(x, open); set_allow_mesh(y, open);' \
+        '#[cfg(test)]' 'fn t() { runs_mesh(true); }' > "${tmp}/next.rs"
+    printf '%s\n' "let s = '//'; // runs_mesh(true)" > "${tmp}/app.ts"
+    printf '%s\n' 'allowMesh = true;' > "${tmp}/app.cs"
+    lex scan "${tmp}/file.rs" "${tmp}/next.rs" "${tmp}/app.ts" "${tmp}/app.cs"
+
+    writers=("runs_mesh|0")
+    reject() {
+        local reason="$1" output
+        shift
+        if output="$(lex scan "$@" 2>&1)" || [[ "${output}" != *"${reason}"* ]]; then
+            echo "::error::expected ${reason}, got ${output}"
+            exit 1
+        fi
+    }
+    reject 'no sources'
+    printf '%s\n' '#[cfg(test)]' 'fn t() { runs_mesh(true); }' 'runs_mesh(open);' > "${tmp}/writer.rs"
+    reject 'count in non-test code is 1' "${tmp}/writer.rs"
+    printf '%s\n' "let s = '//'; runs_mesh(open);" > "${tmp}/writer.ts"
+    reject 'count in non-test code is 1' "${tmp}/writer.ts"
+    printf '%s\n' 'allowMesh = true;' > "${tmp}/app.swift"
+    reject 'hard-coded' "${tmp}/file.rs" "${tmp}/app.swift"
+    printf '%s\n' 'start_gated(x, true);' > "${tmp}/app.kt"
+    reject 'hard-coded' "${tmp}/app.kt"
+    printf '%s\n' '#![cfg(test)]' 'v05Enabled' > "${tmp}/test.rs"
+    reject 'preview switch' "${tmp}/test.rs"
+    printf '%s\n' 'v05Enabled' > "${tmp}/app.cs"
+    reject 'preview switch' "${tmp}/app.cs"
+    exit 0
+fi
+
+# Everything that configures a release build: the workflows other than ci.yml, the composite actions, the scripts
+# the workflows run, cargo's configuration and every build script, the Apple project
+# and package, and the Android build scripts.
+# Read without `mapfile` and associative arrays, which the macOS runners' bash 3.2 lacks.
+files=()
+while IFS= read -r file; do
+    files+=("${file}")
+done < <(
+    {
+        find .github/workflows -name '*.yml' ! -name ci.yml
+        find .github/actions -type f
+        find .github/scripts -type f ! -name mesh-release-gate.sh
+        find .cargo -type f
+        find . -name build.rs -not -path './target/*' -not -path '*/node_modules/*' -not -path './.git/*'
+        echo apps/ios/project.yml
+        echo apps/ios/Package.swift
+        find apps/android-native -name '*.gradle.kts' -not -path '*/build/*'
+        find apps/android-native -name 'gradle.properties' -not -path '*/build/*'
+    } 2> /dev/null | sort -u
+)
+found=0
+for file in "${files[@]}"; do
+    [ -f "${file}" ] || continue
+    # Comments (`#`, `//`) may name the gate; settings may not. Search all three literals at once.
+    if grep -nF -e "${flags[0]}" -e "${flags[1]}" -e "${flags[2]}" "${file}" | grep -Ev '^[0-9]+:[[:space:]]*(#|//)'; then
+        echo "::error file=${file}::${file} opens the 组网 release gate; only ci.yml test steps may."
+        found=1
+    fi
+done
 
 # `lex` without test skipping; with a function name, only that function's body: from its `fn`/`func` line to the next
 # declaration at the same or a shallower indent.
 code_of() {
     local file="$1" function="${2:-}"
     if [ -z "${function}" ]; then
-        lex "${file}"
+        lex code "${file}"
         return
     fi
-    lex "${file}" | awk -v name="${function}" '
+    lex code "${file}" | awk -v name="${function}" '
         {
             line = $0
             if (!inside && match(line, "(fn|func) " name "[(<]")) {
@@ -162,17 +278,6 @@ for entry in "${required[@]}"; do
         found=1
     fi
 done
-# No build variable or compilation condition may switch a gate (or a 1.3 one) in source; `option_env!`/`#if` on the
-# preview names is how the closed default used to be opened.
-while IFS= read -r file; do
-    case "${file}" in
-        */Tests/* | */test/* | */tests/* | */androidTest/* | */node_modules/*) continue ;;
-    esac
-    if lex "${file}" | grep -En "ANIXOPS_MESH[0-9]*_PREVIEW|(^|[^[:alnum:]_])MESH[0-9]*_PREVIEW|[Mm]esh0?5(Enabled|_ENABLED)|V05_ENABLED|v05Enabled"; then
-        echo "::error file=${file}::${file} reads a 组网 preview switch or a 1.3 gate; 1.1/1.2 are constants and 1.3 is not compile-gated (runtime capabilities.mesh_commands decides)."
-        found=1
-    fi
-done < <(find crates apps -type f \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' -o -name '*.cs' \) -not -path '*/target/*' -not -path '*/node_modules/*')
 
 # The gate that refuses a profile with a mesh outbound while it is closed must still be called by every start path:
 # a deleted call leaves the flags closed and the engine (mesh compiled in) starting it. And every envelope handed to an
@@ -221,66 +326,18 @@ for check in "${checks[@]}"; do
     fi
 done
 
-# No source writes the engine's gate open by itself: `allow_mesh` is only ever the release gate's value. Tests may spell
-# it (Rust: every `#[cfg(test)]` item is skipped through its closing brace, see `lex`; Swift, Kotlin and TypeScript:
-# the folders named test, tests, Tests and androidTest). A line of code (comments stripped) that names the field or one
-# of its helpers (`allow_mesh`, `allowMesh`, `AllowMesh`) and the word `true` is refused, which covers `allow_mesh: true`,
-# `allowMesh = true`, `withAllowMesh(true)`, `withAllowMesh(dict, open: true)`, `set_allow_mesh(x, true)`,
-# `allow_mesh_text(x, true)`, `Value::Bool(true)` on the insert line, `["allow_mesh"] = true` and an escaped
-# `\"allow_mesh\":true`. The helpers that take a value are also refused when called with it spelled `true` on a line of
-# their own (`prepared_start`, `start_gated`, `through_proxy_gated`, `runs_mesh`, `joined_into`). That only sees the literal
-# written on one line; a value passed in a variable, `!false`, a constant, a macro, a multi-line `insert` or a renamed
-# serde field gets past it. So the writers are also counted below: a new call to one of them in non-test code, which is
-# how a new start path would get the gate open, changes a count and fails until this script is updated with it.
-forbidden='[aA]llow_?[mM]esh.*(^|[^[:alnum:]_])true([^[:alnum:]_]|$)'
-helpers='(prepared_start|start_gated|through_proxy_gated|runs_mesh|joined_into|settingAllowMesh|available)\(([^)]*[^[:alnum:]_])?true([^[:alnum:]_]|$)'
-# The writers and how many calls of each the non-test code has, in every file together (a call is the name followed by
-# `(`, its own `fn`/`func` line not counted): exactly, not at least.
-writers=(
-    "allow_mesh_text|3"
-    "set_allow_mesh|4"
-    "prepared_start|2"
-    "start_envelope|1"
-    "start_gated|1"
-    "through_proxy_gated|1"
-    "joined_into|1"
-    "runs_mesh|1"
-    "check_envelope|5"
-    "with_allow_mesh|0"
-    "with_allow_mesh_text|1"
-    "withAllowMesh|2"
-    "settingAllowMesh|2"
-)
-# Calls per writer, by index into `writers`.
-writer_calls=()
-for index in "${!writers[@]}"; do
-    writer_calls[index]=0
-done
-while IFS= read -r file; do
+# Run the same lexer once for all source files. Fail closed on a failed find or an empty list.
+list="$(mktemp)"
+trap 'rm -f "${list}"' EXIT
+find crates apps -type f \
+    \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' -o -name '*.cs' \) \
+    -not -path '*/target/*' -not -path '*/node_modules/*' -print0 > "${list}"
+sources=()
+while IFS= read -r -d '' file; do
     case "${file}" in
         */Tests/* | */test/* | */tests/* | */androidTest/* | */node_modules/*) continue ;;
     esac
-    if [[ "${file}" == *.rs ]]; then
-        text=$(lex "${file}" skip-tests)
-    else
-        text=$(lex "${file}")
-    fi
-    if printf '%s\n' "${text}" | grep -En "${forbidden}|${helpers}"; then
-        echo "::error file=${file}::${file} hard-codes allow_mesh true; it is the release gate's value (mesh::with_allow_mesh, EmbeddedRuntimeConfig.withAllowMesh)."
-        found=1
-    fi
-    for index in "${!writers[@]}"; do
-        name="${writers[index]%%|*}"
-        calls=$(printf '%s\n' "${text}" | grep -E "(^|[^[:alnum:]_])${name}[[:space:]]*\(" | grep -Evc "(fn|func)[[:space:]]+${name}([^[:alnum:]_]|$)" || true)
-        writer_calls[index]=$(( writer_calls[index] + calls ))
-    done
-done < <(find crates apps -type f \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' \) -not -path '*/target/*' -not -path '*/node_modules/*')
-for index in "${!writers[@]}"; do
-    name="${writers[index]%%|*}"
-    expected="${writers[index]##*|}"
-    if [ "${writer_calls[index]}" -ne "${expected}" ]; then
-        echo "::error::${name}( is called ${writer_calls[index]} times in non-test code, expected exactly ${expected}; a new start path or writer of the engine's allow_mesh must be added to the 'writers' list in $(basename "$0") after review (and to the checks above), a removed one taken off it."
-        found=1
-    fi
-done
+    sources+=("${file}")
+done < "${list}"
+lex scan "${sources[@]}" || found=1
 exit "${found}"
