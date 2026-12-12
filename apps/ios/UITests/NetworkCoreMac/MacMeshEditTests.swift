@@ -61,10 +61,12 @@ final class MacMeshEditTests: XCTestCase {
         XCTAssertTrue(save.isEnabled)
 
         sheet.buttons["mesh-sheet-cancel"].click()
-        let keepEditing = app.buttons["继续编辑"]
-        let discard = app.buttons["放弃"]
+        // The same confirmation actions are also exposed outside the main window.
+        let window = app.windows["main"]
+        let keepEditing = window.buttons["继续编辑"]
+        let discard = window.buttons["放弃"]
         XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["放弃更改？"].exists)
+        XCTAssertTrue(window.staticTexts["放弃更改？"].exists)
         keepEditing.click()
         XCTAssertTrue(keepEditing.waitForNonExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, newAddress)
