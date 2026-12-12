@@ -12,18 +12,18 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 
 ## 清单
 
-[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据，按 1.0.4 功能盘点的编号（H1…G5，共 91 项）逐项登记，另加 1.2.0 起要求的 D1–D4（命令行工具、MCP、网关模式、应用内更新，共 95 项）：
+[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据。清单包含 1.0.4 盘点的 91 项（H1…G5）、1.2.0 起要求的 D1–D4（命令行工具、MCP、网关模式、应用内更新）及 1.3.1 的 M1（组网自定义路径排序），共 96 项。
 
 | 字段 | 含义 |
 | --- | --- |
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
-| `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id；iOS／macOS 是 `accessibilityIdentifier`；Android 是 `testTag`，或写成 `desc:<文字>` 时按 contentDescription 找 |
+| `entries[].locator` | 运行时检查中，Windows 使用 UIA `AutomationId`，Linux 使用 `crates/client-strings/catalogue.json` 中的英文无障碍名称对应的文案 id，iOS／macOS 使用 `accessibilityIdentifier`，Android 使用 `testTag` 或 `desc:<文字>` 匹配 contentDescription。静态检查使用包内的字面量。 |
 | `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）和 `exit_ip_card`（启动时把出口 IP 卡片排进首页布局）） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
-| `applicable: false` | 仅桌面：该平台在 1.0.4 就没有此功能，须写原因（目前只有 Windows 专属的 E11、S15） |
+| `applicable: false` | 仅桌面。该平台在该功能对应的基线版本没有此入口，须写明原因。 |
 | `exceptions[]` | iOS／macOS／Android：该平台因平台限制、产品决定或不适用而不提供的功能，须写 `id`、`category`、`reason`、`source`（本仓库文档，见 [平台例外](platform-parity.md#平台例外)），可用 `scope` 只豁免某个入口；入口与例外不能同名。Windows／Linux 只接受用户做出的产品决定：`category` 为 `product-decision`，并写 `user_decision`（`date` 与 `record`，即用户在哪里、何时决定）；这样的例外可以取代从未通过的入口，不能取代已通过的入口（清单守卫检查） |
 | `platform_exceptions[]` | 不在 1.0.4 清单里的平台入口（小组件、菜单栏等）和「待用户决定」项（`decision: pending-user`），只登记和提示，不阻断 |
 | `placeholders`、`known_placeholder_sites` | 占位页面的文案 id、句子、控件 id，以及现有源码里还在使用的位置 |
@@ -41,7 +41,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
    或无障碍描述；URL 协议项核对注册表或 `.desktop` 文件。
 3. **核心收到命令**：开关和连接按钮按 `ack` 断言，状态来自核心，不是界面自己改的。
 4. **没有占位**：窗口里任何控件的名称或 id 是占位文案，该页所有入口都失败；包内文件（UTF-8 与 UTF-16）出现占位 id 或句子即失败。
-5. 只在运行时才出现的提示（`verify: static`）和首次启动页，只核对 `locator` 字面量在包里；检查器无法驱动它们，见下文「检查不到的」。
+5. 检查器无法驱动的入口用 `verify: static` 核对 `locator` 字面量是否在包里，见下文「检查不到的」。
 
 检查器：
 
@@ -123,6 +123,9 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 
 - 运行时才出现的内容（P16 旧订阅提示、R5 导入警告、A1 最近错误、A4 单条关闭按钮）：只核对字面量在包里，不能证明它在对应条件下显示。
 - 首次启动页和确认页（G1、G2、G3）：需要全新状态才出现，检查器只核对字面量。
+- M1（自定义路径排序）需要组网路径数据。包检查核对 Linux 三个排序按钮的控件名和 macOS 三个排序列的单元格标识前缀。
+  Linux 界面断言会点击「路径」并核对升降序，macOS 的清单检查会核对三个原生排序列及排序状态的绑定与应用。
+  两个平台的六个新入口须在对等闸门的 CI 报告确认后更新为 `pass`，打标前的发布检查要求该状态。
 - 多数命令按钮（保存、删除、导出、重放等）：只检查入口存在、可用、可达，没有逐个断言核心收到命令；只有 `ack` 不是 `none` 的入口断言。
 - H13（HTTPS 解密开关）：开启前要先确认条款，不能无人值守开启，`ack` 为 `none`。
 - 1.0.4 在核心里没有处理函数的项（E7 局域网共享、E11 证书安装、S15 驱动安装）：清单照列，需要维护者决定是补实现还是改清单；

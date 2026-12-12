@@ -190,6 +190,7 @@ fn head_label(
     table: PathTable,
     title: &str,
     id: &'static str,
+    name: &str,
     group: Option<&gtk::SizeGroup>,
     right: bool,
 ) -> gtk::Button {
@@ -230,7 +231,7 @@ fn head_label(
     button.set_child(Some(&content));
     button.add_css_class("flat");
     button.add_css_class("mesh-head");
-    button.set_widget_name(&format!("mesh-paths-head-{}-{id}", table.key()));
+    button.set_widget_name(name);
     let state = match current {
         None => String::new(),
         Some((_, false)) => words.get("mesh.sort.ascending"),
@@ -317,7 +318,16 @@ fn links(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Widget {
 
     let names = head("mesh-paths-links-head");
     let sortable = |title: &str, id: &'static str, group: Option<&gtk::SizeGroup>, right: bool| {
-        head_label(words, sorting, PathTable::Links, title, id, group, right)
+        head_label(
+            words,
+            sorting,
+            PathTable::Links,
+            title,
+            id,
+            &format!("mesh-paths-head-links-{id}"),
+            group,
+            right,
+        )
     };
     let first = sortable(&words.get("mesh.column.link"), LINK_SORTS[0], None, false);
     first.set_hexpand(true);
@@ -405,15 +415,28 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     let row_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
     let names = head("mesh-paths-custom-head");
-    let sortable = |title: &str, id: &'static str, right: bool| {
-        head_label(words, sorting, PathTable::Custom, title, id, None, right)
+    let sortable = |title: &str, id: &'static str, name: &str, right: bool| {
+        head_label(words, sorting, PathTable::Custom, title, id, name, None, right)
     };
+    // Both sort keys for the two-line text block sit together at its leading edge.
     names.append(&sortable(
         &words.get("mesh.column.target"),
         CUSTOM_SORTS[0],
+        "mesh-paths-head-custom-target",
         false,
     ));
-    let state = sortable(&words.get("mesh.column.state"), CUSTOM_SORTS[2], true);
+    names.append(&sortable(
+        &words.get("column.path"),
+        CUSTOM_SORTS[1],
+        "mesh-paths-head-custom-via",
+        false,
+    ));
+    let state = sortable(
+        &words.get("mesh.column.state"),
+        CUSTOM_SORTS[2],
+        "mesh-paths-head-custom-state",
+        true,
+    );
     state.set_hexpand(true);
     names.append(&state);
     // Room for the menu at the end of each row, so that the names stand over their columns.
