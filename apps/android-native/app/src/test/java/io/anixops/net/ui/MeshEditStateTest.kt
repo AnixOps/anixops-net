@@ -5,9 +5,13 @@ import io.anixops.net.core.CoreTransport
 import io.anixops.net.core.Envelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
@@ -104,6 +108,119 @@ class MeshEditStateTest {
         assertNull(mesh.state.value.edit)
         assertEquals(2, saves)
         assertEquals(1, reads)
+    }
+
+    @Test
+    fun unavailablePollBlocksSaveUntilTheEditableNetworkIsReadAgain() = runTest(main) {
+        val fixture = MeshPollFixture()
+        val mesh = fixture.mesh
+        val ready = openDirtyEditor(mesh)
+
+        fixture.statusReply = Envelope.error("Status temporarily unavailable")
+        pollNext()
+        assertNull(mesh.state.value.page)
+        val unavailable = checkNotNull(mesh.state.value.edit)
+        assertEquals(ready.draft, unavailable.draft)
+        assertEquals(ready.review, unavailable.review)
+        assertFalse(unavailable.canSave)
+        assertNull(unavailable.targetRefusal)
+        mesh.saveNetworkEdit()
+        runCurrent()
+        assertEquals(0, fixture.saves)
+        assertFalse(checkNotNull(mesh.state.value.edit).saving)
+        assertNull(mesh.state.value.edit?.targetRefusal)
+
+        fixture.statusReply = meshStatus("orchard")
+        pollNext()
+        assertEquals("orchard", mesh.state.value.page?.editableNetworkId)
+        val recovered = checkNotNull(mesh.state.value.edit)
+        assertEquals(ready.draft, recovered.draft)
+        assertEquals(ready.review, recovered.review)
+        assertTrue(recovered.canSave)
+        mesh.saveNetworkEdit()
+        runCurrent()
+        assertEquals(1, fixture.saves)
+        assertNull(mesh.state.value.edit)
+    }
+
+    @Test
+    fun switchingNetworksKeepsTheDraftRefusedAfterTheOriginalNetworkReturns() = runTest(main) {
+        assertConfirmedTargetChangeCannotSave("terrace")
+    }
+
+    @Test
+    fun losingTheActiveNetworkKeepsTheDraftRefusedAfterItReturns() = runTest(main) {
+        assertConfirmedTargetChangeCannotSave(null)
+    }
+
+    private fun TestScope.assertConfirmedTargetChangeCannotSave(network: String?) {
+        val fixture = MeshPollFixture()
+        val mesh = fixture.mesh
+        val ready = openDirtyEditor(mesh)
+
+        fixture.statusReply = meshStatus(network)
+        pollNext()
+        assertEquals(network, checkNotNull(mesh.state.value.page).editableNetworkId)
+        val switched = checkNotNull(mesh.state.value.edit)
+        assertEquals("edit_switched", switched.targetRefusal?.code)
+        assertFalse(switched.canSave)
+
+        fixture.statusReply = meshStatus("orchard")
+        pollNext()
+        assertEquals("orchard", mesh.state.value.page?.editableNetworkId)
+        val refused = checkNotNull(mesh.state.value.edit)
+        assertEquals(ready.draft, refused.draft)
+        assertEquals("edit_switched", refused.targetRefusal?.code)
+        assertFalse(refused.canSave)
+        mesh.saveNetworkEdit()
+        runCurrent()
+        assertEquals(0, fixture.saves)
+    }
+
+    private fun TestScope.openDirtyEditor(mesh: MeshViewModel): MeshNetworkEdit {
+        backgroundScope.launch { mesh.poll() }
+        runCurrent()
+        mesh.openNetworkEdit("orchard")
+        runCurrent()
+        val initial = checkNotNull(mesh.state.value.edit?.draft)
+        mesh.updateNetworkEdit(initial.copy(address = "192.0.2.6/24"))
+        runCurrent()
+        return checkNotNull(mesh.state.value.edit).also { assertTrue(it.canSave) }
+    }
+
+    private fun TestScope.pollNext() {
+        advanceTimeBy(MeshViewModel.POLL_MILLIS)
+        runCurrent()
+    }
+
+    private inner class MeshPollFixture {
+        var statusReply = meshStatus("orchard")
+        var saves = 0
+            private set
+
+        private val transport = CoreTransport { command, args ->
+            when (command) {
+                "mesh_status_with_capabilities" -> statusReply
+                "runtime_control" -> Envelope.error("Status temporarily unavailable")
+                "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region" -> """{"ok":{}}"""
+                "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
+                "mesh_network_form" -> """{"ok":{"name":"orchard","peers":"udp://192.0.2.10:11010",
+                    "address":"192.0.2.5/24","standard":false,"fieldEdits":true}}"""
+                "view.mesh_form" -> review(args)
+                "edit_mesh_network" -> {
+                    saves += 1
+                    """{"ok":{"ok":true}}"""
+                }
+                else -> error("unexpected $command")
+            }
+        }
+        val mesh = MeshViewModel(Core(transport, main))
+    }
+
+    private fun meshStatus(network: String?): String {
+        val entry = if (network == null) "null" else """{"id":${JsonPrimitive(network)},"canEdit":true}"""
+        return """{"ok":{"status":{"network":$entry}}}"""
     }
 
     private fun review(args: String): String {

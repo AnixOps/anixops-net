@@ -56,10 +56,12 @@ data class MeshNetworkEdit(
     val slow: Boolean = false,
     val refusal: MeshRefusal? = null,
     val targetRefusal: MeshRefusal? = null,
+    /** Whether the latest page shows this network as editable. */
+    val targetAvailable: Boolean = true,
 ) {
     val pending: Boolean get() = loading || saving
     val canSave: Boolean
-        get() = !pending && targetRefusal == null && draft != null &&
+        get() = !pending && targetAvailable && targetRefusal == null && draft != null &&
             review?.changed == true && review.problem(draft) == null
 }
 
@@ -129,11 +131,17 @@ class MeshViewModel(private val core: Core) : ViewModel() {
                     MeshNetworkEdit(network, loading = false, refusal = MeshRefusal(error.code ?: "edit_load_failed"))
                 }
             }
-            _state.update { state ->
-                val refused = state.edit?.targetRefusal ?: state.editTargetRefusal(network)
-                state.copy(
+            _state.update {
+                it.copy(
                     busy = false,
-                    edit = if (refused == null) result else MeshNetworkEdit(network, loading = false, refusal = refused),
+                    edit = it.edit?.let { pending ->
+                        val refusal = pending.targetRefusal
+                        if (refusal == null) {
+                            result.copy(targetAvailable = pending.targetAvailable)
+                        } else {
+                            MeshNetworkEdit(network, loading = false, refusal = refusal, targetAvailable = pending.targetAvailable)
+                        }
+                    },
                 )
             }
         }
@@ -144,7 +152,7 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         val initial = edit.initial ?: return
         if (edit.pending || draft.name != edit.network) return
         reviewJob?.cancel()
-        _state.update { it.copy(edit = edit.copy(draft = draft, review = null, refusal = null)) }
+        updateEdit { it.copy(draft = draft, review = null, refusal = null) }
         reviewJob = viewModelScope.launch {
             val checked = reviewEdit(edit, draft, initial)
             ensureActive()
@@ -164,16 +172,17 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         val edit = current.edit ?: return
         val initial = edit.initial ?: return
         val draft = edit.draft ?: return
-        if (current.busy || !edit.canSave) return
-        current.editTargetRefusal(edit.network)?.let { refusal ->
-            updateEdit { it.copy(targetRefusal = refusal) }
-            return
-        }
+        if (current.busy || !edit.canSave || current.page?.editableNetworkId != edit.network) return
         _state.update { it.copy(busy = true, edit = edit.copy(saving = true, refusal = null)) }
         viewModelScope.launch {
             val refusal = withEditProgress { core.editMeshNetwork(draft, initial) }
             _state.update {
-                it.copy(busy = false, edit = refusal?.let { reason -> edit.copy(refusal = reason) })
+                it.copy(
+                    busy = false,
+                    edit = refusal?.let { reason ->
+                        it.edit?.copy(saving = false, progress = false, slow = false, refusal = reason)
+                    },
+                )
             }
             refresh()
         }
@@ -263,19 +272,22 @@ class MeshViewModel(private val core: Core) : ViewModel() {
             _state.value.saved
         }
         _state.update {
-            val updated = it.copy(page = page, saved = saved)
-            val edit = it.edit
-            if (edit == null || edit.saving || edit.targetRefusal != null || page == null) {
-                updated
-            } else {
-                updated.copy(edit = edit.copy(targetRefusal = updated.editTargetRefusal(edit.network)))
-            }
+            it.copy(
+                page = page,
+                saved = saved,
+                edit = it.edit?.let { edit ->
+                    edit.copy(
+                        targetAvailable = page?.editableNetworkId == edit.network,
+                        targetRefusal = edit.targetRefusal ?: page?.editTargetRefusal(edit.network),
+                    )
+                },
+            )
         }
     }
 
-    private fun MeshState.editTargetRefusal(network: String): MeshRefusal? = when {
-        page?.head?.network?.id != network -> MeshRefusal("edit_switched")
-        page?.editableNetworkId != network -> MeshRefusal(page?.networkEditRefusal ?: "not_allowed")
+    private fun MeshPage.editTargetRefusal(network: String): MeshRefusal? = when {
+        head.network?.id != network -> MeshRefusal("edit_switched")
+        editableNetworkId != network -> MeshRefusal(networkEditRefusal ?: "not_allowed")
         else -> null
     }
 
