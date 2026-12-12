@@ -10795,21 +10795,21 @@
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "mesh-paths-head-custom-via",
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "mesh-paths-head-custom-state",
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10833,21 +10833,21 @@
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "cell-mesh-custom-path-via-",
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "cell-mesh-custom-path-state-",
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
