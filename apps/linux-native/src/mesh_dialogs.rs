@@ -836,8 +836,8 @@ pub fn network(
         listen.set_visible(show_listen);
         standard.set_active(saved.standard == Some(true));
         secure.set_active(saved.standard == Some(false));
+        crate::optical::centre_preference_rows(&[&identity, &address_group, &security]);
     }
-
     let form = {
         let (name, secret, address, listen, peers, secure, standard) = (
             name.clone(),
