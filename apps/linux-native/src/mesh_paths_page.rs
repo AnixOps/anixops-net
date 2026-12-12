@@ -72,6 +72,8 @@ const STATE_CHARS: i32 = 12;
 const BORDER_CHARS: i32 = 18;
 const LATENCY_CHARS: i32 = 8;
 const LOSS_CHARS: i32 = 7;
+/// The height of a two-line custom path row, including about 12 px above and below its text.
+const CUSTOM_ROW_HEIGHT: i32 = 64;
 /// Between the two lines of a custom path row.
 const CUSTOM_LINE_GAP: i32 = 2;
 
@@ -398,6 +400,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     }
     let table = gtk::Box::new(gtk::Orientation::Vertical, TABLE_GAP);
     let content_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
+    let row_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
     let names = head("mesh-paths-custom-head");
     let sortable = |title: &str, id: &'static str, right: bool| {
@@ -408,7 +411,6 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         CUSTOM_SORTS[0],
         false,
     ));
-    names.append(&sortable(&words.get("column.path"), CUSTOM_SORTS[1], false));
     let state = sortable(&words.get("mesh.column.state"), CUSTOM_SORTS[2], true);
     state.set_hexpand(true);
     names.append(&state);
@@ -438,6 +440,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             paths.can_edit && !paths.read_only,
             &content_heights,
         );
+        row_heights.add_widget(&row);
         list.append(&row);
     }
     table.append(&list);
@@ -502,7 +505,7 @@ fn custom_row(
         row.append(&custom_menu(words, path, editing));
     }
     content_heights.add_widget(&row);
-    let frame = frame_content(&row, separated, ROW_HEIGHT, None);
+    let frame = frame_content(&row, separated, CUSTOM_ROW_HEIGHT, None);
     frame.set_focusable(false);
     frame.set_widget_name(&name);
     let description = format!("{}, {}", path.state, secondary.text());
