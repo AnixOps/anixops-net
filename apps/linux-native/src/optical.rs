@@ -60,7 +60,8 @@ mod imp {
         }
 
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
-            let (min, natural, min_baseline, natural_baseline) = match self.child.borrow().as_ref() {
+            let (min, natural, min_baseline, natural_baseline) = match self.child.borrow().as_ref()
+            {
                 Some(child) if child.is_visible() => child.measure(orientation, for_size),
                 _ => return (0, 0, -1, -1),
             };

@@ -14,8 +14,8 @@ use gtk::{glib, pango};
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_own_page::TOOL;
 use crate::mesh_page::{
-    cell, dot, fill_menu, frame_content, frame_with, latency_cell, line, menu_button, quiet, spacer,
-    Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
+    cell, dot, fill_menu, frame_content, frame_with, latency_cell, line, menu_button, quiet,
+    spacer, Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
 };
 use crate::optical::OpticalBox;
 
@@ -397,7 +397,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         return nothing(none, "mesh-paths-custom-empty").upcast();
     }
     let table = gtk::Box::new(gtk::Orientation::Vertical, TABLE_GAP);
-    let heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
+    let content_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
     let names = head("mesh-paths-custom-head");
     let sortable = |title: &str, id: &'static str, right: bool| {
@@ -436,8 +436,8 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             place > 0,
             editing,
             paths.can_edit && !paths.read_only,
+            &content_heights,
         );
-        heights.add_widget(&row);
         list.append(&row);
     }
     table.append(&list);
@@ -467,6 +467,7 @@ fn custom_row(
     separated: bool,
     editing: &Editing,
     editable: bool,
+    content_heights: &gtk::SizeGroup,
 ) -> gtk::ListBoxRow {
     let name = format!("mesh-custom-{}", path.id);
     let target = gtk::Label::new(Some(path.target.as_str()));
@@ -492,13 +493,15 @@ fn custom_row(
     centred.set_hexpand(true);
     centred.set_valign(gtk::Align::Fill);
     let row = line();
-    row.set_valign(gtk::Align::Fill);
-    row.set_vexpand(true);
+    // Match the content heights and centre them within the available space of each frame.
+    row.set_valign(gtk::Align::Center);
+    row.set_vexpand(false);
     row.append(&centred);
     row.append(&custom_state(path, &format!("{name}-state")));
     if editable {
         row.append(&custom_menu(words, path, editing));
     }
+    content_heights.add_widget(&row);
     let frame = frame_content(&row, separated, ROW_HEIGHT, None);
     frame.set_focusable(false);
     frame.set_widget_name(&name);
