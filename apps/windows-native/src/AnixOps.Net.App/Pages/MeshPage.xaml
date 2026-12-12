@@ -115,7 +115,6 @@
         <Style x:Key="MeshCellSecondary" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
-        <!-- The state dot is part of the first text line of a custom path. -->
         <Style x:Key="MeshPathDotGood" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource BrandSuccessBrush}" />
         </Style>

@@ -565,7 +565,7 @@ pub(crate) fn frame_with(
 /// A row like [`frame_with`] with a control at its end that is not part of the line: it is centred in the row
 /// itself, where the glyphs of the text are centred too, and so is not moved with the line when the line is
 /// shifted to centre the glyphs. The line has to leave room for it.
-pub(crate) fn frame_tailed(
+fn frame_tailed(
     line: &gtk::Box,
     reference: &gtk::Label,
     also: &[&gtk::Label],
@@ -576,17 +576,27 @@ pub(crate) fn frame_tailed(
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
-    content.set_margin_top(5);
-    content.set_margin_bottom(5);
-    content.set_margin_start(ROW_MARGIN);
-    content.set_margin_end(ROW_MARGIN);
     let centred = OpticalBox::new(line, reference);
     centred.count_also(also);
     centred.set_valign(gtk::Align::Fill);
     centred.set_vexpand(true);
     content.append(&centred);
+    frame_content(&content, separated, height, tail)
+}
+
+/// Frames padded row content with an optional divider and trailing overlay control.
+pub(crate) fn frame_content(
+    content: &impl IsA<gtk::Widget>,
+    separated: bool,
+    height: i32,
+    tail: Option<&gtk::Widget>,
+) -> gtk::ListBoxRow {
+    content.set_margin_top(5);
+    content.set_margin_bottom(5);
+    content.set_margin_start(ROW_MARGIN);
+    content.set_margin_end(ROW_MARGIN);
     let outer = gtk::Overlay::new();
-    outer.set_child(Some(&content));
+    outer.set_child(Some(content));
     if let Some(tail) = tail {
         tail.set_halign(gtk::Align::End);
         tail.set_valign(gtk::Align::Center);
@@ -696,10 +706,6 @@ fn skeleton_bar(width: i32) -> gtk::Box {
 /// A row of the list that waits for its members: the bars where the dot, the name and the columns will be.
 fn skeleton_row(widths: &[i32; 4], separated: bool) -> gtk::ListBoxRow {
     let content = line();
-    content.set_margin_top(5);
-    content.set_margin_bottom(5);
-    content.set_margin_start(ROW_MARGIN);
-    content.set_margin_end(ROW_MARGIN);
     content.append(&spacer(ARROW));
     content.append(&skeleton_bar(DOT));
     content.append(&skeleton_bar(widths[0]));
@@ -709,20 +715,8 @@ fn skeleton_row(widths: &[i32; 4], separated: bool) -> gtk::ListBoxRow {
     for width in &widths[1..] {
         content.append(&skeleton_bar(*width));
     }
-    let outer = gtk::Overlay::new();
-    outer.set_child(Some(&content));
-    if separated {
-        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
-        separator.set_valign(gtk::Align::Start);
-        separator.set_can_target(false);
-        outer.add_overlay(&separator);
-    }
-    let row = gtk::ListBoxRow::new();
-    row.add_css_class("anx-own-divider");
-    row.set_activatable(false);
+    let row = frame_content(&content, separated, ROW_HEIGHT, None);
     row.set_focusable(false);
-    row.set_height_request(ROW_HEIGHT);
-    row.set_child(Some(&outer));
     row
 }
 

@@ -14,9 +14,10 @@ use gtk::{glib, pango};
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_own_page::TOOL;
 use crate::mesh_page::{
-    cell, dot, fill_menu, frame_tailed, frame_with, latency_cell, line, menu_button, quiet, spacer,
+    cell, dot, fill_menu, frame_content, frame_with, latency_cell, line, menu_button, quiet, spacer,
     Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
 };
+use crate::optical::OpticalBox;
 
 /// How one of the two tables is sorted: the column (one of [`LINK_SORTS`] or [`CUSTOM_SORTS`]) and whether the
 /// order is turned round; `None` keeps the core's order.
@@ -459,7 +460,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     table.upcast()
 }
 
-/// The target and state occupy the first line. The second line gives the advertiser, route and any warning.
+/// The target sits above the advertiser, route and any warning, with the state and menu beside both lines.
 fn custom_row(
     words: &Words,
     path: &CustomShown,
@@ -471,43 +472,34 @@ fn custom_row(
     let target = gtk::Label::new(Some(path.target.as_str()));
     target.set_widget_name(&format!("{name}-target"));
     target.set_xalign(0.0);
-    target.set_hexpand(true);
     target.set_single_line_mode(true);
-    target.set_valign(gtk::Align::BaselineFill);
     if path.mono {
         target.add_css_class("monospace");
         target.add_css_class("numeric");
     }
     target.set_tooltip_text(Some(path.target.as_str()));
 
-    let state = custom_state(path);
-    state.set_widget_name(&format!("{name}-state"));
-    let primary = line();
-    primary.append(&target);
-    primary.append(&state);
     let secondary = custom_secondary(path);
     secondary.set_widget_name(&format!("{name}-secondary"));
     let text = gtk::Box::new(gtk::Orientation::Vertical, CUSTOM_LINE_GAP);
-    text.set_hexpand(true);
-    text.set_valign(gtk::Align::Center);
-    text.append(&primary);
+    text.append(&target);
     text.append(&secondary);
 
+    // The state and menu share the text block's vertical centre.
+    let centred = OpticalBox::new(&text, &target);
+    centred.count_also(&[&secondary]);
+    centred.request_even_height();
+    centred.set_hexpand(true);
+    centred.set_valign(gtk::Align::Fill);
     let row = line();
-    row.append(&text);
-    let more = editable.then(|| {
-        // The overlay keeps the menu centred while both lines shift to centre their text.
-        row.append(&spacer(TOOL));
-        custom_menu(words, path, editing)
-    });
-    let frame = frame_tailed(
-        &row,
-        &target,
-        &[&state, &secondary],
-        separated,
-        ROW_HEIGHT,
-        more.as_ref().map(|menu| menu.upcast_ref()),
-    );
+    row.set_valign(gtk::Align::Fill);
+    row.set_vexpand(true);
+    row.append(&centred);
+    row.append(&custom_state(path, &format!("{name}-state")));
+    if editable {
+        row.append(&custom_menu(words, path, editing));
+    }
+    let frame = frame_content(&row, separated, ROW_HEIGHT, None);
     frame.set_focusable(false);
     frame.set_widget_name(&name);
     let description = format!("{}, {}", path.state, secondary.text());
@@ -518,20 +510,15 @@ fn custom_row(
     frame
 }
 
-/// The dot shares the state's baseline. The spoken name is just the state.
-fn custom_state(path: &CustomShown) -> gtk::Label {
-    const DOT_GLYPH: &str = "●";
-    let state = gtk::Label::new(Some(&format!("{DOT_GLYPH} {}", path.state)));
+/// The state and its decorative dot share the text block's centre.
+fn custom_state(path: &CustomShown, name: &str) -> gtk::Box {
+    let state = gtk::Label::new(Some(path.state.as_str()));
+    state.set_widget_name(name);
     state.set_single_line_mode(true);
-    state.set_valign(gtk::Align::BaselineFill);
-    state.update_property(&[gtk::accessible::Property::Label(path.state.as_str())]);
-    let token = match path.state_tone {
-        Tone::Good => "success_color",
-        Tone::Warning => "warning_color",
-        _ => "brand_text_2",
-    };
-    colour_span(&state, 0..DOT_GLYPH.len(), token);
-    state
+    let pair = gtk::Box::new(gtk::Orientation::Horizontal, DOT_GAP);
+    pair.append(&dot(path.state_tone));
+    pair.append(&OpticalBox::new(&state, &state));
+    pair
 }
 
 /// A single label gives the whole secondary line one width and one trailing ellipsis.

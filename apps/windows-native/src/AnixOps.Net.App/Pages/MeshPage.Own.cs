@@ -468,6 +468,9 @@ public sealed partial class MeshPage
     {
         const string separator = " · ";
         var line = PathLine(actions);
+        var inset = line.Padding;
+        var verticalPadding = (double)Application.Current.Resources["BrandSpacingMd"];
+        line.Padding = new Thickness(inset.Left, verticalPadding, inset.Right, verticalPadding);
         var secondary = string.Join(separator, new[] { path.Detail, path.Via }.OfType<string>());
         var detail = (TextBlock)((DataTemplate)Resources["MeshPathDetails"]).LoadContent();
         ((Run)detail.Inlines[0]).Text = path.Problem is null ? secondary : secondary + separator;
@@ -493,9 +496,9 @@ public sealed partial class MeshPage
             Spacing = (double)Application.Current.Resources["BrandSpacingXs"],
             VerticalAlignment = VerticalAlignment.Center,
         };
-        text.Children.Add(PathTitle(fittedTarget, CustomPathState(path)));
+        text.Children.Add(fittedTarget);
         text.Children.Add(detail);
-        line.Children.Add(text);
+        line.Children.Add(PathTitle(text, CustomPathState(path)));
         if (actions is not null)
         {
             line.Children.Add(At(PathTools(path), 1));
