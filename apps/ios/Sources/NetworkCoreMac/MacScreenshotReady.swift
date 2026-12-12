@@ -296,6 +296,14 @@ enum MacScreenshotReady {
             let accent = accentHex(in: window.effectiveAppearance)
             let editSheet = wantsEdit ? window.attachedSheet : nil
             let editReady = !wantsEdit || editSheet.map(editIsVisible) == true
+            if let editSheet, editReady,
+               let editor = editSheet.firstResponder as? NSTextView, editor.isFieldEditor {
+                // The secret field takes focus on entry. End editing so its system suggestions
+                // dismiss before the stability interval and leave the form visible in the capture.
+                editSheet.makeFirstResponder(nil)
+                stableSince = nil
+                continue
+            }
             let editOffsets = editSheet.map { scrollState(of: $0).offsets } ?? []
             let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)|\(editSheet?.frame ?? .zero)|\(editOffsets)"
             let moving = previousSignature != nil && previousSignature != signature
