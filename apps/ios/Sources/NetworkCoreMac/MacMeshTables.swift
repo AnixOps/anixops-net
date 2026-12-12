@@ -1207,6 +1207,7 @@ struct MacMeshCustomPaths: View {
                         MeshStateDot(state: line.dot)
                         // The middle goes when the column is narrow, like the route's, so the prefix length stays.
                         MacMeshValueCell(value: line.target, truncation: .middle)
+                            .accessibilityIdentifier("cell-mesh-custom-path-target-\(line.id)")
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text(verbatim: line.target))
@@ -1216,14 +1217,14 @@ struct MacMeshCustomPaths: View {
             .customizationID("target")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("路径", value: \MacMeshPathLine.route) { line in
-                TableCellContent {
+                TableCellContent(identifier: "cell-mesh-custom-path-via-\(line.id)") {
                     MacMeshValueCell(value: line.route, truncation: .middle)
                 }
             }
             .width(min: 80, ideal: 320)
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
-                TableCellContent {
+                TableCellContent(identifier: "cell-mesh-custom-path-state-\(line.id)") {
                     MacMeshValueCell(value: line.status)
                 }
             }
