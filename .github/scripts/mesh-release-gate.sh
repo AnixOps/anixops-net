@@ -82,12 +82,15 @@ lex() {
         }
         # Like grep -c, each writer counts at most once per line, excluding its own declaration.
         function production(text,   w) {
-            if (text ~ literal) {
+            if (index(text, "true") && text ~ literal) {
                 print "::error file=" FILENAME ",line=" FNR "::hard-coded allow_mesh true; use the release gate value."
                 bad = 1
             }
+            # Every call needs both a literal writer name and an opening parenthesis.
+            # Avoid recompiling a different dynamic regex for every writer on every line.
+            if (!index(text, "(")) return
             for (w = 1; w <= count; w++) {
-                if (text ~ call[w] && text !~ declaration[w]) calls[w]++
+                if (index(text, names[w]) && text ~ call[w] && text !~ declaration[w]) calls[w]++
             }
         }
         FNR == 1 {
@@ -106,6 +109,12 @@ lex() {
         }
         {
             line = $0; out = ""; shape = ""; hadc = (block ? 1 : 0); n = length(line); i = 1; instr = 0
+            # Outside a block comment, a line without quotes or a slash is already code.
+            # Keep its full shape for Rust test boundaries and run all checks below.
+            if (!block && !index(line, "/") && !index(line, "\"") && !index(line, "\047")) {
+                out = shape = line
+                i = n + 1
+            }
             while (i <= n) {
                 c = substr(line, i, 1); two = substr(line, i, 2)
                 if (block) {
@@ -193,6 +202,8 @@ if [[ "${1:-}" == --self-test ]]; then
     reject 'count in non-test code is 1' "${tmp}/writer.ts"
     printf '%s\n' 'allowMesh = true;' > "${tmp}/app.swift"
     reject 'hard-coded' "${tmp}/file.rs" "${tmp}/app.swift"
+    printf '%s\n' 'runs_/**/mesh (open);' > "${tmp}/joined.rs"
+    reject 'count in non-test code is 1' "${tmp}/joined.rs"
     printf '%s\n' 'start_gated(x, true);' > "${tmp}/app.kt"
     reject 'hard-coded' "${tmp}/app.kt"
     printf '%s\n' '#![cfg(test)]' 'v05Enabled' > "${tmp}/test.rs"
