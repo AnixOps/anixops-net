@@ -174,6 +174,22 @@ final class TunnelMeshOutcomeTests: XCTestCase {
         )
     }
 
+    func testManagedConflictSurvivesAMissingNetworkAndAnAddresslessRecord() {
+        var outcome = TunnelMeshOutcome()
+        outcome.record(
+            request: request(["cmd": "mesh_join", "network": "office"]),
+            answer: Data(#"{"ok":false,"error":{"code":"managed_owner_conflict"}}"#.utf8)
+        )
+        let saved = [network(config: withoutAddress)]
+        let missing = outcome.merged(into: [:], saved: saved)
+        XCTAssertEqual(code(of: missing), "managed_owner_conflict")
+        XCTAssertEqual((missing["network"] as? [String: Any])?["deviceManaged"] as? Bool, true)
+        outcome.settle(status: Data(#"{"network":{"id":"office","state":"joined"}}"#.utf8))
+        XCTAssertEqual(outcome.refused["office"], "managed_owner_conflict")
+        outcome.settle(status: Data(#"{"network":{"id":"office","state":"joined","deviceManaged":false}}"#.utf8))
+        XCTAssertTrue(outcome.isClear)
+    }
+
     func testTheReplyCarriesTheRefusalsAndAnOlderOutcomeHasNone() throws {
         let outcome = TunnelMeshOutcome(refused: ["office": "config_rejected"])
         let data = try JSONEncoder().encode(outcome)

@@ -119,6 +119,26 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         return network?["secure_mode"] as? Bool == false ? "standard" : "forward_secrecy"
     }
 
+    /// Form values for a saved encrypted network. The replacement secret starts empty.
+    public var editDraft: MeshNetworkDraft? { editableConfiguration?.draft }
+
+    fileprivate var editableConfiguration: (object: [String: Any], draft: MeshNetworkDraft)? {
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any],
+              MeshNetworkDraft.integer(object["config_version"]) == 1,
+              let network = object["network"] as? [String: Any],
+              network["name"] as? String == name, network["cipher"] as? String != "none",
+              object["node"] == nil || object["node"] is NSNull || object["node"] is [String: Any],
+              let peers = MeshNetworkDraft.savedPeerLines(object["peers"])
+        else { return nil }
+        var draft = MeshNetworkDraft()
+        draft.name = name
+        draft.peers = peers
+        draft.address = MeshView.text(object["node"], "address")
+        let secure = MeshView.bool(network, "secure_mode") ?? (network["kind"] as? String != "legacy")
+        draft.security = secure ? .forwardSecrecy : .standard
+        return (object, draft)
+    }
+
     /// The network's key in the profile's `routing.outbounds` (`[A-Za-z0-9._-]` only): `mesh-` and the name, or
     /// `mesh-x` and the name's UTF-8 bytes in hex when the name has other characters, so two names never share a key.
     public var outboundKey: String {
@@ -144,7 +164,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
     }
 }
 
-/// What the 添加网络 form holds (docs/mesh-ui.md, 添加网络): name, secret, peers, virtual address, encryption. The
+/// The add and edit forms hold the name, secret, peers, virtual address and encryption mode. The
 /// region is assigned by the network, and the name other members show is the device name.
 public struct MeshNetworkDraft: Equatable {
     public enum Security: String, CaseIterable {
@@ -190,13 +210,14 @@ public struct MeshNetworkDraft: Equatable {
         if secret.isEmpty {
             return .secret
         }
-        let lines = peerLines
-        if lines.isEmpty {
-            return .peers
-        }
-        for line in lines where Self.peer(line) == nil {
-            return .peer(line)
-        }
+        return editProblem
+    }
+
+    /// An edit keeps the name and treats an empty replacement secret as keeping the saved secret.
+    public var editProblem: Problem? {
+        let parsed = parsedPeers
+        if let invalid = parsed.invalid { return .peer(invalid) }
+        if parsed.values.isEmpty { return .peers }
         if let addressProblem {
             return addressProblem
         }
@@ -206,17 +227,115 @@ public struct MeshNetworkDraft: Equatable {
     /// What is wrong with the virtual address alone: `.addressMissing` while it is empty, `.address` while it is not an
     /// IPv4 address with a prefix of /8 to /30; nil when it is fine.
     public var addressProblem: Problem? {
-        let address = address.trimmingCharacters(in: .whitespaces)
+        let address = Self.trim(address)
         if address.isEmpty {
             return .addressMissing
         }
         return Self.validAddress(address) ? nil : .address
     }
 
-    private var peerLines: [String] {
-        peers.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+    enum Field: String {
+        case peers, address, standard, listen, secret
+    }
+
+    struct Peer: Equatable {
+        let server: String
+        let port: UInt16
+        let transport: String
+
+        var json: [String: Any] { ["server": server, "port": Int(port), "transport": transport] }
+    }
+
+    typealias Review = (fields: [Field], changed: Bool, listen: UInt16?, peers: [Peer], invalidPeer: String?)
+
+    private var parsedPeers: (values: [Peer], invalid: String?) {
+        var values: [Peer] = []
+        for entry in peers.components(separatedBy: CharacterSet(charactersIn: "\r\n")) {
+            let line = Self.trim(entry)
+            if line.isEmpty { continue }
+            guard let peer = Self.peer(line) else { return ([], line) }
+            values.append(Peer(server: peer.server, port: peer.port, transport: peer.transport))
+        }
+        return (values, nil)
+    }
+
+    /// Mirrors client-view's mesh_form review. Port comparison is exercised by the shared fixtures.
+    func review(from initial: Self?, listen: String = "", initialListen: String = "") -> Review {
+        let entered = parsedPeers
+        guard let initial else {
+            return ([], true, nil, entered.values, entered.invalid)
+        }
+        let rawPort = Self.trim(listen)
+        let next = Self.peerPort(rawPort[...])
+        let previous = Self.peerPort(Self.trim(initialListen)[...])
+        let portChanged = !rawPort.isEmpty && (next == nil || next != previous)
+        var fields: [Field] = []
+        if entered != initial.parsedPeers { fields.append(.peers) }
+        if Self.trim(address) != Self.trim(initial.address) { fields.append(.address) }
+        if security != initial.security { fields.append(.standard) }
+        if portChanged { fields.append(.listen) }
+        if !secret.isEmpty { fields.append(.secret) }
+        return (fields, !fields.isEmpty, portChanged ? next : nil, entered.values, entered.invalid)
+    }
+
+    public func hasChanges(from initial: Self) -> Bool {
+        review(from: initial).changed
+    }
+
+    /// Applies only the fields changed since opening the form to the latest saved configuration.
+    public func applying(to original: MeshNetwork, from initial: Self? = nil) -> MeshNetwork? {
+        guard name == original.name, initial == nil || initial?.name == name,
+              editProblem == nil, let saved = original.editableConfiguration
+        else { return nil }
+        let changes = review(from: initial ?? saved.draft)
+        let current = review(from: saved.draft)
+        let fields = changes.fields.filter { $0 != .secret && current.fields.contains($0) }
+        guard !fields.isEmpty else { return original }
+        var object = saved.object
+        if fields.contains(.peers) { object["peers"] = changes.peers.map(\.json) }
+        if fields.contains(.address) {
+            var node = object["node"] as? [String: Any] ?? [:]
+            node["address"] = Self.trim(address)
+            object["node"] = node
+        }
+        if fields.contains(.standard), var network = object["network"] as? [String: Any] {
+            network["kind"] = security == .standard ? "legacy" : "managed"
+            network["secure_mode"] = security == .forwardSecrecy
+            object["network"] = network
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return nil }
+        return MeshNetwork(name: original.name, config: String(decoding: data, as: UTF8.self), joined: original.joined)
+    }
+
+    static func savedPeerLines(_ value: Any?) -> String? {
+        guard let rows = value as? [[String: Any]] else { return nil }
+        var lines: [String] = []
+        for row in rows {
+            guard let server = row["server"] as? String else { return nil }
+            let transport = row["transport"] == nil ? "tcp" : MeshView.text(row, "transport").lowercased()
+            let port = row["port"] == nil ? Int(defaultPort) : integer(row["port"])
+            guard ["tcp", "udp"].contains(transport), let port else { return nil }
+            let host = server.contains(":") ? "[\(server)]" : server
+            let line = "\(transport)://\(host):\(port)"
+            guard peer(line)?.server == server else { return nil }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    fileprivate static func integer(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber,
+              !["d", "f"].contains(String(cString: number.objCType))
+        else { return nil }
+        return MeshView.unsigned(number)
+    }
+
+    private static func trim(_ text: String) -> String {
+        let scalars = text.unicodeScalars
+        guard let start = scalars.firstIndex(where: { !$0.properties.isWhitespace }),
+              let end = scalars.lastIndex(where: { !$0.properties.isWhitespace })
+        else { return "" }
+        return String(scalars[start...end])
     }
 
     /// The saved network (configuration without the secret); nil while `problem` is not nil.
@@ -233,10 +352,8 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        let node: [String: Any] = ["role": "access", "address": address.trimmingCharacters(in: .whitespaces)]
-        let peers: [[String: Any]] = peerLines.compactMap(Self.peer).map { peer in
-            ["server": peer.server, "port": Int(peer.port), "transport": peer.transport]
-        }
+        let node: [String: Any] = ["role": "access", "address": Self.trim(address)]
+        let peers = parsedPeers.values.map(\.json)
         let config: [String: Any] = ["config_version": 1, "network": network, "node": node, "peers": peers]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys]),
               let text = String(data: data, encoding: .utf8)
@@ -248,9 +365,9 @@ public struct MeshNetworkDraft: Equatable {
 
     /// 对端格式为 `[tcp://|udp://]host[:port]`，IPv6 地址须用方括号括起，可附加数字作用域。
     public static func peer(_ line: String) -> (server: String, port: UInt16, transport: String)? {
-        var rest = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        var rest = trim(line)
         var transport = "tcp"
-        for scheme in ["tcp", "udp"] where rest.lowercased().hasPrefix("\(scheme)://") {
+        if let scheme = ["tcp", "udp"].first(where: { rest.lowercased().hasPrefix("\($0)://") }) {
             transport = scheme
             rest = String(rest.dropFirst(scheme.count + 3))
         }
@@ -309,8 +426,9 @@ public struct MeshNetworkDraft: Equatable {
     /// An IPv4 address with a prefix of /8 to /30 (mesh-module.md, `node.address`).
     static func validAddress(_ text: String) -> Bool {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, IPAddressText.isIPv4(String(parts[0])),
-              let prefix = Int(parts[1]), (8...30).contains(prefix)
+        guard parts.count == 2, !parts[0].contains("\0"), IPAddressText.isIPv4(String(parts[0])),
+              parts[1].utf8.allSatisfy({ (48...57).contains($0) }),
+              let prefix = UInt8(parts[1]), (8...30).contains(prefix)
         else {
             return false
         }

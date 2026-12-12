@@ -25939,6 +25939,23 @@
         }
       }
     },
+    "编辑网络": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Edit network" } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "編輯網路" } } } },
+    "编辑网络“%@”": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Edit network “%@”" } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "編輯網路「%@」" } } } },
+    "留空保留原密钥。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Leave blank to keep the current secret." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "留空以保留原金鑰。" } } } },
+    "保存后，已加入的网络将重新连接，现有连接可能中断。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Saving reconnects joined networks and may interrupt existing connections." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "儲存後，已加入的網路將重新連線，現有連線可能中斷。" } } } },
+    "此网络未加密，无法在此表单中编辑。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This network uses no encryption and cannot be edited here." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "此網路未加密，無法在此表單中編輯。" } } } },
+    "正在保存": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Saving" } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在儲存" } } } },
+    "演示模式下无法更改。请连接核心服务后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Changes are unavailable in demo mode. Connect to the core service and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "展示模式下無法變更。請連線至核心服務後再試。" } } } },
+    "正在保存网络更改。请稍候。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Network changes are being saved. Wait for saving to finish." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在儲存網路變更。請稍候。" } } } },
+    "当前内核不支持编辑网络。请更新应用后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The installed core does not support network editing. Update the app and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "目前的核心不支援編輯網路。請更新應用程式後再試。" } } } },
+    "此网络由设备配置管理。请在管理端修改。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This network is managed by a device configuration. Edit it on the management console." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "此網路由裝置設定管理。請在管理端修改。" } } } },
+    "网络设置已变更。请重新打开编辑窗口后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Network settings changed. Reopen the editor and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "網路設定已變更。請重新開啟編輯視窗後再試。" } } } },
+    "网络配置无效。请核对虚拟地址、对端和加密模式后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The network configuration is invalid. Check the virtual address, peers, and encryption mode and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "網路設定無效。請核對虛擬位址、對端和加密模式後再試。" } } } },
+    "无法读取网络密钥。请解锁设备后重试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The network secret could not be read. Unlock the device and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法讀取網路金鑰。請解鎖裝置後重試。" } } } },
+    "无法把网络密钥保存到钥匙串。请解锁设备后重试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The network secret could not be saved to the keychain. Unlock the device and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法將網路金鑰儲存到鑰匙圈。請解鎖裝置後重試。" } } } },
+    "未能保存，已恢复原设置并保留输入。请检查 VPN 配置权限后重试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Saving failed, and the original settings and form entries were retained. Check VPN configuration permissions and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法儲存，已還原原設定並保留輸入。請檢查 VPN 設定權限後重試。" } } } },
+    "未能确认原设置已恢复。请重新启动组网并核对网络设置。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Restoration could not be confirmed. Restart mesh networking and check the network settings." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法確認原設定已還原。請重新啟動組網並核對網路設定。" } } } },
+    "无法确认保存结果。请重新打开网络，核对设置后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Saving could not be confirmed. Reopen the network, check the settings, and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法確認儲存結果。請重新開啟網路，核對設定後再試。" } } } },
     "添加网络": {
       "localizations": {
         "en": {
