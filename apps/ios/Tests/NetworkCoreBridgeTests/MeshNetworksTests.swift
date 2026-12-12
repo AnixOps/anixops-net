@@ -327,6 +327,25 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(MeshNetworkLibrary.load(defaults).filter(\.joined).map(\.name), [])
     }
 
+    func testOnlyTheCurrentExplicitJoinCanStartAfterVPNRemoval() throws {
+        let name = "MeshNetworksJoinTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let a = MeshNetwork(name: "a", config: "{}", joined: true)
+        let b = MeshNetwork(name: "b", config: "{}", joined: false)
+        MeshNetworkLibrary.store([a, b], defaults)
+        VPNConfigurationRemoval.requireExplicitConnect(in: defaults)
+
+        XCTAssertFalse(MeshNetworkLibrary.beginTunnelConnection(joining: nil, in: defaults))
+        MeshNetworkLibrary.setJoined("b", true, defaults)
+        XCTAssertFalse(MeshNetworkLibrary.beginTunnelConnection(joining: "a", in: defaults))
+        XCTAssertTrue(VPNConfigurationRemoval.requiresExplicitConnect(in: defaults))
+
+        XCTAssertTrue(MeshNetworkLibrary.beginTunnelConnection(joining: "b", in: defaults))
+        XCTAssertFalse(VPNConfigurationRemoval.requiresExplicitConnect(in: defaults))
+        XCTAssertTrue(MeshNetworkLibrary.beginTunnelConnection(joining: nil, in: defaults))
+    }
+
     func testRoutingEditsAreWrittenIntoTheSavedConfigurationAndReachTheEngine() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "MeshNetworksRouting"))
         defaults.removePersistentDomain(forName: "MeshNetworksRouting")

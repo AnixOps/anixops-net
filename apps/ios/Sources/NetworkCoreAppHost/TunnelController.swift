@@ -164,9 +164,10 @@ final class TunnelController {
     @ObservationIgnored private var keyVersionsInFlight: Set<String> = []
     /// Set while a reload waits in `profileWrites`; the notifications that arrive meanwhile share it.
     @ObservationIgnored private var reloadQueued = false
-    @ObservationIgnored private var removingVPNConfiguration = false
+    /// Nil during removal. A new value after removal invalidates connection requests already in flight.
+    private(set) var vpnRemovalToken: UUID? = UUID()
     var requiresExplicitVPNConnect: Bool {
-        removingVPNConfiguration || VPNConfigurationRemoval.requiresExplicitConnect()
+        vpnRemovalToken == nil || VPNConfigurationRemoval.requiresExplicitConnect()
     }
     /// Set when `restart()` stopped the tunnel; the tunnel starts again once it is down.
     @ObservationIgnored private var restartAfterStop = false
@@ -2334,10 +2335,12 @@ final class TunnelController {
     /// Joining a network while the VPN is off starts it for the mesh alone; leaving the last joined network while it
     /// runs for the mesh alone stops it (docs/mesh-ui.md, 入口与导航: the VPN is up while either is on). The running
     /// engine takes joins and leaves itself (`MeshModel`); this only starts or stops the VPN around them.
-    func meshJoinedChanged() async {
+    func meshJoinedChanged(joining request: (name: String, removalToken: UUID?)? = nil) async {
         await writing {
+            guard let vpnRemovalToken, request == nil || request?.removalToken == vpnRemovalToken else { return }
             if meshJoined {
-                guard !requiresExplicitVPNConnect, vpnConnection == .disconnected || vpnConnection == .invalid else {
+                guard vpnConnection == .disconnected || vpnConnection == .invalid,
+                      MeshNetworkLibrary.beginTunnelConnection(joining: request?.name) else {
                     return
                 }
                 if manager == nil {
@@ -2436,7 +2439,7 @@ final class TunnelController {
     /// Connects, or disconnects while the tunnel is up, as the switch shows it now. The connect or disconnect runs in
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
     func toggle(automatic: Bool = false) {
-        guard !removingVPNConfiguration, !automatic || !requiresExplicitVPNConnect else {
+        guard let vpnRemovalToken, !automatic || !requiresExplicitVPNConnect else {
             return
         }
         let connects = !isConnected
@@ -2453,7 +2456,7 @@ final class TunnelController {
         logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {
-                guard !removingVPNConfiguration else { return }
+                guard self.vpnRemovalToken == vpnRemovalToken else { return }
                 if connects {
                     guard !isConnected, VPNConfigurationRemoval.beginConnect(automatic: automatic) else { return }
                     await connectNow()
@@ -2466,9 +2469,6 @@ final class TunnelController {
 
     /// Starts the tunnel unless it is up already; runs in `profileWrites`.
     private func connectNow() async {
-        guard !isConnected else {
-            return
-        }
         if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
             // The VPN runs for the mesh: it goes on with the proxy added (R23).
             await setMeshOnly(false, restarting: true)
@@ -2550,9 +2550,9 @@ final class TunnelController {
             return true
         }
         #endif
-        guard !removingVPNConfiguration else { return false }
-        removingVPNConfiguration = true
-        defer { removingVPNConfiguration = false }
+        guard vpnRemovalToken != nil else { return false }
+        vpnRemovalToken = nil
+        defer { vpnRemovalToken = UUID() }
         return await profileWrites.run {
             VPNConfigurationRemoval.requireExplicitConnect()
             restartAfterStop = false
@@ -2574,7 +2574,10 @@ final class TunnelController {
                 followSavedMode()
                 refresh()
                 Self.reloadWidgets()
-                return manager == nil
+                guard manager == nil else { return false }
+                try NodeSecretStore.removeTunnelProfileCredentials()
+                VPNConfigurationRemoval.publishPendingSystemConnect()
+                return true
             } catch {
                 await reloadNow()
                 return false

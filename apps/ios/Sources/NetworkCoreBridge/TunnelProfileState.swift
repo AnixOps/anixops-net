@@ -39,23 +39,127 @@ public enum TunnelProfileState: Equatable, Sendable {
 }
 
 public enum VPNConfigurationRemoval {
-    private static let requiresConnectKey = "settings.vpnConfigurationRequiresConnect"
-
     public static func requiresExplicitConnect(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: requiresConnectKey)
+        connectGate(in: defaults).requiresExplicitConnect()
     }
 
     public static func requireExplicitConnect(in defaults: UserDefaults = .standard) {
-        defaults.set(true, forKey: requiresConnectKey)
+        connectGate(in: defaults).requireExplicitConnect()
+    }
+
+    /// Publish only when a read verifies that all of the app's old VPN configurations are gone.
+    public static func publishPendingSystemConnect() {
+        connectGate().publishPendingSystemConnect()
     }
 
     /// Called when the queued connect is about to run, so a queued automatic connect cannot undo removal.
     public static func beginConnect(automatic: Bool, in defaults: UserDefaults = .standard) -> Bool {
-        if automatic {
-            return !requiresExplicitConnect(in: defaults)
+        connectGate(in: defaults).beginConnect(automatic: automatic)
+    }
+
+    /// Capture before reading VPN preferences so an older request cannot clear a later removal.
+    public static func pendingSystemConnect() -> String? {
+        connectGate().pendingSystemConnect()
+    }
+
+    public static func acceptSystemConnect(for removal: String) {
+        connectGate().acceptSystemConnect(for: removal)
+    }
+
+    private static func connectGate(in defaults: UserDefaults = .standard) -> ConnectGate {
+        // A separate defaults suite keeps its gate local.
+        guard defaults === UserDefaults.standard else { return ConnectGate(defaults: defaults) }
+        #if os(iOS)
+        // The app and widget share Keychain access, while their standard defaults belong to separate processes.
+        return ConnectGate(
+            defaults: defaults,
+            read: { try? NodeSecretStore.value(account: $0) },
+            write: { account, value in _ = try? NodeSecretStore.save(value, account: account) },
+            remove: { _ = try? NodeSecretStore.delete(account: $0) }
+        )
+        #else
+        return ConnectGate(defaults: defaults)
+        #endif
+    }
+
+    struct ConnectGate {
+        private static let defaultsKey = "settings.vpnConfigurationRequiresConnect"
+        private static let pendingAccount = "vpn-configuration-removal"
+        var defaults: UserDefaults
+        var read: (String) -> String? = { _ in nil }
+        var write: (String, String) -> Void = { _, _ in }
+        var remove: (String) -> Void = { _ in }
+
+        private var currentRemoval: String? {
+            defaults.object(forKey: Self.defaultsKey) as? String
         }
-        defaults.removeObject(forKey: requiresConnectKey)
-        return true
+
+        func requireExplicitConnect() {
+            defaults.set(UUID().uuidString, forKey: Self.defaultsKey)
+            updatePendingSystemConnect(nil)
+        }
+
+        func publishPendingSystemConnect() {
+            guard let currentRemoval else { return }
+            updatePendingSystemConnect(currentRemoval)
+        }
+
+        func requiresExplicitConnect() -> Bool {
+            guard let removal = currentRemoval else { return defaults.bool(forKey: Self.defaultsKey) }
+            guard read(receiptAccount(for: removal)) == removal else { return true }
+            clear(removal)
+            return false
+        }
+
+        func beginConnect(automatic: Bool) -> Bool {
+            if automatic {
+                return !requiresExplicitConnect()
+            }
+            clear(currentRemoval)
+            return true
+        }
+
+        func pendingSystemConnect() -> String? {
+            guard let removal = read(Self.pendingAccount), read(receiptAccount(for: removal)) != removal else {
+                return nil
+            }
+            return removal
+        }
+
+        func acceptSystemConnect(for removal: String) {
+            guard read(Self.pendingAccount) == removal else { return }
+            // A delayed start has an account of its own and cannot overwrite a newer receipt.
+            let account = receiptAccount(for: removal)
+            write(account, removal)
+            if read(Self.pendingAccount) != removal {
+                remove(account)
+            }
+        }
+
+        private func clear(_ removal: String?) {
+            defaults.removeObject(forKey: Self.defaultsKey)
+            guard let removal else { return }
+            if read(Self.pendingAccount) == removal {
+                remove(Self.pendingAccount)
+            }
+            remove(receiptAccount(for: removal))
+        }
+
+        private func updatePendingSystemConnect(_ removal: String?) {
+            let previous = read(Self.pendingAccount)
+            if let removal {
+                write(Self.pendingAccount, removal)
+            } else if previous != nil {
+                remove(Self.pendingAccount)
+            }
+            if let previous, previous != removal {
+                remove(receiptAccount(for: previous))
+            }
+        }
+
+        private func receiptAccount(for removal: String) -> String {
+            "vpn-configuration-start.\(removal)"
+        }
     }
 
     /// Attempts every removal even when an individual operation fails. The fresh list is authoritative:

@@ -65,6 +65,7 @@ final class MeshModel {
 
     private var snapshot: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?
     @ObservationIgnored private var refreshGeneration = 0
+    @ObservationIgnored private weak var tunnel: TunnelController?
     /// What the extension did with the joined networks at the start of the running session; nil while all went in, and
     /// with no tunnel (`TunnelMeshStatus.meshOutcome`).
     private var outcome: TunnelMeshOutcome?
@@ -98,6 +99,7 @@ final class MeshModel {
     /// Takes the last stop from the tunnel: only while it is stopped, so a record that is older than the tunnel now
     /// starting is not shown for it.
     func noteStop(_ tunnel: TunnelController) {
+        self.tunnel = tunnel
         let stop = tunnel.vpnConnection == .disconnected ? tunnel.lastDisconnectError : nil
         if lastStop != stop {
             lastStop = stop
@@ -119,8 +121,12 @@ final class MeshModel {
         guard MeshSupport.available else {
             return nil
         }
-        guard let network = saved.first(where: \.joined) ?? saved.first else {
+        guard var network = saved.first(where: \.joined) ?? saved.first else {
             return [:]
+        }
+        if tunnel?.requiresExplicitVPNConnect ?? VPNConfigurationRemoval.requiresExplicitConnect() {
+            network.joined = false
+            return ["network": TunnelMeshOutcome.entry(of: network, failure: nil)]
         }
         // Joined while the engine is down: the VPN is on its way up for it, unless something is known to stop it.
         let code = (outcome ?? TunnelMeshOutcome()).failureCode(of: network, stopRejected: stopRejected)
@@ -230,6 +236,7 @@ final class MeshModel {
         guard let id = network?.string("id") else {
             return
         }
+        let joinRequest = joined ? (id, tunnel.vpnRemovalToken) : nil
         if status != nil {
             await send(joined ? .meshJoin(network: id) : .meshLeave(network: id), tunnel: tunnel)
             guard refusal == nil else {
@@ -243,7 +250,7 @@ final class MeshModel {
         saved = MeshNetworkLibrary.load()
         _ = await tunnel.applyMeshNetworks()
         // The VPN is up while the proxy or the mesh is on.
-        await tunnel.meshJoinedChanged()
+        await tunnel.meshJoinedChanged(joining: joinRequest)
     }
 
     /// Saves a network from 添加网络 with its secret and joins it: in the running engine at once (`mesh_save_network`,
@@ -254,6 +261,7 @@ final class MeshModel {
         guard MeshSupport.enabled else {
             return false
         }
+        let joinRequest = added.joined ? (added.name, tunnel.vpnRemovalToken) : nil
         do {
             try MeshNetworkLibrary.save(added, secret: secret)
         } catch {
@@ -272,7 +280,7 @@ final class MeshModel {
             }
         }
         _ = await tunnel.applyMeshNetworks()
-        await tunnel.meshJoinedChanged()
+        await tunnel.meshJoinedChanged(joining: joinRequest)
         return true
     }
 

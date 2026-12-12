@@ -78,4 +78,72 @@ final class VPNConfigurationRemovalTests: XCTestCase {
         XCTAssertFalse(VPNConfigurationRemoval.requiresExplicitConnect(in: defaults))
         XCTAssertTrue(VPNConfigurationRemoval.beginConnect(automatic: true, in: defaults))
     }
+
+    func testAcceptedSystemConnectClearsGateAcrossSeparateDefaults() async throws {
+        try withSeparateConnectGates { app, widget in
+            app.requireExplicitConnect()
+            XCTAssertNil(widget.pendingSystemConnect(), "Removal must be verified before a system connect can clear it.")
+            app.publishPendingSystemConnect()
+            let removal = try XCTUnwrap(widget.pendingSystemConnect())
+            XCTAssertFalse(app.beginConnect(automatic: true), "Reading the token alone leaves the gate closed.")
+
+            widget.acceptSystemConnect(for: removal)
+            XCTAssertTrue(app.beginConnect(automatic: true))
+            XCTAssertNil(widget.pendingSystemConnect())
+        }
+    }
+
+    func testOldSystemConnectCannotClearNewRemovalGate() async throws {
+        try withSeparateConnectGates { app, widget in
+            app.requireExplicitConnect()
+            app.publishPendingSystemConnect()
+            let oldRemoval = try XCTUnwrap(widget.pendingSystemConnect())
+
+            app.requireExplicitConnect()
+            widget.acceptSystemConnect(for: oldRemoval)
+            XCTAssertTrue(app.requiresExplicitConnect())
+            XCTAssertNil(widget.pendingSystemConnect())
+
+            app.publishPendingSystemConnect()
+            let newRemoval = try XCTUnwrap(widget.pendingSystemConnect())
+            XCTAssertNotEqual(oldRemoval, newRemoval)
+            widget.acceptSystemConnect(for: newRemoval)
+            widget.acceptSystemConnect(for: oldRemoval)
+            XCTAssertFalse(app.requiresExplicitConnect())
+        }
+    }
+
+    func testExistingBooleanGateRequiresAnExplicitConnect() async throws {
+        let name = "VPNConfigurationRemovalTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: "settings.vpnConfigurationRequiresConnect")
+        XCTAssertFalse(VPNConfigurationRemoval.beginConnect(automatic: true, in: defaults))
+        XCTAssertTrue(VPNConfigurationRemoval.beginConnect(automatic: false, in: defaults))
+        XCTAssertFalse(VPNConfigurationRemoval.requiresExplicitConnect(in: defaults))
+    }
+
+    private func withSeparateConnectGates(
+        _ body: (VPNConfigurationRemoval.ConnectGate, VPNConfigurationRemoval.ConnectGate) throws -> Void
+    ) throws {
+        let appName = "VPNConfigurationRemovalTests-app-\(UUID().uuidString)"
+        let widgetName = "VPNConfigurationRemovalTests-widget-\(UUID().uuidString)"
+        let app = try XCTUnwrap(UserDefaults(suiteName: appName))
+        let widget = try XCTUnwrap(UserDefaults(suiteName: widgetName))
+        defer {
+            app.removePersistentDomain(forName: appName)
+            widget.removePersistentDomain(forName: widgetName)
+        }
+        var shared: [String: String] = [:]
+        func gate(in defaults: UserDefaults) -> VPNConfigurationRemoval.ConnectGate {
+            .init(
+                defaults: defaults,
+                read: { shared[$0] },
+                write: { shared[$0] = $1 },
+                remove: { shared[$0] = nil }
+            )
+        }
+        try body(gate(in: app), gate(in: widget))
+        XCTAssertTrue(shared.isEmpty)
+    }
 }
