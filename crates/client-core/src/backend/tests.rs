@@ -505,7 +505,10 @@ fn legacy_proxy_keeps_the_paused_snapshot_on_both_status_paths() {
 fn contradictory_proxy_leave_cannot_clear_saved_membership() {
     use serde_json::json;
 
-    let (backend, dir) = backend("proxy-leave-contradiction");
+    let (mut backend, dir) = backend("proxy-leave-confirmation");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
     saved_mesh_network(&backend, "orchard");
     let caps = mesh_proxy::Capabilities::parse(&json!({"capabilities":{
         "mesh":true, "mesh_commands":["mesh_status","mesh_leave"], "mesh_features":[],
@@ -513,15 +516,32 @@ fn contradictory_proxy_leave_cannot_clear_saved_membership() {
         "mesh_adapter":{"state":"ready"}
     }}))
     .unwrap();
-    let reply = mesh::set_joined(backend.store.dir(), "orchard", false, |request| {
-        caps.dispatch(&request, |_| {
-            Ok(json!({"ok":true,"error":{"code":"not_allowed"}}))
-        })
-        .ok()
-    })
-    .unwrap();
-    assert_eq!(reply["ok"], false);
+    let paused = backend
+        .set_mesh_joined_with_proxy_request("orchard", false, Some(&caps), |_, _| unreachable!())
+        .unwrap();
+    assert_eq!(paused, mesh_proxy::unsupported());
     assert!(mesh::load(backend.store.dir()).unwrap()[0].joined);
+    backend.enable_mesh_proxy_host();
+    backend.engine.mesh_proxy.defer_leave("orchard");
+    backend.engine.mesh_proxy.defer_leave("grove");
+    for (ok, code, departed) in [
+        (true, "not_allowed", false),
+        (true, "not_found", false),
+        (false, "not_allowed", false),
+        (false, "not_found", true),
+    ] {
+        let reply = backend
+            .set_mesh_joined_with_proxy_request("orchard", false, Some(&caps), |_, request| {
+                assert_eq!(*request, json!({"cmd":"mesh_leave","network":"orchard"}));
+                Ok(json!({"ok":ok,"error":{"code":code}}))
+            })
+            .unwrap();
+        assert_eq!(reply["ok"], departed);
+        assert_eq!(mesh::load(backend.store.dir()).unwrap()[0].joined, !departed);
+        assert_eq!(backend.mesh_join_cleanup_pending("orchard"), !departed);
+        assert!(backend.mesh_join_cleanup_pending("grove"));
+    }
+    backend.engine.stop();
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -531,6 +551,7 @@ fn settings_must_come_from_the_current_preparation() {
     backend.set_direct_egress(true).unwrap();
     backend.state.listen_port = 0;
     backend.connect().unwrap();
+    backend.enable_mesh_proxy_host();
     saved_mesh_network(&backend, "orchard");
     let now = std::time::Instant::now();
     let old = backend.prepare_staged_join().unwrap().unwrap();
@@ -584,6 +605,7 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
     backend.set_direct_egress(true).unwrap();
     backend.state.listen_port = 0;
     backend.connect().unwrap();
+    backend.enable_mesh_proxy_host();
     saved_mesh_network(&backend, "orchard");
     saved_mesh_network(&backend, "grove");
     let saved = mesh::load(backend.store.dir()).unwrap();

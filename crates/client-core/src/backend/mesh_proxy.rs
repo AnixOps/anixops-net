@@ -1,6 +1,6 @@
 //! 本地代理的组网能力与候选设置。宿主负责应用设置，共享层只处理当前实例的应答。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use super::{mesh, mesh_dns, mesh_only, Backend};
 
 mod replay;
+pub(super) use replay::departure_completed;
 pub use replay::ReplayCleanup;
 
 #[cfg(test)]
@@ -202,9 +203,10 @@ enum Intent {
 #[derive(Default)]
 pub(super) struct Generation {
     id: Arc<()>,
+    host_participates: bool,
     pending: BTreeMap<String, Pending>,
     intent: Intent,
-    leaving: Option<String>,
+    leaving: BTreeSet<String>,
     cleanup: Option<Arc<ReplayCleanup>>,
     switch_target: Option<String>,
     retry: mesh_only::StartRetry,
@@ -213,11 +215,16 @@ pub(super) struct Generation {
 impl Generation {
     pub(super) fn restart(&mut self) {
         *self = Self {
-            leaving: self.leaving.take(),
+            host_participates: self.host_participates,
+            leaving: std::mem::take(&mut self.leaving),
             cleanup: self.cleanup.take(),
             switch_target: self.switch_target.take(),
             ..Self::default()
         };
+    }
+
+    pub(super) fn host_participates(&self) -> bool {
+        self.host_participates
     }
 
     pub(super) fn unsent(&self, name: &str) -> bool {
@@ -225,9 +232,11 @@ impl Generation {
     }
 
     pub(super) fn defer_leave(&mut self, name: &str) {
-        if !self.needs_cleanup(name) {
-            self.leaving.get_or_insert_with(|| name.to_owned());
-        }
+        self.leaving.insert(name.to_owned());
+    }
+
+    pub(super) fn forget_departure(&mut self, name: &str) {
+        self.leaving.remove(name);
     }
 
     pub(super) fn mark_join_sent(&mut self) {
@@ -238,16 +247,20 @@ impl Generation {
         self.switch_target = Some(name.to_owned());
     }
 
-    /// 连续切换时只退出原网络，未发送加入命令的中间目标无需退出。
-    pub(super) fn select(&mut self, name: &str, stage: bool, leaving: Option<String>) {
-        if self.leaving.as_deref() == Some(name) {
-            self.leaving = None;
-            self.switch_target = None;
-        } else if stage && leaving.is_some() {
-            if self.leaving.is_none() {
-                self.leaving = leaving.filter(|old| !self.unsent(old) && !self.needs_cleanup(old));
+    /// 保留各网络的待退出意图，未发送激活命令的中间目标无需退出。
+    pub(super) fn select(&mut self, name: &str, stage: bool, leaving: BTreeSet<String>) {
+        let reselected = self.leaving.remove(name);
+        if stage {
+            for old in &leaving {
+                if old != name && !self.unsent(old) {
+                    self.defer_leave(old);
+                }
             }
-            self.switch_target = Some(name.to_owned());
+        }
+        if reselected {
+            self.switch_target = None;
+        } else if stage && !leaving.is_empty() {
+            self.mark_join_unsent(name);
         } else if !stage || !self.unsent(name) {
             self.switch_target = None;
         }
@@ -285,6 +298,15 @@ impl Generation {
 }
 
 impl Backend {
+    /// 宿主接通候选设置及确认回调后注册。同一宿主的运行时重启保留注册状态。
+    pub fn enable_mesh_proxy_host(&mut self) {
+        let generation = &mut self.engine.mesh_proxy;
+        if !generation.host_participates {
+            generation.host_participates = true;
+            generation.intent = Intent::Restore;
+        }
+    }
+
     /// 宿主启动和确认候选时使用同一份按网络保存的状态。
     pub fn pending_mesh_join(&mut self, name: &str) -> &mut Pending {
         self.engine.mesh_proxy.pending(name)
@@ -314,7 +336,10 @@ impl Backend {
     }
 
     fn load_staged_join(&mut self) -> Result<Option<mesh::SavedNetwork>, String> {
-        if !self.engine.is_running() || self.engine.carries_mesh() {
+        if !self.engine.mesh_proxy.host_participates()
+            || !self.engine.is_running()
+            || self.engine.carries_mesh()
+        {
             return Ok(None);
         }
         let generation = &mut self.engine.mesh_proxy;
@@ -329,7 +354,7 @@ impl Backend {
             return Ok(None);
         };
         if !matches!(&generation.intent, Intent::Staged(id) if id == &network.name) {
-            generation.select(&network.name, true, None);
+            generation.select(&network.name, true, BTreeSet::new());
         }
         // 同名网络也可能在暂存后被修改。新配置必须重新确认，不能复用旧回执。
         let pending = generation.pending(&network.name);
@@ -345,11 +370,26 @@ impl Backend {
 
     /// 仅向当前代理查询，切换实例后不能复用上一次的能力。
     pub fn mesh_proxy_capabilities(&self) -> Option<Capabilities> {
-        if !self.engine.is_running() || self.engine.carries_mesh() || !mesh::supported() {
+        self.query_mesh_proxy_capabilities(|request| {
+            if !mesh::supported() {
+                return None;
+            }
+            self.engine.request(request).ok()
+        })
+    }
+
+    fn query_mesh_proxy_capabilities(
+        &self,
+        query: impl FnOnce(&Value) -> Option<Value>,
+    ) -> Option<Capabilities> {
+        if !self.engine.mesh_proxy.host_participates()
+            || !self.engine.is_running()
+            || self.engine.carries_mesh()
+        {
             return None;
         }
         let request = json!({"cmd":"capabilities","include_mesh_adapter":true});
-        Capabilities::parse(&self.engine.request(&request).ok()?)
+        Capabilities::parse(&query(&request)?)
     }
 
     pub(super) fn proxy_mesh_status(
@@ -791,6 +831,12 @@ mod tests {
     }
 
     pub(super) fn proxy(label: &str) -> (Backend, std::path::PathBuf) {
+        let (mut backend, dir) = unregistered_proxy(label);
+        backend.enable_mesh_proxy_host();
+        (backend, dir)
+    }
+
+    pub(super) fn unregistered_proxy(label: &str) -> (Backend, std::path::PathBuf) {
         let (mut backend, dir) = backend(label);
         backend.set_direct_egress(true).unwrap();
         backend.state.listen_port = 0;
@@ -799,11 +845,15 @@ mod tests {
     }
 
     pub(super) fn ready() -> Capabilities {
+        Capabilities::parse(&ready_reply()).unwrap()
+    }
+
+    pub(super) fn ready_reply() -> Value {
         let mut answer = reply("ready");
         answer["capabilities"]["mesh"] = json!(true);
         answer["capabilities"]["mesh_commands"] =
             json!(["mesh_status", "mesh_leave", "mesh_save_network", "mesh_join"]);
-        Capabilities::parse(&answer).unwrap()
+        answer
     }
 
     fn without_leave() -> Capabilities {
@@ -931,7 +981,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn switching(label: &str) -> (Backend, std::path::PathBuf, Capabilities) {
+    pub(super) fn switching(label: &str) -> (Backend, std::path::PathBuf, Capabilities) {
         let (mut backend, dir) = proxy(label);
         saved_mesh_network(&backend, "grove");
         saved_mesh_network(&backend, "orchard");

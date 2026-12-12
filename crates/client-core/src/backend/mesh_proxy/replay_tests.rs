@@ -1,6 +1,53 @@
 use super::super::tests::saved_mesh_network;
-use super::tests::{applied, attempt, confirm, proxy, ready, reply};
+use super::tests::{
+    applied, attempt, confirm, proxy, ready, ready_reply, reply, switching, unregistered_proxy,
+};
 use super::*;
+
+#[test]
+fn capable_proxy_requires_explicit_host_participation() {
+    let (mut backend, dir) = unregistered_proxy("proxy-unregistered-host");
+    saved_mesh_network(&backend, "orchard");
+    assert!(!backend.mesh_supported());
+    assert!(backend.staged_mesh_join().unwrap().is_none());
+    assert!(backend
+        .query_mesh_proxy_capabilities(|_| unreachable!())
+        .is_none());
+    let caps = ready();
+    let path = backend.store.dir().to_owned();
+    let answer = mesh::set_joined(&path, "orchard", false, |_| None);
+    assert_eq!(answer.unwrap()["ok"], true);
+    let answer = backend.set_mesh_joined_with_adapter("orchard", true, Some(&caps));
+    assert_eq!(answer.unwrap(), unsupported());
+    let saved = mesh::load(&path).unwrap().remove(0);
+    assert!(!saved.joined);
+    let answer = backend.save_mesh_network_with_adapter(saved.config, Some(&caps));
+    assert_eq!(answer.unwrap(), unsupported());
+    assert!(mesh::load(&path).unwrap()[0].joined);
+    assert!(backend.load_staged_join().unwrap().is_none());
+    backend.apply_staged_join(&caps, Instant::now(), |_, _| unreachable!());
+
+    backend.enable_mesh_proxy_host();
+    let candidate = attempt(&mut backend, "orchard");
+    backend.enable_mesh_proxy_host();
+    assert!(backend.load_staged_join().unwrap().is_some());
+    let pending = backend.pending_mesh_join("orchard");
+    let result = pending.finish(&candidate, Ok(&applied()), Instant::now(), || Ok(()));
+    assert_eq!(result, Some(Ok(())));
+
+    handover(&mut backend);
+    let expected = json!({"cmd":"capabilities","include_mesh_adapter":true});
+    let caps = backend
+        .query_mesh_proxy_capabilities(|request| {
+            assert_eq!(request, &expected);
+            Some(ready_reply())
+        })
+        .unwrap();
+    assert_eq!(caps.state(), State::Ready);
+    confirm(&mut backend, "orchard");
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
 
 #[test]
 fn cancelling_first_join_before_replay_needs_no_live_leave() {
@@ -197,5 +244,155 @@ fn c1_adapter_failure_requires_a_fixed_reason_and_no_runtime_commands() {
     for invalid in [Value::Null, json!("route_failed")] {
         ready["capabilities"]["mesh_adapter"]["error_code"] = invalid;
         assert!(Capabilities::parse(&ready).is_none());
+    }
+}
+
+fn handover(backend: &mut Backend) {
+    // 仅模拟交接时发出的加入，测试无需真实网卡。
+    backend.engine.mesh_proxy.mark_join_sent();
+    let envelope = crate::backend::engine::direct_envelope();
+    backend.engine.start(&envelope, "direct", 0).unwrap();
+}
+
+#[test]
+fn cancelling_after_handover_reconciles_each_departure_before_replay() {
+    let (mut backend, dir, ready) = switching("proxy-handover-departures");
+    handover(&mut backend);
+    let starting = Capabilities::parse(&reply("starting")).unwrap();
+    let answer = backend.set_mesh_joined_with_adapter("grove", false, Some(&starting));
+    assert_eq!(answer.unwrap()["ok"], true);
+    handover(&mut backend);
+    assert!(backend.mesh_join_cleanup_pending("orchard"));
+    assert!(backend.mesh_join_cleanup_pending("grove"));
+
+    let mut config = mesh::load(backend.store.dir()).unwrap().remove(0).config;
+    config["network"]["name"] = json!("cedar");
+    let answer = backend.save_mesh_network_with_adapter(config, Some(&starting));
+    assert_eq!(answer.unwrap()["ok"], true);
+    confirm(&mut backend, "cedar");
+    let now = Instant::now();
+    let mut names = Vec::new();
+    backend.apply_staged_join(&ready, now, |_, request| {
+        assert_eq!(request["cmd"], "mesh_leave");
+        let name = request["network"].as_str().unwrap();
+        names.push(name.to_owned());
+        Ok(json!({"ok":name == "grove","error":{"code":"not_found"}}))
+    });
+    assert_eq!(names, ["grove", "orchard"]);
+    assert!(backend.mesh_join_cleanup_pending("grove"));
+    assert!(!backend.mesh_join_cleanup_pending("orchard"));
+    backend.apply_staged_join(&ready, now, |_, _| unreachable!());
+
+    let mut calls = Vec::new();
+    let later = now + mesh_dns::retry_wait(0);
+    backend.apply_staged_join(&ready, later, |_, request| {
+        let command = request["cmd"].as_str().unwrap();
+        calls.push(command.to_owned());
+        match command {
+            "mesh_leave" => assert_eq!(request["network"], "grove"),
+            "mesh_save_network" => assert_eq!(request["config"]["network"]["name"], "cedar"),
+            "mesh_join" => assert_eq!(request["network"], "cedar"),
+            _ => unreachable!(),
+        }
+        Ok(json!({"ok":true}))
+    });
+    assert_eq!(calls, ["mesh_leave", "mesh_save_network", "mesh_join"]);
+    assert!(!backend.mesh_join_cleanup_pending("grove"));
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn reselecting_source_after_handover_keeps_the_new_departure() {
+    let (mut backend, dir, caps) = switching("proxy-handover-reselection");
+    handover(&mut backend);
+    let answer = backend.set_mesh_joined_with_adapter("orchard", true, Some(&caps));
+    assert_eq!(answer.unwrap()["ok"], true);
+    assert!(!backend.mesh_join_cleanup_pending("orchard"));
+    assert!(backend.mesh_join_cleanup_pending("grove"));
+
+    let mut leaves = 0;
+    backend.apply_staged_join(&caps, Instant::now(), |_, request| {
+        assert_eq!(request, &json!({"cmd":"mesh_leave","network":"grove"}));
+        leaves += 1;
+        Ok(json!({"ok":true}))
+    });
+    assert_eq!(leaves, 1);
+    assert!(!backend.mesh_join_cleanup_pending("grove"));
+    assert_eq!(backend.load_staged_join().unwrap().unwrap().name, "orchard");
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn departure_rechecks_selection_after_each_reply() {
+    let (mut backend, dir, caps) = switching("proxy-handover-race");
+    handover(&mut backend);
+    let starting = Capabilities::parse(&reply("starting")).unwrap();
+    let answer = backend.set_mesh_joined_with_adapter("grove", false, Some(&starting));
+    assert_eq!(answer.unwrap()["ok"], true);
+    let path = backend.store.dir().to_owned();
+    let mut leaves = 0;
+    backend.apply_staged_join(&caps, Instant::now(), |_, request| {
+        assert_eq!(request, &json!({"cmd":"mesh_leave","network":"grove"}));
+        let answer = mesh::set_joined(&path, "orchard", true, |_| None);
+        assert_eq!(answer.unwrap()["ok"], true);
+        leaves += 1;
+        Ok(json!({"ok":true}))
+    });
+    assert_eq!(leaves, 1);
+    assert!(!backend.mesh_join_cleanup_pending("orchard"));
+    assert!(!backend.mesh_join_cleanup_pending("grove"));
+    assert_eq!(backend.load_staged_join().unwrap().unwrap().name, "orchard");
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_departure_survives_rollback_of_a_replacement_for_that_name() {
+    for rollback in [false, true] {
+        let label = if rollback {
+            "proxy-departure-overlap-rollback"
+        } else {
+            "proxy-departure-overlap-leave"
+        };
+        let (mut backend, dir) = proxy(label);
+        saved_mesh_network(&backend, "grove");
+        saved_mesh_network(&backend, "orchard");
+        confirm(&mut backend, "orchard");
+        let now = Instant::now();
+        let caps = ready();
+        backend.apply_staged_join(&caps, now, |_, request| {
+            assert_eq!(request["cmd"], "mesh_save_network");
+            Err("timeout".to_owned())
+        });
+        let receipt = backend.mesh_join_cleanup("orchard").unwrap();
+        let answer = backend.set_mesh_joined_with_adapter("grove", true, Some(&caps));
+        assert_eq!(answer.unwrap()["ok"], true);
+        if rollback {
+            assert!(backend.confirm_mesh_join_rollback(&receipt));
+        }
+        assert!(backend.mesh_join_cleanup_pending("orchard"));
+        let mut calls = 0;
+        backend.apply_staged_join(&caps, now, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"orchard"}));
+            calls += 1;
+            Ok(json!({"ok":false,"error":{"code":"not_allowed"}}))
+        });
+        assert_eq!(calls, 1);
+        assert!(backend.mesh_join_cleanup_pending("orchard"));
+        let mut left = false;
+        let later = now + mesh_dns::retry_wait(0);
+        backend.apply_staged_join(&caps, later, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"orchard"}));
+            assert!(!left);
+            left = true;
+            Ok(json!({"ok":true}))
+        });
+        assert!(left);
+        assert!(!backend.mesh_join_cleanup_pending("orchard"));
+        assert!(!backend.confirm_mesh_join_rollback(&receipt));
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::*;
 
 impl Backend {
@@ -22,12 +24,23 @@ impl Backend {
         &self,
         request: Value,
         caps: Option<&mesh_proxy::Capabilities>,
+        send_proxy: impl FnOnce(&Engine, &Value) -> Result<Value, String>,
     ) -> Option<Value> {
         let answer = if let Some(caps) = caps {
             if caps.state() != mesh_proxy::State::Ready {
                 return None;
             }
-            caps.dispatch(&request, |request| self.engine.request(request))
+            caps.dispatch(&request, |request| send_proxy(&self.engine, request))
+                .map(|reply| {
+                    if request["cmd"] == "mesh_leave"
+                        && reply["ok"] == false
+                        && mesh_proxy::departure_completed(&reply)
+                    {
+                        serde_json::json!({ "ok": true })
+                    } else {
+                        reply
+                    }
+                })
         } else if self.engine.is_running() {
             if !self.engine.carries_mesh() {
                 return Some(mesh_proxy::unsupported());
@@ -44,7 +57,9 @@ impl Backend {
     }
 
     fn local_mesh_proxy(&self) -> bool {
-        self.engine.is_running() && !self.engine.carries_mesh()
+        self.engine.mesh_proxy.host_participates()
+            && self.engine.is_running()
+            && !self.engine.carries_mesh()
     }
 
     fn mesh_saved_as_joined(&self, name: &str) -> Result<bool, String> {
@@ -83,16 +98,18 @@ impl Backend {
         &self,
         request: Value,
         caps: Option<&mesh_proxy::Capabilities>,
-        leaving: &mut Option<String>,
+        leaving: &mut BTreeSet<String>,
     ) -> Option<Value> {
         let command = request["cmd"].as_str()?;
         // 保存先写盘。查询能力失败也须记住旧网络，待下次协调时重新授权。
         if command == "mesh_leave" && self.local_mesh_proxy() {
-            *leaving = request["network"].as_str().map(str::to_owned);
+            if let Some(name) = request["network"].as_str() {
+                leaving.insert(name.to_owned());
+            }
             return None;
         }
         let Some(caps) = caps else {
-            return self.mesh_request(request, None);
+            return self.mesh_request(request, None, Engine::request);
         };
         if caps.state() == mesh_proxy::State::Ready && !caps.allows(command) {
             return Some(mesh_proxy::unsupported());
@@ -405,8 +422,9 @@ impl Backend {
         config: Value,
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
+        let adapter = adapter.filter(|_| self.local_mesh_proxy());
         self.mesh_networks_changed();
-        let mut leaving = None;
+        let mut leaving = BTreeSet::new();
         let name = config
             .pointer("/network/name")
             .and_then(Value::as_str)
@@ -450,8 +468,19 @@ impl Backend {
         joined: bool,
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
+        self.set_mesh_joined_with_proxy_request(name, joined, adapter, Engine::request)
+    }
+
+    pub(super) fn set_mesh_joined_with_proxy_request(
+        &mut self,
+        name: &str,
+        joined: bool,
+        adapter: Option<&mesh_proxy::Capabilities>,
+        mut send: impl FnMut(&Engine, &Value) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        let adapter = adapter.filter(|_| self.local_mesh_proxy());
         self.mesh_networks_changed();
-        let mut leaving = None;
+        let mut leaving = BTreeSet::new();
         if let Some(caps) = adapter {
             if joined && !self.can_select_mesh(caps, name, false)? {
                 return Ok(mesh_proxy::unsupported());
@@ -466,13 +495,15 @@ impl Backend {
             && !revoke
             && adapter.is_some_and(|caps| caps.state() != mesh_proxy::State::Ready)
             && self.mesh_saved_as_joined(name)?;
+        let confirm_leave =
+            !revoke && adapter.is_some_and(|caps| caps.state() == mesh_proxy::State::Ready);
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             if joined {
                 self.stage_mesh_request(request, adapter, &mut leaving)
             } else if revoke {
                 None
             } else {
-                self.mesh_request(request, adapter)
+                self.mesh_request(request, adapter, &mut send)
             }
         });
         let persisted = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
@@ -489,6 +520,8 @@ impl Backend {
         } else if persisted {
             if defer_leave {
                 self.engine.mesh_proxy.defer_leave(name);
+            } else if confirm_leave {
+                self.engine.mesh_proxy.forget_departure(name);
             }
             self.engine.mesh_proxy.forget(name);
             self.mesh_refusals().remove(name);
@@ -508,6 +541,7 @@ impl Backend {
         name: &str,
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
+        let adapter = adapter.filter(|_| self.local_mesh_proxy());
         let unsent = self.local_mesh_proxy() && self.engine.mesh_proxy.unsent(name);
         let cleanup = self.local_mesh_proxy() && self.engine.mesh_proxy.needs_cleanup(name);
         if let Some(caps) = adapter {
@@ -526,7 +560,7 @@ impl Backend {
             if cleanup || (unsent && adapter.is_some()) {
                 None
             } else {
-                self.mesh_request(request, adapter)
+                self.mesh_request(request, adapter, Engine::request)
             }
         });
         if let Ok(reply) = &answer {
