@@ -58,7 +58,7 @@ expect .github/scripts/build-ios-runtime-xcframework.sh all
 expect .github/scripts/android-signing-gate.sh all
 expect .github/scripts/classify-changes.sh all
 # The code-limit checks (changes job) and their configuration are CI inputs: every job runs.
-for limit_file in code-limits.toml artifact-budget.toml scripts/code_limits.py scripts/check-file-size.py scripts/check-todo-markers.py \
+for limit_file in code-limits.toml artifact-budget.toml scripts/code_limits.py scripts/check-file-size.py scripts/check-todo-markers.py scripts/check-ios-not-on-mac.py \
   scripts/pr-size.py scripts/check-function-size.py scripts/check-artifact-budget.py scripts/check-module-deps.py \
   scripts/check-dependency-register.py; do
   expect ".github/${limit_file}" all
@@ -75,6 +75,10 @@ expect new-folder/file.txt all
 # Narrow mappings.
 expect crates/client-core/src/client.rs "${shared_rust}"
 expect crates/client-core/README.md "${shared_rust}"
+# Shared samples the Swift package tests read also run the Apple jobs.
+expect crates/client-view/fixtures/cases.json "android_native apple linux_native rust windows windows_native"
+expect crates/client-mcp/policy.json "android_native apple linux_native rust windows windows_native"
+expect crates/client-view/src/mesh.rs "${shared_rust}"
 expect apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift apple
 expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native
