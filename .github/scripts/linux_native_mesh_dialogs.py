@@ -6,28 +6,31 @@ from gi.repository import Atspi, GLib
 def check_edit_network(start, showing, press, walk, until, text, buttons):
     app = start("--mesh-variant", "edit", "--size", "1080x800")
     until("the editable demo network", lambda: showing(app, "ams-gw"))
-    menu_name = text("mesh.menu")
+    menu_label = text("mesh.menu")
 
     def menu_action():
-        menu = showing(app, menu_name, (*buttons, "menu button"))
+        menu = showing(app, menu_label, (*buttons, "menu button"))
         if menu is None:
             return None
-        # The menu carries the accessible name. Its child toggle button opens the popover.
+        action = menu.get_action_iface()
+        if action is not None and action.get_n_actions() > 0:
+            return action
+
+        # The named menu wrapper can expose zero actions. Its toggle child opens the popover.
         for index in range(menu.get_child_count()):
             child = menu.get_child_at_index(index)
             if child is None or child.get_role_name() not in buttons:
                 continue
             states = child.get_state_set()
-            if not (states.contains(Atspi.StateType.SHOWING) and states.contains(Atspi.StateType.SENSITIVE)):
-                continue
-            action = child.get_action_iface()
-            if action is not None and action.get_n_actions() > 0:
-                return action
+            if states.contains(Atspi.StateType.SHOWING) and states.contains(Atspi.StateType.SENSITIVE):
+                action = child.get_action_iface()
+                if action is not None and action.get_n_actions() > 0:
+                    return action
         return None
 
-    action = until(f"the button that opens {menu_name!r}", menu_action)
+    action = until(f"the visible {menu_label!r} menu to expose an action", menu_action)
     if not action.do_action(0):
-        raise RuntimeError(f"{menu_name!r} could not be opened through the accessibility interface")
+        raise RuntimeError(f"{menu_label!r} could not be opened through the accessibility interface")
     press(app, text("mesh.network.edit"), buttons)
     title = text("mesh.edit.title").replace("{0}", "office")
     until("the edit dialog title to name the network", lambda: showing(app, title, ("label", "dialog")))
