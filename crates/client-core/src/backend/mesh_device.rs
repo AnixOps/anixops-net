@@ -50,6 +50,11 @@ const ADDRESS_V4: &str = "198.18.0.1/32";
 const ADDRESS_V6: &str = "fd00:4e43::1/128";
 /// The nftables table the guard lives in; only this one is ever removed.
 pub const TABLE: &str = "anixops_net_mesh";
+/// The guard of the proxy's TUN devices (`anxtun*`, `tun_helper`), which carry the joined networks while the proxy is
+/// connected in TUN mode: its own table, so that the mesh alone and the proxy never remove each other's guard.
+pub const TUN_TABLE: &str = "anixops_net_tun";
+/// What the proxy's TUN devices' names start with (`tun_helper`'s `anxtun%d`).
+pub const TUN_PREFIX: &str = "anxtun";
 
 /// The metric of every route on the device, IPv4 and IPv6: higher than the 100 and 600 the usual network managers give
 /// the local network's routes, so that those win for the same prefix.
@@ -105,12 +110,21 @@ pub fn index_of(name: &str) -> Option<u32> {
 
 /// The names of the mesh devices the machine has now (`anxmesh*`).
 pub fn devices() -> Vec<String> {
+    devices_named(DEVICE_PREFIX)
+}
+
+/// The names of the proxy's TUN devices the machine has now (`anxtun*`).
+pub fn tun_devices() -> Vec<String> {
+    devices_named(TUN_PREFIX)
+}
+
+fn devices_named(prefix: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir("/sys/class/net") else {
         return Vec::new();
     };
     let mut names: Vec<String> = entries
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter(|name| name.starts_with(DEVICE_PREFIX))
+        .filter(|name| name.starts_with(prefix))
         .collect();
     names.sort();
     names
@@ -465,22 +479,41 @@ pub fn apply_dns(name: &str, index: u32, plan: Option<&Plan>) -> Result<Applied,
     })
 }
 
-/// The nftables rules of the guard: what comes in on a mesh device and is not the answer to something this machine sent
-/// is dropped, and so is anything that would be forwarded in from one. They go in one transaction, replacing the table
-/// of an earlier run.
+/// The nftables rules of the guard of the mesh devices.
 pub fn ruleset() -> String {
+    ruleset_for(TABLE, DEVICE_PREFIX, false)
+}
+
+/// The nftables rules of the guard of the proxy's TUN devices. Unlike the mesh alone, the proxy's device carries the
+/// machine's own connections, and the LAN sharing forwards through it, so answers to forwarded connections are let in
+/// as well.
+pub fn tun_ruleset() -> String {
+    ruleset_for(TUN_TABLE, TUN_PREFIX, true)
+}
+
+/// The rules of a guard for the devices named `prefix*` in the table `table`: what comes in on such a device and is not the
+/// answer to something this machine sent is dropped, and so is anything that would be forwarded in from one (the
+/// answers to forwarded connections excepted when `forwarded_answers`). They go in one transaction, replacing the table
+/// of an earlier run.
+pub fn ruleset_for(table: &str, prefix: &str, forwarded_answers: bool) -> String {
+    let forward_answers = if forwarded_answers {
+        format!("\t\tiifname \"{prefix}*\" ct state established,related accept\n")
+    } else {
+        String::new()
+    };
     format!(
-        "add table inet {TABLE}\n\
-         delete table inet {TABLE}\n\
-         table inet {TABLE} {{\n\
+        "add table inet {table}\n\
+         delete table inet {table}\n\
+         table inet {table} {{\n\
          \tchain input {{\n\
          \t\ttype filter hook input priority -10; policy accept;\n\
-         \t\tiifname \"{DEVICE_PREFIX}*\" ct state established,related accept\n\
-         \t\tiifname \"{DEVICE_PREFIX}*\" counter drop\n\
+         \t\tiifname \"{prefix}*\" ct state established,related accept\n\
+         \t\tiifname \"{prefix}*\" counter drop\n\
          \t}}\n\
          \tchain forward {{\n\
          \t\ttype filter hook forward priority -10; policy accept;\n\
-         \t\tiifname \"{DEVICE_PREFIX}*\" counter drop\n\
+         {forward_answers}\
+         \t\tiifname \"{prefix}*\" counter drop\n\
          \t}}\n\
          }}\n"
     )
@@ -488,10 +521,19 @@ pub fn ruleset() -> String {
 
 /// Puts the guard in place.
 pub fn install_guard() -> Result<(), String> {
+    install_rules(&ruleset())
+}
+
+/// Puts the guard of the proxy's TUN devices in place.
+pub fn install_tun_guard() -> Result<(), String> {
+    install_rules(&tun_ruleset())
+}
+
+fn install_rules(rules: &str) -> Result<(), String> {
     let nft = program("nft").map_err(|error| {
         format!("the inbound guard could not be set (nftables is needed): {error}")
     })?;
-    let output = run(&nft, &["-f", "-"], Some(&ruleset()), CONFIG_TIMEOUT)?;
+    let output = run(&nft, &["-f", "-"], Some(rules), CONFIG_TIMEOUT)?;
     if output.status.success() {
         Ok(())
     } else {
@@ -510,12 +552,39 @@ fn table_missing(stderr: &str) -> bool {
 /// Removes the guard; nothing to remove is not an error, and neither is a machine without nftables (it has no guard of
 /// ours). What a crash left is removed by this at the next start.
 pub fn remove_guard() -> Result<(), String> {
+    remove_table(TABLE)
+}
+
+/// Removes the guards a crash left (the daemon's start, as root). Each table has one name for the machine: while one of
+/// its devices (`anxmesh*`, `anxtun*`) is there, whoever made it (a daemon started by hand beside this one) owns it and
+/// it is not a leftover. The errors, for the log.
+pub fn clear_leftover_guards() -> Vec<String> {
+    let mut errors = Vec::new();
+    if devices().is_empty() {
+        if let Err(error) = remove_guard() {
+            errors.push(format!("mesh only: {error}"));
+        }
+    }
+    if tun_devices().is_empty() {
+        if let Err(error) = remove_tun_guard() {
+            errors.push(format!("tun guard: {error}"));
+        }
+    }
+    errors
+}
+
+/// Removes the guard of the proxy's TUN devices, as [`remove_guard`] does the mesh alone's.
+pub fn remove_tun_guard() -> Result<(), String> {
+    remove_table(TUN_TABLE)
+}
+
+fn remove_table(table: &str) -> Result<(), String> {
     let Ok(nft) = program("nft") else {
         return Ok(());
     };
     let output = run(
         &nft,
-        &["delete", "table", "inet", TABLE],
+        &["delete", "table", "inet", table],
         None,
         CONFIG_TIMEOUT,
     )?;
@@ -924,6 +993,57 @@ mod tests {
         assert!(rules.contains("hook input") && rules.contains("hook forward"));
         // Nothing but the guard's own table is named.
         assert_eq!(rules.matches("table inet").count(), 3);
+    }
+
+    #[test]
+    fn the_tun_guard_is_the_same_rules_for_the_proxy_device_in_its_own_table() {
+        let rules = tun_ruleset();
+        assert_eq!(
+            rules.lines().next().unwrap(),
+            format!("add table inet {TUN_TABLE}")
+        );
+        assert!(rules.contains(&format!("delete table inet {TUN_TABLE}\n")));
+        assert_ne!(TUN_TABLE, TABLE);
+        assert!(!rules.contains("anxmesh"));
+        assert!(!rules.contains(&format!("inet {TABLE}")));
+        assert!(rules.contains("hook input") && rules.contains("hook forward"));
+        assert_eq!(rules.matches("table inet").count(), 3);
+        // Input: answers in, the rest dropped. Forward: the same, since the LAN sharing forwards through the device.
+        assert_eq!(
+            rules
+                .matches("iifname \"anxtun*\" ct state established,related accept")
+                .count(),
+            2
+        );
+        assert_eq!(rules.matches("iifname \"anxtun*\" counter drop").count(), 2);
+        let (input, forward) = rules.split_once("chain forward").unwrap();
+        assert!(input.find("accept\n").unwrap() < input.find("drop").unwrap());
+        assert!(
+            forward.find("established,related accept").unwrap()
+                < forward.find("counter drop").unwrap()
+        );
+        assert!(
+            TUN_PREFIX == "anxtun" && super::tun_helper::DEVICE_PATTERN.starts_with(TUN_PREFIX)
+        );
+    }
+
+    #[test]
+    fn the_rules_take_the_table_and_the_device_prefix_and_the_mesh_one_forwards_no_answers() {
+        let rules = ruleset_for("t", "dev", false);
+        assert_eq!(rules.matches("iifname \"dev*\"").count(), 3);
+        assert_eq!(
+            ruleset_for("t", "dev", true)
+                .matches("iifname \"dev*\"")
+                .count(),
+            4
+        );
+        assert!(rules.starts_with("add table inet t\ndelete table inet t\ntable inet t {"));
+        assert_eq!(
+            rules.matches("ct state established,related accept").count(),
+            1
+        );
+        assert_eq!(ruleset(), ruleset_for(TABLE, DEVICE_PREFIX, false));
+        assert_ne!(ruleset_for("t", "dev", true), rules);
     }
 
     #[test]
