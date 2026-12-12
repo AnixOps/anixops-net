@@ -132,6 +132,10 @@ class ViewModelsTest {
         val changes = forms.map { it.getValue("fields").jsonArray.map { field -> field.jsonPrimitive.content } }
         assertTrue(listOf("standard", "secret") in changes)
         assertTrue(forms.any { it["invalidPeer"] != JsonNull && it["invalidPeer"] is JsonPrimitive && it["peers"] == JsonNull })
+        val reviews = forms.map { Envelope.json.decodeFromJsonElement(MeshNetworkReview.serializer(), it) }
+        assertTrue(reviews.any { !it.changed && it.fields.isEmpty() && it.peers?.isNotEmpty() == true })
+        assertTrue(reviews.any { it.fields == listOf("standard", "secret") })
+        assertTrue(reviews.any { it.invalidPeer != null && it.peers == null })
         val entries = answers("view.mesh_entry").map { Envelope.json.decodeFromJsonElement(MeshEntry.serializer(), it) }
         assertTrue("no view.mesh_entry samples", entries.isNotEmpty())
         assertTrue(entries.any { !it.available })

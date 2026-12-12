@@ -395,6 +395,7 @@
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
 | `remove_mesh_network` | `network` | 同上 |
 
+- Android 通过 JNI 调用 `mesh_network_form` 和 `edit_mesh_network`，按 `network.canEdit` 和表单的 `fieldEdits` 决定是否开放编辑，解析及比较实际改动沿用共享层。保存只提交改动的字段，由 `client-core` 在最新记录上合并并应用；加入状态和 VPN 继续由现有运行时管理。
 - 每个网络有各自的安全模式静态私钥：添加网络时由客户端用操作系统的密码学安全随机数生成 32 字节，以标准 base64（带填充）
   存入该网络的配置，作为 `node.private_key` 注入内核配置；Windows 随配置文件用数据保护（DPAPI）封存，Linux 为仅所有者可读的文件，
   安卓用 Android Keystore 包装的密钥以 AES-GCM 封存（`mesh-networks.sealed`），旧的明文文件在首次读取后转为封存并删除；密钥不可用时不读不写。已知偏差（core#406）：安卓界面与 VpnService、引擎同在一个进程，严格说不满足「界面进程不接触私钥」；计划在 1.1 之后把 VpnService、引擎与 Keystore 解封移到单独进程（`android:process=":vpn"`），界面只经 IPC 读状态。同名网络再次保存时沿用已存的私钥（面板的 `native_keys` 列出对应公钥，私钥变化会使设备失去接入），

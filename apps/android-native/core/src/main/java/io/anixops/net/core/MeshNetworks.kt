@@ -1,12 +1,31 @@
 package io.anixops.net.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+
+/** The shared view's comparison and peer validation for 编辑网络. */
+@Serializable
+data class MeshNetworkReview(
+    val changed: Boolean,
+    val fields: List<String>,
+    val invalidPeer: String? = null,
+    val peers: JsonArray? = null,
+) {
+    fun problem(draft: MeshNetworkDraft): MeshNetworkDraft.Problem? = when {
+        invalidPeer != null -> MeshNetworkDraft.Problem.Peer(invalidPeer)
+        peers.isNullOrEmpty() -> MeshNetworkDraft.Problem.Peers
+        draft.address.isBlank() -> MeshNetworkDraft.Problem.AddressMissing
+        !MeshNetworkDraft.validAddress(draft.address.trim()) -> MeshNetworkDraft.Problem.Address
+        draft.forwardSecrecy == null -> MeshNetworkDraft.Problem.EncryptionMissing
+        else -> null
+    }
+}
 
 /** A saved 组网 network as the backend lists it (`mesh_networks`): never its secret. */
 @Serializable
