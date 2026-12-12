@@ -565,7 +565,8 @@ public sealed record MeshShown(
                 notice.Action == "network_settings" ? notice.Action : null,
                 notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
-        if (offline)
+        // A paused local proxy run has its own notice; the generic offline one would repeat it.
+        if (offline && !answers.Notices.Any(notice => notice.Id == "mesh.notice.paused_local_proxy"))
         {
             // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass for progress.
             notices.Insert(0, new MeshNoticeShown("mesh.offline", strings["mesh.offline"], null));

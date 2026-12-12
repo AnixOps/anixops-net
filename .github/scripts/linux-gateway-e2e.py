@@ -25,6 +25,9 @@ namespace, 192.168.77.2/24) with the host as its default gateway. The daemon con
   second namespace IS reachable from the device, so that the drops asserted later are the filter's doing;
 - LAN to LAN: a packet the device sends to another address on its own local network, through the host (hairpin), is
   dropped and counted by the same kill switch, and (where a third namespace on the LAN can be made) never arrives;
+- the TUN device has its inbound guard (`inet anixops_net_tun`, dropping what arrives on `anxtun*` unless it answers this
+  machine; the DNS answers through the forward chain prove forwarded answers still pass), it is removed on disconnect, and a
+  killed daemon's leftover is removed by the next start;
 - the TUN device deleted while the daemon is alive: the device's traffic to another interface is dropped, and within
   seconds the gateway ends by itself and forwarding, the table and the restore file are put back.
 """
@@ -54,6 +57,8 @@ NS3 = "anxgwlan2"
 LAN2_IF, LAN2_IP = "gwdev0m", "192.168.77.3"
 SPOOF_IP = "8.8.4.4"
 TABLE = "anixops_net_gateway"
+# The inbound guard of the proxy's TUN device (the joined networks reach it through the device), docs/architecture/mesh-client.md.
+TUN_GUARD = "anixops_net_tun"
 PROC = "/proc/sys/net/ipv4"
 
 
@@ -195,6 +200,10 @@ def tun_devices() -> list:
 
 def table_present() -> bool:
     return sh("nft", "list", "table", "ip", TABLE).returncode == 0
+
+
+def tun_guard_present() -> bool:
+    return sh("nft", "list", "table", "inet", TUN_GUARD).returncode == 0
 
 
 def dns_answered(source: str = "", wait: float = 3.0) -> bool:
@@ -404,6 +413,12 @@ def run(daemon: Daemon) -> None:
     daemon.ask("set_tun_mode", {"enabled": True})
     poll(lambda: tun_devices(), lambda: daemon.failure("no TUN device came up"))
     tun = tun_devices()[0]
+    if not tun_guard_present():
+        raise Failure("the TUN device came up without its inbound guard")
+    rules = sh("nft", "list", "table", "inet", TUN_GUARD).stdout
+    if 'iifname "anxtun*" counter packets' not in rules or "anxmesh" in rules:
+        raise Failure(f"the TUN guard does not drop what arrives on the device:\n{rules}")
+    print("[gateway] the TUN device has the inbound guard")
     poll(lambda: daemon.gateway().get("available"), lambda: daemon.failure(f"the gateway is not available: {daemon.gateway()}"))
     status = daemon.gateway()
     if status["on"] or status["reason"] is not None or status["dns"] != "198.18.0.2":
@@ -531,6 +546,7 @@ def run(daemon: Daemon) -> None:
     poll(lambda: not table_present() and read(fwd_path) == forward_before,
          lambda: daemon.failure("disconnecting did not turn the gateway off"), timeout=20)
     print("[gateway] a disconnect turns it off")
+    poll(lambda: not tun_guard_present(), lambda: daemon.failure("the TUN guard is left after the disconnect"), timeout=20)
     refused = daemon.ask("set_gateway", {"enabled": True}, refused_ok=True)
     if "error.gateway_not_connected" not in str(refused):
         raise Failure(f"turning it on while disconnected was not refused with its code: {refused}")
@@ -575,9 +591,11 @@ def run(daemon: Daemon) -> None:
     if drop_counter(kill_switch=True) <= before:
         raise Failure("with the TUN device gone, the filter did not drop the device's packets to another interface")
     print("[gateway] with the TUN device gone nothing from the device leaves through another interface")
+    if not tun_guard_present():
+        raise Failure("the kill took the TUN guard away; only the next start removes it")
     daemon.start()
-    poll(lambda: read(fwd_path) == forward_before and read(rp_path) == rp_before and not table_present(),
-         lambda: daemon.failure("the next daemon did not put the settings back"), timeout=20)
+    poll(lambda: read(fwd_path) == forward_before and read(rp_path) == rp_before and not table_present() and not tun_guard_present(),
+         lambda: daemon.failure("the next daemon did not put the settings back and remove the TUN guard"), timeout=20)
     if os.path.exists(os.path.join(daemon.data, "gateway-restore.json")):
         raise Failure("the restore file is left after recovery")
     print("[gateway] a killed daemon is recovered by the next one")
@@ -636,6 +654,7 @@ def main() -> int:
         sh("ip", "netns", "del", NS3)
         sh("nft", "delete", "table", "ip", "gwtestfw")
         sh("nft", "delete", "table", "ip", TABLE)
+        sh("nft", "delete", "table", "inet", TUN_GUARD)
         for device in tun_devices():
             sh("ip", "link", "del", device)
 

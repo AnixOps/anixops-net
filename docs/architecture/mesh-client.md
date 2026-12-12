@@ -107,7 +107,7 @@
 | `network.state` | `joined`、`joining`、`partial`（部分不可达）、`not_joined`、`failed` |
 | `network.engineRunning` | 布尔，仅在无引擎运行时由客户端核心给出 `false`（`offline_status`：按已保存网络生成的占位快照，没有成员、本机、DNS 与策略）；引擎的真实回答不含此字段，缺失按运行中处理。`state` 在占位快照里仍可为 `joining`（VPN 正在启动的平台如此），客户端据此字段区分「正在加入」与「组网未运行」 |
 | `network.security` | `forward_secrecy`、`standard`（未启用前向保密）、`none`（未加密） |
-| `network.failure` | `{ "code": …, "detail": "…" }`；`code` 为 `secret_mismatch`、`handshake_refused`、`security_mismatch`、`unencrypted_refused`（握手阶段被拒，`detail` 为对端的底层地址，只给人看；前三个只在网络没有邻居时给出，`unencrypted_refused` 可与邻居并存；见内核 `mesh-status.md`「握手阶段被拒的记录」）、`port_in_use`（`detail` 为端口）、`tun_in_use`、`route_overlap`（`detail` 为网段）、`address_in_use`、`identity_online`、`permission_denied`、`unreachable_peers`、`peer_not_native`（managed 网络只接受 `network.native_keys` 中的静态公钥，对端非本系统节点时拒绝；`detail` 为对端节点 ID）、`native_keys_pending`（managed 网络的名单尚未列入本机公钥，网络暂缓，状态为 `not_joined`；`detail` 不显示），与安装器的冲突码一致。`failure` 不依赖 `state`：`unreachable_peers`、`peer_not_native` 出现时网络照常运行，提示仍按 `failure` 生成。`existing_program` 不由内核给出，桌面客户端或安装器检测到现有组网程序时自行填入 |
+| `network.failure` | `{ "code": …, "detail": "…" }`；`code` 为 `secret_mismatch`、`handshake_refused`、`security_mismatch`、`unencrypted_refused`（握手阶段被拒，`detail` 为对端的底层地址，只给人看；前三个只在网络没有邻居时给出，`unencrypted_refused` 可与邻居并存；见内核 `mesh-status.md`「握手阶段被拒的记录」）、`port_in_use`（`detail` 为端口）、`tun_in_use`、`route_overlap`（`detail` 为网段）、`address_in_use`、`identity_online`、`permission_denied`、`unreachable_peers`、`paused_local_proxy`（桌面客户端在本地代理模式下自行填入，组网随代理暂停，`state` 保持 `joining`、`engineRunning` 为 `false`；`detail` 不显示）、`peer_not_native`（managed 网络只接受 `network.native_keys` 中的静态公钥，对端非本系统节点时拒绝；`detail` 为对端节点 ID）、`native_keys_pending`（managed 网络的名单尚未列入本机公钥，网络暂缓，状态为 `not_joined`；`detail` 不显示），与安装器的冲突码一致。`failure` 不依赖 `state`：`unreachable_peers`、`peer_not_native` 出现时网络照常运行，提示仍按 `failure` 生成。`existing_program` 不由内核给出，桌面客户端或安装器检测到现有组网程序时自行填入 |
 | `network.joining` | `{ "stage": "connecting" \| "assigning_address" \| "measuring_regions", "peersConnected": 2 }` |
 | `routingPolicy` | `latency`、`hops` |
 | `network.deviceManaged` | 布尔，新内核总是给出（AnixOps-core #578）；缺失（内核 0.4、0.5 的旧引擎）按 `false`。为 true 时网络由设备配置管理，内核以 `managed_owner_conflict` 拒绝 `mesh_set_paths` 与 `mesh_set_policy`，路径页只读。与 `network.kind` 为 `managed`（前向保密）无关 |
@@ -257,7 +257,7 @@
     因为服务在开机时网络可能尚未就绪）。引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；
     网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 代理连上：`Backend::start` 先停掉只开组网的引擎（TUN 模式下代理引擎自己带已加入的网络并接手同一 GUID 的网卡；本地代理模式不带组网，
-    此时 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
+    此时 `mesh_status` 对已加入的网络答「已暂停」（`paused_local_proxy`），其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
     再放下防火墙守卫并最多等 10 秒。服务崩溃时网卡随进程移除，名称解析规则与防火墙规则的残留由下次启动前的 `clear_leftovers`、
     `recover_mesh_host` 清理，卸载（`--purge`）同样清理。
   - 启动失败或引擎自行退出：停掉残留，按 5、10、20、40 秒、之后每 60 秒重试（`mesh_only::StartRetry`）。启动成功**不**清零：引擎崩溃循环
@@ -327,7 +327,10 @@
   尚未覆盖：成员通告的重叠子网（需要一个真实对端通告子网，CI 里没有）与 `overlapSource` 的端到端显示，由内核的单元测试与共享层的用例分别覆盖。
   已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
   服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
-  同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）、本地代理（非 TUN）模式下组网随代理连接而暂停（`mesh_*` 答 `unsupported`）：发布说明须写明后者。
+  同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）。
+  本地代理（非 TUN）模式下组网随代理连接而暂停，组网页现在说明原因：已加入网络的 `mesh_status` 答占位快照（`engineRunning: false`、`state` 仍为 `joining`，加入开关保持开启），
+  `failure.code` 为 `paused_local_proxy`（`mesh_only::paused_status`；字符串 `mesh.failure.paused_local_proxy`：本地代理模式下组网已暂停，改用 TUN 模式可同时使用代理和组网）。
+  没有已加入的网络时仍答 `unsupported`。代理与组网在本地代理模式下并存计划在 1.4.0 提供；1.3.x 以此提示为准，发布说明须写明。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
   没有写 `node.listen` 的网络，内核的 `listen` 为空，引擎不监听，因此没有端口可放行，也不添加规则；桌面保存或加入网络时由 `mesh::default_listen` 补默认监听，见「默认监听」），并拦截经组网网卡
@@ -364,8 +367,8 @@
     `network.local_dns` 带 `inbound_unprotected`（`detail` 为 `guard`）。
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
-  - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
-    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。**已知缺口**：TUN 代理（`anxtun*`）承载组网时没有入站守卫，因为守护进程尚未实现 TUN 代理，待实现时对 `anxtun*` 套用同一张表；代理引擎自行退出后，接手前先 `release_dead_tunnel`。
+  - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_status` 对已加入的网络答「已暂停」`paused_local_proxy`，其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
+    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。守护进程（root）创建 `anxtun*` 设备时，在设备出现之前用同一套规则建表 `inet anixops_net_tun`：从 `anxtun*` 进来的包，除本机发出请求的回应外一律丢弃；经设备转发进来的包同样丢弃，但转发连接的回应（`ct state established,related`）放行，网关模式因此不受影响。守卫随设备存在，设备关闭（`tun_helper::release`）时删表，守护进程启动时若没有 `anxtun*` 设备则删除崩溃遗留的表。没有 `nft` 或建表失败时不阻止代理，写日志，组网页提示入站保护未生效（`inbound_unprotected`）。非 root 的 `pkexec` 助手路径不建守卫。代理引擎自行退出后，接手前先 `release_dead_tunnel`。
   - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
     遗留的表由下次启动清理。
   - 权限：只有守护进程（root）做这些事；单元的 `CapabilityBoundingSet` 已含 `CAP_NET_ADMIN`，`AF_NETLINK`、`AF_UNIX` 在 `RestrictAddressFamilies` 内，不需要改单元。
@@ -464,7 +467,7 @@
   `networkcore_ios_runtime_init` 只返回 `CONFIG_REJECTED` 而不带消息，漏过客户端门的配置在 Apple 上显示为通用的「配置被拒绝」。
   只做校验的 `from_json`（保存 DNS、规则、数据列表、设备名、重定向，Windows 的「检查配置」）经 `mesh::check_envelope`，同样写入 `allow_mesh`。
   Windows 的本地代理模式与 client-core 的本地代理不带组网（`capabilities.mesh` 恒为 `false`）：运行的引擎是本地代理时，`mesh_*` 答
-  `unsupported`（`Backend::runtime_control` 的捷径，引擎自己也这样答）；`Backend::mesh_supported` 只在没有引擎运行时被问到，那时等于 `mesh::supported()`。
+  `unsupported`（`Backend::runtime_control` 的捷径，引擎自己也这样答），唯一的例外是已加入网络的 `mesh_status`：答占位快照并带 `failure.code = paused_local_proxy`（`mesh_only::paused_status`）；`Backend::mesh_supported` 只在没有引擎运行时被问到，那时等于 `mesh::supported()`。
   `mesh-release-gate.sh` 断言各启动文件里这些调用都在预期的函数内（不计注释行），锁定两处写入点的取值（`set_allow_mesh(config, ENABLED)`、
   Swift 的 `settingAllowMesh(MeshSupport.enabled)`），并在非测试源码里拦截把 `allow_mesh` 写成 `true` 的字面写法（同一行出现 `allow_mesh`、`allowMesh` 或 `AllowMesh` 与单词 `true`，含带参数的助手、
   `Value::Bool(true)`、下标赋值与转义的 JSON 文本）。拦不住的是变量传值、`!false`、常量、宏、折行的 `insert`、改名的 serde 字段；所以脚本另外按整个仓库
