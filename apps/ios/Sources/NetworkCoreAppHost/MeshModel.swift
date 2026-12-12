@@ -345,7 +345,7 @@ final class MeshModel {
             connected: connected, liveNetwork: MeshObject(status?["network"]).string("id"), saved: latest
         )
         let account = MeshNetworkLibrary.secretAccount(id)
-        let unreadable = String(localized: "无法读取网络密钥。请解锁设备后重试。")
+        let unreadable = String(localized: "无法读取网络密钥。请稍后重试。")
         let oldSecret: String?
         do {
             oldSecret = try NodeSecretStore.value(account: account)
@@ -434,7 +434,7 @@ final class MeshModel {
             if !newSecret.isEmpty { _ = try NodeSecretStore.save(newSecret, account: account) }
         } catch {
             return restoreSecret()
-                ? String(localized: "无法把网络密钥保存到钥匙串。请解锁设备后重试。")
+                ? String(localized: "无法把网络密钥保存到钥匙串。请稍后重试。")
                 : editRestoreError
         }
         if replaceSavedNetwork(original, with: updated), await tunnel.applyMeshNetworks() { return nil }

@@ -124,6 +124,8 @@ iOS signing, archive/export and TestFlight upload happen only in the private Ani
 this repository has no upload workflow and holds no Apple signing or App Store Connect credentials. External TestFlight,
 App Store submission and release assets stay blocked. See `docs/manual-intervention.md` (iOS 内部 TestFlight).
 
+The iOS app and its extensions are not offered on Macs as "Designed for iPhone/iPad" (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"` in `project.yml`); the Mac gets the native NetworkCoreMac app. `.github/scripts/check-ios-not-on-mac.py` (CI, `changes` job) enforces the setting on every iOS application and app-extension target.
+
 ## App icon
 
 `Design/AppIcon.svg` is the source of the app icon, copied from AnixOps Design
