@@ -23,6 +23,7 @@ pub mod decrypt;
 pub mod groups;
 pub mod logs;
 pub mod mesh;
+pub mod mesh_form;
 pub mod nodes;
 pub mod overview;
 pub mod proxies;
@@ -186,6 +187,8 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             args.get("status").unwrap_or(&Value::Null),
             text(args, "query"),
         ),
+        "mesh_form" => mesh_form::review(args),
+        "mesh_peer_lines" => json!(mesh_form::peer_lines(&args["peers"])),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
         "mesh_region" => mesh::region_with_capabilities(
@@ -255,6 +258,8 @@ mod tests {
             "mesh_entry",
             "mesh_members",
             "mesh_subnets",
+            "mesh_form",
+            "mesh_peer_lines",
             "mesh_paths",
             "mesh_notices",
             "mesh_region",

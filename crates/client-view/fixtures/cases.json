@@ -1,5 +1,85 @@
 [
  {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": false, "fields": [], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.6/24", "standard": false, "listen": ""}, "secretEntered": false},
+  "answer": {"changed": true, "fields": ["address"], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": " UDP://192.0.2.10 ", "address": "192.0.2.5/24 ", "standard": false, "listen": ""}, "secretEntered": false},
+  "answer": {"changed": false, "fields": [], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": " UDP://192.0.2.10 ", "address": "192.0.2.5/24 ", "standard": false, "listen": "  "}, "secretEntered": false},
+  "answer": {"changed": false, "fields": [], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": " UDP://192.0.2.10 ", "address": "192.0.2.5/24 ", "standard": false, "listen": " 011010 "}, "secretEntered": false},
+  "answer": {"changed": false, "fields": [], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": " 65535 "}, "secretEntered": false},
+  "answer": {"changed": true, "fields": ["listen"], "listen": "65535", "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.6/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": ["address"], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "tcp://192.0.2.10:11010\nudp://[2001:db8::1]:443\nudp://[2001:db8::2%0003]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": ["peers"], "listen": null, "peers": [{"port": 11010, "transport": "tcp", "server": "192.0.2.10"}, {"port": 443, "transport": "udp", "server": "2001:db8::1"}, {"port": 11010, "transport": "udp", "server": "2001:db8::2%0003"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": null, "current": {"peers": "udp://[2001:db8::1%]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": [], "listen": null, "peers": null, "invalidPeer": "udp://[2001:db8::1%]:11010"}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": null, "current": {"peers": "udp://[2001:db8::1%+3]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": [], "listen": null, "peers": null, "invalidPeer": "udp://[2001:db8::1%+3]:11010"}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": null, "current": {"peers": "udp://[2001:db8::1%eth0]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": [], "listen": null, "peers": null, "invalidPeer": "udp://[2001:db8::1%eth0]:11010"}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": null, "current": {"peers": "udp://[2001:db8::1%4294967296]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": [], "listen": null, "peers": null, "invalidPeer": "udp://[2001:db8::1%4294967296]:11010"}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": null, "current": {"peers": "udp://[2001:db8::1%3%4]:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": [], "listen": null, "peers": null, "invalidPeer": "udp://[2001:db8::1%3%4]:11010"}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": true, "listen": "11010"}, "secretEntered": false},
+  "answer": {"changed": true, "fields": ["standard"], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_form",
+  "args": {"initial": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": false, "listen": "11010"}, "current": {"peers": "udp://192.0.2.10:11010", "address": "192.0.2.5/24", "standard": true, "listen": "11010"}, "secretEntered": true},
+  "answer": {"changed": true, "fields": ["standard", "secret"], "listen": null, "peers": [{"server": "192.0.2.10", "port": 11010, "transport": "udp"}], "invalidPeer": null}
+ },
+ {
+  "command": "view.mesh_peer_lines",
+  "args": {"peers": [{"server": "192.0.2.10"}, {"server": "2001:db8::1", "transport": "udp", "port": 443}, {"server": "2001:db8::2%0003", "transport": "udp"}]},
+  "answer": "tcp://192.0.2.10:11010\nudp://[2001:db8::1]:443\nudp://[2001:db8::2%0003]:11010"
+ },
+ {
   "command": "view.parse_app_link",
   "args": {
    "link": "anixops://connect"

@@ -92,6 +92,27 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(MeshNetworkDraft.peer("[not-v6]:1"))
     }
 
+    func testScopedIPv6PeersPreserveNumericScopes() throws {
+        for scope in ["0", "0003", "4294967295"] {
+            let server = "2001:db8::1%\(scope)"
+            let peer = try XCTUnwrap(MeshNetworkDraft.peer("UDP://[\(server)]:443"))
+            XCTAssertEqual(peer.server, server)
+            XCTAssertEqual(peer.port, 443)
+            XCTAssertEqual(peer.transport, "udp")
+            XCTAssertEqual(MeshNetworkDraft.peer("[\(server)]")?.port, MeshNetworkDraft.defaultPort)
+        }
+
+        for scope in ["", "+3", "eth0", "4294967296", "3%4"] {
+            let line = "[2001:db8::1%\(scope)]:443"
+            XCTAssertNil(MeshNetworkDraft.peer(line), line)
+        }
+        XCTAssertNil(MeshNetworkDraft.peer("[2001:db8::1%3]:+443"))
+        let form = draft(peers: "udp://[2001:db8::1%0003]:443", address: "192.0.2.5/24")
+        let config = try object(try XCTUnwrap(form.network()).config)
+        let peers = try XCTUnwrap(config["peers"] as? [[String: Any]])
+        XCTAssertEqual(peers.first?["server"] as? String, "2001:db8::1%0003")
+    }
+
     func testNetworkIsAnAccessNodeWithoutTheSecret() throws {
         var form = draft(name: " office ", peers: "203.0.113.10\n\nudp://[2001:db8::1]:11011", address: "10.144.144.5/24")
         form.security = .standard

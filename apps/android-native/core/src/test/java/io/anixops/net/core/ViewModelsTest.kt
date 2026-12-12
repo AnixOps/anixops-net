@@ -126,6 +126,12 @@ class ViewModelsTest {
     /** Every `view.mesh_*` answer of the samples decodes into the mesh models, and the status heads decode too. */
     @Test
     fun meshAnswersDecode() {
+        val forms = answers("view.mesh_form").map { it.jsonObject }
+        assertTrue(forms.any { it["changed"] == JsonPrimitive(false) && it["listen"] == JsonNull })
+        assertTrue(forms.any { it["listen"] == JsonPrimitive("65535") })
+        val changes = forms.map { it.getValue("fields").jsonArray.map { field -> field.jsonPrimitive.content } }
+        assertTrue(listOf("standard", "secret") in changes)
+        assertTrue(forms.any { it["invalidPeer"] != JsonNull && it["invalidPeer"] is JsonPrimitive && it["peers"] == JsonNull })
         val entries = answers("view.mesh_entry").map { Envelope.json.decodeFromJsonElement(MeshEntry.serializer(), it) }
         assertTrue("no view.mesh_entry samples", entries.isNotEmpty())
         assertTrue(entries.any { !it.available })

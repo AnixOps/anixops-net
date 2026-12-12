@@ -769,6 +769,7 @@ public sealed partial class MeshPage : Page
             busyTimer.Stop();
         }
         var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{ownBusy}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        DrawMore(shown.Kind);
         if (!force && print == lastDrawn)
         {
             return;
@@ -793,7 +794,6 @@ public sealed partial class MeshPage : Page
                 }
             }
         }
-        DrawMore(shown.Kind);
         RefusalBar.Message = shown.Refusal ?? "";
         RefusalBar.IsOpen = shown.Refusal is not null;
 

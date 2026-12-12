@@ -32,6 +32,7 @@ public sealed partial class MeshPage
     private ContentDialog? openDialog;
     private DialogLife? dialogLife;
     private bool dialogLeaving;
+    private bool readingEdit;
 
     // The custom paths show five rows until the person asks for all of them (N26).
     private const int PathsFolded = 5;
@@ -48,6 +49,8 @@ public sealed partial class MeshPage
         var any = network ? Visibility.Visible : Visibility.Collapsed;
         MoreButton.Visibility = network || none ? Visibility.Visible : Visibility.Collapsed;
         MoreSettings.Visibility = any;
+        MoreEdit.Text = strings!["mesh.network.edit"];
+        MoreEdit.Visibility = network && CanEditNetwork ? Visibility.Visible : Visibility.Collapsed;
         MoreSeparator.Visibility = any;
         MoreRemove.Visibility = any;
         AddButton.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
@@ -172,7 +175,95 @@ public sealed partial class MeshPage
             return;
         }
         var taken = await TakenAsync();
-        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, JoinAsync));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, ReviewFormAsync, JoinAsync));
+    }
+
+    private Task<JsonElement> ReviewFormAsync(JsonElement args) =>
+        core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
+            : core.AskAsync(MeshControl.ReviewCommand, args, patience: AskPatience);
+
+    private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
+
+    private async void OnEditNetwork(object sender, RoutedEventArgs e)
+    {
+        if (readingEdit || openDialog is not null || !CanEditNetwork || core is null || strings is null
+            || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+
+        var from = era;
+        var args = JsonSerializer.SerializeToElement(new { network = network.Id });
+        var loading = strings["mesh.edit.loading"];
+        readingEdit = true;
+        MoreButton.IsEnabled = false;
+        refusal = null;
+        Draw(force: true);
+        AutomationProperties.SetName(EditLoadingRing, loading);
+        MeshNetworkForm initial;
+        try
+        {
+            var answer = demo ? MeshDemo.EditFormFor(variant) : await MeshDialogs.WithProgressAsync(
+                core.AskAsync(MeshControl.FormCommand, args, patience: AskPatience),
+                EditLoadingProgress, EditLoadingRing, EditLoadingLabel, loading);
+            if (from != era || !active)
+            {
+                return;
+            }
+            if (answers?.Status.Network?.Id != network.Id)
+            {
+                refusal = "edit_switched";
+                return;
+            }
+            if (!CanEditNetwork)
+            {
+                refusal = "not_allowed";
+                return;
+            }
+            if (MeshNetworkForm.EditRefusal(answer) is { } problem)
+            {
+                refusal = problem == "other" ? "edit_load_failed" : problem;
+                return;
+            }
+            initial = MeshNetworkForm.Prefill(answer);
+            if (initial.Name != network.Id)
+            {
+                refusal = "edit_load_failed";
+                return;
+            }
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            if (from == era && active)
+            {
+                refusal = "edit_load_failed";
+            }
+            return;
+        }
+        finally
+        {
+            readingEdit = false;
+            MoreButton.IsEnabled = true;
+            if (from == era && active && refusal is not null)
+            {
+                Draw(force: true);
+            }
+        }
+
+        Task<string?> SubmitAsync(MeshNetworkForm form)
+        {
+            if (answers?.Status.Network?.Id != network.Id || from != era)
+            {
+                return Task.FromResult<string?>("edit_switched");
+            }
+            if (!CanEditNetwork)
+            {
+                return Task.FromResult<string?>("not_allowed");
+            }
+            return demo && variant == "edit-no-listen" ? Task.FromResult<string?>("edit_not_saved")
+                : SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form));
+        }
+        await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), ReviewFormAsync, SubmitAsync, initial));
     }
 
     // The names a new network cannot have: the saved ones.

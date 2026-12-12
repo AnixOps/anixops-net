@@ -240,7 +240,7 @@
   入口照常显示；引擎是否支持组网由能否接受只开组网的配置判断。断开时加入网络先取得 VPN 授权。
 - Windows 只开组网：代理断开而有网络已加入时，由后台服务（`apps/windows-service`，LocalSystem，TUN 代理也在其中创建 Wintun 网卡）在
   自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，两者不同时运行）。窗口只经 IPC 发 `save_mesh_network`、
-  `set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
+  `mesh_network_form`、`edit_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
   - 谁决定：`Platform::mesh_only_host()`（`MeshOnlyHost`：`None`、`SystemVpn`、`OwnAdapter`）。安卓为 `SystemVpn`（沿用系统 VPN 的流程），
     Windows 服务的平台（`client-service` 的 `WindowPlatform`）显式返回 `OwnAdapter`（核心自己建网卡，`has_system_vpn()` 仍为假：Wi-Fi 规则、诊断报告等只认系统 VPN），
     `Platform` 的默认值与其他系统为 `None`，所以单元测试里的平台不会建 Wintun 网卡。
@@ -340,7 +340,7 @@
   客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。服务停止时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时 `--purge` 由清理程序移除这些主机改动（NRPT 规则与防火墙规则）。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
 - Linux 只开组网：代理断开而有网络已加入时，由后台守护进程（`apps/linux-daemon`，`anixops-netd`，systemd 单元以 root 运行，只留
   `CAP_NET_ADMIN`、`CAP_NET_RAW`、`CAP_NET_BIND_SERVICE`）在自己创建的 TUN 设备 `anxmeshN` 上启动只带组网出站的引擎。窗口（`apps/linux-native`）
-  只经 Unix 套接字发 `save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
+  只经 Unix 套接字发 `mesh_network_form`、`edit_mesh_network`、`save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
   授权；界面没有改动：未运行时的占位快照、`failed` 与 `failure.code` 沿用共用投影（`engineRunning: false`、「组网未运行」）。
   此前 `mesh_changed` 在 `!has_system_vpn()` 时直接返回，而只有安卓覆盖 `has_system_vpn`，Linux 的 `open_mesh_only` 是死代码：
   保存的网络在代理关闭时永远显示占位的「正在加入」。现已删除这条死路径，改走与 Windows 相同的流程（`Platform::mesh_only_host()` 为
@@ -392,6 +392,8 @@
 | 命令 | 参数 | 回答 |
 |---|---|---|
 | `mesh_networks` | 无 | `[{name, joined, security, peers, address?}]` |
+| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard, listen, fieldEdits}`（`listen` 为共用端口的十进制字符串，未指定时为空串，不可编辑时为 `null`），对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。`fieldEdits: true` 表示服务支持按字段合并。该标志缺失、类型不符或为假时，窗口不打开编辑表单，提示更新服务（`edit_requires_update`），不回退到整表提交。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
+| `edit_mesh_network` | `network`（原名）为必填项。仅提交有实际变化的 `peers`（多行文本，整组替换）、`address`、`standard`（布尔）、`listen`（端口字符串）和 `secret`。省略的字段以及留空的端口和密钥保留最新保存值。不接受显式 `null`。同一字段以最后一次保存为准 | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态。保留密钥且配置无实际变化时返回 `{"ok":true,"unchanged":true}`，不重写记录或触发重连 |
 | `save_mesh_network` | `config`（含密钥） | 引擎的回答；引擎未运行时 `{"ok":true}` |
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
 | `remove_mesh_network` | `network` | 同上 |
@@ -500,6 +502,8 @@
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
+| `view.mesh_form` | `current`、可选的 `initial`（两者只含 `peers` 多行文本、`address`、`standard` 和 `listen`）、`secretEntered` 布尔值 | 返回 `changed`、相对预填值的改动字段名数组 `fields`（按 `peers`、`address`、`standard`、`listen`、`secret` 排列，添加时为空数组）、解析后的 `peers` 数组、首个无效对端 `invalidPeer` 和需要写入的端口字符串 `listen`。无对应值时为 `null`。不传密钥。按预填值判断实际改动，忽略对端默认值的写法及地址首尾空白。端口留空或数值与预填值相同时不写入 |
+| `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null`。IPv6 作用域须为十进制无符号 32 位整数，保留原文 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |

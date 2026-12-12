@@ -114,7 +114,7 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 
 [[oversize]]
 path = "crates/client-core/src/client.rs"
-baseline = 5144
+baseline = 5142
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -126,13 +126,13 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/mesh_page.rs"
-baseline = 3731
+baseline = 3677
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
+baseline = 3203
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -144,13 +144,13 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/window.rs"
-baseline = 2545
+baseline = 2543
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2344
+baseline = 2271
 owner = "kalijerry"
 deadline = "1.4.0"
 

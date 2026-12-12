@@ -6,13 +6,16 @@ const BASE: &str =
 
 /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
 /// advertises custom paths without entries (the base snapshot omits the field).
-pub const VARIANTS: [&str; 6] = [
+pub const VARIANTS: [&str; 9] = [
     "pending",
     "rejected",
     "joining",
     "paths",
     "paths-empty",
     "offline",
+    "edit",
+    "edit-hidden",
+    "edit-error",
 ];
 
 /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
@@ -36,6 +39,14 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
     let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
         return root;
     };
+    if matches!(variant, "edit" | "edit-hidden" | "edit-error") {
+        root["network"]["canEdit"] = json!(true);
+        if variant == "edit-hidden" {
+            root["network"]["security"] = json!("standard");
+        }
+        root["self"]["address"] = json!("192.0.2.5/24");
+        return root;
+    }
     if variant == "joining" || variant == "offline" {
         if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
             network.insert("state".into(), json!("joining"));
@@ -89,4 +100,31 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         own.insert("regionRequest".into(), Value::Object(request));
     }
     root
+}
+
+/// 演示模式只返回虚构的表单或空的已保存网络列表。
+pub fn answer(command: &str) -> Value {
+    match command {
+        "mesh_network_form" => json!({
+            "name": "office", "fieldEdits": true, "peers": "udp://192.0.2.10:11010",
+            "address": "192.0.2.5/24", "listen": "11010", "standard": false
+        }),
+        _ => json!([]),
+    }
+}
+
+/// 截图沿用编辑表单的预填和校验路径。
+pub fn form_answer(command: &str, variant: Option<&str>) -> Value {
+    let mut result = answer(command);
+    if command == "mesh_network_form" {
+        match variant {
+            Some("edit-hidden") => {
+                result["listen"] = Value::Null;
+                result["standard"] = json!(true);
+            }
+            Some("edit-error") => result["listen"] = json!("65536"),
+            _ => {}
+        }
+    }
+    result
 }

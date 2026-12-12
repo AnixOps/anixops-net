@@ -39,11 +39,13 @@
 
 ## 模块表
 
+组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、声明按字段保存能力、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端解析、地址与端口校验、有效改动比较和提交字段选择。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 直接调用 `client-view` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。Windows 的 `MeshForms.cs` 记录提交状态，`MeshControl.cs` 分别构造表单校验与保存请求。
+
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `apps/android-native/rust/**` | Android 原生应用到客户端服务的桥：`client-core` 之上的 JNI 入口，以及回调 Kotlin 的 `Platform` | JNI：`NativeCore.nativeInit`、`nativeInvoke`、`nativeShutdown`（命令名与 JSON 参数同 `client-core`）；产物 `libanixops_net.so` | `app-notifications`、`client-core` | `android-native`、`android-native-smoke`；Rust 路径同时触发 `rust-linux`、`rust-deps`、`third-party-notices` | kalijerry | JNI 签名、线程与生命周期；命令信封 `{"ok"}`/`{"error"}` 不变 |
 | `apps/linux-daemon/**` | `anixops-netd`：Linux 上以系统服务运行客户端核心，窗口经本地套接字连接，含 polkit 授权 | 本地 Unix 套接字上的 `client-ipc` 协议；systemd 单元与 polkit 动作（`apps/linux-daemon/packaging`） | `client-core`、`client-ipc`、`client-service` | `linux-native`（原生窗口对它做端到端检查）；`rust-linux`、`rust-deps`、`third-party-notices` | kalijerry | 授权边界（polkit、套接字属主）；打包文件 |
-| `apps/linux-native/**` | Linux 原生窗口（GTK 4 与 libadwaita），经核心守护进程工作；界面以 macOS 客户端为视觉参考 | 窗口应用，无对外库接口；与守护进程只通过 `client-ipc` 协议 | `client-session`、`client-strings`、`client-window` | `linux-native`（含无障碍与截图）；`rust-linux` | kalijerry | 界面规则（`docs/ui-ux.md`）；页面清单须与 Windows 一致（`Section.cs`）；只经 `client-window`、`client-ipc` 与核心通信 |
+| `apps/linux-native/**` | Linux 原生窗口（GTK 4 与 libadwaita），经核心守护进程工作；界面以 macOS 客户端为视觉参考 | 窗口应用，无对外库接口；与守护进程只通过 `client-ipc` 协议 | `client-session`、`client-strings`、`client-view`、`client-window` | `linux-native`（含无障碍与截图）；`rust-linux` | kalijerry | 界面规则（`docs/ui-ux.md`）；页面清单须与 Windows 一致（`Section.cs`）；只经 `client-window`、`client-ipc` 与核心通信 |
 | `apps/windows-service/**` | `anixops-net-service`：Windows 上以 LocalSystem 服务运行客户端核心，并从旧 Tauri 客户端迁移数据 | 命名管道上的 `client-ipc` 协议；服务控制与数据目录（`%ProgramData%`） | `client-core`、`client-ipc`、`client-service`、`windows-data`；内核 crate（根 `Cargo.toml` 固定 rev）：`platform-windows` | `windows`、`windows-native`（原生应用对真实服务测试）；`rust-linux`、`rust-deps` | kalijerry | 服务权限与数据目录访问控制；旧数据迁移只读旧目录 |
 | `crates/app-log/**` | 客户端自己的日志文件：按事件追加一行，供日志页读取 | Rust crate API；日志文件格式 | 无本仓库模块 | `rust-linux`、`rust-deps`、`windows`、`android-native`、`android-native-smoke`、`windows-native`、`linux-native`、`third-party-notices` | kalijerry | 不得记录凭据和订阅地址 |
 | `crates/app-notifications/**` | 桌面与 Android 的系统通知：脚本发出的、状态变化的通知及其设置 | Rust crate API | `app-log` | `rust-linux`、`rust-deps`、`windows`、`android-native`、`android-native-smoke`、`windows-native`、`linux-native`、`third-party-notices` | kalijerry | 通知类别与设置的兼容 |

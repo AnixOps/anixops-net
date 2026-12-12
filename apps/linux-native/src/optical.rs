@@ -20,6 +20,25 @@ use gtk::gsk;
 use gtk::pango;
 use gtk::subclass::prelude::*;
 
+/// The top and bottom of the ink and the baseline of a label's first line.
+fn label_glyphs(label: &gtk::Label, relative_to: &gtk::Widget) -> Option<(f64, f64, f64)> {
+    let layout = label.layout();
+    let (ink, _) = layout.pixel_extents();
+    if ink.width() <= 0 || ink.height() <= 0 {
+        return None;
+    }
+    let label_y = f64::from(label.compute_bounds(relative_to)?.y());
+    let (_, offset) = label.layout_offsets();
+    let start = label_y + f64::from(offset);
+    let ink_top = start + f64::from(ink.y());
+    let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
+    Some((ink_top, ink_top + f64::from(ink.height()), baseline))
+}
+
+fn shift_in_pixels(centre: f64, top: f64, baseline: f64, scale: f64) -> f64 {
+    ((centre - (top + baseline) / 2.0) * scale).round()
+}
+
 mod imp {
     use std::cell::{Cell, RefCell};
 
@@ -86,22 +105,6 @@ mod imp {
     }
 
     impl OpticalBox {
-        /// The top and bottom of the ink and the baseline of a label's first line, in the child's coordinates.
-        fn glyphs(label: &gtk::Label, child: &gtk::Widget) -> Option<(f64, f64, f64)> {
-            let layout = label.layout();
-            let (ink, _) = layout.pixel_extents();
-            if ink.width() <= 0 || ink.height() <= 0 {
-                return None;
-            }
-            let label_y = f64::from(label.compute_bounds(child)?.y());
-            // Where the layout starts in the label, then the glyphs' top and bottom and the baseline from there.
-            let (_, offset) = label.layout_offsets();
-            let start = label_y + f64::from(offset);
-            let ink_top = start + f64::from(ink.y());
-            let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
-            Some((ink_top, ink_top + f64::from(ink.height()), baseline))
-        }
-
         /// Where the glyphs of the reference label are in this box, taken from the label's allocation inside
         /// the child (which is placed at the box's origin without a transform, so no earlier shift is in it)
         /// and from its Pango layout, and what shift brings their middle to the middle of the box.
@@ -119,7 +122,7 @@ mod imp {
                 return None;
             }
             let label_y = f64::from(label.compute_bounds(child)?.y());
-            let (ink_top, ink_bottom, baseline) = Self::glyphs(label, child)?;
+            let (ink_top, ink_bottom, baseline) = label_glyphs(label, child)?;
             // The glyphs of the other texts of the row count too: the span runs from the highest top of any
             // of them to the lowest baseline, as the eye (and the geometry check) reads the row's text.
             let (mut ink_top, mut ink_bottom, mut baseline) = (ink_top, ink_bottom, baseline);
@@ -127,7 +130,7 @@ mod imp {
                 if !other.is_visible() {
                     continue;
                 }
-                if let Some((top, bottom, base)) = Self::glyphs(other, child) {
+                if let Some((top, bottom, base)) = label_glyphs(other, child) {
                     ink_top = ink_top.min(top);
                     ink_bottom = ink_bottom.max(bottom);
                     baseline = baseline.max(base);
@@ -135,7 +138,7 @@ mod imp {
             }
             let scale = f64::from(obj.scale_factor().max(1));
             let desired_centre = f64::from(box_height) / 2.0;
-            let shift_px = ((desired_centre - (ink_top + baseline) / 2.0) * scale).round();
+            let shift_px = shift_in_pixels(desired_centre, ink_top, baseline, scale);
             Some(super::Report {
                 label_y,
                 ink_top,
@@ -194,5 +197,145 @@ impl OpticalBox {
         *this.imp().child.borrow_mut() = Some(child.clone().upcast());
         *this.imp().reference.borrow_mut() = Some(reference.clone());
         this
+    }
+}
+
+mod native_row {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Layout;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Layout {
+        const NAME: &'static str = "AnixOpticalRowLayout";
+        type Type = super::OpticalRowLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for Layout {}
+
+    impl LayoutManagerImpl for Layout {
+        fn request_mode(&self, row: &gtk::Widget) -> gtk::SizeRequestMode {
+            row.first_child()
+                .map(|child| child.request_mode())
+                .unwrap_or(gtk::SizeRequestMode::ConstantSize)
+        }
+
+        fn measure(
+            &self,
+            row: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            match row.first_child().filter(|child| child.should_layout()) {
+                Some(child) => child.measure(orientation, for_size),
+                None => (0, 0, -1, -1),
+            }
+        }
+
+        fn allocate(&self, row: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+            let Some(child) = row.first_child().filter(|child| child.should_layout()) else {
+                return;
+            };
+            child.allocate(width, height, baseline, None);
+            let Some((top, base)) = text_span(row) else {
+                return;
+            };
+            let Some(bounds) = row.compute_bounds(row) else {
+                return;
+            };
+            let centre = f64::from(bounds.y()) + f64::from(bounds.height()) / 2.0;
+            let scale = f64::from(row.scale_factor().max(1));
+            let shift = shift_in_pixels(centre, top, base, scale) / scale;
+            if shift != 0.0 {
+                let transform =
+                    gsk::Transform::new().translate(&graphene::Point::new(0.0, shift as f32));
+                child.allocate(width, height, baseline, Some(transform));
+            }
+        }
+    }
+
+    fn text_span(row: &gtk::Widget) -> Option<(f64, f64)> {
+        let (mut top, mut baseline) = (f64::INFINITY, f64::NEG_INFINITY);
+        visit_widgets(row, &mut |widget| {
+            let Some(label) = widget.downcast_ref::<gtk::Label>().filter(|label| {
+                label.is_visible()
+                    && label.opacity() >= 0.5
+                    && (label.has_css_class("title") || label.has_css_class("subtitle"))
+            }) else {
+                return;
+            };
+            if let Some((label_top, _, label_baseline)) = label_glyphs(label, row) {
+                top = top.min(label_top);
+                baseline = baseline.max(label_baseline);
+            }
+        });
+        if let Some(input) =
+            entry_text(row).filter(|input| input.opacity() >= 0.5 && input.text_length() > 0)
+        {
+            // The native entry puts the title above its value. Only the value's baseline is
+            // needed, so measuring the row never requires reading the text of the field.
+            baseline = baseline.max(input_baseline(&input, row)?);
+        }
+        top.is_finite().then_some((top, baseline))
+    }
+
+    fn input_baseline(input: &gtk::Text, row: &gtk::Widget) -> Option<f64> {
+        let bounds = input.compute_bounds(row)?;
+        let allocated = input.baseline();
+        if allocated >= 0 {
+            return Some(f64::from(bounds.y()) + f64::from(allocated));
+        }
+        // Without an allocated baseline, a single line sits in the centre of the input's content area.
+        #[allow(deprecated)]
+        let pad = input.style_context().padding();
+        let layout = input.create_pango_layout(Some("M"));
+        let ascent = f64::from(layout.baseline()) / f64::from(pango::SCALE);
+        let room = f64::from(bounds.height()) - f64::from(pad.top()) - f64::from(pad.bottom());
+        let line_top = f64::from(pad.top()) + (room - f64::from(layout.pixel_size().1)) / 2.0;
+        Some(f64::from(bounds.y()) + line_top + ascent)
+    }
+}
+
+glib::wrapper! {
+    pub struct OpticalRowLayout(ObjectSubclass<native_row::Layout>) @extends gtk::LayoutManager;
+}
+
+fn entry_text(row: &gtk::Widget) -> Option<gtk::Text> {
+    row.downcast_ref::<adw::EntryRow>()
+        .and_then(gtk::prelude::EditableExt::delegate)
+        .and_then(|editable| editable.downcast::<gtk::Text>().ok())
+}
+
+fn visit_widgets(widget: &gtk::Widget, visit: &mut impl FnMut(&gtk::Widget)) {
+    visit(widget);
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        visit_widgets(&current, visit);
+        child = current.next_sibling();
+    }
+}
+
+/// Centres native preference rows without changing their widget trees or their controls.
+pub(crate) fn centre_preference_rows(groups: &[&adw::PreferencesGroup]) {
+    for group in groups {
+        visit_widgets(group.upcast_ref(), &mut |widget| {
+            if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
+                let layout: OpticalRowLayout = glib::Object::new();
+                row.set_layout_manager(Some(layout));
+                if let Some(input) = entry_text(widget) {
+                    let weak_row = row.downgrade();
+                    let relayout = move |_: &gtk::Text| {
+                        if let Some(row) = weak_row.upgrade() {
+                            row.queue_allocate();
+                        }
+                    };
+                    input.connect_changed(relayout.clone());
+                    // The entry fades the value in as its title floats up.
+                    input.connect_opacity_notify(relayout);
+                }
+            }
+        });
     }
 }

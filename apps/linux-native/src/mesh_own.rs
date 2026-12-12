@@ -10,6 +10,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
+pub use client_view::mesh_form::{read_peer, Peer};
 use serde_json::{json, Map, Value};
 
 use crate::mesh::{
@@ -600,17 +601,7 @@ pub enum FormProblem {
     Port,
 }
 
-/// A peer line read: `[tcp://|udp://]host[:port]`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Peer {
-    pub server: String,
-    pub port: u16,
-    pub transport: &'static str,
-}
-
-/// What the form of 添加网络 holds: name, secret, peers, virtual address and encryption. The region is assigned by
-/// the network. The configuration it makes is the core's `config_version: 1` structure, with the secret, which is
-/// what `save_mesh_network` takes.
+/// 添加与编辑共用的表单。编辑时密钥始终从空值开始。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetworkForm {
     pub name: String,
@@ -627,8 +618,8 @@ pub struct NetworkForm {
 }
 
 impl NetworkForm {
-    /// The default listening port of mesh members.
-    pub const DEFAULT_PORT: u16 = 11010;
+    /// 组网对端的默认端口。
+    pub const DEFAULT_PORT: u16 = client_view::mesh_form::DEFAULT_PORT;
     /// The most characters a name has.
     pub const MAX_NAME: usize = 64;
 
@@ -637,16 +628,16 @@ impl NetworkForm {
         self.name.trim()
     }
 
-    fn peer_lines(&self) -> Vec<&str> {
-        self.peers
-            .split(['\r', '\n'])
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect()
-    }
-
     /// The first thing wrong with the form, or `None` when it can be saved.
     pub fn problem(&self) -> Option<FormProblem> {
+        self.problem_for(false)
+    }
+
+    pub fn problem_for(&self, editing: bool) -> Option<FormProblem> {
+        self.problem_with_review(editing, &self.review(None))
+    }
+
+    pub(crate) fn problem_with_review(&self, editing: bool, review: &Value) -> Option<FormProblem> {
         let name = self.trimmed_name();
         if name.is_empty()
             || name.chars().count() > Self::MAX_NAME
@@ -654,15 +645,14 @@ impl NetworkForm {
         {
             return Some(FormProblem::Name);
         }
-        if self.secret.is_empty() {
+        if !editing && self.secret.is_empty() {
             return Some(FormProblem::Secret);
         }
-        let lines = self.peer_lines();
-        if lines.is_empty() {
-            return Some(FormProblem::Peers);
+        if let Some(line) = review["invalidPeer"].as_str() {
+            return Some(FormProblem::Peer(line.to_owned()));
         }
-        if let Some(line) = lines.iter().find(|line| read_peer(line).is_none()) {
-            return Some(FormProblem::Peer((*line).to_owned()));
+        if review["peers"].as_array().is_none_or(Vec::is_empty) {
+            return Some(FormProblem::Peers);
         }
         let address = self.address.trim();
         if address.is_empty() {
@@ -682,7 +672,7 @@ impl NetworkForm {
 
     /// The listening port written, or `None` when it is empty or not a port.
     pub fn listen_port(&self) -> Option<u16> {
-        read_port(self.listen.trim())
+        client_view::mesh_form::port(self.listen.trim())
     }
 
     /// The sentence for a problem.
@@ -699,12 +689,10 @@ impl NetworkForm {
         }
     }
 
-    /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
-    /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies
-    /// (a full node; an access node is refused a listening port), and the core adds the default listening port when
-    /// the network is saved. The address is always written, as the kernel assigns none to a network of one's own.
+    /// 新建时由内核补全本机角色和默认端口，虚拟地址由用户指定。
     pub fn config(&self) -> Option<Value> {
-        if self.problem().is_some() {
+        let review = self.review(None);
+        if self.problem_with_review(false, &review).is_some() {
             return None;
         }
         let standard = self.standard?;
@@ -720,14 +708,6 @@ impl NetworkForm {
                 ]),
             );
         }
-        let peers: Vec<Value> = self
-            .peer_lines()
-            .into_iter()
-            .filter_map(read_peer)
-            .map(|peer| {
-                json!({"server": peer.server, "port": peer.port, "transport": peer.transport})
-            })
-            .collect();
         Some(json!({
             "config_version": 1,
             "network": {
@@ -737,66 +717,9 @@ impl NetworkForm {
                 "secure_mode": !standard,
             },
             "node": Value::Object(node),
-            "peers": peers,
+            "peers": review["peers"],
         }))
     }
-}
-
-fn read_port(text: &str) -> Option<u16> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<u32>()
-        .ok()
-        .filter(|port| (1..=65535).contains(port))
-        .map(|port| port as u16)
-}
-
-/// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets.
-pub fn read_peer(line: &str) -> Option<Peer> {
-    let mut rest = line.trim();
-    let mut transport = "tcp";
-    for scheme in ["tcp", "udp"] {
-        let prefix = format!("{scheme}://");
-        if rest
-            .get(..prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(&prefix))
-        {
-            transport = scheme;
-            rest = &rest[prefix.len()..];
-            break;
-        }
-    }
-    let host;
-    let mut port = NetworkForm::DEFAULT_PORT;
-    if let Some(inside) = rest.strip_prefix('[') {
-        let close = inside.find(']')?;
-        host = &inside[..close];
-        let after = &inside[close + 1..];
-        if !after.is_empty() {
-            port = read_port(after.strip_prefix(':')?)?;
-        }
-        Ipv6Addr::from_str(host).ok()?;
-    } else {
-        let parts: Vec<&str> = rest.split(':').collect();
-        if parts.len() > 2 || parts[0].is_empty() {
-            return None;
-        }
-        host = parts[0];
-        if parts.len() == 2 {
-            port = read_port(parts[1])?;
-        }
-        if !host.chars().all(|character| {
-            character.is_ascii_alphanumeric() || character == '.' || character == '-'
-        }) {
-            return None;
-        }
-    }
-    Some(Peer {
-        server: host.to_owned(),
-        port,
-        transport,
-    })
 }
 
 /// An IPv4 address with a prefix of /8 to /30 (`node.address`).
@@ -1157,13 +1080,16 @@ pub enum Change {
     },
     /// Save a network (the configuration, with its secret) and join it.
     Save(Value),
+    Edit {
+        current: NetworkForm,
+        initial: NetworkForm,
+    },
     /// Remove a saved network, by name.
     Remove(String),
 }
 
 impl Change {
-    /// The command that makes the change, or the code of why it cannot be made (`path_address`: a member of a
-    /// path has no virtual address).
+    /// 构造请求，不能提交时返回拒绝码。
     pub fn request(&self, forms: &Forms) -> Result<Request, &'static str> {
         let network = || json!(forms.network_id);
         Ok(match self {
@@ -1215,6 +1141,7 @@ impl Change {
                     vec![("network", network()), ("paths", json!(paths))],
                 )
             }
+            Change::Edit { current, initial } => return current.edit_request(forms, initial),
             Change::Save(config) => Request {
                 command: SAVE_COMMAND,
                 args: json!({ "config": config }),

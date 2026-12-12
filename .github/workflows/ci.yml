@@ -2057,21 +2057,23 @@ jobs:
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
 
-      # The macOS-like look (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"): the overview and the proxies page are
-      # pictured in the light and the dark theme, with their layout files for the geometry check below. Missing pictures
-      # fail the job: the look is judged on them.
-      - name: Pictures of the overview and the proxies page, light and dark
+      # Require the reference pages and the network forms with their layout files for the geometry checks below.
+      - name: Required Windows screenshots and layouts
         if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
         shell: pwsh
         run: |
           $shots = Join-Path $env:RUNNER_TEMP "windows-native-screenshots"
           $missing = @()
-          foreach ($page in "overview", "proxies") {
-            foreach ($theme in "light", "dark") {
-              foreach ($ext in "png", "layout.json") {
-                $file = Join-Path $shots "$page-en-$theme.$ext"
-                if (-not (Test-Path $file)) { $missing += $file }
-              }
+          $required = @(
+            "overview-en-light", "overview-en-dark", "proxies-en-light", "proxies-en-dark",
+            "mesh-add-light-zh", "mesh-add-dark-zh", "mesh-add-light-en",
+            "mesh-edit-light-zh", "mesh-edit-dark-zh", "mesh-edit-light-en",
+            "mesh-edit-narrow-dark-zh", "mesh-edit-refused-narrow-dark-zh"
+          )
+          foreach ($shot in $required) {
+            foreach ($ext in "png", "layout.json") {
+              $file = Join-Path $shots "$shot.$ext"
+              if (-not (Test-Path $file)) { $missing += $file }
             }
           }
           if ($missing.Count -gt 0) { throw ("missing pictures: " + ($missing -join ", ")) }
@@ -2194,7 +2196,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo clippy --locked -p anixops-net-native --features gui --all-targets -- -D warnings
-          cargo test --locked -p anixops-net-native --features gui
+          xvfb-run -a dbus-run-session -- cargo test --locked -p anixops-net-native --features gui
           cargo build --locked -p anixops-net-native --features gui --release
           test -x target/release/anixops-net
 

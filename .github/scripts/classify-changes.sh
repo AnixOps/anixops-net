@@ -23,7 +23,8 @@ while IFS= read -r path; do
     # platforms, used by a release workflow, or called by another script (the iOS runtime build chain, the
     # screenshot comparison, ui_geometry.py, the Windows shims, apt-install.sh) stay in the run-everything rule.
     # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
-    .github/scripts/linux-native-a11y.py | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
+    .github/scripts/linux-native-a11y.py | .github/scripts/linux_native_mesh_dialogs.py \
+      | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
       | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py)
       linux_native=true ;;
     .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;

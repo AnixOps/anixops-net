@@ -20,6 +20,8 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+pub(crate) mod edit;
+
 /// The running tunnel's status and separate capability reply for a mesh page.
 #[derive(Serialize)]
 pub(crate) struct StatusWithCapabilities {
@@ -277,8 +279,7 @@ pub fn save_network(
     save_network_gated(dir, config, ENABLED, request)
 }
 
-/// [`save_network`] with the release gate as a value, so that a test sees what a closed gate does: it refuses
-/// before it saves anything or asks the engine.
+/// Check the release gate before touching the file or engine.
 fn save_network_gated(
     dir: &Path,
     config: Value,
@@ -1306,23 +1307,16 @@ pub fn strip_v04(status: &mut Value) {
     }
 }
 
-/// Adds `network.savedHere` to a `mesh_status` answer: whether the network the snapshot names is one of the saved
-/// networks under `dir`. A network that runs but is not saved here came from the user's own profile (a
-/// `{"type":"mesh"}` outbound); its configuration is the profile's, so a window shows its path settings read-only
-/// (`view.mesh_paths`, `notSaved`). The saved file is left unmarked when it cannot be read: a window then offers the
-/// edit and the write reports why it failed.
+/// Marks local ownership and editability only after a successful read.
 pub fn mark_saved(dir: &Path, status: &mut Value) {
-    let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) else {
-        return;
-    };
-    let Some(id) = network.get("id").and_then(Value::as_str) else {
+    let Some(id) = status["network"]["id"].as_str() else {
         return;
     };
     let Ok(networks) = load(dir) else {
         return;
     };
-    let saved = networks.iter().any(|network| network.name == id);
-    network.insert("savedHere".to_string(), Value::Bool(saved));
+    let saved = networks.iter().find(|entry| entry.name == id);
+    edit::mark(&mut status["network"], saved);
 }
 
 /// A `mesh_status` answer as a window may see it: without the 0.4 fields while [`V04_ENABLED`] is off.
@@ -1419,7 +1413,8 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
 pub type Refused = std::collections::BTreeMap<String, String>;
 
 /// The failure codes an engine answer may already carry that the page words itself.
-const KNOWN_FAILURES: [&str; 8] = [
+const KNOWN_FAILURES: [&str; 9] = [
+    edit::OWNER_CONFLICT,
     "address_missing",
     "config_rejected",
     "security_mismatch",
@@ -1449,78 +1444,57 @@ pub fn refusal_code(answer: &Value) -> Option<String> {
     }
 }
 
-/// Puts the refusals in `refused` into a live `mesh_status` answer, so a network the engine refused stays `failed`
-/// with its reason: the engine reports it as absent, `not_joined` or `joining`. A saved network without an address
-/// says `address_missing`. The engine's own failure, and a network it runs (`joined`, `partial`), are kept; the
-/// latter also ends the refusal. A status without a network shows the first failing saved one. As the Apple
-/// clients' `TunnelMeshOutcome.merged`.
+/// Merge the current network's refusal, or show the first refused saved network if absent.
+/// A running network clears a stale refusal. Ownership conflicts take precedence over missing
+/// addresses and prohibit edits even when the engine reports another failure.
 pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mut Refused) {
     if refused.is_empty() || !status.is_object() || status.get("ok") == Some(&Value::Bool(false)) {
         return;
     }
-    let running = status
-        .get("network")
-        .and_then(Value::as_object)
-        .and_then(|network| {
-            let id = network.get("id").and_then(Value::as_str)?;
-            let state = network.get("state").and_then(Value::as_str)?;
-            Some((id.to_string(), state.to_string()))
-        });
-    if let Some((id, state)) = &running {
-        if state == "joined" || state == "partial" {
-            refused.remove(id);
-        }
+    let shown = &status["network"];
+    let absent = shown.as_object().is_none_or(Map::is_empty);
+    let id = shown["id"].as_str().unwrap_or_default();
+    let state = shown["state"].as_str().unwrap_or_default();
+    // A same-name managed instance can be running while the local record is refused.
+    let owner_conflict = refused.get(id).map(String::as_str) == Some(edit::OWNER_CONFLICT);
+    let running = matches!(state, "joined" | "partial");
+    if running && (!owner_conflict || shown["deviceManaged"] == false) {
+        refused.remove(id);
+        return;
     }
-    let failing: Vec<(&SavedNetwork, String)> = networks
-        .iter()
-        .filter(|network| refused.contains_key(&network.name))
-        .map(|network| {
-            let code = if address_missing(&network.config) {
-                "address_missing".to_string()
-            } else {
-                refused[&network.name].clone()
-            };
-            (network, code)
-        })
-        .collect();
-    let Some((first, first_code)) = failing.first() else {
+    let Some((entry, code)) = networks.iter().find_map(|entry| {
+        if !absent && entry.name != id {
+            return None;
+        }
+        refused.get(&entry.name).map(|code| (entry, code.as_str()))
+    }) else {
         return;
     };
-    let failure = |code: &str| json!({ "code": code, "detail": null });
-    let shown = status
-        .get("network")
-        .and_then(Value::as_object)
-        .filter(|network| !network.is_empty());
-    let Some(shown) = shown else {
-        let security = summaries(std::slice::from_ref(*first))
-            .first()
-            .map(|summary| summary.security);
+    let conflict = code == edit::OWNER_CONFLICT;
+    let code = if !conflict && address_missing(&entry.config) {
+        "address_missing"
+    } else {
+        code
+    };
+    let pending = matches!(state, "joining" | "not_joined");
+    let failed = absent || (pending && shown["failure"].is_null());
+    if absent {
+        let summary = summaries(std::slice::from_ref(entry));
         status["network"] = json!({
-            "id": first.name,
-            "name": first.name,
-            "state": "failed",
-            "failure": failure(first_code),
-            "security": security,
-            "savedHere": true,
+            "id": entry.name,
+            "name": entry.name,
+            "security": summary[0].security,
         });
-        return;
-    };
-    let id = shown.get("id").and_then(Value::as_str).unwrap_or_default();
-    let state = shown
-        .get("state")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let own_failure = shown.get("failure").is_some_and(|value| !value.is_null());
-    let Some((_, code)) = failing.iter().find(|(network, _)| network.name == id) else {
-        return;
-    };
-    if (state == "joining" || state == "not_joined") && !own_failure {
-        let code = failure(code);
-        if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
-            network.insert("state".into(), json!("failed"));
-            network.insert("failure".into(), code);
-        }
     }
+    let network = &mut status["network"];
+    if failed {
+        network["state"] = json!("failed");
+        network["failure"] = json!({"code": code, "detail": null});
+    }
+    if conflict {
+        network["deviceManaged"] = json!(true);
+    }
+    edit::mark(network, Some(entry));
 }
 
 /// The `tunnel` section of a `mesh_status` answer (mesh-status.md, 隧道生命周期): the networks the tunnel carries

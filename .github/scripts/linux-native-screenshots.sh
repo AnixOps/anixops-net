@@ -112,17 +112,20 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-detail-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-select ams-gw --size "${MESH_DETAIL_WIDTH}x${MESH_DETAIL_HEIGHT}" --socket "${core}/run/core.sock"
   done
   # The segment of this device, with the region as it is, as a request that waits and as one that was refused, and the
-  # forms the page opens (network settings, 添加网络, editing a custom path, 移除网络), which are dialogs over the page
-  # at the usual size.
+  # forms the page opens (settings, adding or editing a network, editing a custom path, and removing a network).
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-own-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-own-rejected-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant rejected --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-own-pending-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant pending --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-settings-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog settings --socket "${core}/run/core.sock"
     shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant edit --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
+  # 英文标准模式不显示端口，窄窗显示端口错误和保存按钮。
+  shoot "${out}/mesh-edit-hidden-en-light.png" --language en --theme light --page mesh --demo-mesh --mesh-variant edit-hidden --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+  shoot "${out}/narrow-mesh-edit-error-zh-dark.png" --language zh --theme dark --page mesh --demo-mesh --mesh-variant edit-error --mesh-dialog edit --size 420x720 --socket "${core}/run/core.sock"
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
@@ -166,20 +169,25 @@ files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
-# the four forms over the page, and the page while no engine runs.
+# the five forms over the page, and the page while no engine runs.
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "subnets", "paths", "detail",
-        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove", "offline",
+        "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "offline",
     )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
+if mesh:
+    mesh.extend(["mesh-edit-hidden-en-light.png", "narrow-mesh-edit-error-zh-dark.png"])
+    for name in mesh:
+        if not (out / name).is_file():
+            sys.exit(f"missing {name}")
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 30) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -204,6 +212,7 @@ asked = {
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
+    "mesh-edit-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
     "rules-demo-mine-": (1080, int(os.environ["RULES_HEIGHT"])),
 }
@@ -230,6 +239,8 @@ for path in settings:
 narrow = sizes["narrow-rules-en-light.png"]
 if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
     sys.exit(f"the narrow window is {narrow[0]}x{narrow[1]}, expected about 420 wide and {height} high")
+if mesh and sizes["narrow-mesh-edit-error-zh-dark.png"] != narrow:
+    sys.exit("the narrow mesh editor does not fit the narrow window")
 doubled = sizes["scale2-overview-en-light.png"]
 if doubled != (2 * width, 2 * height):
     sys.exit(f"at twice the scale the picture is {doubled[0]}x{doubled[1]}, expected {2 * width}x{2 * height}")
