@@ -58,7 +58,11 @@ case "${slices}" in
   build-target) targets=("${single_target}") ;;
 esac
 
-rustup target add "${targets[@]}"
+# The Xcode jobs only package libraries from this run. They still check the
+# pinned kernel handshake and require every target, but need no Rust targets.
+if [[ "${slices}" == build-target || -z "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
+  rustup target add "${targets[@]}"
+fi
 
 # Matches the apps' deployment targets; release settings keep the extension binary small.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0

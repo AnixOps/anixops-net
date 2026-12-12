@@ -4,7 +4,7 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
-## 合并队列（macOS 任务只在队列里跑）
+## 合并队列与 Apple 检查
 
 三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：
 
@@ -15,7 +15,7 @@
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
+- main 的非纯文档 push 运行全部 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## Windows 组网与其他组网软件共存（内核钉版）
 
