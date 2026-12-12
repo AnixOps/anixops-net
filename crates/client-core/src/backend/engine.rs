@@ -1187,10 +1187,10 @@ fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: 
     }
 }
 
-/// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
-/// desktop in TUN mode the device the polkit helper made ([`super::tun_helper`]).
+/// 当前运行的本地代理或隧道引擎。
 #[derive(Default)]
 pub struct Engine {
+    pub(super) mesh_proxy: super::mesh_proxy::Generation,
     #[cfg(not(target_os = "android"))]
     proxy: Option<LocalProxy>,
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -1269,6 +1269,7 @@ impl Engine {
     }
 
     fn stop_runtime(&mut self) {
+        self.mesh_proxy.restart();
         #[cfg(not(target_os = "android"))]
         if let Some(mut proxy) = self.proxy.take() {
             proxy.stop();
@@ -1279,8 +1280,7 @@ impl Engine {
         }
     }
 
-    /// Stops the engine; a kept TUN descriptor is closed too, which takes the interface (and on the Linux
-    /// desktop its routes) down.
+    /// 停止引擎并关闭保留的隧道描述符，随之移除网卡和相应路由。
     pub fn stop(&mut self) {
         self.stop_runtime();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -1310,8 +1310,7 @@ impl Engine {
         false
     }
 
-    /// Whether the running engine carries mesh networks: one on a TUN interface does, the local proxy never does (its
-    /// `capabilities.mesh` is false and it answers every `mesh_*` command with `unsupported`).
+    /// 隧道直接承载组网，本地代理须另查共存能力。
     pub fn carries_mesh(&self) -> bool {
         self.tunnel_running()
     }
@@ -1372,16 +1371,17 @@ impl Engine {
         Err("the engine is not running".to_string())
     }
 
-    /// Answers one activity page request (see [`activity_request`]) while the engine runs.
-    /// A `mesh_status` answer loses the kernel 0.4 fields while that gate is closed
-    /// ([`crate::backend::mesh::gate_status`]).
+    /// 通用入口不得绕过本地代理的加入和退出协调。
     pub fn control(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
-        let status = request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status");
+        let command = request["cmd"].as_str();
+        if self.proxy_running() && super::mesh_proxy::membership_command(command) {
+            return Ok(super::mesh_proxy::unsupported());
+        }
         let request = activity_request(request)?;
         let answer = self.control_bytes(&request)?;
         let mut answer: serde_json::Value =
             serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
-        if status {
+        if command == Some("mesh_status") {
             crate::backend::mesh::gate_status(&mut answer);
         }
         Ok(answer)

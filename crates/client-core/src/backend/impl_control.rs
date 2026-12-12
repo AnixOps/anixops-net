@@ -51,32 +51,37 @@ impl Backend {
             if let Some(answer) = self.mesh_control(request) {
                 return answer;
             }
-        } else if !self.engine.carries_mesh()
-            && request
-                .get("cmd")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|command| command.starts_with("mesh_"))
-        {
-            // A running local proxy carries no mesh. `mesh_status` with a joined saved network says the mesh is paused
-            // by the proxy ([`mesh_only::paused_status`]); every other `mesh_*` request is answered `unsupported` here,
-            // the same code the engine itself gives, without asking it. Pinned by
-            // `a_running_local_proxy_answers_mesh_commands_unsupported`.
-            if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status")
-                && mesh::supported()
-            {
-                if let Some(paused) = mesh::load(self.store.dir())
-                    .ok()
-                    .and_then(|networks| mesh_only::paused_status(&networks))
-                {
-                    return Ok(paused);
+        } else if !self.engine.carries_mesh() {
+            let command = request["cmd"].as_str().unwrap_or_default();
+            if command.starts_with("mesh_") {
+                let caps = self.mesh_proxy_capabilities();
+                if let Some(caps) = &caps {
+                    if command == "mesh_status" {
+                        return self.proxy_mesh_status(caps, request);
+                    }
+                    return caps.dispatch(request, |request| self.engine.control(request));
                 }
+                if command == "mesh_status" {
+                    return Ok(self.legacy_proxy_status());
+                }
+                return Ok(mesh_proxy::unsupported());
             }
-            return Ok(serde_json::json!({ "ok": false, "error": { "code": "unsupported" } }));
         }
         self.engine.control(request)
     }
 
-    /// A mesh page's status and capability answers from a single running tunnel.
+    /// 未声明共存能力时，沿用已加入网络的暂停提示，不授予运行时命令。
+    fn legacy_proxy_status(&self) -> Value {
+        if !mesh::supported() {
+            return mesh_proxy::unsupported();
+        }
+        mesh::load(self.store.dir())
+            .ok()
+            .and_then(|saved| mesh_only::paused_status(&saved))
+            .unwrap_or_else(mesh_proxy::unsupported)
+    }
+
+    /// 组网页的状态和能力须来自同一运行实例。
     pub(crate) fn mesh_status_with_capabilities(
         &self,
     ) -> Result<mesh::StatusWithCapabilities, String> {
@@ -120,6 +125,18 @@ impl Backend {
                     capabilities,
                 });
             }
+        }
+        if self.engine.is_running() && !self.engine.carries_mesh() {
+            if let Some(caps) = self.mesh_proxy_capabilities() {
+                return self.proxy_mesh_page(&caps, &request);
+            }
+            let mut status = self.legacy_proxy_status();
+            mesh::mark_saved(self.store.dir(), &mut status);
+            self.with_mesh_refusals(&mut status);
+            return Ok(mesh::StatusWithCapabilities {
+                status,
+                capabilities: None,
+            });
         }
         let status = self.runtime_control(&request)?;
         Ok(mesh::StatusWithCapabilities {

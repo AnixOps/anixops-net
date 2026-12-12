@@ -1,6 +1,5 @@
-//! Shared client backend: saved state, the embedded engine,
-//! the desktop's proxy settings and the autostart entry. The window layer (`app.rs`) only moves values in and
-//! out and does network fetches and delay tests outside the lock.
+//! 客户端后端管理保存的状态、嵌入式引擎、系统代理与自动启动。
+//! 窗口层传递数据，在锁外执行网络请求和延迟测试。
 
 pub mod agent;
 pub mod cli;
@@ -21,6 +20,7 @@ pub mod mesh_device;
 pub mod mesh_dns;
 pub mod mesh_firewall;
 pub mod mesh_only;
+pub mod mesh_proxy;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]
@@ -399,8 +399,7 @@ pub struct Backend {
     store: Store,
     state: SavedState,
     engine: Engine,
-    /// The engine for the mesh alone, while the proxy is off (Android, `Client::close_tunnel`; Windows,
-    /// [`Backend::settle_mesh_only`]).
+    /// 代理关闭时的仅组网引擎。
     mesh_only: engine::MeshOnly,
     /// When the engine for the mesh alone is started again after a start failed or it ended by itself (Windows).
     #[cfg(any(target_os = "linux", windows))]
@@ -409,8 +408,7 @@ pub struct Backend {
     /// by [`Backend::settle_mesh_only`] under its own, so that no engine starts after the stop.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: bool,
-    /// What the saved mesh networks say that is asked for every two seconds (a joined one, the listen ports), kept
-    /// while their file is unchanged ([`mesh_only::JoinedCache`]).
+    /// 按保存文件的变更缓存加入状态与监听端口。
     mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
     /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
     /// away ([`mesh::with_refusals`]); the engine reports such a network as absent or joining.
@@ -793,9 +791,9 @@ impl Backend {
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
         self.apply_lan_share();
-        // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
-        // remembers a network the user left while it ran (the same as the engine for the mesh alone).
+        // 隧道接手的引擎可能记得用户上次退出的网络，须重新发送加入命令。
         if mesh::supported() && self.engine.carries_mesh() {
+            self.engine.mesh_proxy.mark_join_sent();
             match mesh::load(self.store.dir()) {
                 Ok(networks) => self.rejoin_saved(&networks, "proxy", |request| {
                     Some(self.engine.request(&request).unwrap_or_else(|error| {

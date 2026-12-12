@@ -28,6 +28,10 @@
 | 模块依赖方向 | 阻塞 | 每个 Cargo 模块的内部依赖（路径 crate 与根 `Cargo.toml` 固定的内核 crate，范围为 `[dependencies]`、`[build-dependencies]` 及其 `target.*` 表，不含 `dev-dependencies`）须在本表该行的「允许依赖」里。各平台应用（Android、Apple、Linux 窗口与守护进程、Windows 应用与服务各为一个平台）的源文件不得写出指向其他平台目录的路径；既有情形登记在 `[[cross_platform]]` 并写明理由，`apps/ios/Design/` 是各平台共用的设计源，可以引用。失败时先改本表对应行（规则 2）再改依赖 |
 | 第三方依赖 | 阻塞 | 各 `Cargo.toml`、Gradle（`libs.versions.toml`、`*.gradle.kts`）、`.csproj`、Swift 包与 `package.json` 直接声明的第三方依赖，每个都在 [dependency-register.md](dependency-register.md) 有一行（生态、名称、使用方、许可证、理由）。新依赖必须写明许可证和理由；Rust 的许可证与安全公告仍由 `cargo-deny`（`rust-deps` 作业）检查 |
 
+桌面代理与组网共存沿用下表的模块边界及评审责任。`client-core` 的 `backend::mesh_proxy` 校验能力、候选路由与分域设置，
+处理状态、回执和重试。其内部模块 `replay` 负责重放加入命令、记录可能已激活的候选并确认清理结果，由共享层测试覆盖。
+`client-view` 的 `mesh_adapter` 维护固定原因码和 `view.mesh_adapter` 显示规则，样例随接口更新。
+
 ## 通用 CI 作业
 
 下表「CI 作业」一列写该模块改动触发的作业。通用部分如下。

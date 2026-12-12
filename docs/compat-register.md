@@ -14,6 +14,7 @@
 
 | 路径 | 为什么存在 | 移除条件 | 状态 | 依据 |
 | --- | --- | --- | --- | --- |
+| `crates/client-core/src/backend/mesh_proxy.rs`、`impl_control.rs` | 旧本地代理缺少共存能力时沿用原有 `unsupported` 应答，禁用组合操作 | 最低支持的桌面内核和宿主均实现扩展能力查询后移除旧应答分支，保留显式不支持及异常应答检查 | 在用 | [T23 共存设计](architecture/mesh-client.md) |
 | `crates/client-core/src/backend/legacy_windows.rs`；`apps/windows-service/src/lib.rs`（`legacy_dir`、`legacy_windows::migrate`） | 旧 Windows Tauri 客户端（1.0.4 为最后一版）把状态存在 `%ProgramData%\AnixOps\NetworkCore`；服务首次启动时只读地把订阅、节点选择、规则、DNS、解密根搬到新存储，已有新存储时不做任何事 | 待定（文档只要求原生预览版发布后、正式切换前做一次真机核对，没有写移除条件） | 待定 | 文件头注释；`docs/architecture/desktop-native.md` 1b-2；`docs/manual-intervention.md`「Windows 旧版数据搬运的真机核对」；`docs/debug-mode.md`（Tauri 客户端已删除） |
 | `crates/client-core/src/backend/mesh.rs`（`is_legacy_plain`、`SEALED_FILE` 的读取回落） | Android 上旧版本把组网网络列表存成明文文件；新版本读取一次、用钥匙库密钥封存并删除明文 | 待定（没有写旧版本范围） | 待定 | `mesh.rs` 注释 |
 | `crates/client-core/src/backend/mesh.rs`（`default_listen`、`with_listen_defaults`） | 默认监听端口出现之前保存的网络，加入时补上端口并写回；旧形式的网络按完整节点处理，迁移可重复执行 | 待定 | 待定 | `mesh.rs` 注释与测试 `a_saved_network_from_the_old_form_becomes_a_full_node_and_the_migration_is_idempotent` |

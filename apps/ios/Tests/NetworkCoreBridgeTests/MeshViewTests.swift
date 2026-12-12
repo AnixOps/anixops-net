@@ -21,6 +21,7 @@ final class MeshViewTests: XCTestCase {
         let status = args["status"]
         let string = { (name: String) in args[name] as? String ?? "" }
         switch command {
+        case "view.mesh_adapter": return MeshView.orNull(MeshView.adapter(status: status))
         case "view.mesh_entry": return MeshView.entry(status: status)
         case "view.mesh_members":
             return MeshView.members(

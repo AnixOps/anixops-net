@@ -57,6 +57,33 @@ public enum MeshView {
         value ?? NSNull()
     }
 
+    /// 按 Rust 共享层的规则投影网卡状态，只传递固定原因码。
+    public static func adapter(status: Any?) -> [String: Any]? {
+        let adapter = (status as? [String: Any])?["meshAdapter"]
+        let state: String
+        switch text(adapter, "state") {
+        case "idle", "starting": state = "starting"
+        case "ready": state = "ready"
+        case "failed": state = "failed"
+        default: return nil
+        }
+        return [
+            "state": state,
+            "reason": orNull(state == "failed" ? adapterReason(text(adapter, "errorCode")) : nil),
+            "canRetry": state == "failed",
+            "canCancel": state != "ready",
+        ]
+    }
+
+    private static func adapterReason(_ code: String) -> String {
+        switch code {
+        case "permission_denied", "adapter_unavailable", "firewall_failed", "route_failed", "dns_failed", "policy_override":
+            return code
+        default:
+            return "other"
+        }
+    }
+
     /// Text in the list's order: without regard to case, then as written.
     static func compareText(_ a: String, _ b: String) -> ComparisonResult {
         let (la, lb) = (a.lowercased(), b.lowercased())
@@ -920,6 +947,7 @@ public enum MeshView {
                 "peer_not_native": ("mesh.notice.peer_not_native", nil),
                 // `detail` (`empty`, `self_missing`) is for the log, not the page.
                 "native_keys_pending": ("mesh.notice.native_keys_pending", nil),
+                "paused_local_proxy": ("mesh.notice.paused_local_proxy", nil),
                 // Put in by the client while no engine answers: the saved network has no `node.address`, or the engine
                 // refused the configuration at start.
                 "address_missing": ("mesh.notice.address_missing", "network_settings"),
