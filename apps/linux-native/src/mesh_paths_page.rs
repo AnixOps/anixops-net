@@ -399,6 +399,8 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         return nothing(none, "mesh-paths-custom-empty").upcast();
     }
     let table = gtk::Box::new(gtk::Orientation::Vertical, TABLE_GAP);
+    // The proportional member names and monospace CIDRs share one first-line height.
+    let target_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     let content_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     let row_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
@@ -439,6 +441,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             editing,
             paths.can_edit && !paths.read_only,
             &content_heights,
+            &target_heights,
         );
         row_heights.add_widget(&row);
         list.append(&row);
@@ -471,6 +474,7 @@ fn custom_row(
     editing: &Editing,
     editable: bool,
     content_heights: &gtk::SizeGroup,
+    target_heights: &gtk::SizeGroup,
 ) -> gtk::ListBoxRow {
     let name = format!("mesh-custom-{}", path.id);
     let target = gtk::Label::new(Some(path.target.as_str()));
@@ -482,6 +486,7 @@ fn custom_row(
         target.add_css_class("numeric");
     }
     target.set_tooltip_text(Some(path.target.as_str()));
+    target_heights.add_widget(&target);
 
     let secondary = custom_secondary(path);
     secondary.set_widget_name(&format!("{name}-secondary"));
