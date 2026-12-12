@@ -43,10 +43,6 @@ public enum VPNConfigurationRemoval {
         connectGate(in: defaults).requiresExplicitConnect()
     }
 
-    public static func requireExplicitConnect(in defaults: UserDefaults = .standard) {
-        connectGate(in: defaults).requireExplicitConnect()
-    }
-
     /// Publish only when a read verifies that all of the app's old VPN configurations are gone.
     public static func publishPendingSystemConnect() {
         connectGate().publishPendingSystemConnect()
@@ -92,6 +88,28 @@ public enum VPNConfigurationRemoval {
 
         private var currentRemoval: String? {
             defaults.object(forKey: Self.defaultsKey) as? String
+        }
+
+        @MainActor
+        func removeAll<Configuration>(
+            load: () async throws -> [Configuration],
+            prepare: (Bool) async -> Void = { _ in },
+            remove: (Configuration) async throws -> Void
+        ) async throws -> [Configuration] {
+            let initial = try await load()
+            if !initial.isEmpty {
+                requireExplicitConnect()
+                await prepare(true)
+            }
+            for configuration in initial {
+                try? await remove(configuration)
+            }
+            let remaining = try await load()
+            if initial.isEmpty, remaining.isEmpty {
+                requireExplicitConnect()
+                await prepare(false)
+            }
+            return remaining
         }
 
         func requireExplicitConnect() {
@@ -162,16 +180,15 @@ public enum VPNConfigurationRemoval {
         }
     }
 
-    /// Attempts every removal even when an individual operation fails. The fresh list is authoritative:
-    /// another process may already have removed a configuration, or the system may have refused a removal.
+    /// Requiring an explicit connect starts when removal can proceed or absence has been verified.
+    /// The fresh list reports anything left after attempting every removal. The preparation argument says
+    /// whether there were any configurations to remove.
     @MainActor
     public static func removeAll<Configuration>(
         load: () async throws -> [Configuration],
+        prepare: (Bool) async -> Void,
         remove: (Configuration) async throws -> Void
     ) async throws -> [Configuration] {
-        for configuration in try await load() {
-            try? await remove(configuration)
-        }
-        return try await load()
+        try await connectGate().removeAll(load: load, prepare: prepare, remove: remove)
     }
 }

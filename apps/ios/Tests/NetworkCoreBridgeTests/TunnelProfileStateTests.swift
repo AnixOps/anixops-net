@@ -21,46 +21,120 @@ final class TunnelProfileStateTests: XCTestCase {
 final class VPNConfigurationRemovalTests: XCTestCase {
     private struct PreferencesError: Error {}
 
-    func testRemovalAttemptsEveryConfigurationAndReadsBackWhatRemains() async throws {
-        var saved = [1, 2, 3]
-        var attempted: [Int] = []
-        var reads = 0
-        let remaining = try await VPNConfigurationRemoval.removeAll(
-            load: {
-                reads += 1
-                return saved
-            },
-            remove: { id in
-                attempted.append(id)
-                if id == 2 { throw PreferencesError() }
-                saved.removeAll { $0 == id }
-            }
-        )
-        XCTAssertEqual(attempted, [1, 2, 3])
-        XCTAssertEqual(reads, 2)
-        XCTAssertEqual(remaining, [2])
+    func testFailureToReadPreferencesLeavesAnAbsentOrEarlierGateAlone() async throws {
+        try await withSeparateConnectGates { app, widget in
+            await expectReadFailure(app)
+            XCTAssertTrue(app.beginConnect(automatic: true))
 
-        let retried = try await VPNConfigurationRemoval.removeAll(
-            load: { saved },
-            remove: { id in saved.removeAll { $0 == id } }
-        )
-        XCTAssertTrue(retried.isEmpty)
+            app.requireExplicitConnect()
+            app.publishPendingSystemConnect()
+            let previousRemoval = try XCTUnwrap(widget.pendingSystemConnect())
+            await expectReadFailure(app)
+            XCTAssertEqual(widget.pendingSystemConnect(), previousRemoval)
+            XCTAssertFalse(app.beginConnect(automatic: true))
+
+            widget.acceptSystemConnect(for: previousRemoval)
+            let saved = app.defaults.dictionaryRepresentation() as NSDictionary
+            await expectReadFailure(app)
+            await expectReadFailure(app, firstReadIsEmpty: true)
+            XCTAssertEqual(app.defaults.dictionaryRepresentation() as NSDictionary, saved)
+            XCTAssertNil(widget.pendingSystemConnect())
+            XCTAssertTrue(app.beginConnect(automatic: true), "The earlier system connect receipt must still count.")
+        }
     }
 
-    func testRemovalRequiresAReadableVerification() async {
-        var removed = false
-        do {
-            _ = try await VPNConfigurationRemoval.removeAll(
+    func testAConfigurationAppearingDuringAnEmptyRemovalLeavesAutomationAlone() async throws {
+        try await withSeparateConnectGates { app, _ in
+            var reads = 0
+            let remaining = try await app.removeAll(
                 load: {
-                    if removed { throw PreferencesError() }
-                    return [1]
+                    reads += 1
+                    return reads == 1 ? [] : [1]
                 },
-                remove: { _ in removed = true }
+                prepare: { _ in XCTFail("A newly appeared profile is not part of this removal attempt.") },
+                remove: { _ in XCTFail("There were no profiles in the initial read.") }
             )
-            XCTFail("A failure to read preferences after removal must be reported.")
+            XCTAssertEqual(remaining, [1])
+            XCTAssertTrue(app.beginConnect(automatic: true))
+        }
+    }
+
+    func testRemovalAttemptsEveryConfigurationAndReadsBackWhatRemains() async throws {
+        try await withSeparateConnectGates { app, widget in
+            var saved = [1, 2, 3]
+            var attempted: [Int] = []
+            var reads = 0
+            let remaining = try await app.removeAll(
+                load: {
+                    reads += 1
+                    return saved
+                },
+                prepare: { hasConfigurations in
+                    XCTAssertTrue(hasConfigurations)
+                    XCTAssertEqual(reads, 1)
+                    XCTAssertTrue(attempted.isEmpty)
+                    XCTAssertTrue(app.requiresExplicitConnect())
+                },
+                remove: { id in
+                    attempted.append(id)
+                    if id == 2 { throw PreferencesError() }
+                    saved.removeAll { $0 == id }
+                }
+            )
+            XCTAssertEqual(attempted, [1, 2, 3])
+            XCTAssertEqual(reads, 2)
+            XCTAssertEqual(remaining, [2])
+            XCTAssertFalse(app.beginConnect(automatic: true))
+            XCTAssertNil(widget.pendingSystemConnect())
+
+            let retried = try await app.removeAll(
+                load: { saved },
+                remove: { id in saved.removeAll { $0 == id } }
+            )
+            XCTAssertTrue(retried.isEmpty)
+            XCTAssertTrue(app.requiresExplicitConnect())
+        }
+    }
+
+    func testRemovalRequiresAReadableVerificationAndKeepsTheGateOnFailure() async throws {
+        try await withSeparateConnectGates { app, widget in
+            var removed = false
+            do {
+                _ = try await app.removeAll(
+                    load: {
+                        if removed { throw PreferencesError() }
+                        return [1]
+                    },
+                    remove: { _ in removed = true }
+                )
+                XCTFail("A failure to read preferences after removal must be reported.")
+            } catch {
+                XCTAssertTrue(error is PreferencesError)
+            }
+            XCTAssertFalse(app.beginConnect(automatic: true))
+            XCTAssertNil(widget.pendingSystemConnect())
+        }
+    }
+
+    private func expectReadFailure(
+        _ app: VPNConfigurationRemoval.ConnectGate, firstReadIsEmpty: Bool = false
+    ) async {
+        var reads = 0
+        do {
+            let _: [Int] = try await app.removeAll(
+                load: {
+                    reads += 1
+                    if firstReadIsEmpty, reads == 1 { return [] }
+                    throw PreferencesError()
+                },
+                prepare: { _ in XCTFail("Preparation requires a removable configuration or verified absence.") },
+                remove: { _ in XCTFail("There are no configurations to remove.") }
+            )
+            XCTFail("A preferences read failure must be reported.")
         } catch {
             XCTAssertTrue(error is PreferencesError)
         }
+        XCTAssertEqual(reads, firstReadIsEmpty ? 2 : 1)
     }
 
     func testOnlyExplicitConnectClearsRemovalGateAfterRelaunch() async throws {
@@ -69,7 +143,25 @@ final class VPNConfigurationRemovalTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertTrue(VPNConfigurationRemoval.beginConnect(automatic: true, in: defaults))
 
-        VPNConfigurationRemoval.requireExplicitConnect(in: defaults)
+        let gate = VPNConfigurationRemoval.ConnectGate(defaults: defaults)
+        var reads = 0
+        var prepared = false
+        let remaining: [Int] = try await gate.removeAll(
+            load: {
+                reads += 1
+                XCTAssertFalse(gate.requiresExplicitConnect())
+                return []
+            },
+            prepare: { hasConfigurations in
+                prepared = true
+                XCTAssertFalse(hasConfigurations)
+                XCTAssertTrue(gate.requiresExplicitConnect())
+                XCTAssertEqual(reads, 2)
+            },
+            remove: { _ in XCTFail("An empty configuration list requires no deletion.") }
+        )
+        XCTAssertTrue(prepared)
+        XCTAssertTrue(remaining.isEmpty)
         let relaunched = try XCTUnwrap(UserDefaults(suiteName: name))
         XCTAssertFalse(VPNConfigurationRemoval.beginConnect(automatic: true, in: relaunched))
         XCTAssertTrue(VPNConfigurationRemoval.requiresExplicitConnect(in: relaunched))
@@ -80,7 +172,7 @@ final class VPNConfigurationRemovalTests: XCTestCase {
     }
 
     func testAcceptedSystemConnectClearsGateAcrossSeparateDefaults() async throws {
-        try withSeparateConnectGates { app, widget in
+        try await withSeparateConnectGates { app, widget in
             app.requireExplicitConnect()
             XCTAssertNil(widget.pendingSystemConnect(), "Removal must be verified before a system connect can clear it.")
             app.publishPendingSystemConnect()
@@ -94,7 +186,7 @@ final class VPNConfigurationRemovalTests: XCTestCase {
     }
 
     func testOldSystemConnectCannotClearNewRemovalGate() async throws {
-        try withSeparateConnectGates { app, widget in
+        try await withSeparateConnectGates { app, widget in
             app.requireExplicitConnect()
             app.publishPendingSystemConnect()
             let oldRemoval = try XCTUnwrap(widget.pendingSystemConnect())
@@ -114,8 +206,8 @@ final class VPNConfigurationRemovalTests: XCTestCase {
     }
 
     private func withSeparateConnectGates(
-        _ body: (VPNConfigurationRemoval.ConnectGate, VPNConfigurationRemoval.ConnectGate) throws -> Void
-    ) throws {
+        _ body: @MainActor (VPNConfigurationRemoval.ConnectGate, VPNConfigurationRemoval.ConnectGate) async throws -> Void
+    ) async throws {
         let appName = "VPNConfigurationRemovalTests-app-\(UUID().uuidString)"
         let widgetName = "VPNConfigurationRemovalTests-widget-\(UUID().uuidString)"
         let app = try XCTUnwrap(UserDefaults(suiteName: appName))
@@ -133,7 +225,7 @@ final class VPNConfigurationRemovalTests: XCTestCase {
                 remove: { shared[$0] = nil }
             )
         }
-        try body(gate(in: app), gate(in: widget))
+        try await body(gate(in: app), gate(in: widget))
         XCTAssertTrue(shared.isEmpty)
     }
 }

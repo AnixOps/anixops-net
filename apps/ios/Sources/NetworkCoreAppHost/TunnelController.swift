@@ -2560,17 +2560,19 @@ final class TunnelController {
         vpnRemovalToken = nil
         defer { vpnRemovalToken = UUID() }
         return await profileWrites.run {
-            VPNConfigurationRemoval.requireExplicitConnect()
-            restartAfterStop = false
-            restartStartQueued = false
-            resumeCapture = false
-            #if os(macOS)
-            afterSystemExtensionApproval = nil
-            #endif
-            UserDefaults.standard.removeObject(forKey: SubscriptionRefresh.pendingReconnectKey)
-            await copyLiveCaptureBeforeStop()
+            var prepared = false
             do {
-                manager = try await Self.removeSavedVPNConfigurations().first
+                manager = try await Self.removeSavedVPNConfigurations { hasConfigurations in
+                    prepared = true
+                    restartAfterStop = false
+                    restartStartQueued = false
+                    resumeCapture = false
+                    #if os(macOS)
+                    afterSystemExtensionApproval = nil
+                    #endif
+                    UserDefaults.standard.removeObject(forKey: SubscriptionRefresh.pendingReconnectKey)
+                    if hasConfigurations { await copyLiveCaptureBeforeStop() }
+                }.first
                 if manager == nil {
                     runtimeStatus = nil
                     diagnostics = nil
@@ -2581,11 +2583,12 @@ final class TunnelController {
                 refresh()
                 Self.reloadWidgets()
                 guard manager == nil else { return false }
+                MeshNetworkLibrary.clearJoinedNetworks()
                 try NodeSecretStore.removeTunnelProfileCredentials()
                 VPNConfigurationRemoval.publishPendingSystemConnect()
                 return true
             } catch {
-                await reloadNow()
+                if prepared { await reloadNow() }
                 return false
             }
         }

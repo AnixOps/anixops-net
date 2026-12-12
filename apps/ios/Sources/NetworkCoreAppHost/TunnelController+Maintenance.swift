@@ -36,9 +36,10 @@ extension TunnelController {
     }
 
     /// This API returns all configurations created by the calling app, including older and duplicate entries.
-    static func removeSavedVPNConfigurations() async throws -> [NETunnelProviderManager] {
+    static func removeSavedVPNConfigurations(prepare: (Bool) async -> Void) async throws -> [NETunnelProviderManager] {
         try await VPNConfigurationRemoval.removeAll(
             load: { try await NETunnelProviderManager.loadAllFromPreferences() },
+            prepare: prepare,
             remove: { try await stopAndRemoveVPNConfiguration($0) }
         )
     }

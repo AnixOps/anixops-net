@@ -145,7 +145,7 @@ struct VPNConfigurationSection: View {
             Button("移除", role: .destructive, action: removeConfiguration)
                 .accessibilityIdentifier("settings.remove_vpn_configuration.confirm")
         } message: {
-            Text("断开此应用的 VPN 和组网连接，并移除其全部系统 VPN 配置。应用设置、订阅、已保存的节点列表和组网网络会保留，仅存于 VPN 配置的节点需重新导入。")
+            Text("移除此应用的全部系统 VPN 配置会断开 VPN 连接并退出已加入的组网网络，保留应用设置、订阅、已保存的节点列表、组网网络和组网密钥。继续使用组网需手动重新加入，仅存于 VPN 配置的节点需重新导入。")
         }
         .onChange(of: tunnel.profileState) { _, next in
             if next != .missing, phase == .removed {
