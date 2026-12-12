@@ -77,9 +77,8 @@ public sealed partial class MeshPage : Page
     // How long "Copied" stands in the place of a copy button's icon (M18).
     private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
-    // The columns of the paths tables after the first: state, borders, latency, loss; waypoints, state, menu.
+    // The columns of the links table after the first: state, borders, latency, loss.
     private static readonly double[] LinkWidths = [150, 130, 104, 64];
-    private static readonly double[] CustomWidths = [180, 132, 28];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Strings? strings;
@@ -1662,7 +1661,7 @@ public sealed partial class MeshPage : Page
         return stack;
     }
 
-    // A card of the paths view: its lines are rows as high as a button.
+    // A card of the paths view, with a hairline between its rows.
     private Border Card(IEnumerable<FrameworkElement> lines)
     {
         var stack = new StackPanel();
@@ -1779,41 +1778,15 @@ public sealed partial class MeshPage : Page
             lines.Add(line);
             return Card(lines);
         }
-        lines.Add(PathHead(
-            CustomWidths,
-            (strings!["mesh.column.target"], false),
-            (strings["mesh.column.via"], false),
-            (strings["mesh.column.state"], true)));
+        var editable = paths.CanEdit && !paths.ReadOnly;
+        double[]? actions = editable ? [(double)Resources["MeshIconSize"]] : null;
+        var heading = PathLine(actions);
+        heading.Children.Add(PathTitle(Plain(strings!["mesh.column.target"], "MeshNote"), Plain(strings["mesh.column.state"], "MeshNote")));
+        lines.Add(heading);
         IReadOnlyList<MeshCustomShown> shown = customAll ? paths.Custom : paths.Custom.Take(PathsFolded).ToList();
         foreach (var path in shown)
         {
-            var line = PathLine(CustomWidths);
-            AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
-            AutomationProperties.SetName(line, path.Target);
-            var details = string.Join("\n", new[] { path.Detail, path.Via, path.State, path.Problem }.OfType<string>());
-            AutomationProperties.SetHelpText(line, details);
-            ToolTipService.SetToolTip(line, path.Target + "\n" + details);
-            var target = new Grid { ColumnSpacing = 8 };
-            target.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(path.Detail is null ? 1 : 2, GridUnitType.Star) });
-            target.Children.Add(Plain(path.Target, "MeshCell", path.Mono));
-            foreach (var (note, weight) in new[] { (path.Detail, path.Problem is null ? 2 : 1), (path.Problem, 2) })
-            {
-                if (note is not null)
-                {
-                    target.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weight, GridUnitType.Star) });
-                    target.Children.Add(At(Plain(note, "MeshCellSecondary"), target.ColumnDefinitions.Count - 1));
-                }
-            }
-            line.Children.Add(At(target, 0));
-            line.Children.Add(At(Plain(path.Via, "MeshCellSecondary"), 1));
-            var state = StateCell(path.State, path.StateTone);
-            state.HorizontalAlignment = HorizontalAlignment.Right;
-            line.Children.Add(At(state, 2));
-            if (paths.CanEdit && !paths.ReadOnly)
-            {
-                line.Children.Add(At(PathTools(path), 3));
-            }
-            lines.Add(line);
+            lines.Add(CustomPathLine(path, actions));
         }
         if (paths.Custom.Count > PathsFolded)
         {

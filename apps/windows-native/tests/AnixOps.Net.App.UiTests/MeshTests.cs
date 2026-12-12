@@ -146,17 +146,38 @@ public sealed class MeshTests
             viewport.Current.BoundingRectangle.Contains(row.Current.BoundingRectangle)), "all four custom paths in view");
         if (app.Screenshot($"mesh-paths-{theme}-{language}") is { } picture)
         {
-            var strings = Strings.For(language);
             using var layout = JsonDocument.Parse(File.ReadAllBytes(Path.ChangeExtension(picture, ".layout.json")));
-            var labels = layout.RootElement.GetProperty("nodes").EnumerateArray()
-                .Where(node => node.GetProperty("role").GetString() == "text")
-                .Select(node => node.GetProperty("label").GetString()).ToHashSet();
-            Assert.Contains(strings["mesh.path.pending"], labels);
-            Assert.Contains(strings["mesh.mark.first_hop_only"], labels);
-            Assert.Contains(strings["mesh.mark.fallback"], labels);
-            Assert.Contains(strings["mesh.path.active"], labels);
-            Assert.Contains(strings.Format("mesh.path.no_forward", "fra-border"), labels);
-            Assert.Contains(strings["mesh.path.hop_limit"], labels);
+            AssertCustomPathRows(layout.RootElement.GetProperty("nodes"), Strings.For(language));
+        }
+    }
+
+    private static void AssertCustomPathRows(JsonElement nodes, Strings strings)
+    {
+        var advertiser = strings.Format("mesh.path.advertiser", "ams-gw");
+        var noForward = strings.Format("mesh.path.no_forward", "fra-border");
+        var hopLimit = strings["mesh.path.hop_limit"];
+        (string Target, string State, string Detail)[] expected =
+        [
+            ("192.0.2.0/24", strings["mesh.path.pending"], $"{advertiser} · lon-host"),
+            ("pve-home", strings["mesh.mark.first_hop_only"], $"fra-border → lon-host · {noForward}"),
+            ("198.51.100.0/24", strings["mesh.mark.fallback"], $"{advertiser} · fra-border → lon-host · {hopLimit}"),
+            ("203.0.113.0/24", strings["mesh.path.active"], $"{advertiser} · lon-host"),
+        ];
+        for (var index = 0; index < expected.Length; index++)
+        {
+            var name = $"Mesh.Paths.Custom.p-{index + 1}";
+            var row = Assert.Single(nodes.EnumerateArray(), node => node.GetProperty("name").GetString() == name);
+            var id = row.GetProperty("id").GetString();
+            var text = nodes.EnumerateArray().Where(node => node.GetProperty("role").GetString() == "text" &&
+                node.GetProperty("parent").GetString() == id).ToArray();
+            var (targetLabel, stateLabel, detailLabel) = expected[index];
+            var target = Assert.Single(text, node => node.GetProperty("label").GetString() == targetLabel);
+            var state = Assert.Single(text, node => node.GetProperty("label").GetString() == stateLabel);
+            var detail = Assert.Single(text, node => node.GetProperty("label").GetString() == detailLabel);
+            Assert.Equal(1, detail.GetProperty("lines").GetInt32());
+            Assert.True(detail.GetProperty("baselinePx").GetDouble() > Math.Max(
+                target.GetProperty("baselinePx").GetDouble(), state.GetProperty("baselinePx").GetDouble()),
+                $"{name} secondary text is below the target and state");
         }
     }
 

@@ -115,6 +115,19 @@
         <Style x:Key="MeshCellSecondary" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <!-- The state dot is part of the first text line of a custom path. -->
+        <Style x:Key="MeshPathDotGood" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandSuccessBrush}" />
+        </Style>
+        <Style x:Key="MeshPathDotWarning" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandWarningBrush}" />
+        </Style>
+        <Style x:Key="MeshPathDotNeutral" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandText3Brush}" />
+        </Style>
+        <DataTemplate x:Key="MeshPathDetails">
+            <TextBlock Style="{StaticResource MeshCellSecondary}" TextTrimming="WordEllipsis"><Run /><Run Foreground="{ThemeResource BrandAmberTextBrush}" /></TextBlock>
+        </DataTemplate>
         <!-- A number in a column: the body font with tabular figures, so that the digits line up and a latency and a loss
              side by side are one typeface. -->
         <Style x:Key="MeshNumber" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">

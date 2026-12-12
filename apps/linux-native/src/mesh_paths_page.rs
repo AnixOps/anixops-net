@@ -3,15 +3,13 @@
 //! [`Editing`]; the page does the rest. What it says is decided in
 //! [`crate::mesh`] ([`PathsShown`]); this draws it with the cards, rows and cells of the tables.
 //!
-//! Each of the three is a heading over its content, and the heading is closer to its own content than to the
-//! section before it. The links and the custom paths are tables: the names of the columns over a rounded card of
-//! rows with hairlines, the first column taking what is left and the others fixed, as in every other table. The
-//! core does not sort either, so the page does: the names of the columns sort by the column (N16). What is missing
-//! is the quiet "—".
+//! Each section has a heading over its content. Links use fixed table columns and custom paths use two lines
+//! per row. Both lists have headers that sort the rows and cards that separate the rows with hairlines.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::{glib, pango};
 
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_own_page::TOOL;
@@ -73,7 +71,8 @@ const STATE_CHARS: i32 = 12;
 const BORDER_CHARS: i32 = 18;
 const LATENCY_CHARS: i32 = 8;
 const LOSS_CHARS: i32 = 7;
-const VIA_CHARS: i32 = 36;
+/// Between the two lines of a custom path row.
+const CUSTOM_LINE_GAP: i32 = 2;
 
 /// The paths as one column of sections.
 pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editing) -> gtk::Box {
@@ -397,34 +396,21 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         return nothing(none, "mesh-paths-custom-empty").upcast();
     }
     let table = gtk::Box::new(gtk::Orientation::Vertical, TABLE_GAP);
-    let routes = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-    let states = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
     let names = head("mesh-paths-custom-head");
-    let sortable = |title: &str, id: &'static str, group: Option<&gtk::SizeGroup>, right: bool| {
-        head_label(words, sorting, PathTable::Custom, title, id, group, right)
+    let sortable = |title: &str, id: &'static str, right: bool| {
+        head_label(words, sorting, PathTable::Custom, title, id, None, right)
     };
-    let first = sortable(
+    names.append(&sortable(
         &words.get("mesh.column.target"),
         CUSTOM_SORTS[0],
-        None,
-        false,
-    );
-    first.set_hexpand(true);
-    names.append(&first);
-    names.append(&sortable(
-        &words.get("column.path"),
-        CUSTOM_SORTS[1],
-        Some(&routes),
         false,
     ));
-    names.append(&sortable(
-        &words.get("mesh.column.state"),
-        CUSTOM_SORTS[2],
-        Some(&states),
-        true,
-    ));
+    names.append(&sortable(&words.get("column.path"), CUSTOM_SORTS[1], false));
+    let state = sortable(&words.get("mesh.column.state"), CUSTOM_SORTS[2], true);
+    state.set_hexpand(true);
+    names.append(&state);
     // Room for the menu at the end of each row, so that the names stand over their columns.
     if paths.can_edit && !paths.read_only {
         names.append(&spacer(TOOL));
@@ -447,8 +433,6 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             words,
             path,
             place > 0,
-            &routes,
-            &states,
             editing,
             paths.can_edit && !paths.read_only,
         );
@@ -475,86 +459,137 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     table.upcast()
 }
 
-/// One custom path: where it goes (a member, or a subnet and who advertises it), the members it goes through,
-/// and whether it holds or has fallen back to the default, with the member that cannot be reached.
+/// The target and state occupy the first line. The second line gives the advertiser, route and any warning.
 fn custom_row(
     words: &Words,
     path: &CustomShown,
     separated: bool,
-    routes: &gtk::SizeGroup,
-    states: &gtk::SizeGroup,
     editing: &Editing,
     editable: bool,
 ) -> gtk::ListBoxRow {
-    let row = line();
+    let name = format!("mesh-custom-{}", path.id);
     let target = gtk::Label::new(Some(path.target.as_str()));
+    target.set_widget_name(&format!("{name}-target"));
     target.set_xalign(0.0);
+    target.set_hexpand(true);
     target.set_single_line_mode(true);
+    target.set_valign(gtk::Align::BaselineFill);
     if path.mono {
-        // A subnet is an address: the monospace face, cut in the middle only when the room really is short.
         target.add_css_class("monospace");
         target.add_css_class("numeric");
-        target.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    } else {
-        target.set_ellipsize(gtk::pango::EllipsizeMode::End);
     }
     target.set_tooltip_text(Some(path.target.as_str()));
-    let detail = quiet(path.detail.as_deref().unwrap_or_default());
-    detail.set_single_line_mode(true);
-    detail.set_tooltip_text(path.detail.as_deref());
-    detail.set_visible(path.detail.is_some());
-    let problem = quiet(path.problem.as_deref().unwrap_or_default());
-    problem.set_single_line_mode(true);
-    problem.set_tooltip_text(path.problem.as_deref());
-    paint(&problem, Tone::Warning);
-    problem.set_visible(path.problem.is_some());
-    let description = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    description.set_hexpand(true);
-    description.set_valign(gtk::Align::Center);
-    description.append(&target);
-    description.append(&detail);
-    description.append(&problem);
-    row.append(&description);
-    let via = text_cell(&path.via, routes, VIA_CHARS, false);
-    via.set_single_line_mode(true);
-    row.append(&via);
-    let (pair, word) = status(&path.state, path.state_tone);
-    row.append(&pinned(states, &pair, STATE_CHARS, true));
+
+    let state = custom_state(path);
+    state.set_widget_name(&format!("{name}-state"));
+    let primary = line();
+    primary.append(&target);
+    primary.append(&state);
+    let secondary = custom_secondary(path);
+    secondary.set_widget_name(&format!("{name}-secondary"));
+    let text = gtk::Box::new(gtk::Orientation::Vertical, CUSTOM_LINE_GAP);
+    text.set_hexpand(true);
+    text.set_valign(gtk::Align::Center);
+    text.append(&primary);
+    text.append(&secondary);
+
+    let row = line();
+    row.append(&text);
     let more = editable.then(|| {
-        // Leave room for the menu, which stays centred when the line shifts to centre its text.
-        let space = spacer(TOOL);
-        space.set_height_request(TOOL);
-        row.append(&space);
+        // The overlay keeps the menu centred while both lines shift to centre their text.
+        row.append(&spacer(TOOL));
         custom_menu(words, path, editing)
     });
-    let also = [&detail, &problem, &via, &word];
     let frame = frame_tailed(
         &row,
         &target,
-        &also,
+        &[&state, &secondary],
         separated,
         ROW_HEIGHT,
         more.as_ref().map(|menu| menu.upcast_ref()),
     );
     frame.set_focusable(false);
-    frame.set_widget_name(&format!("mesh-custom-{}", path.id));
+    frame.set_widget_name(&name);
+    let description = format!("{}, {}", path.state, secondary.text());
     frame.update_property(&[
         gtk::accessible::Property::Label(path.target.as_str()),
-        gtk::accessible::Property::Description(
-            [
-                path.detail.as_deref().unwrap_or_default(),
-                path.via.as_str(),
-                path.state.as_str(),
-                path.problem.as_deref().unwrap_or_default(),
-            ]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ")
-            .as_str(),
-        ),
+        gtk::accessible::Property::Description(&description),
     ]);
     frame
+}
+
+/// The dot shares the state's baseline. The spoken name is just the state.
+fn custom_state(path: &CustomShown) -> gtk::Label {
+    const DOT_GLYPH: &str = "●";
+    let state = gtk::Label::new(Some(&format!("{DOT_GLYPH} {}", path.state)));
+    state.set_single_line_mode(true);
+    state.set_valign(gtk::Align::BaselineFill);
+    state.update_property(&[gtk::accessible::Property::Label(path.state.as_str())]);
+    let token = match path.state_tone {
+        Tone::Good => "success_color",
+        Tone::Warning => "warning_color",
+        _ => "brand_text_2",
+    };
+    colour_span(&state, 0..DOT_GLYPH.len(), token);
+    state
+}
+
+/// A single label gives the whole secondary line one width and one trailing ellipsis.
+fn custom_secondary(path: &CustomShown) -> gtk::Label {
+    const SEPARATOR: &str = " · ";
+    let mut text = match &path.detail {
+        Some(detail) => format!("{detail}{SEPARATOR}{}", path.via),
+        None => path.via.clone(),
+    };
+    let warning = path.problem.as_ref().map(|problem| {
+        text.push_str(SEPARATOR);
+        let start = text.len();
+        text.push_str(problem);
+        start..text.len()
+    });
+    let secondary = quiet(&text);
+    secondary.set_single_line_mode(true);
+    secondary.set_tooltip_text(Some(&text));
+    if let Some(warning) = warning {
+        colour_span(&secondary, warning, "warning_color");
+    }
+    secondary
+}
+
+/// Resolve the theme's colour for an inline text span and refresh it on appearance changes.
+fn colour_span(label: &gtk::Label, bytes: std::ops::Range<usize>, token: &'static str) {
+    let (start, end) = (bytes.start as u32, bytes.end as u32);
+    let recolour = move |label: &gtk::Label| {
+        // Inline text attributes take RGB values.
+        #[allow(deprecated)]
+        let colour = label.style_context().lookup_color(token);
+        let attrs = colour.map(|colour| {
+            let channel = |value: f32| (value * f32::from(u16::MAX)).round() as u16;
+            let mut attr = pango::AttrColor::new_foreground(
+                channel(colour.red()),
+                channel(colour.green()),
+                channel(colour.blue()),
+            );
+            attr.set_start_index(start);
+            attr.set_end_index(end);
+            let attrs = pango::AttrList::new();
+            attrs.insert(attr);
+            attrs
+        });
+        label.set_attributes(attrs.as_ref());
+    };
+    label.connect_map(recolour);
+    let weak = label.downgrade();
+    let refresh = glib::RustClosure::new_local(move |_| {
+        if let Some(label) = weak.upgrade() {
+            recolour(&label);
+        }
+        None
+    });
+    label.watch_closure(&refresh);
+    let style = adw::StyleManager::default();
+    style.connect_closure("notify::dark", true, refresh.clone());
+    style.connect_closure("notify::high-contrast", true, refresh);
 }
 
 /// One menu for the row: edit, and under a line, remove.

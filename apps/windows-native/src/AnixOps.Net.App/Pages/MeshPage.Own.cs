@@ -4,7 +4,9 @@ using AnixOps.Net.Presentation;
 using AnixOps.Net.App.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 
 namespace AnixOps.Net.App.Pages;
 
@@ -460,6 +462,66 @@ public sealed partial class MeshPage
         button.Click += (_, _) => _ = EditPathAsync(null);
         focusable["Mesh.Paths.Add"] = button;
         return button;
+    }
+
+    private Grid CustomPathLine(MeshCustomShown path, double[]? actions)
+    {
+        const string separator = " · ";
+        var line = PathLine(actions);
+        var secondary = string.Join(separator, new[] { path.Detail, path.Via }.OfType<string>());
+        var detail = (TextBlock)((DataTemplate)Resources["MeshPathDetails"]).LoadContent();
+        ((Run)detail.Inlines[0]).Text = path.Problem is null ? secondary : secondary + separator;
+        ((Run)detail.Inlines[1]).Text = path.Problem ?? "";
+        var label = string.Join("\n", new[] { path.Target, path.State, secondary, path.Problem }.OfType<string>());
+        AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
+        AutomationProperties.SetName(line, label);
+        ToolTipService.SetToolTip(line, label);
+
+        var target = Plain(path.Target, "MeshCell", path.Mono);
+        target.TextTrimming = TextTrimming.None;
+        // Keep the entire target visible when a long name or address reaches the state column.
+        var fittedTarget = new Viewbox
+        {
+            Child = target,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            StretchDirection = StretchDirection.DownOnly,
+        };
+        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(PathTitle(fittedTarget, CustomPathState(path)));
+        text.Children.Add(detail);
+        line.Children.Add(text);
+        if (actions is not null)
+        {
+            line.Children.Add(At(PathTools(path), 1));
+        }
+        return line;
+    }
+
+    private static Grid PathTitle(FrameworkElement target, FrameworkElement state)
+    {
+        var title = new Grid { ColumnSpacing = 12 };
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        title.Children.Add(target);
+        title.Children.Add(At(state, 1));
+        return title;
+    }
+
+    private StackPanel CustomPathState(MeshCustomShown path)
+    {
+        var style = path.StateTone switch
+        {
+            MeshTone.Good => "MeshPathDotGood",
+            MeshTone.Warning => "MeshPathDotWarning",
+            _ => "MeshPathDotNeutral",
+        };
+        var dot = new TextBlock { Text = "●", Style = Look(style) };
+        AutomationProperties.SetAccessibilityView(dot, AccessibilityView.Raw);
+        var state = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        state.Children.Add(dot);
+        state.Children.Add(new TextBlock { Text = path.State, Style = Look("MeshCell"), TextTrimming = TextTrimming.None });
+        return state;
     }
 
     // The one tool of a custom path's row: 更多 (S3), with 编辑, a separator and 移除 (O3). Activating the row edits it as well.
