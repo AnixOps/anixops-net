@@ -1098,7 +1098,7 @@
     <string name="mesh_edit_load_failed">The network settings could not be read. Try again.</string>
     <string name="mesh_edit_review_failed">The changes could not be checked. Try again.</string>
     <string name="mesh_edit_save_failed">The changes could not be saved. Try again.</string>
-    <string name="mesh_edit_not_saved">The changes could not be saved. The previous settings were restored. Try saving again.</string>
+    <string name="mesh_edit_not_saved">The save failed and the previous network settings were restored. Try saving again.</string>
     <string name="mesh_edit_restore_failed">The changes could not be saved or restored. The previous settings will apply when the mesh network restarts.</string>
     <string name="mesh_add_name">Network name</string>
     <string name="mesh_add_secret">Network secret</string>

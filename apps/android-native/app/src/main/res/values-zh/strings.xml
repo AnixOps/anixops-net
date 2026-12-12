@@ -1062,7 +1062,7 @@
     <string name="mesh_edit_load_failed">无法读取网络设置。请重试。</string>
     <string name="mesh_edit_review_failed">无法检查更改。请重试。</string>
     <string name="mesh_edit_save_failed">无法保存更改。请重试。</string>
-    <string name="mesh_edit_not_saved">无法保存更改，已恢复原设置。请重新保存。</string>
+    <string name="mesh_edit_not_saved">保存失败，已恢复原网络设置。请重新保存。</string>
     <string name="mesh_edit_restore_failed">无法保存更改或恢复原设置。组网重新启动时将使用原设置。</string>
     <string name="mesh_add_name">网络名称</string>
     <string name="mesh_add_secret">网络密钥</string>

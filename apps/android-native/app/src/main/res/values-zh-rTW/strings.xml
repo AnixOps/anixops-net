@@ -1059,7 +1059,7 @@
     <string name="mesh_edit_load_failed">無法讀取網路設定。請重試。</string>
     <string name="mesh_edit_review_failed">無法檢查變更。請重試。</string>
     <string name="mesh_edit_save_failed">無法儲存變更。請重試。</string>
-    <string name="mesh_edit_not_saved">無法儲存變更，已恢復原設定。請重新儲存。</string>
+    <string name="mesh_edit_not_saved">儲存失敗，已還原原有網路設定。請重新儲存。</string>
     <string name="mesh_edit_restore_failed">無法儲存變更或恢復原設定。組網重新啟動時將使用原設定。</string>
     <string name="mesh_add_name">網路名稱</string>
     <string name="mesh_add_secret">網路金鑰</string>
