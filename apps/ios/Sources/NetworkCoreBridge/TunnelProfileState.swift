@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(NetworkExtension)
+import NetworkExtension
+#endif
 
 /// The app's VPN configuration in the system settings, as the disconnected status line explains it. The platform
 /// decision (`IosPlatformBridgeMapper`) reports both "not saved" and "turned off" as one developer diagnostic in
@@ -62,6 +65,17 @@ public enum VPNConfigurationRemoval {
         connectGate().acceptSystemConnect(for: removal)
     }
 
+    /// A fresh VPN profile can record the current removal so a later system start can satisfy the gate.
+    public static func stampProfile(_ configuration: inout [String: Any], previous: [String: Any]?, creating: Bool) {
+        connectGate().stampProfile(&configuration, previous: previous, creating: creating)
+    }
+
+    #if canImport(NetworkExtension)
+    public static func observeConnection(in configuration: [String: Any]?, status: NEVPNStatus) {
+        connectGate().observeConnection(in: configuration, status: status)
+    }
+    #endif
+
     private static func connectGate(in defaults: UserDefaults = .standard) -> ConnectGate {
         // A separate defaults suite keeps its gate local.
         guard defaults === UserDefaults.standard else { return ConnectGate(defaults: defaults) }
@@ -81,6 +95,7 @@ public enum VPNConfigurationRemoval {
     struct ConnectGate {
         private static let defaultsKey = "settings.vpnConfigurationRequiresConnect"
         private static let pendingAccount = "vpn-configuration-removal"
+        private static let profileKey = "networkcore.vpn-configuration-removal"
         var defaults: UserDefaults
         var read: (String) -> String? = { _ in nil }
         var write: (String, String) -> Void = { _, _ in }
@@ -153,6 +168,27 @@ public enum VPNConfigurationRemoval {
                 remove(account)
             }
         }
+
+        func stampProfile(_ configuration: inout [String: Any], previous: [String: Any]?, creating: Bool) {
+            let previousRemoval = previous?[Self.profileKey] as? String
+            if let removal = currentRemoval, creating || previousRemoval == removal {
+                configuration[Self.profileKey] = removal
+            } else {
+                configuration.removeValue(forKey: Self.profileKey)
+            }
+        }
+
+        #if canImport(NetworkExtension)
+        func observeConnection(in configuration: [String: Any]?, status: NEVPNStatus) {
+            guard status == .connecting || status == .connected,
+                  let removal = currentRemoval,
+                  configuration?[Self.profileKey] as? String == removal
+            else {
+                return
+            }
+            clear(removal)
+        }
+        #endif
 
         private func clear(_ removal: String?) {
             defaults.removeObject(forKey: Self.defaultsKey)

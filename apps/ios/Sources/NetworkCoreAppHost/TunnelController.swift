@@ -423,14 +423,13 @@ final class TunnelController {
 
     /// One read-modify-write of the VPN configuration (`ConfigurationWrite`); runs in `profileWrites`. `change` sets
     /// the fields its write owns on a copy read right before, and returns false when the copy has them already.
-    /// `creating` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
+    /// `create` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
     /// the configuration as saved afterwards, or as saved now when the write failed.
     @discardableResult
     private func writeProfile(
-        creating: Bool = false,
+        create: (() -> NETunnelProviderManager)? = nil,
         _ change: (NETunnelProviderManager) throws -> Bool
     ) async throws -> ConfigurationWrite.Outcome<NETunnelProviderManager> {
-        let create: (() -> NETunnelProviderManager)? = creating ? { NETunnelProviderManager() } : nil
         do {
             let outcome = try await ConfigurationWrite.run(
                 load: { try await NETunnelProviderManager.loadAllFromPreferences().first },
@@ -1716,21 +1715,27 @@ final class TunnelController {
         }
         // A node list without subscription rules keeps the rule mode of its local rules (`ProxyMode.forNewProfile`).
         let localRuleList = library != nil && library?.routing == nil
+        // A stale save can replay on an existing profile. Only the factory's new manager receives a new marker.
+        var created: NETunnelProviderManager?
+        let create: (() -> NETunnelProviderManager)? = !requiresExplicitVPNConnect || importingSingleNode ? {
+            let target = NETunnelProviderManager()
+            created = target
+            return target
+        } : nil
         let outcome: ConfigurationWrite.Outcome<NETunnelProviderManager>
         do {
-            outcome = try await writeProfile(creating: !requiresExplicitVPNConnect || importingSingleNode) { target in
+            outcome = try await writeProfile(create: create) { target in
                 // The mode and On Demand stay as saved now, whoever set them: the app, Shortcuts, Control Center,
                 // the widget, the Live Activity or Settings.
-                let current = ProxyMode.saved(
-                    in: (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
-                )
+                let previous = (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
                 var configuration = providerConfiguration
                 configuration[TunnelProfileKeys.mode] = ProxyMode.forNewProfile(
-                    current: current,
+                    current: ProxyMode.saved(in: previous),
                     routed: routed,
                     direct: profile.isDirect,
                     localRuleList: localRuleList
                 ).rawValue
+                VPNConfigurationRemoval.stampProfile(&configuration, previous: previous, creating: target === created)
                 let tunnelProtocol = NETunnelProviderProtocol()
                 tunnelProtocol.providerBundleIdentifier = providerBundleIdentifier
                 tunnelProtocol.serverAddress = profile.serverAddress
@@ -3252,9 +3257,12 @@ final class TunnelController {
             hasConfiguration: manager?.protocolConfiguration != nil, isEnabled: manager?.isEnabled == true
         )
         let previous = connection
-        meshOnly = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration?[TunnelProfileKeys.meshOnly] as? Bool == true
+        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
+        meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true
         vpnConnection = manager?.connection.status ?? .invalid
+        if vpnRemovalToken != nil {
+            VPNConfigurationRemoval.observeConnection(in: configuration, status: vpnConnection)
+        }
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
         if isConnected, let notice, !notice.origin.applies(whileConnected: true) {
@@ -3308,7 +3316,6 @@ final class TunnelController {
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
             showLastDisconnectError(wasUp: previous == .connected || previous == .reasserting)
         }
-        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         let previousNode = nodeName
         nodeName = configuration?[TunnelProfileKeys.nodeName] as? String
         runsDirectProfile = (configuration?[TunnelProfileKeys.runtimeConfig] as? Data)

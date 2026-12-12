@@ -184,7 +184,10 @@ public struct MeshNetworkDraft: Equatable {
     /// The first thing wrong with the form, or nil when it can be saved.
     public var problem: Problem? {
         let name = name.trimmingCharacters(in: .whitespaces)
-        if name.isEmpty || name.count > 64 || name.contains(where: { $0.isNewline || $0 == "/" }) {
+        // An embedded NUL would truncate the name at the C interface.
+        if name.isEmpty || name.count > 64 || name.utf8.contains(0)
+            || name.contains(where: { $0.isNewline || $0 == "/" })
+        {
             return .name
         }
         if secret.isEmpty {

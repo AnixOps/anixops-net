@@ -59,6 +59,16 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(draft(name: "", security: nil).problem, .name)
     }
 
+    func testDraftRejectsEmbeddedNULInOtherwiseValidNetworkName() {
+        let valid = draft(name: "办公室-office")
+        XCTAssertNil(valid.problem)
+        XCTAssertEqual(valid.network()?.name, "办公室-office")
+
+        let invalid = draft(name: "办公室\u{0}-office")
+        XCTAssertEqual(invalid.problem, .name)
+        XCTAssertNil(invalid.network())
+    }
+
     func testASavedNetworkWithoutAnAddressIsMissingOne() {
         func network(_ config: String) -> MeshNetwork {
             MeshNetwork(name: "office", config: config, joined: true)

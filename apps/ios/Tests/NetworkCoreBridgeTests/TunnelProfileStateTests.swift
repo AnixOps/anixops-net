@@ -1,5 +1,8 @@
 @testable import NetworkCoreBridge
 import XCTest
+#if canImport(NetworkExtension)
+import NetworkExtension
+#endif
 
 final class TunnelProfileStateTests: XCTestCase {
     func testStateFollowsTheSavedConfiguration() {
@@ -204,6 +207,67 @@ final class VPNConfigurationRemovalTests: XCTestCase {
             XCTAssertFalse(app.requiresExplicitConnect())
         }
     }
+
+    #if canImport(NetworkExtension)
+    func testFreshProfileStampSurvivesRewriteAndRelaunch() async throws {
+        let name = "VPNConfigurationRemovalTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let app = VPNConfigurationRemoval.ConnectGate(defaults: defaults)
+        app.requireExplicitConnect()
+
+        var fresh: [String: Any] = [:]
+        app.stampProfile(&fresh, previous: [:], creating: true)
+        var rewritten: [String: Any] = [:]
+        app.stampProfile(&rewritten, previous: fresh, creating: false)
+
+        let relaunched = VPNConfigurationRemoval.ConnectGate(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+        let inactiveStatuses: [NEVPNStatus] = [.invalid, .disconnected, .disconnecting, .reasserting]
+        for status in inactiveStatuses {
+            relaunched.observeConnection(in: rewritten, status: status)
+            XCTAssertTrue(relaunched.requiresExplicitConnect())
+        }
+        relaunched.observeConnection(in: rewritten, status: .connecting)
+        XCTAssertFalse(relaunched.requiresExplicitConnect())
+    }
+
+    func testObservedConnectionIgnoresOlderProfilesAndClearsSharedMetadataForCurrentProfile() async throws {
+        try await withSeparateConnectGates { app, widget in
+            app.requireExplicitConnect()
+            var old: [String: Any] = [:]
+            app.stampProfile(&old, previous: nil, creating: true)
+            app.publishPendingSystemConnect()
+            let abandoned = try XCTUnwrap(widget.pendingSystemConnect())
+            widget.acceptSystemConnect(for: abandoned)
+
+            app.requireExplicitConnect()
+            app.observeConnection(in: old, status: .connected)
+            app.observeConnection(in: nil, status: .connected)
+            XCTAssertTrue(app.requiresExplicitConnect())
+
+            var rewritten = old
+            app.stampProfile(&rewritten, previous: old, creating: false)
+            XCTAssertTrue(rewritten.isEmpty)
+            app.observeConnection(in: rewritten, status: .connected)
+            XCTAssertTrue(app.requiresExplicitConnect())
+
+            let replacement: [String: Any] = ["node": "Saved"]
+            var updated = replacement
+            app.stampProfile(&updated, previous: nil, creating: false)
+            XCTAssertEqual(updated as NSDictionary, replacement as NSDictionary)
+            app.observeConnection(in: updated, status: .connected)
+            XCTAssertTrue(app.requiresExplicitConnect())
+
+            var fresh: [String: Any] = [:]
+            app.stampProfile(&fresh, previous: nil, creating: true)
+            app.publishPendingSystemConnect()
+            XCTAssertNotNil(widget.pendingSystemConnect())
+            app.observeConnection(in: fresh, status: .connected)
+            XCTAssertNil(widget.pendingSystemConnect())
+            XCTAssertFalse(app.requiresExplicitConnect())
+        }
+    }
+    #endif
 
     private func withSeparateConnectGates(
         _ body: @MainActor (VPNConfigurationRemoval.ConnectGate, VPNConfigurationRemoval.ConnectGate) async throws -> Void
