@@ -7,7 +7,7 @@
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
 | 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 的这几个在合并队列和 main 上阻塞；普通 PR 不占 macOS，记为 deferred to merge queue，加 `ci:apple` 标签才在 PR 上跑）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签、或 PR 改动了 `apps/ios/`、`apps/macos/`、`docs/parity/` 时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
+| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签、或 PR 改动了 `apps/ios/`、`apps/macos/`、`docs/parity/` 时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
@@ -22,7 +22,11 @@
 
 main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新）标签为 `release-validation-failure` 的 issue，点名自上一次成功且做过打包的运行以来合入的 PR（脚本 `.github/scripts/post-merge-issue.sh`，与 `ci.yml` 共用，各用各的标签）；之后全绿的运行评论并关闭它。
 
-预期：合并队列的关键路径是 iOS 运行时（约 6.6 分钟）加 Xcode build（约 7.7 分钟），共约 15 分钟，Windows 原生约 12.8 分钟；此前把 Apple UI 测试和截图放在队列里，实测约 41 分钟。
+主窗口侧栏几何矩阵属于第二层，由 `apple_post` 选择。合并队列跳过该矩阵。带 `ci:apple` 标签或因改动路径而启用第二层检查的 PR 提前运行矩阵，结果仅供评审参考。main 的合并后检查要求四个语言与外观分片全部成功，截图纳入基线比对。每个候选及正式 tag 均须由 `require-post-merge.sh` 核实目标提交的四个分片全部通过。
+
+按每个组合启动应用 8 次、截取 336 张窗口图估算，构建完成后几何检查增加约 12–20 分钟，四个分片合计约 48–80 分钟运行器时间。此估算不含排队和基线比对，实际耗时以首次完整运行为准。
+
+合并队列的关键路径为运行时构建（约 6.6 分钟）和应用构建（约 7.7 分钟），共约 15 分钟。此前完整界面测试和截图均在队列内运行时，实测约 41 分钟。
 
 ## 合并后失败的处理
 

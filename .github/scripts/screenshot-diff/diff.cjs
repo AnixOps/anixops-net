@@ -50,8 +50,12 @@ function compare(name, before, after, report) {
     keep(beforeFile, "before.png");
     return { name, state: "removed" };
   }
-  const a = PNG.sync.read(fs.readFileSync(beforeFile));
-  const b = PNG.sync.read(fs.readFileSync(afterFile));
+  const beforeBytes = fs.readFileSync(beforeFile);
+  const afterBytes = fs.readFileSync(afterFile);
+  const a = PNG.sync.read(beforeBytes);
+  // Identical encodings have identical pixels. Decode once so invalid files still fail the gate.
+  if (beforeBytes.equals(afterBytes)) return { name, state: "same" };
+  const b = PNG.sync.read(afterBytes);
   if (a.width !== b.width || a.height !== b.height) {
     keep(beforeFile, "before.png");
     keep(afterFile, "after.png");

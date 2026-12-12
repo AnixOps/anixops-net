@@ -1142,6 +1142,74 @@ jobs:
           retention-days: 3
 
 
+  apple-mac-sidebar:
+    name: macOS sidebar geometry (${{ matrix.language }}, ${{ matrix.appearance }})
+    runs-on: macos-26
+    timeout-minutes: 35
+    needs: [changes, ios-xcode-build]
+    # Layer 2 (post-merge): uses the same selection as the other Apple UI checks.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en, zh-Hans]
+        appearance: [light, dark]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the built products
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apple-products-${{ github.sha }}
+          path: ${{ runner.temp }}
+
+      - name: Unpack the built products
+        run: |
+          mkdir -p apps/ios/build/Build
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+
+      - name: Check sidebar geometry and capture the window in every state
+        shell: bash
+        env:
+          MAC_SCREENSHOT_MIN_WIDTH: "1440"
+          TEST_RUNNER_ANIXOPS_SIDEBAR_LANGUAGE: ${{ matrix.language }}
+          TEST_RUNNER_ANIXOPS_SIDEBAR_APPEARANCE: ${{ matrix.appearance }}
+        run: |
+          sidebar_test="$(.github/scripts/mac-ui-shards.sh tests 4)"
+          .github/scripts/mac-screenshots.sh --with-environment "${RUNNER_TEMP}/mac-sidebar-desktop" \
+            .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" \
+            apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-sidebar.xcresult" "${sidebar_test}"
+
+      - name: Verify the sidebar screenshot manifest
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -I .github/scripts/mac-sidebar-screenshots.py --self-test
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -I .github/scripts/mac-sidebar-screenshots.py \
+            "${RUNNER_TEMP}/mac-sidebar-attachments" "${RUNNER_TEMP}/mac-sidebar-screenshots" \
+            "${{ matrix.language }}" "${{ matrix.appearance }}"
+
+      - name: Upload the complete sidebar screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-sidebar-shots-${{ github.sha }}-${{ matrix.language }}-${{ matrix.appearance }}
+          path: ${{ runner.temp }}/mac-sidebar-screenshots
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+      - name: Upload sidebar test diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-sidebar-diagnostics-${{ github.sha }}-${{ matrix.language }}-${{ matrix.appearance }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/mac-sidebar.xcresult
+            ${{ runner.temp }}/mac-sidebar-desktop/capture-diagnostics
+          if-no-files-found: ignore
+          retention-days: 3
+
   apple-mac-screenshots:
     name: macOS screenshots and comparison with main
     runs-on: macos-26
@@ -1151,9 +1219,9 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
-    needs: [changes, ios-xcode-build]
+    needs: [changes, ios-xcode-build, apple-mac-sidebar]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.apple_post == 'true' && needs.ios-xcode-build.result == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1219,6 +1287,33 @@ jobs:
           ' "${shots}"
           # The gate fails a page without nodes (unless its layout says why) and prints the total of nodes of all pages.
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
+
+      - name: Download the sidebar screenshot matrix
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mac-sidebar-shots-${{ github.sha }}-*
+          path: ${{ runner.temp }}/mac-sidebar-matrix
+          merge-multiple: true
+
+      # Only the existing pictures carry layout exports for G1–G11. The sidebar pictures have their own AX gate.
+      - name: Add the verified sidebar screenshots to pixel comparison
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shots="${RUNNER_TEMP}/mac-screenshots"
+          bash .github/scripts/screenshot-complete.sh check "${shots}"
+          rm -f "${shots}/.complete"
+          for language in en zh-Hans; do
+            for appearance in light dark; do
+              for file in "${RUNNER_TEMP}"/mac-sidebar-matrix/mac-sidebar-*-"${language}"-"${appearance}"-*.png; do
+                name="${file##*/mac-}"
+                cp "${file}" "${shots}/${name}"
+              done
+            done
+          done
+          bash .github/scripts/screenshot-complete.sh write "${shots}"
 
       # A pull request (label ci:apple) is compared under its own number and base. After the merge, the run on main
       # compares the commit with its parent and reads the description of the merged pull request, as strictly as a pull
@@ -2823,6 +2918,7 @@ jobs:
       - ios-xcode-build
       - apple-release-compile
       - apple-mac-ui-tests
+      - apple-mac-sidebar
       - apple-mac-screenshots
       - apple-ios-screenshots-shoot
       - apple-ios-screenshots
@@ -2840,7 +2936,7 @@ jobs:
         run: |
           set -euo pipefail
           # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
-          post_jobs="apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
+          post_jobs="apple-mac-ui-tests apple-mac-sidebar apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
           echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
           # Layer 1 jobs must pass everywhere. The post-merge jobs are required on push to main, the schedule and
           # manual runs; on a pull request (run there with the label ci:apple) a failure is shown, not required.
@@ -2954,6 +3050,7 @@ jobs:
       - changes
       - ci-summary
       - apple-mac-ui-tests
+      - apple-mac-sidebar
       - apple-mac-screenshots
       - apple-ios-screenshots-shoot
       - apple-ios-screenshots

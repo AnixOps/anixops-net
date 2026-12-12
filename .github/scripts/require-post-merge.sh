@@ -82,7 +82,7 @@ while IFS= read -r run; do
     report="${report}${url} (${event}): $(tr '\n' ';' <<< "${problems}")"$'\n'
 done <<< "${candidates}"
 
-echo "::error::The post-merge Apple jobs (macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push-to-main run of ci.yml, or a manual full run of ci.yml on main for it (the merge queue and schedule runs do not count)."
+echo "::error::The required Apple UI jobs (macOS sidebar geometry, macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push-to-main run of ci.yml, or a manual full run of ci.yml on main for it (the merge queue and schedule runs do not count)."
 if [ -n "${report}" ]; then
     echo "Runs checked:"
     printf '%s' "${report}"

@@ -1,4 +1,8 @@
 ^macOS UI tests and accessibility audit
+^macOS sidebar geometry \(en, light\)$
+^macOS sidebar geometry \(en, dark\)$
+^macOS sidebar geometry \(zh-Hans, light\)$
+^macOS sidebar geometry \(zh-Hans, dark\)$
 ^macOS screenshots and comparison with main$
 ^iOS screenshots \(part
 ^iOS screenshots$

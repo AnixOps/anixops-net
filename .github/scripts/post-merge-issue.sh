@@ -29,6 +29,7 @@ green_job_prefix="${GREEN_JOB_PREFIX:-}"
 fix_hint="${FIX_HINT:-截图变化未确认时，在对应 PR 的描述里补 \`界面变化：\` 行后重跑失败的 job。}"
 green_text="${GREEN_TEXT:-后置检查全绿的运行}"
 watched_jobs="${WATCHED_JOBS:-apple-mac-ui-tests=macOS UI tests and accessibility audit
+apple-mac-sidebar=macOS sidebar geometry
 apple-mac-screenshots=macOS screenshots and comparison with main
 apple-ios-screenshots-shoot=iOS screenshots (shoot)
 apple-ios-screenshots=iOS screenshots

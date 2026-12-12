@@ -162,9 +162,24 @@ struct MacHomePage: View {
 
     // MARK: Summary
 
+    private var summary: some View {
+        ScrollView(.horizontal) {
+            MacHomeSummaryLayout {
+                // Supply the viewport width without adding to the grid's height.
+                Color.clear
+                    .containerRelativeFrame(.horizontal)
+                    .frame(height: 0)
+                    .accessibilityHidden(true)
+                summaryGrid
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel("概览")
+    }
+
     /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
     /// like; a last row holds the peak rate, the direct delay and the takeover mode. Labels are `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
-    private var summary: some View {
+    private var summaryGrid: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 12) {
             GridRow {
                 column("状态", index: 0, id: "overview.state") { statusValue }
@@ -781,6 +796,26 @@ struct MacHomePage: View {
 
     private static func bytes(_ value: Int64) -> String {
         TrafficFormat.bytes(UInt64(max(0, value)))
+    }
+}
+
+/// Propose the visible width to the grid and let its fixed-size controls extend the scrollable content if needed.
+private struct MacHomeSummaryLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = viewportWidth(in: subviews)
+        let grid = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+        return CGSize(width: max(width, grid.width), height: grid.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = viewportWidth(in: subviews)
+        let gridProposal = ProposedViewSize(width: width, height: proposal.height)
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: .unspecified)
+        subviews[1].place(at: bounds.origin, anchor: .topLeading, proposal: gridProposal)
+    }
+
+    private func viewportWidth(in subviews: Subviews) -> CGFloat {
+        subviews[0].sizeThatFits(.unspecified).width
     }
 }
 
