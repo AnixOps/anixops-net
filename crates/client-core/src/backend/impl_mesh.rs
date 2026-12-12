@@ -47,6 +47,18 @@ impl Backend {
         self.engine.is_running() && !self.engine.carries_mesh()
     }
 
+    fn mesh_saved_as_joined(&self, name: &str) -> Result<bool, String> {
+        Ok(mesh::load(self.store.dir())?
+            .iter()
+            .any(|n| n.joined && n.name == name))
+    }
+
+    fn new_proxy_target(&self, name: &str) -> Result<bool, String> {
+        Ok(self.local_mesh_proxy()
+            && !self.mesh_join_cleanup_pending(name)
+            && !self.mesh_saved_as_joined(name)?)
+    }
+
     /// 保存会先写盘，切换网络还会生成退出命令，故须在写盘前核对整组操作。
     fn can_select_mesh(
         &self,
@@ -404,6 +416,10 @@ impl Backend {
                 return Ok(mesh_proxy::unsupported());
             }
         }
+        let unsent = match &name {
+            Some(name) => self.new_proxy_target(name)?,
+            None => false,
+        };
         let answer = mesh::save_network(self.store.dir(), config, |request| {
             self.stage_mesh_request(request, adapter, &mut leaving)
         });
@@ -412,6 +428,9 @@ impl Backend {
             if answer.is_ok() {
                 let stage = self.local_mesh_proxy();
                 self.engine.mesh_proxy.select(&name, stage, leaving);
+                if unsent {
+                    self.engine.mesh_proxy.mark_join_unsent(&name);
+                }
             }
             self.note_mesh_answer(&name, &answer);
         }
@@ -438,10 +457,19 @@ impl Backend {
                 return Ok(mesh_proxy::unsupported());
             }
         }
+        // 撤销待重放的加入意图后，由协调流程确认已发出的激活命令完成清理。
+        let revoke = self.local_mesh_proxy()
+            && (self.engine.mesh_proxy.unsent(name) || self.engine.mesh_proxy.needs_cleanup(name));
+        let unsent = joined && self.new_proxy_target(name)?;
+        let defer_leave = !joined
+            && self.local_mesh_proxy()
+            && !revoke
+            && adapter.is_some_and(|caps| caps.state() != mesh_proxy::State::Ready)
+            && self.mesh_saved_as_joined(name)?;
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             if joined {
                 self.stage_mesh_request(request, adapter, &mut leaving)
-            } else if self.local_mesh_proxy() && self.engine.mesh_proxy.unsent(name) {
+            } else if revoke {
                 None
             } else {
                 self.mesh_request(request, adapter)
@@ -453,9 +481,15 @@ impl Backend {
                 self.engine
                     .mesh_proxy
                     .select(name, adapter.is_some(), leaving);
+                if unsent {
+                    self.engine.mesh_proxy.mark_join_unsent(name);
+                }
             }
             self.note_mesh_answer(name, &answer);
         } else if persisted {
+            if defer_leave {
+                self.engine.mesh_proxy.defer_leave(name);
+            }
             self.engine.mesh_proxy.forget(name);
             self.mesh_refusals().remove(name);
         }
@@ -475,8 +509,10 @@ impl Backend {
         adapter: Option<&mesh_proxy::Capabilities>,
     ) -> Result<Value, String> {
         let unsent = self.local_mesh_proxy() && self.engine.mesh_proxy.unsent(name);
+        let cleanup = self.local_mesh_proxy() && self.engine.mesh_proxy.needs_cleanup(name);
         if let Some(caps) = adapter {
             if !unsent
+                && !cleanup
                 && caps.state() == mesh_proxy::State::Ready
                 && !caps.allows("mesh_remove_network")
             {
@@ -484,13 +520,10 @@ impl Backend {
             }
         }
         self.mesh_networks_changed();
-        let active = self.local_mesh_proxy()
-            && !unsent
-            && mesh::load(self.store.dir())?
-                .iter()
-                .any(|n| n.name == name && n.joined);
+        let active =
+            self.local_mesh_proxy() && !unsent && !cleanup && self.mesh_saved_as_joined(name)?;
         let answer = mesh::remove_network(self.store.dir(), name, |request| {
-            if unsent && adapter.is_some() {
+            if cleanup || (unsent && adapter.is_some()) {
                 None
             } else {
                 self.mesh_request(request, adapter)

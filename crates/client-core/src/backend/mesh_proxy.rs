@@ -10,6 +10,12 @@ use serde_json::{json, Value};
 
 use super::{mesh, mesh_dns, mesh_only, Backend};
 
+mod replay;
+pub use replay::ReplayCleanup;
+
+#[cfg(test)]
+mod replay_tests;
+
 pub(super) fn unsupported() -> Value {
     json!({"ok":false,"error":{"code":"unsupported"}})
 }
@@ -73,15 +79,20 @@ fn live_status(status: &Value) -> bool {
 impl Capabilities {
     /// 旧应答、拒绝或相互矛盾的字段均不能授权组网操作。
     pub fn parse(reply: &Value) -> Option<Self> {
-        if !accepted(reply) || !reply["capabilities"]["mesh_adapter"]["state"].is_string() {
+        let adapter = &reply["capabilities"]["mesh_adapter"];
+        if !accepted(reply) || !adapter["state"].is_string() {
             return None;
         }
         let caps: Self = serde_json::from_value(reply.get("capabilities")?.clone()).ok()?;
+        let valid_error = match caps.state() {
+            State::Failed => client_view::mesh_adapter::reason(&adapter["error_code"]) != "other",
+            _ => adapter.get("error_code").is_none(),
+        };
         if !caps.mesh_local_proxy
             || caps.mesh != (caps.state() == State::Ready)
-            || (caps.mesh && !caps.allows("mesh_status"))
+            || (caps.mesh && !(caps.allows("mesh_status") && caps.allows("mesh_leave")))
             || (!caps.mesh && (!caps.mesh_commands.is_empty() || !caps.mesh_features.is_empty()))
-            || (caps.state() != State::Failed && caps.mesh_adapter.error_code.is_some())
+            || !valid_error
         {
             return None;
         }
@@ -194,6 +205,7 @@ pub(super) struct Generation {
     pending: BTreeMap<String, Pending>,
     intent: Intent,
     leaving: Option<String>,
+    cleanup: Option<Arc<ReplayCleanup>>,
     switch_target: Option<String>,
     retry: mesh_only::StartRetry,
 }
@@ -202,6 +214,7 @@ impl Generation {
     pub(super) fn restart(&mut self) {
         *self = Self {
             leaving: self.leaving.take(),
+            cleanup: self.cleanup.take(),
             switch_target: self.switch_target.take(),
             ..Self::default()
         };
@@ -212,11 +225,17 @@ impl Generation {
     }
 
     pub(super) fn defer_leave(&mut self, name: &str) {
-        self.leaving.get_or_insert_with(|| name.to_owned());
+        if !self.needs_cleanup(name) {
+            self.leaving.get_or_insert_with(|| name.to_owned());
+        }
     }
 
     pub(super) fn mark_join_sent(&mut self) {
         self.switch_target = None;
+    }
+
+    pub(super) fn mark_join_unsent(&mut self, name: &str) {
+        self.switch_target = Some(name.to_owned());
     }
 
     /// 连续切换时只退出原网络，未发送加入命令的中间目标无需退出。
@@ -226,7 +245,7 @@ impl Generation {
             self.switch_target = None;
         } else if stage && leaving.is_some() {
             if self.leaving.is_none() {
-                self.leaving = leaving.filter(|old| !self.unsent(old));
+                self.leaving = leaving.filter(|old| !self.unsent(old) && !self.needs_cleanup(old));
             }
             self.switch_target = Some(name.to_owned());
         } else if !stage || !self.unsent(name) {
@@ -322,107 +341,6 @@ impl Backend {
             }));
         }
         Ok(Some(network))
-    }
-
-    /// 由桌面宿主的定期协调调用，使用当次能力表，失败时保留意图并退避。
-    #[cfg(any(target_os = "linux", windows))]
-    pub(super) fn settle_proxy_join(&mut self, now: Instant) {
-        let generation = &self.engine.mesh_proxy;
-        if matches!(generation.intent, Intent::Settled) && generation.leaving.is_none() {
-            return;
-        }
-        if let Some(caps) = self.mesh_proxy_capabilities() {
-            self.apply_staged_join(&caps, now, |engine, request| engine.request(request));
-        }
-    }
-
-    #[cfg(any(target_os = "linux", windows, test))]
-    fn apply_staged_join(
-        &mut self,
-        caps: &Capabilities,
-        now: Instant,
-        mut send: impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
-    ) {
-        if !self.engine.is_running() || self.engine.carries_mesh() || caps.state() != State::Ready {
-            return;
-        }
-        if !self.engine.mesh_proxy.retry.due(now) {
-            return;
-        }
-        // 即使目标已取消或尚未确认，仍须独立完成原网络的退出。
-        if !self.reconcile_leave(caps, &mut send) {
-            self.engine.mesh_proxy.retry.failed(now, "other");
-            return;
-        }
-        let network = match self.load_staged_join() {
-            Ok(Some(network)) => network,
-            Ok(None) => return,
-            Err(_) => {
-                self.engine.mesh_proxy.retry.failed(now, "other");
-                return;
-            }
-        };
-        let generation = &mut self.engine.mesh_proxy;
-        if !caps.allows("mesh_join") || !generation.pending(&network.name).confirmed() {
-            return;
-        }
-        let answer = self.replay_join(caps, &network, send);
-        self.note_mesh_answer(&network.name, &answer);
-        if answer.is_ok_and(|reply| succeeded(&reply)) {
-            self.engine.mesh_proxy.forget(&network.name);
-        } else {
-            self.engine.mesh_proxy.retry.failed(now, "other");
-        }
-    }
-
-    #[cfg(any(target_os = "linux", windows, test))]
-    fn reconcile_leave(
-        &mut self,
-        caps: &Capabilities,
-        send: &mut impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
-    ) -> bool {
-        let Some(name) = &self.engine.mesh_proxy.leaving else {
-            return true;
-        };
-        let Ok(saved) = mesh::load(self.store.dir()) else {
-            return false;
-        };
-        if !saved.iter().any(|n| n.joined && &n.name == name) {
-            let leave = json!({"cmd":"mesh_leave","network":name});
-            let answer = caps.dispatch(&leave, |r| send(&self.engine, r));
-            if !answer.is_ok_and(|reply| {
-                succeeded(&reply) || (reply["ok"] == false && reply["error"]["code"] == "not_found")
-            }) {
-                return false;
-            }
-        }
-        self.engine.mesh_proxy.leaving = None;
-        self.engine.mesh_proxy.retry.reset();
-        true
-    }
-
-    #[cfg(any(target_os = "linux", windows, test))]
-    fn replay_join(
-        &mut self,
-        caps: &Capabilities,
-        network: &mesh::SavedNetwork,
-        mut send: impl FnMut(&super::Engine, &Value) -> Result<Value, String>,
-    ) -> Result<Value, String> {
-        if caps.allows("mesh_save_network") {
-            let save = json!({"cmd":"mesh_save_network","config":network.config});
-            let reply = caps.dispatch(&save, |r| send(&self.engine, r))?;
-            if !succeeded(&reply) {
-                return Ok(reply);
-            }
-            let pending = self.engine.mesh_proxy.pending(&network.name);
-            if !pending.config.as_ref().is_some_and(|c| c.current()) {
-                pending.cancel();
-                return Ok(unsupported());
-            }
-        }
-        self.engine.mesh_proxy.mark_join_sent();
-        let join = json!({"cmd":"mesh_join","network":network.name});
-        caps.dispatch(&join, |r| send(&self.engine, r))
     }
 
     /// 仅向当前代理查询，切换实例后不能复用上一次的能力。
@@ -620,13 +538,13 @@ pub struct Pending {
 
 impl Pending {
     #[cfg(any(target_os = "linux", windows, test))]
-    fn confirmed(&self) -> bool {
-        let (Some(attempt), Some(config)) = (&self.confirmed, &self.config) else {
-            return false;
-        };
-        Weak::ptr_eq(&self.generation, &attempt.generation)
+    fn confirmed(&self) -> Option<&Attempt> {
+        let attempt = self.confirmed.as_ref()?;
+        let config = self.config.as_ref()?;
+        (Weak::ptr_eq(&self.generation, &attempt.generation)
             && attempt.generation.upgrade().is_some()
-            && Weak::ptr_eq(&Arc::downgrade(config), &attempt.config)
+            && Weak::ptr_eq(&Arc::downgrade(config), &attempt.config))
+        .then_some(attempt)
     }
 
     /// 宿主按运行代次和网络持有，替换同一网络的候选前先取消旧候选。
@@ -702,13 +620,17 @@ mod tests {
     use super::super::tests::{backend, saved_mesh_network};
     use super::*;
 
-    fn reply(state: &str) -> Value {
-        json!({"capabilities":{
+    pub(super) fn reply(state: &str) -> Value {
+        let mut answer = json!({"capabilities":{
             "mesh":false, "mesh_commands":[], "mesh_features":[],
             "mesh_local_proxy":true,
             "mesh_local_proxy_features":["mesh_region_info","future"],
             "mesh_adapter":{"state":state}
-        }})
+        }});
+        if state == "failed" {
+            answer["capabilities"]["mesh_adapter"]["error_code"] = json!("permission_denied");
+        }
+        answer
     }
 
     #[test]
@@ -740,8 +662,11 @@ mod tests {
         answer["capabilities"]["mesh"] = json!(true);
         assert!(Capabilities::parse(&answer).is_none());
         answer["capabilities"]["mesh_adapter"]["state"] = json!("ready");
+        assert!(Capabilities::parse(&answer).is_none());
+        answer["capabilities"]["mesh_commands"] = json!(["mesh_status", "mesh_leave"]);
         let caps = Capabilities::parse(&answer).unwrap();
         assert!(caps.allows("mesh_status"));
+        assert!(caps.allows("mesh_leave"));
         assert!(!caps.allows("mesh_set_paths"));
         assert!(!live_status(&json!({"available":false})));
         assert!(!live_status(&json!({"ok":false})));
@@ -751,7 +676,7 @@ mod tests {
         answer["ok"] = json!(false);
         assert!(Capabilities::parse(&answer).is_none());
         answer["ok"] = json!(true);
-        answer["capabilities"]["mesh_commands"] = json!(["mesh_status", 1]);
+        answer["capabilities"]["mesh_commands"] = json!(["mesh_status", "mesh_leave", 1]);
         assert!(Capabilities::parse(&answer).is_none());
     }
 
@@ -764,10 +689,10 @@ mod tests {
         let request = "mesh_request_region";
         let withdraw = "mesh_withdraw_region_request";
         for commands in [
-            vec!["mesh_status"],
-            vec!["mesh_status", request],
-            vec!["mesh_status", withdraw],
-            vec!["mesh_status", request, withdraw],
+            vec!["mesh_status", "mesh_leave"],
+            vec!["mesh_status", "mesh_leave", request],
+            vec!["mesh_status", "mesh_leave", withdraw],
+            vec!["mesh_status", "mesh_leave", request, withdraw],
         ] {
             answer["capabilities"]["mesh_commands"] = json!(commands);
             let caps = Capabilities::parse(&answer).unwrap();
@@ -825,7 +750,7 @@ mod tests {
         }
     }
 
-    fn applied() -> Applied {
+    pub(super) fn applied() -> Applied {
         Applied {
             protected: true,
             adapter: true,
@@ -865,7 +790,7 @@ mod tests {
         assert_eq!(checks.check(false), Err("dns_failed"));
     }
 
-    fn proxy(label: &str) -> (Backend, std::path::PathBuf) {
+    pub(super) fn proxy(label: &str) -> (Backend, std::path::PathBuf) {
         let (mut backend, dir) = backend(label);
         backend.set_direct_egress(true).unwrap();
         backend.state.listen_port = 0;
@@ -873,12 +798,18 @@ mod tests {
         (backend, dir)
     }
 
-    fn ready() -> Capabilities {
+    pub(super) fn ready() -> Capabilities {
         let mut answer = reply("ready");
         answer["capabilities"]["mesh"] = json!(true);
         answer["capabilities"]["mesh_commands"] =
-            json!(["mesh_status", "mesh_save_network", "mesh_join"]);
+            json!(["mesh_status", "mesh_leave", "mesh_save_network", "mesh_join"]);
         Capabilities::parse(&answer).unwrap()
+    }
+
+    fn without_leave() -> Capabilities {
+        let mut caps = ready();
+        caps.mesh_commands.retain(|cmd| cmd != "mesh_leave");
+        caps
     }
 
     #[test]
@@ -921,7 +852,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn attempt(backend: &mut Backend, name: &str) -> Attempt {
+    pub(super) fn attempt(backend: &mut Backend, name: &str) -> Attempt {
         let staged = backend.prepare_staged_join().unwrap().unwrap();
         assert_eq!(staged.network().name, name);
         let prepared = staged.plan(&[], &[], &[]).unwrap();
@@ -937,7 +868,7 @@ mod tests {
         assert!(result.is_none());
     }
 
-    fn confirm(backend: &mut Backend, name: &str) {
+    pub(super) fn confirm(backend: &mut Backend, name: &str) {
         let candidate = attempt(backend, name);
         let pending = backend.pending_mesh_join(name);
         let result = pending.finish(&candidate, Ok(&applied()), Instant::now(), || Ok(()));
@@ -948,7 +879,6 @@ mod tests {
     fn activity_commands_cannot_bypass_proxy_coordination() {
         let (mut backend, dir) = proxy("proxy-activity");
         let mut caps = ready();
-        caps.mesh_commands.push("mesh_leave".into());
         caps.mesh_commands.push("mesh_join_credential".into());
         for command in ["mesh_join", "mesh_join_credential", "mesh_leave"] {
             assert!(membership_command(Some(command)));
@@ -1005,8 +935,7 @@ mod tests {
         let (mut backend, dir) = proxy(label);
         saved_mesh_network(&backend, "grove");
         saved_mesh_network(&backend, "orchard");
-        let mut caps = ready();
-        caps.mesh_commands.push("mesh_leave".into());
+        let caps = ready();
         let selected = backend.set_mesh_joined_with_adapter("grove", true, Some(&caps));
         assert_eq!(selected.unwrap()["ok"], true);
         (backend, dir, caps)
@@ -1053,7 +982,7 @@ mod tests {
         let envelope = crate::backend::engine::direct_envelope();
         backend.engine.start(&envelope, "direct", 0).unwrap();
         let now = Instant::now();
-        backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+        backend.apply_staged_join(&without_leave(), now, |_, _| unreachable!());
         let later = now + mesh_dns::retry_wait(0);
         let mut left = false;
         backend.apply_staged_join(&caps, later, |_, request| {
@@ -1112,10 +1041,47 @@ mod tests {
             Ok(json!({"ok":true}))
         });
         assert!(!saved[0].joined);
+        assert!(backend.mesh_join_cleanup_pending("orchard"));
         saved[0].joined = true;
         mesh::store(&path, &saved).unwrap();
         let later = now + mesh_dns::retry_wait(0);
-        backend.apply_staged_join(&ready(), later, |_, _| unreachable!());
+        let mut left = false;
+        backend.apply_staged_join(&ready(), later, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"orchard"}));
+            left = true;
+            Ok(json!({"ok":true}))
+        });
+        assert!(left);
+        assert!(!backend.mesh_join_cleanup_pending("orchard"));
+        confirm(&mut backend, "orchard");
+        backend.engine.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn late_join_success_also_requires_cleanup() {
+        let (mut backend, dir) = proxy("proxy-late-join");
+        saved_mesh_network(&backend, "orchard");
+        confirm(&mut backend, "orchard");
+        let path = backend.store.dir().to_owned();
+        let mut saved = mesh::load(&path).unwrap();
+        let now = Instant::now();
+        let mut caps = ready();
+        caps.mesh_commands.retain(|cmd| cmd != "mesh_save_network");
+        backend.apply_staged_join(&caps, now, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_join","network":"orchard"}));
+            saved[0].config["node"]["address"] = json!("192.0.2.8/24");
+            mesh::store(&path, &saved).unwrap();
+            Ok(json!({"ok":true}))
+        });
+        assert!(backend.mesh_join_cleanup_pending("orchard"));
+        let later = now + mesh_dns::retry_wait(0);
+        backend.apply_staged_join(&caps, later, |_, request| {
+            assert_eq!(request, &json!({"cmd":"mesh_leave","network":"orchard"}));
+            Ok(json!({"ok":true}))
+        });
+        assert!(!backend.mesh_join_cleanup_pending("orchard"));
+        assert!(mesh::load(&path).unwrap() == saved);
         confirm(&mut backend, "orchard");
         backend.engine.stop();
         let _ = std::fs::remove_dir_all(dir);
@@ -1127,7 +1093,7 @@ mod tests {
         backend.engine.mesh_proxy.mark_join_sent();
         backend.engine.mesh_proxy.restart();
         assert_eq!(backend.load_staged_join().unwrap().unwrap().name, "grove");
-        let cancel = backend.set_mesh_joined_with_adapter("grove", false, Some(&ready()));
+        let cancel = backend.set_mesh_joined_with_adapter("grove", false, Some(&without_leave()));
         assert_eq!(cancel.unwrap(), unsupported());
         assert!(backend.load_staged_join().unwrap().is_some());
         backend.engine.stop();
@@ -1170,10 +1136,9 @@ mod tests {
         let answer = backend.save_mesh_network_with_adapter(config, None);
         assert_eq!(answer.unwrap(), unsupported());
         let now = Instant::now();
-        backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+        backend.apply_staged_join(&without_leave(), now, |_, _| unreachable!());
         confirm(&mut backend, "grove");
-        let mut caps = ready();
-        caps.mesh_commands.push("mesh_leave".into());
+        let caps = ready();
         let mut calls = Vec::new();
         let later = now + mesh_dns::retry_wait(0);
         backend.apply_staged_join(&caps, later, |_, request| {
@@ -1201,7 +1166,7 @@ mod tests {
         let (mut backend, dir, caps) = switching("proxy-preflight");
         let mut config = backend.load_staged_join().unwrap().unwrap().config;
         config["network"]["name"] = json!("meadow");
-        let answer = backend.save_mesh_network_with_adapter(config, Some(&ready()));
+        let answer = backend.save_mesh_network_with_adapter(config, Some(&without_leave()));
         assert_eq!(answer.unwrap()["ok"], true);
         let mut left = false;
         backend.apply_staged_join(&caps, Instant::now(), |_, request| {
@@ -1270,7 +1235,7 @@ mod tests {
         caps.mesh_commands.retain(|cmd| cmd != "mesh_save_network");
         let save = backend.save_mesh_network_with_adapter(config.clone(), Some(&caps));
         assert_eq!(save.unwrap(), unsupported());
-        let caps = ready();
+        let caps = without_leave();
         let leave = backend.set_mesh_joined_with_adapter("grove", false, Some(&caps));
         assert_eq!(leave.unwrap(), unsupported());
         let remove = backend.remove_mesh_network_with_adapter("grove", Some(&caps));
@@ -1290,13 +1255,12 @@ mod tests {
         let (mut backend, dir) = proxy("proxy-switch");
         saved_mesh_network(&backend, "orchard");
         saved_mesh_network(&backend, "grove");
-        let mut caps = ready();
-        caps.mesh_commands.push("mesh_leave".into());
+        let caps = ready();
         let selected = backend.set_mesh_joined_with_adapter("orchard", true, Some(&caps));
         assert_eq!(selected.unwrap()["ok"], true);
         confirm(&mut backend, "orchard");
         let now = Instant::now();
-        backend.apply_staged_join(&ready(), now, |_, _| unreachable!());
+        backend.apply_staged_join(&without_leave(), now, |_, _| unreachable!());
         let later = now + mesh_dns::retry_wait(0);
         let mut calls = Vec::new();
         backend.apply_staged_join(&caps, later, |_, request| {
@@ -1421,7 +1385,13 @@ mod tests {
         });
         backend.apply_staged_join(&caps, now, |_, _| unreachable!());
         let later = now + mesh_dns::retry_wait(0);
-        backend.apply_staged_join(&caps, later, |_, _| Ok(json!({"ok":true})));
+        let mut commands = Vec::new();
+        backend.apply_staged_join(&caps, later, |_, request| {
+            assert_eq!(request["network"], "orchard");
+            commands.push(request["cmd"].as_str().unwrap().to_owned());
+            Ok(json!({"ok":true}))
+        });
+        assert_eq!(commands, ["mesh_leave", "mesh_join"]);
         assert!(backend.load_staged_join().unwrap().is_none());
         backend.engine.stop();
         let _ = std::fs::remove_dir_all(dir);

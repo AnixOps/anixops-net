@@ -569,12 +569,16 @@ fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
     use std::time::Instant;
 
     let caps = |state: &str| {
-        Capabilities::parse(&serde_json::json!({"capabilities":{
+        let mut answer = serde_json::json!({"capabilities":{
             "mesh":false, "mesh_commands":[], "mesh_features":[],
             "mesh_local_proxy":true, "mesh_local_proxy_features":[],
             "mesh_adapter":{"state":state}
-        }}))
-        .unwrap()
+        }});
+        if state == "failed" {
+            answer["capabilities"]["mesh_adapter"]["error_code"] =
+                serde_json::json!("route_failed");
+        }
+        Capabilities::parse(&answer).unwrap()
     };
     let (mut backend, dir) = backend("proxy-mesh-cancel");
     backend.set_direct_egress(true).unwrap();
