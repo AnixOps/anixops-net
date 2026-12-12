@@ -925,6 +925,8 @@ public enum MeshView {
                 "address_missing": ("mesh.notice.address_missing", "network_settings"),
                 "config_rejected": ("mesh.notice.config_rejected", "network_settings"),
                 "credentials_unavailable": ("mesh.notice.credentials_unavailable", "network_settings"),
+                // Put in by a desktop client while its local proxy runs without the mesh.
+                "paused_local_proxy": ("mesh.notice.paused_local_proxy", nil),
             ]
             var (id, action) = mapping[reportedCode] ?? ("mesh.notice.join_failed", nil)
             // A network of the original, standard mode refuses a peer that opens a forward-secrecy handshake (the default
