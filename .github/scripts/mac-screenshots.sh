@@ -81,12 +81,13 @@ shoot() {
     # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
-    # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
+    # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `edit`, `path-add`), and names the picture after it.
     # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
     # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets`, `dns` and `tools` for 规则. The demo then has a subscription with
     # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
-    # inspector open.
+    # inspector open. A seventh argument overrides the language for that picture and adds it to the file name.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
+    local shot_language="${7:-${language}}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
@@ -116,6 +117,9 @@ shoot() {
         # The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`): the empty state, no subscription.
         home-empty) demo_variant=unconfigured ;;
     esac
+    if [ -n "${7:-}" ]; then
+        file="${file%.png}-${shot_language}.png"
+    fi
     # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md); so does the
     # path `lon-host` of 路径 (the `edit` variant, which opens its editor in the inspector).
     local select=""
@@ -124,10 +128,9 @@ shoot() {
         mesh-subnets-*) select="192.168.20.0/24" ;;
         mesh-paths-edit) select="lon-host" ;;
     esac
-    # The sheets of 组网 over the page (添加网络, 添加自定义路径) are pictured with the window's rectangle, as the import
-    # sheet is: a sheet is a window of its own.
+    # These sheets of 组网 are pictured using the window's rectangle, so the sheet appears over the page.
     case "${section}-${subpage}" in
-        mesh-network | mesh-path-add) sheet=YES ;;
+        mesh-network | mesh-edit | mesh-path-add) sheet=YES ;;
     esac
     local accepted="${terms}"
     if [ "${section}" = terms ]; then
@@ -152,7 +155,7 @@ shoot() {
     local launched
     launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${shot_language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -243,11 +246,16 @@ PY
         pkill -x "${name}" || true
         exit 1
     fi
-    local matched=""
+    local matched="" layout
     for _ in $(seq 1 100); do
         while IFS= read -r folder; do
-            if [ -f "${folder}/${shot}.layout.json" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${folder}/${shot}.layout.json"; then
-                matched=yes
+            layout="${folder}/${shot}.layout.json"
+            if [ -f "${layout}" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${layout}"; then
+                # The edit layout must include the Save control of the sheet ready to be photographed.
+                if [ "${section}-${subpage}" = mesh-edit ] && ! grep -q '"name" *: *"mesh-edit-save"' "${layout}"; then
+                    continue
+                fi
+                matched="${layout}"
                 break
             fi
         done < <(layout_folders)
@@ -262,6 +270,11 @@ PY
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
+    fi
+    if [ "${section}-${subpage}" = mesh-edit ] && [ -z "${rect}" ]; then
+        echo "::error::no main window rectangle for ${shot}; cannot capture the edit sheet over the page" >&2
+        pkill -x "${name}" || true
+        exit 1
     fi
     if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Opening the path inspector can leave the native dark toolbar in
@@ -288,18 +301,7 @@ PY
         # A picture of the whole screen cannot be compared with a window (screenshot-compare.sh).
         touch "${out}/.incomplete"
     fi
-    local found=""
-    while IFS= read -r folder; do
-        if [ -f "${folder}/${shot}.layout.json" ]; then
-            cp "${folder}/${shot}.layout.json" "${out}/${shot}.layout.json"
-            found=yes
-            break
-        fi
-    done < <(layout_folders)
-    if [ -z "${found}" ]; then
-        # ui_geometry.py fails on a picture without a layout, naming it.
-        echo "::warning::no layout was written for ${shot}" >&2
-    fi
+    cp "${matched}" "${out}/${shot}.layout.json"
     pkill -x "${name}" || true
     sleep 1
 }
@@ -475,9 +477,12 @@ shoot mesh dark proxy "" paths edit
 shoot mesh light proxy "" own
 shoot mesh light proxy "" region
 shoot mesh dark proxy "" region
-# The sheets of a new network and of a new path, over the page.
+# The sheets to add or edit a network or add a path, over the page.
 shoot mesh light proxy "" network
 shoot mesh dark proxy "" network
+shoot mesh light proxy "" edit
+shoot mesh dark proxy "" edit
+shoot mesh light proxy "" edit "" en
 shoot mesh light proxy "" path-add
 shoot mesh dark proxy "" path-add
 shoot mesh light proxy "" own rejected

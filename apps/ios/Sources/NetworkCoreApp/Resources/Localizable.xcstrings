@@ -25827,18 +25827,18 @@
         }
       }
     },
-    "须填写虚拟地址，格式如 10.144.144.5/24。": {
+    "须填写虚拟地址，格式如 192.0.2.5/24。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A virtual address is required. Use a form such as 10.144.144.5/24."
+            "value": "A virtual address is required. Use a form such as 192.0.2.5/24."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "須填寫虛擬位址，格式如 10.144.144.5/24。"
+            "value": "須填寫虛擬位址，格式如 192.0.2.5/24。"
           }
         }
       }
@@ -26084,18 +26084,18 @@
         }
       }
     },
-    "虚拟地址无效，格式如 10.144.144.5/24。": {
+    "虚拟地址无效，格式如 192.0.2.5/24。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid virtual address. Format: 10.144.144.5/24."
+            "value": "Invalid virtual address. Format: 192.0.2.5/24."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "虛擬位址無效，格式如 10.144.144.5/24。"
+            "value": "虛擬位址無效，格式如 192.0.2.5/24。"
           }
         }
       }
