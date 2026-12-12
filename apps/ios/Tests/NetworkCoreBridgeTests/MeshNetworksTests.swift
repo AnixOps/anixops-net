@@ -183,9 +183,31 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual((config["routing"] as? [String: String])?["policy"], "hops")
     }
 
+    func testEditorAndOfflineStatusUseTheSameEncryptionMode() {
+        let cases: [(String, MeshNetworkDraft.Security)] = [
+            (#"{"name":"office","kind":"legacy"}"#, .standard),
+            (#"{"name":"office","kind":"legacy","secure_mode":false}"#, .standard),
+            (#"{"name":"office","kind":"legacy","secure_mode":true}"#, .forwardSecrecy),
+            (#"{"name":"office","kind":"managed"}"#, .forwardSecrecy),
+            (#"{"name":"office"}"#, .forwardSecrecy),
+        ]
+        for (settings, expected) in cases {
+            let config = #"""
+                {"config_version":1,"network":\#(settings),"node":{"address":"192.0.2.5/24"},
+                 "peers":[{"server":"192.0.2.10"}]}
+                """#
+            let network = MeshNetwork(name: "office", config: config, joined: false)
+            XCTAssertEqual(network.editDraft?.security, expected, settings)
+            let status = TunnelMeshOutcome.entry(of: network, failure: nil)
+            XCTAssertEqual(status["security"] as? String, expected.rawValue, settings)
+        }
+    }
+
     func testAnUnencryptedProfileCannotBeEdited() {
-        let config = #"{"config_version":1,"network":{"name":"office","cipher":"none"},"peers":[]}"#
-        XCTAssertNil(MeshNetwork(name: "office", config: config, joined: false).editDraft)
+        let config = #"{"config_version":1,"network":{"name":"office","kind":"legacy","cipher":"none"},"peers":[]}"#
+        let network = MeshNetwork(name: "office", config: config, joined: false)
+        XCTAssertEqual(network.security, "none")
+        XCTAssertNil(network.editDraft)
     }
 
     func testRuntimeConfigAddsTheSecret() throws {

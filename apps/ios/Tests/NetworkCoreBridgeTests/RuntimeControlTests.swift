@@ -72,6 +72,18 @@ final class RuntimeControlTests: XCTestCase {
         )
     }
 
+    func testMeshRollbackUsesAnAppCommandAndUnwrapsToKernelRemoval() throws {
+        let rollback = RuntimeControl.meshRollbackNetwork(network: "office").request
+        let removal = RuntimeControl.meshRemoveNetwork(network: "office").request
+        let rollbackObject = try XCTUnwrap(JSONSerialization.jsonObject(with: rollback) as? [String: Any])
+        let removalObject = try XCTUnwrap(JSONSerialization.jsonObject(with: removal) as? [String: Any])
+        XCTAssertEqual(String(decoding: rollback, as: UTF8.self), #"{"cmd":"mesh_rollback_network","network":"office"}"#)
+        XCTAssertEqual(RuntimeControl.unwrappedMeshRollback(rollbackObject), removal)
+        XCTAssertNil(RuntimeControl.unwrappedMeshRollback(removalObject))
+        XCTAssertNil(RuntimeControl.unwrappedMeshRollback(["cmd": "mesh_rollback_network"]))
+        XCTAssertNil(RuntimeControl.unwrappedMeshRollback(["cmd": "mesh_rollback_network", "network": ""]))
+    }
+
     func testRefusalsAreRead() {
         XCTAssertEqual(
             RuntimeControl.Refusal.from(Data(#"{"ok":false,"error":{"code":"unsupported","detail":null}}"#.utf8)),

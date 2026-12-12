@@ -112,11 +112,14 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
             return nil
         }
-        let network = object["network"] as? [String: Any]
-        if network?["cipher"] as? String == "none" {
-            return "none"
-        }
-        return network?["secure_mode"] as? Bool == false ? "standard" : "forward_secrecy"
+        return Self.encryptedSecurity(object["network"] as? [String: Any])?.rawValue ?? "none"
+    }
+
+    private static func encryptedSecurity(_ network: [String: Any]?) -> MeshNetworkDraft.Security? {
+        guard network?["cipher"] as? String != "none" else { return nil }
+        // The kernel defaults managed networks to secure mode and legacy networks to the standard handshake.
+        let secure = MeshView.bool(network, "secure_mode") ?? (network?["kind"] as? String != "legacy")
+        return secure ? .forwardSecrecy : .standard
     }
 
     /// Form values for a saved encrypted network. The replacement secret starts empty.
@@ -126,7 +129,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any],
               MeshNetworkDraft.integer(object["config_version"]) == 1,
               let network = object["network"] as? [String: Any],
-              network["name"] as? String == name, network["cipher"] as? String != "none",
+              network["name"] as? String == name, let security = Self.encryptedSecurity(network),
               object["node"] == nil || object["node"] is NSNull || object["node"] is [String: Any],
               let peers = MeshNetworkDraft.savedPeerLines(object["peers"])
         else { return nil }
@@ -134,8 +137,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         draft.name = name
         draft.peers = peers
         draft.address = MeshView.text(object["node"], "address")
-        let secure = MeshView.bool(network, "secure_mode") ?? (network["kind"] as? String != "legacy")
-        draft.security = secure ? .forwardSecrecy : .standard
+        draft.security = security
         return (object, draft)
     }
 
