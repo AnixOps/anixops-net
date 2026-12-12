@@ -77,9 +77,9 @@ public sealed partial class MeshPage : Page
     // How long "Copied" stands in the place of a copy button's icon (M18).
     private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
-    // The columns of the two tables of the paths view after the first: state, borders, latency, loss; waypoints, state.
+    // The columns of the paths tables after the first: state, borders, latency, loss; waypoints, state, menu.
     private static readonly double[] LinkWidths = [150, 130, 104, 64];
-    private static readonly double[] CustomWidths = [200, 170, 60];
+    private static readonly double[] CustomWidths = [180, 132, 28];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Strings? strings;
@@ -1790,24 +1790,24 @@ public sealed partial class MeshPage : Page
             var line = PathLine(CustomWidths);
             AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
             AutomationProperties.SetName(line, path.Target);
-            var target = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            var details = string.Join("\n", new[] { path.Detail, path.Via, path.State, path.Problem }.OfType<string>());
+            AutomationProperties.SetHelpText(line, details);
+            ToolTipService.SetToolTip(line, path.Target + "\n" + details);
+            var target = new Grid { ColumnSpacing = 8 };
+            target.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(path.Detail is null ? 1 : 2, GridUnitType.Star) });
             target.Children.Add(Plain(path.Target, "MeshCell", path.Mono));
-            if (path.Detail is { } detail)
+            foreach (var (note, weight) in new[] { (path.Detail, path.Problem is null ? 2 : 1), (path.Problem, 2) })
             {
-                target.Children.Add(new TextBlock { Text = detail, Style = Look("MeshNote") });
+                if (note is not null)
+                {
+                    target.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weight, GridUnitType.Star) });
+                    target.Children.Add(At(Plain(note, "MeshCellSecondary"), target.ColumnDefinitions.Count - 1));
+                }
             }
             line.Children.Add(At(target, 0));
             line.Children.Add(At(Plain(path.Via, "MeshCellSecondary"), 1));
             var state = StateCell(path.State, path.StateTone);
             state.HorizontalAlignment = HorizontalAlignment.Right;
-            if (path.Problem is { } problem)
-            {
-                var note = Plain(problem, "MeshParagraphNote");
-                line.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(note, 1);
-                Grid.SetColumnSpan(note, 3);
-                line.Children.Add(note);
-            }
             line.Children.Add(At(state, 2));
             if (paths.CanEdit && !paths.ReadOnly)
             {

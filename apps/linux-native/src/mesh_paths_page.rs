@@ -16,8 +16,8 @@ use adw::prelude::*;
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_own_page::TOOL;
 use crate::mesh_page::{
-    cell, dot, fill_menu, frame_with, latency_cell, line, menu_button, paint, quiet, spacer, Fact,
-    MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
+    cell, dot, fill_menu, frame_tailed, frame_with, latency_cell, line, menu_button, paint, quiet,
+    spacer, Fact, MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
 };
 
 /// How one of the two tables is sorted: the column (one of [`LINK_SORTS`] or [`CUSTOM_SORTS`]) and whether the
@@ -399,6 +399,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     let table = gtk::Box::new(gtk::Orientation::Vertical, TABLE_GAP);
     let routes = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let states = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
 
     let names = head("mesh-paths-custom-head");
     let sortable = |title: &str, id: &'static str, group: Option<&gtk::SizeGroup>, right: bool| {
@@ -442,7 +443,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         total.min(FOLDED)
     };
     for (place, path) in sorted.into_iter().take(shown).enumerate() {
-        list.append(&custom_row(
+        let row = custom_row(
             words,
             path,
             place > 0,
@@ -450,7 +451,9 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &states,
             editing,
             paths.can_edit && !paths.read_only,
-        ));
+        );
+        heights.add_widget(&row);
+        list.append(&row);
     }
     table.append(&list);
     if total > FOLDED {
@@ -486,6 +489,7 @@ fn custom_row(
     let row = line();
     let target = gtk::Label::new(Some(path.target.as_str()));
     target.set_xalign(0.0);
+    target.set_single_line_mode(true);
     if path.mono {
         // A subnet is an address: the monospace face, cut in the middle only when the room really is short.
         target.add_css_class("monospace");
@@ -496,61 +500,42 @@ fn custom_row(
     }
     target.set_tooltip_text(Some(path.target.as_str()));
     let detail = quiet(path.detail.as_deref().unwrap_or_default());
+    detail.set_single_line_mode(true);
+    detail.set_tooltip_text(path.detail.as_deref());
     detail.set_visible(path.detail.is_some());
-    let problem = gtk::Label::new(Some(path.problem.as_deref().unwrap_or_default()));
-    problem.set_xalign(0.0);
-    problem.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let problem = quiet(path.problem.as_deref().unwrap_or_default());
+    problem.set_single_line_mode(true);
+    problem.set_tooltip_text(path.problem.as_deref());
     paint(&problem, Tone::Warning);
     problem.set_visible(path.problem.is_some());
-    let who = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    who.append(&target);
-    who.append(&detail);
-    let description = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let description = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     description.set_hexpand(true);
     description.set_valign(gtk::Align::Center);
-    description.append(&who);
+    description.append(&target);
+    description.append(&detail);
     description.append(&problem);
     row.append(&description);
     let via = text_cell(&path.via, routes, VIA_CHARS, false);
+    via.set_single_line_mode(true);
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
     row.append(&pinned(states, &pair, STATE_CHARS, true));
-    if editable {
-        // One menu for the row: edit, and under a line, remove.
-        let more = menu_button(
-            &words.get("mesh.menu"),
-            &format!("mesh-custom-{}-menu", path.id),
-        );
-        more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
-        let id = path.id.clone();
-        fill_menu(
-            &more,
-            vec![
-                MenuItem {
-                    label: words.get("action.edit"),
-                    destructive: false,
-                    separated: false,
-                    press: {
-                        let edit = Rc::clone(&editing.edit);
-                        let id = id.clone();
-                        Rc::new(move || edit(id.as_str()))
-                    },
-                },
-                MenuItem {
-                    label: words.get("action.remove"),
-                    destructive: true,
-                    separated: true,
-                    press: {
-                        let remove = Rc::clone(&editing.remove);
-                        Rc::new(move || remove(id.as_str()))
-                    },
-                },
-            ],
-        );
-        row.append(&more);
-    }
+    let more = editable.then(|| {
+        // Leave room for the menu, which stays centred when the line shifts to centre its text.
+        let space = spacer(TOOL);
+        space.set_height_request(TOOL);
+        row.append(&space);
+        custom_menu(words, path, editing)
+    });
     let also = [&detail, &problem, &via, &word];
-    let frame = frame_with(&row, &target, &also, separated, ROW_HEIGHT);
+    let frame = frame_tailed(
+        &row,
+        &target,
+        &also,
+        separated,
+        ROW_HEIGHT,
+        more.as_ref().map(|menu| menu.upcast_ref()),
+    );
     frame.set_focusable(false);
     frame.set_widget_name(&format!("mesh-custom-{}", path.id));
     frame.update_property(&[
@@ -570,4 +555,39 @@ fn custom_row(
         ),
     ]);
     frame
+}
+
+/// One menu for the row: edit, and under a line, remove.
+fn custom_menu(words: &Words, path: &CustomShown, editing: &Editing) -> gtk::MenuButton {
+    let more = menu_button(
+        &words.get("mesh.menu"),
+        &format!("mesh-custom-{}-menu", path.id),
+    );
+    more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
+    let id = path.id.clone();
+    fill_menu(
+        &more,
+        vec![
+            MenuItem {
+                label: words.get("action.edit"),
+                destructive: false,
+                separated: false,
+                press: {
+                    let edit = Rc::clone(&editing.edit);
+                    let id = id.clone();
+                    Rc::new(move || edit(id.as_str()))
+                },
+            },
+            MenuItem {
+                label: words.get("action.remove"),
+                destructive: true,
+                separated: true,
+                press: {
+                    let remove = Rc::clone(&editing.remove);
+                    Rc::new(move || remove(id.as_str()))
+                },
+            },
+        ],
+    );
+    more
 }
