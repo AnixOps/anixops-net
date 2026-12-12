@@ -24,7 +24,7 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
-组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
+组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行，Android 使用原生单选分段控件。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
@@ -223,7 +223,7 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 | 档位 | 页面 |
 |---|---|
-| 宽松：读和做决定的页面 | 概览（iOS、Android、Windows、Linux）、仪表盘、设置、扩展（iOS、Android、Windows、Linux 的改写）、出口、导入、首次启动、订阅详情、组网的路径和本机、macOS 的规则工具（舒适档：它是分组 `Form` 工具表单，不是列表） |
+| 宽松：读和做决定的页面 | 概览（iOS、Android、Windows、Linux）、仪表盘、设置、扩展（iOS、Android、Windows、Linux 的改写）、出口、导入、首次启动、订阅详情、组网的路径和本机、Android 的编辑网络表单、macOS 的规则工具（舒适档：它是分组 `Form` 工具表单，不是列表） |
 | 紧凑：扫读和比较的页面 | macOS 的概览（键值列加两张表）和扩展（插件表、映射表）、代理（节点表）、规则（我的规则、规则集、DNS；规则工具除外）、活动（请求、连接、日志）、请求详情里的头和正文、组网的成员和子网 |
 
 手机上紧凑档的行仍然不低于 44 pt，多出来的信息放在第二行（N5）。
@@ -640,6 +640,7 @@ CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
 截图确认和以前一样严格，只是读的时间变了：main 上的比对拿本次提交的截图和上一份**完整、且来自全绿 main 运行**的基线比（`post-merge-baseline` job 在整个运行全绿后才把候选截图 `mac-screenshots-candidate-<sha>` / `ios-screenshots-candidate-<sha>` 升为基线 `…-screenshots-<sha>`，红的提交不会成为基线），并读取合入 PR 的描述（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`；基线之后没有基线的提交，它们的 PR 描述也一并计入）。没有在 PR 描述里用 `界面变化：` 确认的变化照样失败，并触发上面的 issue。补救办法：在已合入的 PR 描述里补上这一行再重跑失败的 job（它会重新读描述），或修复根因。PR 描述里的 `界面变化：` 仍然必须写，PR 上看不到比对结果时，给 PR 加 `ci:apple` 标签提前跑。
 
 - **Windows 和 Linux**：原生 CI 作业上传各自的界面截图。评审 PR 时用截图核对布局、主题和原生交互，并在 PR 里说明变化。
+- **Android**：`android-native` 在 PR 内运行 `ScreenshotTest`，录图与已提交的 PNG 有差异时上传 `android-native-screenshots-<sha>`。组网编辑覆盖中文浅色与深色、英文浅色、深色窄屏及其保存被拒状态。先审阅 PNG 和布局报告，再提交确认过的基线。
 - **macOS**：CI 的 “macOS screenshots and comparison with main”（UI 测试和无障碍审计在并行的 “macOS UI tests and accessibility audit”）用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。这些是**合并后**（后置）检查：PR 和合并队列不跑，main 的 push、每天的 `schedule` 和手动触发才跑（见下文「合并后的截图门禁」）；给 PR 加 `ci:apple` 标签可在 PR 上提前跑，结果只供参考、不是必需检查。main 上全绿的运行才会把截图存成基线 `mac-screenshots-<sha>`（保留 30 天）；拿这次的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在**合入的那个 PR 的描述**中用 `界面变化：` 声明确认的截图（PR 描述里的这一行仍然必须写，合并后的比对读的就是它），截图名加 `mac-`：
 
   ```

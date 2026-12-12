@@ -3,6 +3,8 @@ package io.anixops.net.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 // The 组网 (mesh) answers of the client-view commands `view.mesh_*` (crates/client-view/src/mesh.rs,
 // docs/architecture/mesh-client.md). The status snapshot itself stays JSON: it goes to those commands unchanged.
@@ -355,7 +357,17 @@ data class MeshPage(
     val notices: List<MeshNotice>,
     /** The region panel; null before kernel 0.4 (or when the answer is not there). */
     val region: MeshRegionPanel? = null,
-)
+) {
+    private val networkFields: JsonObject?
+        get() = (status as? JsonObject)?.get("network") as? JsonObject
+
+    /** Only the client's explicit authorization permits editing this network. */
+    val editableNetworkId: String?
+        get() = head.network?.id?.takeIf { it.isNotEmpty() && networkFields?.get("canEdit") == JsonPrimitive(true) }
+
+    val networkEditRefusal: String?
+        get() = (networkFields?.get("editRefusal") as? JsonPrimitive)?.takeIf { it.isString }?.content
+}
 
 /** Why a mesh command did not take effect: a failure code of docs/architecture/mesh-client.md, or `other`. */
 data class MeshRefusal(val code: String, val detail: String? = null)

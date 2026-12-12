@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -86,6 +87,8 @@ internal const val MESH_ENTRY_TAG = "mesh-entry"
 internal const val MESH_JOIN_TAG = "mesh-join"
 internal const val MESH_ADD_TAG = "mesh-add"
 internal const val MESH_REMOVE_TAG = "mesh-remove"
+internal const val MESH_MORE_TAG = "mesh-more"
+internal const val MESH_EDIT_TAG = "mesh-edit"
 internal const val MESH_ADD_PATH_TAG = "mesh-add-path"
 
 private val Dot = 8.dp
@@ -180,6 +183,11 @@ fun MeshScreen(
     // The region request screen (kernel 0.4): pushed from the 地区 row; [regionForm] opens it on the request form.
     var region by rememberSaveable { mutableStateOf(initialRegion) }
     var regionForm by rememberSaveable { mutableStateOf(initialRegion) }
+    val edit = state.edit
+    if (edit?.draft != null) {
+        MeshEditNetworkScreen(edit, actions, modifier)
+        return
+    }
     val regionPanel = page?.region
     if (region && page != null && regionPanel != null && regionPanel.canRequest) {
         MeshRegionScreen(
@@ -217,26 +225,53 @@ fun MeshScreen(
         )
         return
     }
-    Page(stringResource(R.string.mesh_title), modifier, onBack = onBack) {
+    val network = page?.head?.network
+    val close = {
+        if (edit?.pending != true) {
+            actions.closeNetworkEdit()
+            onBack()
+        }
+    }
+    BackTo(close)
+    Page(
+        stringResource(R.string.mesh_title), modifier, onBack = close, backEnabled = edit?.pending != true,
+        action = if (network == null && edit?.loading != true) null else ({
+            MeshNetworkMenu(state, actions, add = { adding = true }, remove = { removing = network?.let { it.name ?: it.id } })
+        }),
+    ) {
+        if (edit?.loading == true && edit.slow) Note(stringResource(R.string.mesh_edit_loading))
+        val refusal = edit?.targetRefusal ?: edit?.refusal
+        if (edit != null && refusal != null) {
+            MeshEditNotice(
+                refusal.code,
+                dismiss = actions.closeNetworkEdit,
+                retry = if (page?.editableNetworkId == edit.network && refusal.code !in listOf("edit_requires_update", "unsupported")) {
+                    { actions.openNetworkEdit(edit.network) }
+                } else null,
+            )
+        }
         if (page == null) {
             Note(stringResource(R.string.mesh_unavailable))
             return@Page
         }
         StatusSection(page, state, actions) { form ->
-            regionForm = form
-            region = true
+            if (edit?.loading != true) {
+                regionForm = form
+                region = true
+            }
         }
+        page.networkEditRefusal?.let { MeshEditNotice(it) }
         // The region suggestion and a refused request show in the 地区 row of the status card, not as banners.
-        Notices(page.notices.filter { it.id !in RegionRowNotices }, page.region?.canRequest == true) { notice ->
+        Notices(page.notices.filter { it.id !in RegionRowNotices }, page.region?.canRequest == true && edit?.loading != true) { notice ->
             if (notice.action == "request_region" && page.region?.canRequest == true) {
                 regionForm = true
                 region = true
             }
         }
-        val network = page.head.network
         if (network == null) {
             Button(
                 onClick = { adding = true },
+                enabled = edit?.pending != true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -270,17 +305,7 @@ fun MeshScreen(
         when (tab) {
             MeshTab.Members -> Members(page, state, actions)
             MeshTab.Subnets -> Subnets(page, state, actions)
-            MeshTab.Paths -> Paths(page, state, actions) { addingPath = true }
-        }
-        // 添加网络, then 移除网络 after a divider (docs/mesh-ui.md, 入口与导航).
-        Section(null) {
-            ActionRow(stringResource(R.string.mesh_add_network), LocalBrandPalette.current.primary, MESH_ADD_TAG) {
-                adding = true
-            }
-            RowDivider()
-            ActionRow(stringResource(R.string.mesh_remove_network), LocalBrandPalette.current.danger, MESH_REMOVE_TAG) {
-                removing = network.name ?: network.id
-            }
+            MeshTab.Paths -> Paths(page, state, actions) { if (edit?.loading != true) addingPath = true }
         }
     }
     removing?.let { name ->
@@ -295,6 +320,33 @@ fun MeshScreen(
                 }) { Text(stringResource(R.string.mesh_remove_network), color = LocalBrandPalette.current.danger) }
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun MeshNetworkMenu(state: MeshState, actions: MeshActions, add: () -> Unit, remove: () -> Unit) {
+    val edit = state.edit
+    if (edit?.loading == true && edit.progress) {
+        val loading = stringResource(R.string.mesh_edit_loading)
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = loading }, strokeWidth = 2.dp)
+        }
+        return
+    }
+    OverflowMenu(stringResource(R.string.mesh_more), enabled = !state.busy, buttonTag = MESH_MORE_TAG) { close ->
+        state.page?.editableNetworkId?.let { network ->
+            TaggedMenuItem(R.string.mesh_edit_network, close, MESH_EDIT_TAG) { actions.openNetworkEdit(network) }
+        }
+        TaggedMenuItem(R.string.mesh_add_network, close, MESH_ADD_TAG, add)
+        RowDivider()
+        DropdownMenuItem(
+            modifier = Modifier.testTag(MESH_REMOVE_TAG),
+            text = { Text(stringResource(R.string.mesh_remove_network), color = LocalBrandPalette.current.danger) },
+            onClick = {
+                close()
+                remove()
+            },
         )
     }
 }
@@ -483,6 +535,31 @@ private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?, ac
             }
             if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
+    }
+}
+
+@Composable
+internal fun MeshEditNotice(
+    code: String,
+    dismiss: (() -> Unit)? = null,
+    retry: (() -> Unit)? = null,
+    fallback: Int = R.string.mesh_edit_load_failed,
+) {
+    val message = when (code) {
+        "edit_switched", "not_found" -> R.string.mesh_edit_switched
+        "edit_unencrypted" -> R.string.mesh_edit_unencrypted
+        "edit_requires_update", "unsupported" -> R.string.mesh_edit_update
+        "managed_owner_conflict", "not_allowed" -> R.string.mesh_edit_not_allowed
+        "edit_not_saved" -> R.string.mesh_edit_not_saved
+        "edit_restore_failed" -> R.string.mesh_edit_restore_failed
+        "edit_save_failed" -> R.string.mesh_edit_save_failed
+        "edit_review_failed" -> R.string.mesh_edit_review_failed
+        "invalid_argument", "config_rejected" -> R.string.mesh_edit_invalid
+        "edit_load_failed" -> R.string.mesh_edit_load_failed
+        else -> fallback
+    }
+    NoticeCard(stringResource(message), null, dismiss, if (retry != null) stringResource(R.string.mesh_edit_retry) else null) {
+        retry?.invoke()
     }
 }
 

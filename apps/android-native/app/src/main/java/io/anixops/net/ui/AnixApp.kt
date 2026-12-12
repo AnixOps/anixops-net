@@ -487,6 +487,10 @@ fun AnixApp(
             addPath = mesh::addPath,
             requestRegion = mesh::requestRegion,
             withdrawRegionRequest = mesh::withdrawRegionRequest,
+            openNetworkEdit = mesh::openNetworkEdit,
+            updateNetworkEdit = mesh::updateNetworkEdit,
+            saveNetworkEdit = mesh::saveNetworkEdit,
+            closeNetworkEdit = mesh::closeNetworkEdit,
         ),
         pollMesh = {
             lifecycle.pollWhileStarted { mesh.poll() }
@@ -838,9 +842,10 @@ fun AnixScaffold(
     val closeRules = { egressRules = false }
     val destinations = Destination.of(mode)
     var selected by rememberSaveable(mode) { mutableStateOf(initial?.takeIf { it in destinations } ?: destinations.first()) }
+    val meshEditPending = meshState.edit?.pending == true
     // An `anixops://import` link, or 首页's import button, opens the import form where the nodes are: 代理, or 出口 in
     // debug mode.
-    if (proxiesState.pendingImport != null) {
+    if (proxiesState.pendingImport != null && !meshEditPending) {
         LaunchedEffect(proxiesState.pendingImport) {
             egressRules = false
             selected = if (Destination.Proxies in destinations) Destination.Proxies else Destination.Egress
@@ -864,7 +869,8 @@ fun AnixScaffold(
             destinations.forEach { destination ->
                 item(
                     selected = destination == selected,
-                    onClick = { selected = destination },
+                    onClick = { if (!meshEditPending) selected = destination },
+                    enabled = !meshEditPending,
                     icon = { Icon(destination.icon, contentDescription = null) },
                     label = { Text(stringResource(destination.label)) },
                 )

@@ -163,6 +163,66 @@ class Core(
     suspend fun meshNetworks(): List<MeshSavedNetwork> =
         call("mesh_networks", ListSerializer(MeshSavedNetwork.serializer()))
 
+    /** Reads only the editable fields of the named network. */
+    suspend fun meshNetworkForm(network: String): MeshNetworkDraft {
+        val answer = raw("mesh_network_form", args("network" to JsonPrimitive(network))) as? JsonObject
+            ?: throw CoreException("Invalid mesh form", code = "edit_load_failed")
+        refusalOf(answer)?.let { throw CoreException(it.code, code = it.code) }
+        if (answer["fieldEdits"] != JsonPrimitive(true)) {
+            throw CoreException("Field edits unavailable", code = "edit_requires_update")
+        }
+        fun text(key: String): String? = (answer[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val standard = (answer["standard"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+        val peers = text("peers")
+        val address = text("address")
+        if (text("name") != network || standard == null || peers == null || address == null) {
+            throw CoreException("Invalid mesh form", code = "edit_load_failed")
+        }
+        return MeshNetworkDraft(name = network, peers = peers, address = address, forwardSecrecy = !standard)
+    }
+
+    suspend fun reviewMeshNetworkDraft(current: MeshNetworkDraft, initial: MeshNetworkDraft): MeshNetworkReview {
+        fun fields(draft: MeshNetworkDraft) = buildJsonObject {
+            put("peers", draft.peers)
+            put("address", draft.address)
+            put("standard", JsonPrimitive(draft.forwardSecrecy?.not()))
+            put("listen", "")
+        }
+        return call(
+            "view.mesh_form",
+            MeshNetworkReview.serializer(),
+            args(
+                "current" to fields(current),
+                "initial" to fields(initial),
+                "secretEntered" to JsonPrimitive(current.secret.isNotEmpty()),
+            ),
+        )
+    }
+
+    /** Saves only actual changes, under the original name. A blank secret keeps the saved value. */
+    suspend fun editMeshNetwork(current: MeshNetworkDraft, initial: MeshNetworkDraft): MeshRefusal? = try {
+        val review = reviewMeshNetworkDraft(current, initial)
+        val changes = buildJsonObject {
+            put("network", initial.name)
+            for (field in review.fields) {
+                when (field) {
+                    "peers" -> put(field, current.peers)
+                    "address" -> put(field, current.address)
+                    "standard" -> current.forwardSecrecy?.let { put(field, !it) }
+                    "secret" -> if (current.secret.isNotEmpty()) put(field, current.secret)
+                }
+            }
+        }
+        if (current.name != initial.name || !review.changed || review.problem(current) != null || changes.size == 1) {
+            MeshRefusal("invalid_argument")
+        } else {
+            val answer = raw("edit_mesh_network", changes)
+            refusalOf(answer) ?: if ((answer as? JsonObject)?.get("ok") == JsonPrimitive(true)) null else MeshRefusal("edit_save_failed")
+        }
+    } catch (error: CoreException) {
+        MeshRefusal(error.code ?: "edit_save_failed")
+    }
+
     /**
      * Saves a network from 添加网络, secret included, and joins it (leaving the network joined before): in a running
      * engine at once, and in the profile from the next start. Null when it took effect.
