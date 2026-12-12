@@ -1324,8 +1324,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # The iPhone shots take about 16 minutes on one machine, so two machines take half the pictures each
-  # (ios-screenshots.sh, IOS_SHOT_PART). The job below merges the halves and does everything that needs both.
+  # Capture the iPhone shots in parallel (ios-screenshots.sh, IOS_SHOT_PART). Part 3 covers the network edit sheet.
   apple-ios-screenshots-shoot:
     name: iOS screenshots (part ${{ matrix.part }})
     runs-on: macos-26
@@ -1333,7 +1332,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
     if: ${{ needs.changes.outputs.apple_post == 'true' }}
@@ -1413,7 +1412,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
-  # Merges the two parts into the one set of pictures that is compared with main and kept as the baseline. Runs on a
+  # Merges the parts into the one set of pictures that is compared with main and kept as the baseline. Runs on a
   # standard Linux runner: it only copies files and runs the pixel comparison (node). Fails when a part failed
   # (a geometry failure of a part blocks here), but only after everything else, so the baseline of a complete set
   # is still uploaded, as it was when one job did all of it.
@@ -1449,10 +1448,14 @@ jobs:
           name: ios-screenshots-part2-${{ github.sha }}
           path: ${{ runner.temp }}/ios-part2
 
-      # Each part must carry a valid marker of its own first. Only when both do, the pictures and layouts are put
-      # into one directory and marked complete; otherwise it gets `.incomplete` and is never a baseline, the same
-      # as a failed shoot on one machine. A picture name in both parts would be overwritten, so the count of the
-      # merged set must be the sum of the two.
+      - name: Download part 3
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-screenshots-part3-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-part3
+
+      # Each part must carry a valid marker. The merged set also checks the total count to catch duplicate names.
       - name: Merge the parts
         id: merge
         if: ${{ !cancelled() }}
@@ -1464,7 +1467,7 @@ jobs:
           mkdir -p "${out}"
           ok=true
           total=0
-          for n in 1 2; do
+          for n in 1 2 3; do
             dir="${RUNNER_TEMP}/ios-part${n}"
             mkdir -p "${dir}"
             if reason="$(bash .github/scripts/screenshot-complete.sh check "${dir}")"; then
@@ -1479,7 +1482,7 @@ jobs:
           if [[ "${ok}" == true ]]; then
             merged="$(find "${out}" -maxdepth 1 -name '*.png' | wc -l)"
             if [[ "${merged}" -ne "${total}" ]]; then
-              echo "::error::the parts hold ${total} pictures but the merged set ${merged}: a picture name is in both parts"
+              echo "::error::the parts hold ${total} pictures but the merged set ${merged}: a picture name is repeated"
               ok=false
             fi
           fi
@@ -1574,7 +1577,7 @@ jobs:
       # Last, so that a failed part still lets the steps above report and upload. A part fails when its geometry
       # check fails or the job did not run to its end; a part whose pictures could not be taken is not a failure
       # (as before), and shows up as an incomplete set above.
-      - name: Check that both parts succeeded
+      - name: Check that all parts succeeded
         if: ${{ always() }}
         shell: bash
         env:
@@ -1600,7 +1603,7 @@ jobs:
       matrix:
         include:
           - part: entry
-            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
+            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests NetworkCoreAppUITests/MeshEditTests !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
           - part: mesh-audit
             tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
     needs: [changes, ios-xcode-build]

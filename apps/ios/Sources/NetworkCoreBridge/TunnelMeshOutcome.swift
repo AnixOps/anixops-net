@@ -15,6 +15,8 @@ public struct TunnelMeshOutcome: Codable, Equatable {
     /// (`record`, `settle`) and every reply carries it: the page shows it on every poll and after the app relaunches
     /// while the same tunnel runs.
     public var refused: [String: String]
+    /// A later join supersedes the startup failure while the network is present in the engine.
+    private var rejoined: Set<String> = []
 
     public init(rejectedCode: Int? = nil, leftOut: [String] = [], refused: [String: String] = [:]) {
         self.rejectedCode = rejectedCode
@@ -23,7 +25,7 @@ public struct TunnelMeshOutcome: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case rejectedCode, leftOut, refused
+        case rejectedCode, leftOut, refused, rejoined
     }
 
     /// An older extension's reply has no `refused`.
@@ -32,6 +34,7 @@ public struct TunnelMeshOutcome: Codable, Equatable {
         rejectedCode = try values.decodeIfPresent(Int.self, forKey: .rejectedCode)
         leftOut = try values.decodeIfPresent([String].self, forKey: .leftOut) ?? []
         refused = try values.decodeIfPresent([String: String].self, forKey: .refused) ?? [:]
+        rejoined = try values.decodeIfPresent(Set<String>.self, forKey: .rejoined) ?? []
     }
 
     /// Whether every joined network went into the engine.
@@ -40,7 +43,7 @@ public struct TunnelMeshOutcome: Codable, Equatable {
     /// The codes of the kernel's snapshot that an engine refusal may already name and the page words itself.
     private static let knownFailures: Set<String> = [
         "address_missing", "config_rejected", "security_mismatch", "secret_mismatch", "handshake_refused",
-        "port_in_use", "tun_in_use", "address_in_use",
+        "port_in_use", "tun_in_use", "address_in_use", "managed_owner_conflict",
     ]
 
     /// The failure code for a refusal of a join or save: a code the page words itself stays; any other refusal is
@@ -67,7 +70,7 @@ public struct TunnelMeshOutcome: Codable, Equatable {
         switch command {
         case "mesh_save_network":
             name = ((object["config"] as? [String: Any])?["network"] as? [String: Any])?["name"] as? String
-        case "mesh_join", "mesh_leave", "mesh_remove_network", "mesh_set_paths", "mesh_set_policy":
+        case "mesh_join", "mesh_leave", "mesh_remove_network", "mesh_rollback_network", "mesh_set_paths", "mesh_set_policy":
             name = object["network"] as? String
         default:
             name = nil
@@ -77,8 +80,17 @@ public struct TunnelMeshOutcome: Codable, Equatable {
         }
         let refusal = Self.refusalCode(of: answer)
         switch command {
-        case "mesh_join", "mesh_save_network":
+        case "mesh_join":
+            if RuntimeControl.acknowledged(answer), rejectedCode != nil || leftOut.contains(name) {
+                rejoined.insert(name)
+            }
             refused[name] = refusal
+        case "mesh_save_network":
+            refused[name] = refusal
+        case "mesh_rollback_network":
+            if RuntimeControl.acknowledged(answer) || RuntimeControl.Refusal.from(answer)?.code == "not_found" {
+                rejoined.remove(name)
+            }
         default:
             // A leave or an edit the engine refused changes nothing about the network's failure.
             if RuntimeControl.Refusal.from(answer) == nil {
@@ -93,7 +105,8 @@ public struct TunnelMeshOutcome: Codable, Equatable {
               let object = (try? JSONSerialization.jsonObject(with: status)) as? [String: Any],
               let network = object["network"] as? [String: Any],
               let id = network["id"] as? String,
-              ["joined", "partial"].contains(network["state"] as? String ?? "")
+              ["joined", "partial"].contains(network["state"] as? String ?? ""),
+              refused[id] != "managed_owner_conflict" || network["deviceManaged"] as? Bool == false
         else {
             return
         }
@@ -108,6 +121,9 @@ public struct TunnelMeshOutcome: Codable, Equatable {
         let refusal = refused[network.name]
         guard network.joined || refusal != nil else {
             return nil
+        }
+        if refusal == "managed_owner_conflict" {
+            return refusal
         }
         if network.addressMissing {
             return "address_missing"
@@ -138,6 +154,7 @@ public struct TunnelMeshOutcome: Codable, Equatable {
         if let failure {
             entry["state"] = "failed"
             entry["failure"] = ["code": failure, "detail": NSNull()]
+            if failure == "managed_owner_conflict" { entry["deviceManaged"] = true }
         }
         return entry
     }
@@ -148,8 +165,14 @@ public struct TunnelMeshOutcome: Codable, Equatable {
     public func merged(
         into status: [String: Any], saved: [MeshNetwork], stopRejected: Bool = false
     ) -> [String: Any] {
-        let failing = saved.compactMap { network in
-            failureCode(of: network, stopRejected: stopRejected).map { (network, $0) }
+        let liveID = (status["network"] as? [String: Any])?["id"] as? String
+        let failing = saved.compactMap { network -> (MeshNetwork, String)? in
+            guard let code = failureCode(of: network, stopRejected: stopRejected) else { return nil }
+            if liveID == network.name, rejoined.contains(network.name),
+               refused[network.name] == nil, code != "address_missing" {
+                return nil
+            }
+            return (network, code)
         }
         guard let first = failing.first else {
             return status
@@ -161,11 +184,15 @@ public struct TunnelMeshOutcome: Codable, Equatable {
             merged["network"] = entry
             return merged
         }
-        guard let found = failing.first(where: { $0.0.name == network["id"] as? String }),
-              ["joining", "not_joined"].contains(network["state"] as? String ?? ""),
+        guard let found = failing.first(where: { $0.0.name == network["id"] as? String }) else { return status }
+        if found.1 == "managed_owner_conflict" {
+            network["deviceManaged"] = true
+            merged["network"] = network
+        }
+        guard ["joining", "not_joined"].contains(network["state"] as? String ?? ""),
               network["failure"] == nil || network["failure"] is NSNull
         else {
-            return status
+            return merged
         }
         network["state"] = "failed"
         network["failure"] = ["code": found.1, "detail": NSNull()]

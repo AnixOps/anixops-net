@@ -2,9 +2,8 @@
 # Runs the unsigned simulator build of the iPhone app with demo data in a simulator made for this run and saves
 # one picture per tab.
 # Usage: ios-screenshots.sh <path to NetworkCoreApp.app> <output directory> [language, default zh-Hans]
-# Environment: IOS_SHOT_PART = all (default) | 1 | 2. CI shoots the two halves on two machines at once, because one
-# machine needs about 16 minutes for all 19 pictures. Part 1 is the proxy and debug pages, part 2 the 组网 pages and
-# the dark pictures. Each part has its own simulator and writes its own `.complete`; ci.yml merges the two halves.
+# Environment: IOS_SHOT_PART = all (default) | 1 | 2 | 3. Part 1 is the proxy and debug pages, part 2 the 组网 pages
+# and the dark pictures, and part 3 the network edit sheet. Each part writes its own `.complete` for ci.yml to merge.
 #
 # The pictures are compared pixel by pixel (screenshot-compare.sh), so nothing in them may depend on when or
 # where they were taken: the status bar is overridden (9:41, full battery), the demo data has a fixed clock, and
@@ -19,9 +18,9 @@ out="$2"
 language="${3:-zh-Hans}"
 part="${IOS_SHOT_PART:-all}"
 case "${part}" in
-    all | 1 | 2) ;;
+    all | 1 | 2 | 3) ;;
     *)
-        echo "IOS_SHOT_PART must be all, 1 or 2, not ${part}" >&2
+        echo "IOS_SHOT_PART must be all, 1, 2 or 3, not ${part}" >&2
         exit 2
         ;;
 esac
@@ -316,16 +315,16 @@ shoot_attempt() {
     local previous="" current="" size=0 tries=0 same=0 form_ready
     while :; do
         form_ready=yes
-        # Count a region frame only after the topmost view has exported the sheet's submit control (a pending request
-        # has no 提交申请: its page is 撤回申请 only, V1).
+        # Wait for the topmost view to export the sheet's action. A pending region request has only 撤回申请 (V1).
         if [ "${form}" = YES ] && ! python3 -c '
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as layout:
     nodes = json.load(layout)["nodes"]
-sys.exit(not any(node["role"] == "button" and node["name"] in ("mesh-region-submit", "mesh-region-withdraw-button") for node in nodes))
-' "${layout}" 2>/dev/null; then
+names = ("mesh-edit-save",) if sys.argv[2] == "edit" else ("mesh-region-submit", "mesh-region-withdraw-button")
+sys.exit(not any(node["role"] == "button" and node["name"] in names for node in nodes))
+' "${layout}" "${mesh}" 2>/dev/null; then
             form_ready=no
             previous=""
         fi
@@ -352,7 +351,7 @@ sys.exit(not any(node["role"] == "button" and node["name"] in ("mesh-region-subm
             fi
             # A picture that never held still is not a picture to compare: fail, on every event.
             if [ "${form_ready}" = no ]; then
-                die "region request sheet did not export its submit control after ${tries} pictures"
+                die "${mesh} sheet did not export its action after ${tries} pictures"
             fi
             die "did not settle after ${tries} pictures (no three eligible pictures in a row were the same)"
         fi
@@ -386,16 +385,16 @@ shoot() {
     if [ -n "${session}" ]; then
         file="${out}/activity-${session}-${appearance}.png"
     fi
+    file="${file%.png}${language_suffix:-}.png"
     shot_start="${SECONDS}"
     shots_taken=$((shots_taken + 1))
     where="${file##*/}"
     log "shot #${shots_taken} ${where}: start (appearance=${appearance}, mode=${mode}, budget ${shot_budget}s)"
     look "${appearance}"
-    # The app writes the page's layout under the picture's name (UIGeometryDump.swift), for ui_geometry.py. The
-    # region sheet is a form sent with a button: the check measures the sheet alone.
+    # The app writes the page's layout under the picture's name. The form shots measure the sheet alone.
     local name form=NO
     name="$(basename "${file}" .png)"
-    if [ "${mesh}" = region ]; then
+    if [ "${mesh}" = region ] || [ "${mesh}" = edit ]; then
         form=YES
     fi
     local layout="${data}/Documents/${name}.layout.json"
@@ -433,8 +432,7 @@ shoot() {
     sleep 1
 }
 
-# Every light picture first, then the dark ones: the appearance changes once, and never back. Within a part the
-# same order holds; part 2 holds all the dark pictures, so part 1 never needs the dark appearance.
+# Every light picture first, then the dark ones: the appearance changes once, and never back.
 if [ "${part}" = all ] || [ "${part}" = 1 ]; then
     shoot home light
     # The activity page disconnected, with the saved last session (cards 上次连接 and its busiest hosts).
@@ -460,9 +458,18 @@ if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home light proxy "" region pending
     shoot home light proxy "" members rejected
     shoot home light proxy "" members unmanaged
+fi
+if [ "${part}" = all ] || [ "${part}" = 3 ]; then
+    shoot home light proxy "" edit
+    language_suffix=-en language=en shoot home light proxy "" edit
+fi
+if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home dark
     shoot home dark proxy "" members
     shoot requests dark debug
+fi
+if [ "${part}" = all ] || [ "${part}" = 3 ]; then
+    shoot home dark proxy "" edit
 fi
 
 # The last action, and only when every shot above was taken (the ERR trap and set -e stop the script before here

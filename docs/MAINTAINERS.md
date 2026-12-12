@@ -41,6 +41,8 @@
 
 组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、声明按字段保存能力、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端解析、地址与端口校验、有效改动比较和提交字段选择。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 直接调用 `client-view` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。Windows 的 `MeshForms.cs` 记录提交状态，`MeshControl.cs` 分别构造表单校验与保存请求。
 
+在 `release/1.3` 切出后的共享层接入任务（T9）完成前，iOS 的 `NetworkCoreBridge/MeshNetworks.swift` 用 Swift 实现相同的组网表单逻辑，`MeshViewTests` 读取 `client-view/fixtures/cases.json` 验证行为一致。`NetworkCoreAppHost/MeshModel.swift` 负责本机配置、钥匙串、隧道和运行实例的保存与恢复，无新增运行时依赖。
+
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `apps/android-native/rust/**` | Android 原生应用到客户端服务的桥：`client-core` 之上的 JNI 入口，以及回调 Kotlin 的 `Platform` | JNI：`NativeCore.nativeInit`、`nativeInvoke`、`nativeShutdown`（命令名与 JSON 参数同 `client-core`）；产物 `libanixops_net.so` | `app-notifications`、`client-core` | `android-native`、`android-native-smoke`；Rust 路径同时触发 `rust-linux`、`rust-deps`、`third-party-notices` | kalijerry | JNI 签名、线程与生命周期；命令信封 `{"ok"}`/`{"error"}` 不变 |

@@ -298,16 +298,14 @@ struct MeshPage: View {
         case paths
         /// 本机 (the Mac): identity, roles, advertised subnets and how the node runs. Kernel 0.4.
         case own
-        /// 概览 (the Mac's sidebar page, `MacMeshOverview`): drawn by the Mac app through `overview`, never a segment.
+        /// 概览 (the Mac's sidebar page, `MacMeshOverview`).
         case overview
 
-        /// The view the mesh page opens on. CI screenshots open a given one: `-AnixOpsMesh subnets` (debug builds
-        /// only); on the iPhone the page is then pushed at launch. `region` opens the members with the region
-        /// request sheet over them, `own` the Mac's 本机.
+        /// The page opened at launch for CI screenshots (`-AnixOpsMesh`, debug only).
         static var launch: Segment? {
             #if DEBUG
             UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap { (value: String) -> Segment? in
-                value == "region" ? .members : Segment(rawValue: value)
+                ["region", "edit"].contains(value) ? .members : Segment(rawValue: value)
             }
             #else
             nil
@@ -324,7 +322,6 @@ struct MeshPage: View {
             #endif
         }
 
-        /// Whether the launch argument is `region`: the request sheet is open at launch.
         static var launchRegion: Bool {
             #if DEBUG
             UserDefaults.standard.string(forKey: "AnixOpsMesh") == "region"
@@ -336,24 +333,15 @@ struct MeshPage: View {
 
     var tunnel: TunnelController
     var model: MeshModel
-    /// The Mac's page has the 本机 segment; phones are access endpoints.
     var showsOwn = false
-    /// The Mac's sidebar pages: the one page to show (members, subnets, paths, own or overview) in place of the
-    /// segments, with no segmented control and no status section. nil on iOS, which keeps the segments.
+    /// The Mac's sidebar selection. iOS uses its own segments.
     var fixed: Segment?
-    /// The Mac's overview content, given the action that opens the add-network sheet. Drawn by the Mac app.
     var overview: ((_ addNetwork: @escaping () -> Void) -> AnyView)?
-    /// The Mac's window subtitle: the name of the sidebar page.
     var subtitle: LocalizedStringKey?
-    /// 成员 on the Mac (a table, `MacMeshMembers`): drawn by the Mac app from the page's own answer. nil on iOS.
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
-    /// 子网 on the Mac (a table, `MacMeshSubnets`): the answer, and whether a search narrows it. nil on iOS.
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
-    /// The Mac's tables remember their columns under a key each; 更多 offers 恢复默认 for the page's tables (N17).
-    /// nil on iOS.
+    /// Column preferences reset by 更多 › 恢复默认 (N17).
     var tableColumnsKeys: ((_ segment: Segment) -> [String])?
-    /// 路径 on the Mac (a grouped form, `MacMeshPaths`): given the action that opens the sheet of a new path; a path
-    /// is edited in the inspector. nil on iOS.
     var pathsPage: ((_ addPath: @escaping () -> Void) -> AnyView)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
@@ -363,22 +351,20 @@ struct MeshPage: View {
     @State private var sort = "name"
     /// Groups the user opened or closed, by key; the others follow the answer's `open`.
     @State private var groupOpen: [String: Bool] = [:]
-    /// The member whose detail is shown.
     @State private var detail: String?
     @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
     /// 添加自定义路径 (a panel on phones).
     @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
-    /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     #if os(iOS)
+    @State private var editingNetwork: MeshNetwork?
     @State private var requestingRegion = false
     #else
     @State private var requestingRegion = MeshPage.Segment.launchRegion
     #endif
     @State private var regionTarget: String?
 
-    /// Whether the 本机 segment is offered: the Mac, the kernel 0.4 parts on, and a snapshot of this device.
     private var ownShown: Bool {
         showsOwn && MeshSupport.showsV04 && model.own != nil
     }
@@ -390,7 +376,6 @@ struct MeshPage: View {
         return (segment == .own && !ownShown) || segment == .overview ? .members : segment
     }
 
-    /// Search is for the lists: every iOS segment, and on the Mac the 成员 and 子网 pages.
     private var searchShown: Bool {
         fixed == nil || fixed == .members || fixed == .subnets
     }
@@ -438,8 +423,11 @@ struct MeshPage: View {
             }
         #if DEBUG && os(iOS)
         .background {
-            if TunnelController.isDemo && Segment.launchRegion {
-                MeshRegionDemoAppearance { openRegionRequest(nil) }
+            let launchEdit = UserDefaults.standard.string(forKey: "AnixOpsMesh") == "edit"
+            if TunnelController.isDemo && (Segment.launchRegion || launchEdit) {
+                MeshRegionDemoAppearance {
+                    if launchEdit { editingNetwork = model.editableNetwork } else { openRegionRequest(nil) }
+                }
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -462,6 +450,14 @@ struct MeshPage: View {
             }
             .meshSheetPalette()
         }
+        #if os(iOS)
+        .sheet(item: $editingNetwork) { network in
+            if let draft = network.editDraft {
+                MeshNetworkSheet(editing: draft) { await model.editNetwork(network, draft: $0, tunnel: tunnel) }
+                    .meshSheetPalette()
+            }
+        }
+        #endif
         .confirmationDialog(
             "移除网络“\(removing ?? "")”？",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -490,14 +486,11 @@ struct MeshPage: View {
         .task(id: tunnel.vpnConnection) {
             await model.poll(tunnel)
         }
-        // The extension's refusal of the joined networks arrives after the tunnel stopped: it reaches the page whenever
-        // the record changes.
         .onChange(of: tunnel.lastDisconnectError, initial: true) {
             model.noteStop(tunnel)
         }
     }
 
-    /// The overview (Mac) or the form.
     @ViewBuilder
     private var page: some View {
         if fixed == .overview {
@@ -525,8 +518,6 @@ struct MeshPage: View {
     }
 
     private var form: some View {
-        // The Mac's pages fill the width the window gives them, with the system's content margins (AnixOps Design, X2);
-        // iOS draws a plain list and ignores the width.
         GroupedForm(maxWidth: .infinity) {
             if fixed == nil {
                 if !Self.auditSkipsHeader {
@@ -576,9 +567,7 @@ struct MeshPage: View {
         }
     }
 
-    /// The space between the segmented control and the first card under it: on the phone more than the 8 pt that
-    /// the control is from the bar's top, so the control does not read as part of the card (a dark control and a
-    /// dark card are one colour, 7 pt apart).
+    /// More space below the phone's segmented control keeps it distinct from the first card in dark mode.
     private var segmentBottomGap: CGFloat {
         #if os(iOS)
         12
@@ -587,9 +576,15 @@ struct MeshPage: View {
         #endif
     }
 
-    /// 更多: 添加网络, then 移除网络 after a divider (docs/mesh-ui.md, 入口与导航).
     private var moreMenu: some View {
         Menu {
+            #if os(iOS)
+            if let network = model.editableNetwork {
+                Button("编辑网络", systemImage: "pencil") { editingNetwork = network }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("mesh-edit-network")
+            }
+            #endif
             Button {
                 adding = true
             } label: {
@@ -652,6 +647,11 @@ struct MeshPage: View {
                     }
                     .listRowBackground(brand.surface)
                 }
+                #if os(iOS)
+                if network.string("security") == "none" {
+                    Text("此网络未加密，无法在此表单中编辑。").foregroundStyle(brand.text2).listRowBackground(brand.surface)
+                }
+                #endif
                 if let own = model.own {
                     if let domain = own.string("domain") {
                         MeshCopyRow(title: "内网域名", value: domain)
