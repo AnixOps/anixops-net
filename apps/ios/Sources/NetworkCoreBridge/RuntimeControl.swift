@@ -118,6 +118,8 @@ public enum RuntimeControl {
     /// from the Keychain just before sending; never stored with the rest of the configuration).
     case meshSaveNetwork(configJSON: String)
     case meshRemoveNetwork(network: String)
+    /// Asks the tunnel extension to undo a live registration while retaining the network's stored identity.
+    case meshRollbackNetwork(network: String)
     /// Internal domain names: resolution on or off, and the suffix.
     case meshSetDns(enabled: Bool, suffix: String)
     /// Whether an advertised subnet that overlaps this device's network goes through the mesh (`mesh`) or stays
@@ -314,6 +316,8 @@ public enum RuntimeControl {
             )) ?? Data()
         case let .meshRemoveNetwork(network):
             object = ["cmd": "mesh_remove_network", "network": network]
+        case let .meshRollbackNetwork(network):
+            object = ["cmd": "mesh_rollback_network", "network": network]
         case let .meshSetDns(enabled, suffix):
             object = ["cmd": "mesh_set_dns", "enabled": enabled, "suffix": suffix]
         case let .meshSetSubnetRoute(network, cidr, route):
@@ -957,6 +961,19 @@ public enum RuntimeControl {
 
     public static func decode<Answer: Decodable>(_ type: Answer.Type, from data: Data?) -> Answer? {
         data.flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    static func acknowledged(_ answer: Data?) -> Bool {
+        struct Answer: Decodable { let ok: Bool }
+        return decode(Answer.self, from: answer)?.ok == true
+    }
+
+    /// Unwraps an app-to-extension rollback for the engine. Ordinary removals keep their existing key cleanup.
+    public static func unwrappedMeshRollback(_ request: [String: Any]) -> Data? {
+        guard request["cmd"] as? String == "mesh_rollback_network",
+              let name = request["network"] as? String, !name.isEmpty
+        else { return nil }
+        return RuntimeControl.meshRemoveNetwork(network: name).request
     }
 
     public static func decodeTraffic(_ data: Data) -> Traffic? {

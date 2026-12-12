@@ -148,6 +148,37 @@ final class TunnelMeshOutcomeTests: XCTestCase {
         XCTAssertTrue(outcome.isClear)
     }
 
+    func testRepairSuppressesOnlyItsStartupFailureWhileTheEngineReportsItJoining() throws {
+        let saved = ["office", "lab"].enumerated().map { index, name in
+            network(name, config: """
+                {"config_version":1,"network":{"name":"\(name)","kind":"managed","secure_mode":true},
+                 "node":{"role":"access","address":"192.0.2.\(20 + index)/24"},"peers":[{"server":"192.0.2.10"}]}
+                """)
+        }
+        let joining: [String: Any] = ["network": ["id": "office", "state": "joining"]]
+        let other: [String: Any] = ["network": ["id": "lab", "state": "joining"]]
+        let cases = [
+            (TunnelMeshOutcome(rejectedCode: 6), "config_rejected"),
+            (TunnelMeshOutcome(leftOut: ["office", "lab"]), "credentials_unavailable"),
+        ]
+
+        for (initial, failure) in cases {
+            var outcome = initial
+            XCTAssertEqual(code(of: outcome.merged(into: joining, saved: saved)), failure)
+            outcome.record(request: RuntimeControl.meshJoin(network: "office").request, answer: ok)
+            let reply = try JSONEncoder().encode(outcome)
+            outcome = try JSONDecoder().decode(TunnelMeshOutcome.self, from: reply)
+            XCTAssertNil(code(of: outcome.merged(into: joining, saved: saved)))
+            XCTAssertEqual(code(of: outcome.merged(into: other, saved: saved)), failure)
+            let absent = outcome.merged(into: [:], saved: saved)
+            XCTAssertEqual((absent["network"] as? [String: Any])?["id"] as? String, "office")
+            XCTAssertEqual(code(of: absent), failure)
+
+            outcome.record(request: RuntimeControl.meshRollbackNetwork(network: "office").request, answer: ok)
+            XCTAssertEqual(code(of: outcome.merged(into: joining, saved: saved)), failure)
+        }
+    }
+
     func testARefusedNetworkStaysFailedInEveryStatusEvenWhenNotJoinedHere() {
         let outcome = TunnelMeshOutcome(refused: ["office": "config_rejected"])
         let notJoined = network(joined: false)

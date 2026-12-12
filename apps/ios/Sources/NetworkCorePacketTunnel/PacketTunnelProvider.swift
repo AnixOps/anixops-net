@@ -1043,8 +1043,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .runtimeStatus:
             completionHandler?(session?.statusJSON())
         case let .control(request):
+            // Rollback bypasses key deletion. Record the original app command for outcome tracking.
             let answer = session?.control(withMeshKeys(request))
-            // A join or save the engine refused stays the network's failure, which the engine's own status lacks.
             meshOutcome.record(request: request, answer: answer)
             completionHandler?(answer)
         case .meshStatusWithCapabilities:
@@ -1276,16 +1276,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return (session, alone)
     }
 
-    /// A control request from the app with the mesh key material added: `mesh_save_network` carries the network's
-    /// configuration without `node.private_key` and `node.instance_id`, which only the extension holds; a
-    /// `mesh_remove_network` also deletes the network's key. Other requests, and a request whose key cannot be made,
-    /// pass through unchanged (the engine then refuses the network without a key).
+    /// Injects the extension's key and instance ID into `mesh_save_network`. A normal removal deletes the stored key.
+    /// Requests without available key material pass through to the engine, which may refuse them.
     private func withMeshKeys(_ request: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
               let command = object["cmd"] as? String
         else {
             return request
         }
+        if let rollback = RuntimeControl.unwrappedMeshRollback(object) { return rollback }
         if command == "mesh_remove_network", let name = object["network"] as? String {
             MeshKeyStore.removeKey(name)
             return request

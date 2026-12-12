@@ -319,7 +319,7 @@ final class MeshModel {
         return nil
     }
 
-    /// Save only the draft's changes. Live replacement preserves membership, and no join or leave is sent.
+    /// Save only the draft's changes. Restore joined networks omitted from the running engine at startup.
     func editNetwork(_ original: MeshNetwork, draft: MeshNetworkDraft, tunnel: TunnelController) async -> String? {
         #if DEBUG
         if TunnelController.isDemo {
@@ -341,7 +341,9 @@ final class MeshModel {
         guard connected ? status != nil : [.disconnected, .invalid].contains(tunnel.vpnConnection) else {
             return MeshText.failure("engine_unavailable")
         }
-        let live = connected && MeshObject(status?["network"]).string("id") == id
+        let runtime = MeshEditTransaction.RuntimeState(
+            connected: connected, liveNetwork: MeshObject(status?["network"]).string("id"), saved: latest
+        )
         let account = MeshNetworkLibrary.secretAccount(id)
         let unreadable = String(localized: "无法读取网络密钥。请解锁设备后重试。")
         let oldSecret: String?
@@ -351,7 +353,7 @@ final class MeshModel {
             return unreadable
         }
         let newSecret = draft.secret.isEmpty ? oldSecret : draft.secret
-        guard let newSecret, !live || oldSecret != nil else { return unreadable }
+        guard let newSecret, runtime != .present || oldSecret != nil else { return unreadable }
 
         editingNetwork = true
         busy = true
@@ -359,23 +361,33 @@ final class MeshModel {
             editingNetwork = false
             busy = false
         }
-        let failure: String?
-        if live, let code = await replaceLiveNetwork(updated, secret: newSecret, tunnel: tunnel) {
-            if code == "managed_owner_conflict" { managedEditNames.insert(id) }
-            guard code == "unknown" else { return editFailure(code) }
-            // A missing answer can also follow a command the engine took, so restore as for a failed write.
-            failure = editFailure(code)
-        } else {
-            failure = await storeNetworkEdit(
-                latest, updated: updated, newSecret: draft.secret, oldSecret: oldSecret, tunnel: tunnel
-            )
-        }
-        if failure != nil, live, let oldSecret,
-           await replaceLiveNetwork(latest, secret: oldSecret, tunnel: tunnel) != nil {
+        let failure = await MeshEditTransaction.apply(
+            network: updated, secret: newSecret, previous: latest, previousSecret: oldSecret, runtime: runtime,
+            selectedNetwork: { self.network?.string("id") },
+            control: { command in
+                let answer = await tunnel.control(command)
+                if RuntimeControl.Refusal.from(answer)?.code == "managed_owner_conflict" {
+                    self.managedEditNames.insert(id)
+                }
+                return answer
+            },
+            persist: {
+                await self.storeNetworkEdit(
+                    latest, updated: updated, newSecret: draft.secret, oldSecret: oldSecret, tunnel: tunnel
+                )
+            }
+        )
+        switch failure {
+        case nil:
+            await refresh(tunnel)
+            return nil
+        case let .engine(code)?:
+            return editFailure(code)
+        case let .persistence(error)?:
+            return error
+        case .restorationFailed?:
             return editRestoreError
         }
-        if failure == nil { await refresh(tunnel) }
-        return failure
     }
 
     private var editRestoreError: String {
@@ -399,19 +411,13 @@ final class MeshModel {
         }
     }
 
-    private func replaceLiveNetwork(_ network: MeshNetwork, secret: String, tunnel: TunnelController) async -> String? {
-        struct Answer: Decodable { let ok: Bool }
-        guard let config = network.runtimeConfigJSON(secret: secret) else { return "config_rejected" }
-        let reply = await tunnel.control(.meshSaveNetwork(configJSON: config))
-        if RuntimeControl.decode(Answer.self, from: reply)?.ok == true { return nil }
-        return RuntimeControl.Refusal.from(reply)?.code ?? "unknown"
-    }
-
     private func storeNetworkEdit(
         _ original: MeshNetwork, updated: MeshNetwork, newSecret: String, oldSecret: String?, tunnel: TunnelController
     ) async -> String? {
+        guard network?.string("id") == original.name, MeshNetworkLibrary.load().contains(original) else {
+            return editFailure("not_found")
+        }
         if let error = editAccessError(original.name) { return error }
-        guard MeshNetworkLibrary.load().contains(original) else { return editFailure("not_found") }
         let account = MeshNetworkLibrary.secretAccount(original.name)
         func restoreSecret() -> Bool {
             guard !newSecret.isEmpty else { return true }
