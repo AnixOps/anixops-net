@@ -16,7 +16,15 @@ pub mod lan_share;
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
+#[cfg(target_os = "linux")]
+pub mod mesh_adapter_drive;
+#[cfg(target_os = "linux")]
+pub mod mesh_adapter_linux;
+#[cfg(windows)]
+pub mod mesh_adapter_windows;
 pub mod mesh_block;
+#[cfg(windows)]
+pub mod mesh_block_windows;
 #[cfg(target_os = "linux")]
 pub mod mesh_device;
 pub mod mesh_dns;
@@ -422,6 +430,9 @@ pub struct Backend {
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
+    /// The Linux daemon runs the engine for the mesh alone beside a local proxy ([`Backend::init_mesh_adapter`]).
+    #[cfg(target_os = "linux")]
+    mesh_coexist: bool,
     /// Nodes of the selected source.
     nodes: Vec<NodeDescriptor>,
     /// The selected source's envelope with every node, rules and policy groups, when it has them, with the
@@ -525,6 +536,8 @@ impl Backend {
             mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
+            mesh_coexist: false,
             nodes: Vec::new(),
             routed_profile: None,
             others: Vec::new(),
@@ -1016,9 +1029,20 @@ impl Backend {
         self.settle_pending_restore();
         // The proxy's engine carries the joined networks itself in TUN mode, on the adapter the one for the mesh
         // alone holds, and the local proxy carries none: either way the one for the mesh alone gives way.
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(windows)]
         self.stop_mesh_only();
+        #[cfg(target_os = "linux")]
+        let tun_mode = self.make_way_for_proxy();
         let (label, address) = self.launch()?;
+        #[cfg(target_os = "linux")]
+        {
+            if tun_mode {
+                self.mesh_only.tun_took_over();
+            } else {
+                let beside = self.mesh_beside_proxy();
+                self.mesh_only.set_local_proxy(beside);
+            }
+        }
         // Through the TUN device every application is carried already; the system proxy stays as it is.
         if self.engine.address().is_none() {
             return Ok(OperationResult::coded(
