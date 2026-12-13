@@ -1,4 +1,5 @@
 import Foundation
+import NetworkCoreBridge
 
 /// A delay test result for one node.
 enum NodeLatency: Equatable, Sendable {
