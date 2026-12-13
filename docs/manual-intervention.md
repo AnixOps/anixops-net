@@ -4,7 +4,7 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
-## 合并队列（macOS 任务只在队列里跑）
+## 合并队列与 Apple 检查
 
 三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：
 
@@ -15,12 +15,28 @@
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
+- main 的非纯文档 push 运行全部 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
+
+## release/* 分支规则集
+
+`release/1.3` 是 1.3.x 的长期稳定线（`docs/release-strategy.md`）。2026-12 检查：`gh api repos/AnixOps/anixops-net/rulesets` 只有 `main` 一条规则集，`release/1.3` 没有分支保护（`branches/release%2F1.3/protection` 返回 404），需要仓库管理员设置一次：
+
+- [ ] Settings → Rules → Rulesets → New ruleset → New branch ruleset。Name `release`，Enforcement status `Active`。
+- [ ] Target branches → Add target → Include by pattern：`release/*`。
+- [ ] Rules：勾选 Restrict deletions、Block force pushes、Require a pull request before merging（Required approvals 0，与 main 相同；Allowed merge methods 只留 Squash）、Require status checks to pass（添加 `CI summary`，来源 GitHub Actions）。
+- [ ] 不要勾选 Require merge queue（`release/*` 不用队列，所有检查全绿后直接 squash 合并）。
+- [ ] 不设 bypass 名单；如果要保留管理员应急通道，只给 Repository admin 角色的 `Always allow` 并在使用后记录。
+- [ ] 设好后再向 `release/1.3` 开一个回补 PR，确认 `CI summary` 被要求、直接推送被拒绝。
 
 ## Windows 组网与其他组网软件共存（内核钉版）
 
 - [ ] 本分支用到内核新增的 `engine_embedded::mesh_host`（`claim_own_interface`、`route_conflicts`）与 `subnets[].overlapSource`：内核 PR 合并进内核 `main` 后，把根 `Cargo.toml`（6 处）与 `Cargo.lock`（31 处）里的 `rev` 升到合并提交，CI 才能编译本分支；升级时按 `docs/architecture/mesh-client.md` 的说明对照 `tun.rs` 核对网卡 GUID。
 - [ ] 真机用 Tailscale 实测一次：登录后加入一个网段落在 `100.64.0.0/10` 内的网络，组网页显示「与网卡 Tailscale 的路由 … 重叠，保留本地，未经组网转发」，Tailscale 的连通不受影响，退出网络后其路由与地址不变。
+
+## 组网「编辑网络」真机验收
+
+- [ ] Windows 用 Narrator、Linux 用 Orca 各走一遍「更多」菜单的「编辑网络」：对话框标题念出网络名称，名称只读，密钥栏念出「留空保留原密钥」，保存按钮在没有改动时念作不可用，保存被拒后错误条被念出且输入保留。CI 只有 UI Automation 和 AT-SPI 用例，不含读屏器朗读。
+- [ ] 真机上编辑一个已加入的网络（改虚拟地址或对端），确认保存后网络按提示重新连接；在 Android 的系统 VPN 宿主上同样确认（见 #690）。
 
 ## 桌面功能对等闸门（docs/release-gate-parity.md）
 
@@ -293,6 +309,25 @@ CI 只跑归属记录、启动恢复、卸载恢复和断开步骤的单元测�
   HTTPS 解密保持开启、用的是新插件；同一配置不会反复重连（退出并重新打开 App 也不再重连）。
 - [ ] macOS 已知限制：隧道断开时只在同一订阅里换策略组成员（不换节点、不改插件）时，系统不经 App 拉起的隧道仍按上次
   交给系统扩展的分组选择运行，不报错；打开 App 连接一次或连接后再选一次即恢复。确认该行为与说明一致。
+
+## 苹果平台「移除 VPN 配置」真机验收
+
+设置里的「移除 VPN 配置」删除系统里本应用的全部 VPN 配置，并在用户手动连接前暂停所有自动路径（启动后自动连接、崩溃恢复、
+最快节点、自动换节点、组网自动加入、订阅刷新建配置、过期副本重启）。CI 只跑单元测试（`VPNConfigurationAccessTests`、
+`VPNConfigurationRemovalTests`）和演示模式的界面测试，以下需要真机：
+
+- [ ] macOS、iOS：开着自动重连（On Demand）并已连接时移除：隧道断开，系统设置的 VPN 列表里本应用的配置消失，过一会儿也不会自己回来；
+  重新打开 App 后配置仍然不在，自动连接没有重建它。
+- [ ] macOS、iOS：移除所需的权限（系统是否弹出确认、拒绝时的表现）：拒绝后界面显示「移除失败」并说明自动连接已暂停；
+  再次移除并允许后显示「已从系统移除」。
+- [ ] macOS：移除后在「系统设置 > VPN」里直接打开本应用的连接（先重新导入单个节点以生成新配置）：能连上，App 随后不再处于暂停状态；
+  未重新导入时系统设置里没有可打开的配置。
+- [ ] iOS：移除并重新导入单个节点后，从控制中心或小组件连接：能连上，自动连接恢复。
+- [ ] 扩展竞态：系统扩展（iOS 的 PacketTunnel）关闭 On Demand 时会保存它之前读到的配置。在隧道刚启动或刚断开时立即移除，
+  多试几次，每次等约 2 秒后查看系统设置：配置没有被扩展的保存写回来；写回来则记录发生的时机。
+- [ ] 移除部分失败（例如先在系统设置里锁住或同时移除其中一个配置）：界面显示失败并写明自动连接已暂停；手动连接一次后自动连接恢复。
+- [ ] 节点密钥清理失败不算移除失败：配置已移除时，界面显示「已从系统移除」，日志里有「清理节点密钥失败」的警告。
+- [ ] 在系统扩展仍启用时删除应用（macOS）：不留下可用的 VPN 配置。
 
 ## iOS 更换根证书真机验收（ios-app-tools-03）
 
@@ -949,6 +984,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.3.1-rc.1` 发布准备固定内核预发布版 `v0.5.3-rc.1`（`16cf78ae`），`versionCode` 3019；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3019）。
 - [ ] `v1.3.1-rc.2` 发布准备固定内核预发布版 `v0.5.3-rc.2`（`ca1626b2`），`versionCode` 3020（须高于 `v1.3.1-rc.1` 的 3019）；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3020）。
   进度：`v1.3.1` 发布准备固定内核 `v0.5.3`（`5c34fddd`），`versionCode` 3021。
+- [ ] `v1.3.2-rc.1` 固定内核预发布版 `v0.5.4-rc.1`（`83d2c070`），`versionCode` 3022。自 1.3.1 之后 1.3.x 补丁都从 `release/1.3` 发：发布候选 PR 的 base 是 `release/1.3`，合并后待 `release/1.3` 上目标提交的 push CI 全绿（`docs/release-strategy.md`「版本线与 release 分支」），在 main 上运行 `release-tag.yml`，`commit` 填 `release/1.3` 上的完整 SHA，打候选版 tag（闸门接受 `release/1.3` 的 CI）。准备 `v1.3.2` 正式版时，固定稳定内核 `v0.5.4`，同步更新 `stable-core-pin.py` 的 `CORE_PATCH_VERSIONS` 和自测，并将 `versionCode` 提高到最后一个候选版之上。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
@@ -1126,3 +1162,9 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
   连接期间显示“不可用”（App 自身流量也经过隧道，测不到直连）。
 - [ ] iOS 的 `settings.restore_network` 不提供：iOS 没有系统代理网络设置可恢复，沿用已登记的例外 `X-no-system-proxy`。
 - [ ] macOS 根证书“移除信任”（E1，`extensions.root_remove`）：信任后点“移除信任…”，输入登录密码后状态回到“未信任”，钥匙串里该证书被删除，之后可再次“信任证书…”。
+
+## Windows：组网范围阻断（1.4 共存 C3b）的真机核对
+
+- [ ] `mesh_block_windows` 的 WFP 过滤器只在 Windows 的 CI 里做单元测试（假后端），没有真系统验证。需要在 Windows 真机（管理员）上确认：阻断后向组网范围内的地址发起 TCP 连接立即失败（不是超时）、
+  `ping` 与 UDP 不通；扩大范围期间没有空窗；结束服务后再启动能读到遗留的过滤器并在适配器就绪后撤掉；`netsh wfp show filters` 里只有本程序的 provider 与 sublayer。
+  卸载程序目前不会清理遗留的持久过滤器（阻断撤销只在服务内发生），接线时需在卸载流程里补一次移除。

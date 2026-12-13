@@ -113,56 +113,8 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 # below it prints the number to record, and a file within the limit must be removed from this list.
 
 [[oversize]]
-path = "crates/client-core/src/client.rs"
-baseline = 5142
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
-baseline = 4159
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh_page.rs"
-baseline = 3677
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3203
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = ".github/scripts/linux-native-a11y.py"
-baseline = 2773
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/window.rs"
-baseline = 2543
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2271
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = ".github/scripts/ui_lint.py"
-baseline = 2257
+baseline = 4151
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -173,56 +125,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-view/src/mesh.rs"
-baseline = 2150
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/extensions_page.rs"
-baseline = 2107
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/rules_page.rs"
-baseline = 2033
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh/tests.rs"
-baseline = 2032
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/requests_page.rs"
-baseline = 1881
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/settings_window.rs"
-baseline = 1848
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreMac/MacSubscriptionPages.swift"
 baseline = 1849
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mod.rs"
-baseline = 1845
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -231,13 +135,6 @@ path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
 baseline = 1818
 owner = "kalijerry"
 deadline = "1.4.0"
-
-[[oversize]]
-path = ".github/scripts/ui_geometry.py"
-baseline = 1548
-owner = "kalijerry"
-deadline = "1.4.0"
-
 
 # Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
 # [[todo_baseline]]

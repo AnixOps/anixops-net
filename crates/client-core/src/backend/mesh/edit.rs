@@ -174,9 +174,6 @@ impl Edit {
         if let Some(secret) = self.secret.filter(|secret| !secret.is_empty()) {
             config["network"]["secret"] = Value::String(secret);
         }
-        if validate(&config).ok()? != self.network {
-            return None;
-        }
         if let Some(next) = self
             .standard
             .filter(|next| *next != standard(&config["network"]))
@@ -196,6 +193,10 @@ impl Edit {
             if mesh_form::peer_lines(&config["peers"]) != mesh_form::peer_lines(&peers) {
                 config["peers"] = peers;
             }
+        }
+        // 校验合并后的完整配置，未经校验的配置不会写入磁盘。
+        if validate(&config).ok()? != self.network {
+            return None;
         }
         Some(config)
     }
@@ -225,7 +226,8 @@ pub(crate) fn save(
     let config = with_private_key(config, None)?;
     let config = with_instance_id(config, &instance_id(dir)?);
     let previous = std::mem::replace(&mut entry.config, config);
-    if status["network"]["engineRunning"] == false {
+    // 旧版引擎不报告 engineRunning；只有确认引擎在运行时才由引擎自己核对，否则先在本地核对。
+    if status["network"]["engineRunning"] != true {
         let mut candidate = entry.clone();
         candidate.joined = true;
         let Some(profile) = only_profile(&outbounds(&[candidate])) else {
@@ -469,6 +471,28 @@ mod tests {
         });
         assert_eq!(result.unwrap()["ok"], true);
         assert!(load(&dir).unwrap()[0].config == expected);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn merged_config_is_validated_before_anything_is_written_even_without_an_engine() {
+        let (dir, status, original) = setup("unchecked");
+        // 旧版引擎：状态没有 engineRunning，请求也没有应答。
+        assert!(status["network"]["engineRunning"].is_null());
+        let mut broken = original.clone();
+        broken["network"]["secret"] = json!("");
+        assert!(draft().merge(broken).is_none());
+        let mut old = original.clone();
+        old["config_version"] = json!(2);
+        assert!(draft().merge(old).is_none());
+        assert!(draft().merge(original.clone()).is_some());
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["config_version"] = json!(2);
+        store(&dir, &networks).unwrap();
+        let stored = load(&dir).unwrap()[0].config.clone();
+        let result = save(&dir, &status, draft(), |_| None).unwrap();
+        assert_eq!(result, refused("invalid_argument"));
+        assert!(load(&dir).unwrap()[0].config == stored);
         fs::remove_dir_all(dir).unwrap();
     }
 

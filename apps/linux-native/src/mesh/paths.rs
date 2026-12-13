@@ -30,10 +30,13 @@ pub struct CustomRow {
     pub advertiser: Option<String>,
     /// The waypoints, by name.
     pub via: Vec<String>,
-    /// `active` or `fallback`.
+    /// `pending`, `active`, `first_hop_only` or `fallback`.
     pub state: String,
-    /// The waypoint that cannot be reached.
+    /// The waypoint involved.
     pub unreachable: Option<String>,
+    /// Why the path is not fully in effect (`unreachable`, `unsupported`, `not_relay`, `hop_limit`, `no_echo`,
+    /// `pending_timeout`).
+    pub reason: Option<String>,
 }
 
 /// The path view (`view.mesh_paths`). `links` is `None` when the core reports none (a single region), `custom` is
@@ -90,6 +93,7 @@ impl Paths {
                         via: texts(path, "via"),
                         state: text(path, "state").unwrap_or_else(|| "active".to_owned()),
                         unreachable: text(path, "unreachable"),
+                        reason: text(path, "reason"),
                     })
                     .collect()
             });
@@ -140,10 +144,10 @@ pub struct CustomShown {
     pub detail: Option<String>,
     /// The waypoints, joined by arrows, or the unknown mark.
     pub via: String,
-    /// Active or fallen back.
+    /// Pending, active, first hop only or fallen back.
     pub state: String,
     pub state_tone: Tone,
-    /// "sha-host unreachable" while fallen back, else `None`.
+    /// Why it is not fully in effect ("sha-host unreachable"), else `None`.
     pub problem: Option<String>,
 }
 
@@ -278,6 +282,37 @@ pub fn read_only_note(device_managed: bool, not_saved: bool) -> Option<&'static 
     }
 }
 
+/// The catalogue key of a custom path's state word.
+fn custom_state_key(state: &str) -> &'static str {
+    match state {
+        "fallback" => "mesh.mark.fallback",
+        "first_hop_only" => "mesh.mark.first_hop_only",
+        "pending" => "mesh.path.pending",
+        _ => "mesh.path.active",
+    }
+}
+
+/// Why a fallen-back or first-hop-only path is not fully in effect, or `None`.
+fn custom_problem(words: &Words, path: &CustomRow) -> Option<String> {
+    if !matches!(path.state.as_str(), "fallback" | "first_hop_only") {
+        return None;
+    }
+    let member = |key: &str| {
+        path.unreachable
+            .as_deref()
+            .map(|member| words.fmt(key, &[member]))
+    };
+    match path.reason.as_deref() {
+        None if path.state == "fallback" => member("mesh.path.unreachable"),
+        None => None,
+        Some("unsupported" | "not_relay") => member("mesh.path.no_forward"),
+        Some("hop_limit") => Some(words.get("mesh.path.hop_limit")),
+        Some("no_echo") => member("mesh.path.no_echo"),
+        Some("pending_timeout") => member("mesh.path.pending_timeout"),
+        Some(_) => member("mesh.path.unreachable"),
+    }
+}
+
 pub(super) fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
     let separator = if words.0 == Language::English {
         ", "
@@ -325,7 +360,6 @@ pub(super) fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
         .iter()
         .flatten()
         .map(|path| {
-            let fallen = path.state == "fallback";
             CustomShown {
                 id: path.id.clone(),
                 target: path.target_label.clone(),
@@ -340,19 +374,13 @@ pub(super) fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
                     .chain(std::iter::once(path.target_label.clone()))
                     .collect::<Vec<_>>()
                     .join(ARROW),
-                state: words.get(if fallen {
-                    "mesh.mark.fallback"
-                } else {
-                    "mesh.path.active"
-                }),
-                state_tone: if fallen { Tone::Warning } else { Tone::Good },
-                problem: if fallen {
-                    path.unreachable
-                        .as_deref()
-                        .map(|member| words.fmt("mesh.path.unreachable", &[member]))
-                } else {
-                    None
+                state: words.get(custom_state_key(&path.state)),
+                state_tone: match path.state.as_str() {
+                    "fallback" | "first_hop_only" => Tone::Warning,
+                    "pending" => Tone::Neutral,
+                    _ => Tone::Good,
                 },
+                problem: custom_problem(words, path),
             }
         })
         .collect();

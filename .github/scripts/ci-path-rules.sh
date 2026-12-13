@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Two path predicates the Classify step of ci.yml uses. Paths come one per line on stdin; exit 0 when any path
-# matches, 1 when none does.
+# PR path list and path predicates for ci.yml. The predicates read one path per
+# line and exit 0 for a match, 1 otherwise.
 #
-#   apple-ui            the diff touches what the Apple layer 2 jobs (UI tests, screenshots, parity gates) read:
-#                       the iOS and macOS app sources, and the feature-parity manifest. A pull request that does
-#                       gets apple_post=true without the label ci:apple (shift left: the regression shows on the
-#                       pull request instead of after the merge).
+#   apple-ui            keep Swift, runtime and both Xcode builds blocking on the pull request when its
+#                       changes touch Apple sources or the parity manifest (ci-apple-pr.sh).
 #   release-candidate   the diff touches a file that only a release changes and that no build reads, so a docs-only
 #                       push would otherwise skip every job: the release notes under docs/release-notes/. The
 #                       version files (Cargo.toml, the Windows props and manifest, apps/ios/project.yml, the Android
@@ -15,10 +13,19 @@
 #                       A push to main that touches one runs the full matrix, the post-merge Apple jobs included,
 #                       so the release candidate commit itself satisfies require-post-merge.sh.
 #
-# .github/scripts/ci-path-rules.test.sh pins both.
+# .github/scripts/ci-path-rules.test.sh pins the paths and predicates.
 set -euo pipefail
 
 mode="${1:-}"
+if [[ "${mode}" == pr-paths ]]; then
+  # Include the PR's own changes AND the tested merge's delta. Comparing the branch tips
+  # would also count changes made on the base branch after the PR forked.
+  # A cross-directory rename must include both the removed and added paths.
+  introduced="$(git diff --no-renames --name-only "${BASE_SHA:?}...${HEAD_SHA:?}")"
+  merged="$(git diff --no-renames --name-only "${BASE_SHA}" HEAD)"
+  printf '%s\n' "${introduced}" "${merged}" | LC_ALL=C sort -u
+  exit 0
+fi
 while IFS= read -r path; do
   case "${mode}:${path}" in
     apple-ui:apps/ios/* | apple-ui:apps/macos/* | apple-ui:docs/parity/*) exit 0 ;;
