@@ -56,6 +56,12 @@ while IFS= read -r path; do
     apps/ios/Design/*) apple=true; android_native=true; windows_native=true; linux_native=true ;;
     crates/client-ipc/fixtures/* | crates/client-service/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true ;;
+    # Shared files the Swift package tests read too (MeshViewTests runs the client-view samples, the health and
+    # MCP tests compare against the Rust sources): the Apple jobs check them as well.
+    crates/client-view/fixtures/* | crates/client-health/src/* | crates/client-mcp/policy.json \
+      | crates/client-mcp/src/control_channel.rs | crates/client-mcp/tests/fixtures/*)
+      rust=true; windows=true; android_native=true; windows_native=true
+      linux_native=true; apple=true ;;
     # The native Windows app is tested against the real service, which is built from these; the
     # native Linux window takes its wording from crates/client-strings.
     crates/*)

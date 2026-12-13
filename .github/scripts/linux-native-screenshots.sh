@@ -28,10 +28,8 @@ MESH_HEIGHT=1000
 # The subnets segment: the same page above the table, and the demo's few subnets (folded) under its names of columns,
 # so the content ends well above the members' (about 900px).
 MESH_SUBNETS_HEIGHT=1000
-# The paths segment: the page above the table (about 560px), the three sections (the default policy, 40px; the links
-# table, its names and three rows, about 190px; the custom paths, its names and two rows, about 150px) and the gaps of
-# 24px and the headings, 28px each, between them: about 1050px with the margin; the demo's `paths` variant.
-MESH_PATHS_HEIGHT=1200
+# Leave room for the fallback notice and all four two-line custom paths in both themes.
+MESH_PATHS_HEIGHT=1400
 # The details at the side of a member that is a gateway: the page is as wide as the pane needs to stand beside the
 # table (the breakpoint is 900sp), and as tall as the pane's sections are (the heading and title 96px, then about six
 # sections of a heading and two to four rows each: 1100px with the margin).
@@ -147,6 +145,7 @@ GDK_SCALE=2 shoot "${out}/scale2-overview-en-light.png" --language en --theme li
 
 python3 - "${out}" <<'PY'
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -181,6 +180,28 @@ settings = [path for path in files if path.name.startswith("settings-")]
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
 if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
+if mesh:
+    required = [
+        ("192.0.2.0/24", "待确认", "由 ams-gw 通告 · 本机 → fra-border → 192.0.2.0/24"),
+        ("lon-host", "仅首跳生效", "本机 → fra-border → lon-host · fra-border 不支持按此路径转发"),
+        ("198.51.100.0/24", "已回落", "由 ams-gw 通告 · 本机 → fra-border → lon-host → 198.51.100.0/24 · 跳数超出上限"),
+        ("203.0.113.0/24", "生效", "由 ams-gw 通告 · 本机 → lon-host → 203.0.113.0/24"),
+    ]
+    for theme in ("light", "dark"):
+        layout = out / f"mesh-paths-{theme}.layout.json"
+        nodes = json.loads(layout.read_text(encoding="utf-8"))["nodes"]
+        visible = {node["name"]: node for node in nodes if node["role"] == "text" and "visibleFrame" not in node}
+        for index, labels in enumerate(required, 1):
+            name = f"mesh-custom-p-{index}"
+            for part, label in zip(("target", "state", "secondary"), labels):
+                shown = visible.get(f"{name}-{part}", {}).get("label", "")
+                if part == "state":
+                    shown = shown.removeprefix("● ")
+                if shown != label:
+                    sys.exit(f"{layout.name}: missing or clipped {name}-{part}: {label}")
+            target, state, secondary = (visible[f"{name}-{part}"] for part in ("target", "state", "secondary"))
+            if secondary["baselinePx"] <= max(target["baselinePx"], state["baselinePx"]):
+                sys.exit(f"{layout.name}: {name} secondary text is not below the target and state")
 digests = {}
 sizes = {}
 for path in files:
