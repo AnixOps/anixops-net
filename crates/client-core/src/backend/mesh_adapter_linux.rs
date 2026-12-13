@@ -28,12 +28,8 @@ pub trait DeviceSystem {
     fn install_guard(&mut self) -> Result<(), String>;
     fn remove_guard(&mut self) -> Result<(), String>;
     fn run_routes(&mut self, job: &RouteJob) -> RouteOutcome;
-    fn apply_dns(
-        &mut self,
-        name: &str,
-        index: u32,
-        plan: Option<&Plan>,
-    ) -> Result<Applied, String>;
+    fn apply_dns(&mut self, name: &str, index: u32, plan: Option<&Plan>)
+        -> Result<Applied, String>;
 }
 
 /// The machine itself.
@@ -398,12 +394,7 @@ mod tests {
             outcome
         }
 
-        fn apply_dns(
-            &mut self,
-            _: &str,
-            _: u32,
-            plan: Option<&Plan>,
-        ) -> Result<Applied, String> {
+        fn apply_dns(&mut self, _: &str, _: u32, plan: Option<&Plan>) -> Result<Applied, String> {
             self.log.borrow_mut().push("dns".into());
             self.plans.push(plan.cloned());
             match &self.dns_error {
@@ -521,11 +512,17 @@ mod tests {
             .unwrap();
         assert_eq!(outcome.fault, Some(FaultCode::RouteFailed));
         assert_eq!(outcome.effective, Mode::LocalProxy);
-        assert_eq!(controller.state(), AdapterState::Failed(FaultCode::RouteFailed));
+        assert_eq!(
+            controller.state(),
+            AdapterState::Failed(FaultCode::RouteFailed)
+        );
         assert!(controller.blocked());
         let log = calls(&log);
         let block = log.iter().position(|call| call == "block.apply").unwrap();
-        let release = log.iter().position(|call| call == "device.release").unwrap();
+        let release = log
+            .iter()
+            .position(|call| call == "device.release")
+            .unwrap();
         let guard = log.iter().position(|call| call == "guard.remove").unwrap();
         assert!(block < release && block < guard, "{log:?}");
         // Closing the adapter never removes the block.
@@ -589,7 +586,10 @@ mod tests {
             .switch(Mode::LocalProxyMesh, &plan(), &scope())
             .unwrap();
         assert_eq!(outcome.fault, Some(FaultCode::RouteFailed));
-        assert_eq!(controller.state(), AdapterState::Failed(FaultCode::BlockFailed));
+        assert_eq!(
+            controller.state(),
+            AdapterState::Failed(FaultCode::BlockFailed)
+        );
         // The cause is the fault that led here; the block's own refusal is the state.
         assert_eq!(controller.cause(), Some(FaultCode::RouteFailed));
         assert!(!controller.blocked());
@@ -620,7 +620,13 @@ mod tests {
         let log = calls(&log);
         assert_eq!(
             log,
-            ["device.create", "guard.install", "routes", "dns", "block.delete"]
+            [
+                "device.create",
+                "guard.install",
+                "routes",
+                "dns",
+                "block.delete"
+            ]
         );
     }
 
@@ -659,7 +665,10 @@ mod tests {
         controller
             .switch(Mode::Tun, &AdapterPlan::default(), &scope())
             .unwrap();
-        assert!(controller.blocked(), "the block stays until the TUN has its own routes");
+        assert!(
+            controller.blocked(),
+            "the block stays until the TUN has its own routes"
+        );
         controller.tun_took_over().unwrap();
         assert!(!controller.blocked());
         assert_eq!(controller.host().block().backend().deleted, 1);
@@ -679,7 +688,8 @@ mod tests {
         let again = host.system.jobs.last().unwrap();
         assert!(again.add.is_empty() && again.remove.is_empty());
         // A narrower plan removes the route that was added; the left-out one is forgotten, not deleted.
-        host.set_routes(&[IpNet::parse("192.0.2.0/25").unwrap()]).unwrap();
+        host.set_routes(&[IpNet::parse("192.0.2.0/25").unwrap()])
+            .unwrap();
         let narrower = host.system.jobs.last().unwrap();
         assert_eq!(narrower.add, ["192.0.2.0/25"]);
         assert_eq!(narrower.remove, ["192.0.2.0/24"]);
@@ -693,10 +703,15 @@ mod tests {
         host.open(1).unwrap();
         host.system.route_error_for = Some("2001:db8::/32".into());
         assert_eq!(host.set_routes(&plan().routes), Err(FaultCode::RouteFailed));
-        assert_eq!(host.last_detail(), Some("ip: RTNETLINK answers: File exists"));
+        assert_eq!(
+            host.last_detail(),
+            Some("ip: RTNETLINK answers: File exists")
+        );
         host.system.route_error_for = None;
         host.set_routes(&plan().routes).unwrap();
-        assert!(host.system.jobs[1].add.contains(&"2001:db8::/32".to_string()));
+        assert!(host.system.jobs[1]
+            .add
+            .contains(&"2001:db8::/32".to_string()));
     }
 
     #[test]
@@ -706,8 +721,11 @@ mod tests {
         host.open(1).unwrap();
         host.set_dns(&[], &[]).unwrap();
         assert_eq!(host.system.plans, [None]);
-        host.set_dns(&["2001:db8::53".parse().unwrap()], &["Mesh.Example.".to_string()])
-            .unwrap();
+        host.set_dns(
+            &["2001:db8::53".parse().unwrap()],
+            &["Mesh.Example.".to_string()],
+        )
+        .unwrap();
         let plan = host.system.plans[1].as_ref().unwrap();
         assert_eq!(plan.namespaces, [".Mesh.Example"]);
         assert_eq!(plan.servers, ["2001:db8::53"]);
