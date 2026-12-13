@@ -7187,6 +7187,220 @@
   }
  },
  {
+  "command": "view.mesh_region",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joined"
+    },
+    "self": {
+     "id": "s",
+     "name": "device",
+     "role": "server"
+    }
+   },
+   "capabilities": {
+    "ok": true,
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [],
+     "mesh_commands": [
+      "mesh_set_relay"
+     ]
+    }
+   },
+   "platform": "desktop"
+  },
+  "answer": {
+   "code": null,
+   "name": null,
+   "basis": null,
+   "state": "auto",
+   "canWithdraw": false,
+   "request": null,
+   "suggestion": null,
+   "targets": [],
+   "canRequest": false,
+   "canEditPaths": false,
+   "canSetPolicy": false,
+   "canSetRelay": true,
+   "canSetHostMode": false,
+   "canAdvertise": false,
+   "backbone": null
+  }
+ },
+ {
+  "command": "view.mesh_region",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joined"
+    },
+    "self": {
+     "id": "s",
+     "name": "device",
+     "role": "client"
+    }
+   },
+   "capabilities": {
+    "ok": true,
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [],
+     "mesh_commands": [
+      "mesh_set_relay"
+     ]
+    }
+   },
+   "platform": "desktop"
+  },
+  "answer": {
+   "code": null,
+   "name": null,
+   "basis": null,
+   "state": "auto",
+   "canWithdraw": false,
+   "request": null,
+   "suggestion": null,
+   "targets": [],
+   "canRequest": false,
+   "canEditPaths": false,
+   "canSetPolicy": false,
+   "canSetRelay": false,
+   "canSetHostMode": false,
+   "canAdvertise": false,
+   "backbone": null
+  }
+ },
+ {
+  "command": "view.mesh_region",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joined"
+    },
+    "self": {
+     "id": "s",
+     "name": "device",
+     "role": "server"
+    }
+   },
+   "capabilities": {
+    "ok": true,
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [],
+     "mesh_commands": [
+      "mesh_set_relay"
+     ]
+    }
+   },
+   "platform": "mobile"
+  },
+  "answer": {
+   "code": null,
+   "name": null,
+   "basis": null,
+   "state": "auto",
+   "canWithdraw": false,
+   "request": null,
+   "suggestion": null,
+   "targets": [],
+   "canRequest": false,
+   "canEditPaths": false,
+   "canSetPolicy": false,
+   "canSetRelay": false,
+   "canSetHostMode": false,
+   "canAdvertise": false,
+   "backbone": null
+  }
+ },
+ {
+  "command": "view.mesh_region",
+  "args": {
+   "status": {
+    "network": {
+     "state": "not_joined"
+    },
+    "self": {
+     "id": "s",
+     "name": "device",
+     "role": "server"
+    }
+   },
+   "capabilities": {
+    "ok": true,
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [],
+     "mesh_commands": [
+      "mesh_set_relay"
+     ]
+    }
+   },
+   "platform": "desktop"
+  },
+  "answer": {
+   "code": null,
+   "name": null,
+   "basis": null,
+   "state": "auto",
+   "canWithdraw": false,
+   "request": null,
+   "suggestion": null,
+   "targets": [],
+   "canRequest": false,
+   "canEditPaths": false,
+   "canSetPolicy": false,
+   "canSetRelay": false,
+   "canSetHostMode": false,
+   "canAdvertise": false,
+   "backbone": null
+  }
+ },
+ {
+  "command": "view.mesh_region",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joined"
+    },
+    "self": {
+     "id": "s",
+     "name": "device",
+     "role": "server"
+    }
+   },
+   "capabilities": {
+    "ok": true,
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [],
+     "mesh_commands": [
+      "mesh_set_relay"
+     ]
+    }
+   }
+  },
+  "answer": {
+   "code": null,
+   "name": null,
+   "basis": null,
+   "state": "auto",
+   "canWithdraw": false,
+   "request": null,
+   "suggestion": null,
+   "targets": [],
+   "canRequest": false,
+   "canEditPaths": false,
+   "canSetPolicy": false,
+   "canSetRelay": true,
+   "canSetHostMode": false,
+   "canAdvertise": false,
+   "backbone": null
+  }
+ },
+ {
   "command": "view.mesh_notices",
   "args": {
    "status": {

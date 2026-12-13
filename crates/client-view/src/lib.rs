@@ -24,6 +24,7 @@ pub mod groups;
 pub mod logs;
 pub mod mesh;
 pub mod mesh_connection;
+pub mod mesh_relay;
 pub mod nodes;
 pub mod overview;
 pub mod proxies;
@@ -189,9 +190,13 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         ),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
-        "mesh_region" => mesh::region_with_capabilities(
+        "mesh_region" => mesh_relay::narrow_region(
+            mesh::region_with_capabilities(
+                args.get("status").unwrap_or(&Value::Null),
+                args.get("capabilities"),
+            ),
             args.get("status").unwrap_or(&Value::Null),
-            args.get("capabilities"),
+            args.get("platform").and_then(Value::as_str),
         ),
         "mesh_latency_tone" => json!(mesh::latency_tone(
             args.get("latencyMs").and_then(Value::as_u64),

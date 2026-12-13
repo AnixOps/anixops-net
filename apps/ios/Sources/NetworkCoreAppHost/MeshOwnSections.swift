@@ -71,14 +71,18 @@ struct MeshOwnSections: View {
 
     @ViewBuilder
     private func roles(_ own: MeshObject) -> some View {
-        // A switch is shown only when the engine says it runs the command (`capabilities.mesh_commands`).
+        // A switch is shown only when the engine says it runs the command (`capabilities.mesh_commands`). The relay
+        // switch is a Mac's alone: `canSetRelay` is false for a phone and for an access node (`MeshRelay`).
+        #if os(macOS)
         let relay = model.region.bool("canSetRelay") ? own.raw["relay"] as? Bool : nil
+        #else
+        let relay: Bool? = nil
+        #endif
         let host = model.region.bool("canSetHostMode") ? own.raw["hostMode"] as? Bool : nil
         if relay != nil || host != nil {
             Section("角色") {
                 if let relay {
                     Toggle(
-                        "为其他成员中转",
                         isOn: Binding(
                             get: { relay },
                             set: { value in
@@ -87,7 +91,14 @@ struct MeshOwnSections: View {
                                 }
                             }
                         )
-                    )
+                    ) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("为其他成员转发")
+                            Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
+                                .font(.meshSecondary(.subheadline))
+                                .foregroundStyle(brand.text2)
+                        }
+                    }
                     .disabled(model.busy)
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("mesh-relay")

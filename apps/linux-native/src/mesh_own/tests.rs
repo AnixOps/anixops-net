@@ -1076,3 +1076,33 @@ fn the_forms_hold_what_the_dialogs_choose_from() {
         None
     );
 }
+
+#[test]
+fn the_region_question_says_this_is_a_desktop_window() {
+    // The shared layer offers the relay switch only to a desktop's full node, so the window must say what it is.
+    let status = json!({"network": {"state": "joined"}, "self": {"role": "server"}});
+    let capabilities = json!({"capabilities": {"mesh": true, "mesh_commands": ["mesh_set_relay"]}});
+    let args = Region::args(&status, &capabilities);
+    assert_eq!(args["platform"], "desktop");
+    assert_eq!(args["status"], status);
+    assert_eq!(args["capabilities"], capabilities);
+}
+
+#[test]
+fn the_relay_switch_is_named_for_forwarding_and_explained_in_words_of_every_language() {
+    for language in [Language::Chinese, Language::TraditionalChinese, Language::English] {
+        let words = words(language);
+        assert!(words.has("mesh.role.relay"));
+        assert!(words.has("mesh.role.relay_note"));
+        assert_ne!(words.get("mesh.role.relay"), words.get("mesh.role.relay_note"));
+    }
+    let chinese = words(Language::Chinese);
+    assert_eq!(chinese.get("mesh.role.relay"), "为其他成员转发");
+    // The refusal while the network configuration relays for waypoints has a sentence of its own.
+    for code in ["relay_waypoint_on", "relay_not_full", "relay_not_saved", "relay_not_restored"] {
+        assert!(chinese.has(&format!("mesh.failure.{code}")), "{code}");
+    }
+    // A role the engine switches while the saved value is kept: the switch is off until the user turns it on.
+    let off = json!({"self": {"relay": false}});
+    assert_eq!(Own::read(&off).unwrap().relay, Some(false));
+}
