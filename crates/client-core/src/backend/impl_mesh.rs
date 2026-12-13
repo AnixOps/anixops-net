@@ -225,7 +225,10 @@ impl Backend {
                     self.mesh_only.stop_keeping_block();
                     self.mesh_only.begin_tun();
                     self.mesh_only.tun_took_over();
-                    self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+                    self.log(
+                        LogLevel::Info,
+                        "mesh only: stopped, the TUN carries the mesh",
+                    );
                     return;
                 }
                 self.stop_mesh_only();
@@ -253,11 +256,15 @@ impl Backend {
 
     /// Sets up the adapter's controller (the Linux daemon, as root, before anything runs): a block on the mesh's scope
     /// that an earlier run left is adopted and stays until the mesh is ready, and is lifted at once when the mesh is
-    /// off ([`engine::MeshOnly::lift_idle_block`]).
+    /// off ([`engine::MeshOnly::lift_idle_block`]). A block whose ranges cannot be read stands for the ranges of the
+    /// networks saved now; with none saved it protects nothing and is lifted too.
     #[cfg(target_os = "linux")]
     pub fn init_mesh_adapter(&mut self) {
         self.mesh_coexist = true;
-        let (adapter, existing) = mesh_adapter_drive::Adapter::system();
+        let saved = mesh::load(self.store.dir())
+            .map(|networks| mesh_adapter_drive::saved_scope(&networks))
+            .unwrap_or_default();
+        let (adapter, existing) = mesh_adapter_drive::Adapter::system(&saved);
         match existing {
             Ok(Some(_)) => self.log(
                 LogLevel::Warn,
@@ -273,8 +280,9 @@ impl Backend {
             ),
         }
         self.mesh_only.set_adapter(adapter);
-        // Mesh off (nothing joined, or this build runs none): a block that stands is lifted. Saved networks that cannot
-        // be read now say nothing, and the block stays.
+        // Mesh off (nothing joined, or this build runs none; with no network saved a block that cannot be read has no
+        // range to stand for either): a block that stands is lifted. Saved networks that cannot be read now say nothing,
+        // and the block stays.
         if self.wants_mesh_only_checked() == Ok(false) {
             self.mesh_only.lift_idle_block();
         }
@@ -287,7 +295,10 @@ impl Backend {
     pub(super) fn make_way_for_proxy(&mut self) -> bool {
         if tun::attached() {
             if self.mesh_only.stop_keeping_block() {
-                self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+                self.log(
+                    LogLevel::Info,
+                    "mesh only: stopped, the TUN carries the mesh",
+                );
             }
             self.mesh_only.begin_tun();
             return true;

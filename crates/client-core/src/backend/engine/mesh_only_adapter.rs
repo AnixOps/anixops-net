@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use engine_embedded::mesh_coexist::{FaultCode, Mode};
 
-use super::super::mesh_adapter_drive::{Adapter, AdapterWork, Snapshot};
+use super::super::mesh_adapter_drive::{Adapter, AdapterWork, DriveHost, Snapshot};
 use super::mesh_only_host::write_log;
 use super::*;
 
@@ -51,7 +51,8 @@ impl MeshOnly {
         if !self.is_running() || adapter.snapshot().mode == Some(wanted) {
             return;
         }
-        if let Err(code) = adapter.drive().set_mode(wanted) {
+        let result = adapter.drive().set_mode(wanted);
+        if let Err(code) = result {
             self.log_fault("the mode could not be changed", code);
         }
     }
@@ -85,7 +86,10 @@ impl MeshOnly {
                 "other"
             });
             self.log_fault("the adapter could not be set up", code);
-            return Err(format!("the adapter could not be set up ({})", code.as_str()));
+            return Err(format!(
+                "the adapter could not be set up ({})",
+                code.as_str()
+            ));
         }
         let Some(device) = adapter.host.take_device() else {
             let _ = adapter.drive().release();
@@ -110,7 +114,8 @@ impl MeshOnly {
         if !seen.blocked && !seen.failed && matches!(seen.mode, None | Some(Mode::LocalProxy)) {
             return;
         }
-        if let Err(code) = adapter.drive().shutdown() {
+        let result = adapter.drive().shutdown();
+        if let Err(code) = result {
             self.log_fault("the adapter could not be shut down", code);
         }
     }
@@ -124,7 +129,8 @@ impl MeshOnly {
         if !seen.blocked && !seen.failed && matches!(seen.mode, None | Some(Mode::LocalProxy)) {
             return;
         }
-        if let Err(code) = adapter.drive().release() {
+        let result = adapter.drive().release();
+        if let Err(code) = result {
             self.log_fault("the adapter could not be released", code);
         }
     }
@@ -144,7 +150,8 @@ impl MeshOnly {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
-        if let Err(code) = adapter.drive().begin_tun() {
+        let result = adapter.drive().begin_tun();
+        if let Err(code) = result {
             self.log_fault("the adapter could not give way to the TUN", code);
         }
     }
@@ -154,8 +161,12 @@ impl MeshOnly {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
-        if let Err(code) = adapter.drive().tun_took_over() {
-            self.log_fault("the block could not be lifted after the TUN took over", code);
+        let result = adapter.drive().tun_took_over();
+        if let Err(code) = result {
+            self.log_fault(
+                "the block could not be lifted after the TUN took over",
+                code,
+            );
         }
     }
 

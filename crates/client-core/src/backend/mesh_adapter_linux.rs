@@ -31,6 +31,8 @@ pub trait DeviceSystem {
     fn run_routes(&mut self, job: &RouteJob) -> RouteOutcome;
     fn apply_dns(&mut self, name: &str, index: u32, plan: Option<&Plan>)
         -> Result<Applied, String>;
+    /// Whether the machine has a resolver that takes per-link DNS at all.
+    fn dns_available(&mut self) -> bool;
 }
 
 /// The machine itself.
@@ -68,6 +70,10 @@ impl DeviceSystem for SystemDevices {
         plan: Option<&Plan>,
     ) -> Result<Applied, String> {
         mesh_device::apply_dns(name, index, plan)
+    }
+
+    fn dns_available(&mut self) -> bool {
+        mesh_device::dns_available()
     }
 }
 
@@ -112,6 +118,10 @@ pub struct LinuxAdapterHost<S: DeviceSystem, N: NftBackend> {
     search: Option<String>,
     /// Names are set on the device's link (so that removing them has something to remove).
     dns_set: bool,
+    /// Names were asked for but the machine has no resolver for them: not a fault, shown to the user as a notice.
+    split_dns_unavailable: bool,
+    /// Routes on the device that the machine gained a route of its own for after ours (a VPN that came up later).
+    shadowed: Vec<String>,
     detail: Option<String>,
 }
 
@@ -136,6 +146,8 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
             tried: None,
             search: None,
             dns_set: false,
+            split_dns_unavailable: false,
+            shadowed: Vec::new(),
             detail: None,
         }
     }
@@ -150,6 +162,43 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         &self.overlapping
     }
 
+    /// The routes on the device that a route the machine gained later equals or lies inside (ours stays, with the higher
+    /// metric, so the machine's wins for what it covers): reported as an overlap. A wider route of the machine's does not
+    /// shadow ours and is not listed.
+    pub fn shadowed_routes(&self) -> &[String] {
+        &self.shadowed
+    }
+
+    /// Names were asked for, but the machine has no per-link DNS to set them on.
+    pub fn split_dns_unavailable(&self) -> bool {
+        self.split_dns_unavailable
+    }
+
+    /// Looks at the routes on the device against the machine's own routes again, with nothing changed on the device. A
+    /// look that fails keeps what was reported.
+    pub fn check_shadowed(&mut self) {
+        let Ok(link) = self.link().cloned() else {
+            return;
+        };
+        if self.routes.is_empty() {
+            self.shadowed.clear();
+            return;
+        }
+        let job = RouteJob {
+            name: link.name,
+            index: link.index,
+            ipv6: link.ipv6,
+            desired: self.routes.clone(),
+            add: Vec::new(),
+            remove: Vec::new(),
+            check: self.routes.clone(),
+        };
+        let outcome = self.system.run_routes(&job);
+        if outcome.checked {
+            self.shadowed = outcome.shadowed;
+        }
+    }
+
     /// Looks for a block an earlier run left (the daemon's start, before the controller is made). The block is never
     /// removed here: the caller starts the controller with `with_existing_block` when one is there
     /// ([`Self::existing_scope`]).
@@ -157,13 +206,15 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         self.block.found()
     }
 
-    /// The scope to hand to `AdapterController::with_existing_block`: what the leftover table states (empty when it
-    /// cannot be read, the table then stays until the controller replaces or lifts it), `None` when there is none.
-    pub fn existing_scope(&mut self) -> Result<Option<MeshScope>, FaultCode> {
+    /// The scope to hand to `AdapterController::with_existing_block`: what the leftover table states, `None` when there
+    /// is none. A table whose ranges cannot be read is adopted with `saved`, the ranges of the networks saved now (it
+    /// stays until the controller replaces or lifts it): lifting it after an empty first plan would leave nothing
+    /// protected. `saved` is empty only when no mesh network is configured; the caller then removes the table.
+    pub fn existing_scope(&mut self, saved: &MeshScope) -> Result<Option<MeshScope>, FaultCode> {
         Ok(match self.find_leftover()? {
             Leftover::None => None,
             Leftover::Block(scope) => Some(scope),
-            Leftover::Unreadable => Some(MeshScope::default()),
+            Leftover::Unreadable => Some(saved.clone()),
         })
     }
 
@@ -214,6 +265,8 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         self.overlapping.clear();
         self.tried = None;
         self.dns_set = false;
+        self.split_dns_unavailable = false;
+        self.shadowed.clear();
     }
 }
 
@@ -263,6 +316,7 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
         let now = Instant::now();
         self.left_out.retain(|route| desired.contains(route));
         self.overlapping.retain(|route| desired.contains(route));
+        self.shadowed.retain(|route| desired.contains(route));
         if self
             .tried
             .is_none_or(|at| now.duration_since(at) >= RETRY_LEFT_OUT)
@@ -314,8 +368,16 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
         });
         // No names on the link and none to set: nothing to remove, and no `resolvectl` is needed for that.
         if plan.is_none() && !self.dns_set {
+            self.split_dns_unavailable = false;
             return Ok(());
         }
+        // A machine without a per-link resolver cannot split the mesh's names off its DNS. That is how it is, not a
+        // fault: nothing is installed, the controller carries on (and lifts its block), and the page says so.
+        if plan.is_some() && !self.system.dns_available() {
+            self.split_dns_unavailable = true;
+            return Ok(());
+        }
+        self.split_dns_unavailable = false;
         match self.system.apply_dns(&link.name, link.index, plan.as_ref()) {
             // Linux has no group policy that overrides the link's rules.
             Ok(_) => {
@@ -367,6 +429,10 @@ mod tests {
         route_error_for: Option<String>,
         overlapping: Vec<String>,
         dns_error: Option<String>,
+        /// The machine has no per-link resolver.
+        no_resolver: bool,
+        /// Routes of the machine's that shadow ours, as a job's `check` finds them.
+        shadowed: Vec<String>,
         guard_error: Option<String>,
         jobs: Vec<RouteJob>,
         plans: Vec<Option<Plan>>,
@@ -382,6 +448,8 @@ mod tests {
                 route_error_for: None,
                 overlapping: Vec::new(),
                 dns_error: None,
+                no_resolver: false,
+                shadowed: Vec::new(),
                 guard_error: None,
                 jobs: Vec::new(),
                 plans: Vec::new(),
@@ -438,6 +506,13 @@ mod tests {
                         .unwrap_or_else(|| "ip: RTNETLINK answers: File exists".into()),
                 );
             }
+            outcome.checked = !job.check.is_empty();
+            outcome.shadowed = job
+                .check
+                .iter()
+                .filter(|route| self.shadowed.contains(route))
+                .cloned()
+                .collect();
             for route in &job.add {
                 if self.overlapping.contains(route) {
                     outcome.overlapping.push(route.clone());
@@ -457,6 +532,10 @@ mod tests {
                     policy_override: false,
                 }),
             }
+        }
+
+        fn dns_available(&mut self) -> bool {
+            !self.no_resolver
         }
     }
 
@@ -663,7 +742,8 @@ mod tests {
                 "elem":[{"prefix":{"addr":"192.0.2.0","len":24}}]}}]}"#
                 .to_string(),
         );
-        let existing = host.existing_scope().unwrap().unwrap();
+        let none = MeshScope::default();
+        let existing = host.existing_scope(&none).unwrap().unwrap();
         assert_eq!(existing.ranges, vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         // Found, not removed.
         assert!(!calls(&log).contains(&"block.delete".to_string()));
@@ -691,7 +771,21 @@ mod tests {
     fn no_leftover_means_no_existing_block() {
         let log = Log::default();
         let mut host = host(&log);
-        assert_eq!(host.existing_scope().unwrap(), None);
+        assert_eq!(host.existing_scope(&scope()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_leftover_block_that_cannot_be_read_is_adopted_with_the_ranges_of_the_saved_networks() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.block.backend_mut().listing = Some("not nft output".to_string());
+        // The saved networks' ranges stand in for what the table stated: the block outlasts an empty first plan.
+        assert_eq!(host.existing_scope(&scope()).unwrap(), Some(scope()));
+        // With no network configured the scope is empty: the caller lifts the block at once.
+        let none = MeshScope::default();
+        assert_eq!(host.existing_scope(&none).unwrap(), Some(none));
+        // Found, not removed.
+        assert!(!calls(&log).contains(&"block.delete".to_string()));
     }
 
     #[test]
@@ -794,6 +888,68 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_without_a_per_link_resolver_sets_nothing_and_reports_a_notice_not_a_fault() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.system.no_resolver = true;
+        // Even a resolver that would fail does not matter: none is there to ask.
+        host.system.dns_error = Some("resolvectl: not running".into());
+        let mut controller = AdapterController::new(host);
+        let outcome = controller
+            .switch(Mode::LocalProxyMesh, &plan(), &scope())
+            .unwrap();
+        assert_eq!(outcome.fault, None);
+        assert_eq!(controller.state(), AdapterState::Ready);
+        assert!(!controller.blocked());
+        let host = controller.host();
+        assert!(host.split_dns_unavailable());
+        assert!(host.system_ref().plans.is_empty(), "nothing was installed");
+        assert_eq!(host.last_detail(), None);
+    }
+
+    #[test]
+    fn a_resolver_that_is_there_and_refuses_the_write_is_still_a_fatal_dns_failure() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.system.dns_error = Some("resolvectl: Access denied".into());
+        let mut controller = AdapterController::new(host);
+        let outcome = controller
+            .switch(Mode::LocalProxyMesh, &plan(), &scope())
+            .unwrap();
+        assert_eq!(outcome.fault, Some(FaultCode::DnsFailed));
+        assert!(controller.blocked());
+        assert!(!controller.host().split_dns_unavailable());
+    }
+
+    #[test]
+    fn a_route_the_machine_gains_later_is_found_by_the_check_and_forgotten_when_it_goes() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.open(1).unwrap();
+        host.set_routes(&plan().routes).unwrap();
+        host.check_shadowed();
+        assert!(host.shadowed_routes().is_empty());
+        let job = host.system.jobs.last().unwrap();
+        assert!(job.add.is_empty() && job.remove.is_empty());
+        assert_eq!(job.check.len(), 2);
+        host.system.shadowed = vec!["192.0.2.0/24".into()];
+        host.check_shadowed();
+        assert_eq!(host.shadowed_routes(), ["192.0.2.0/24"]);
+        // Ours stays on the device.
+        assert!(host.overlapping_routes().is_empty());
+        // The machine's route goes.
+        host.system.shadowed.clear();
+        host.check_shadowed();
+        assert!(host.shadowed_routes().is_empty());
+        // A route that is no longer wanted is forgotten with it.
+        host.system.shadowed = vec!["192.0.2.0/24".into()];
+        host.check_shadowed();
+        let only = [IpNet::parse("2001:db8::/32").unwrap()];
+        host.set_routes(&only).unwrap();
+        assert!(host.shadowed_routes().is_empty());
+    }
+
+    #[test]
     fn the_search_domain_goes_with_the_names_and_is_not_part_of_the_plan() {
         let log = Log::default();
         let mut host = host(&log);
@@ -825,7 +981,13 @@ mod tests {
         host.set_routes(&plan().routes).unwrap();
         assert!(host.overlapping_routes().is_empty());
         assert!(host.left_out_routes().is_empty());
-        assert!(host.system.jobs.last().unwrap().add.contains(&"2001:db8::/32".to_string()));
+        assert!(host
+            .system
+            .jobs
+            .last()
+            .unwrap()
+            .add
+            .contains(&"2001:db8::/32".to_string()));
     }
 
     #[test]

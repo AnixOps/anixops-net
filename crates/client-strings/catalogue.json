@@ -642,6 +642,7 @@
   "mesh.notice.region_rejected": { "zh": "变更地区的申请已被拒绝。", "zh-Hant": "變更地區的申請已被拒絕。", "en": "The region change request was rejected." },
   "mesh.notice.region_rejected_reason": { "zh": "变更地区的申请已被拒绝。原因：{0}", "zh-Hant": "變更地區的申請已被拒絕。原因：{0}", "en": "The region change request was rejected. Reason: {0}" },
   "mesh.notice.region_suggestion": { "zh": "至{0}的延迟持续较低，可申请变更至{0}。", "zh-Hant": "至{0}的延遲持續較低，可申請變更至{0}。", "en": "Latency to {0} is consistently lower. A change to {0} can be requested." },
+  "mesh.notice.split_dns_unavailable": { "zh": "本机没有可用的分域名解析，内部域名无法解析；内部网段的访问不受影响。", "zh-Hant": "本機沒有可用的分網域名稱解析，內部網域名稱無法解析；內部網段的存取不受影響。", "en": "This device has no per-interface name resolution, so internal domain names cannot be resolved. Access to internal ranges is not affected." },
   "mesh.offline": { "zh": "组网尚未运行，启动后会自动加入网络。", "zh-Hant": "組網尚未執行，啟動後會自動加入網路。", "en": "Mesh networking is not running yet. The network is joined once it starts." },
   "mesh.own.advertised": { "zh": "通告子网", "zh-Hant": "通告子網", "en": "Advertised subnets" },
   "mesh.own.identity": { "zh": "身份", "zh-Hant": "身分", "en": "Identity" },

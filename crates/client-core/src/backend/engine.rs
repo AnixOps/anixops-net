@@ -636,10 +636,10 @@ fn start_failure_code(code: &'static str, envelope: &str) -> &'static str {
     }
 }
 
-#[cfg(any(target_os = "linux", windows))]
-mod mesh_only_host;
 #[cfg(target_os = "linux")]
 mod mesh_only_adapter;
+#[cfg(any(target_os = "linux", windows))]
+mod mesh_only_host;
 #[cfg(any(target_os = "linux", windows))]
 pub use self::mesh_only_host::{DnsWork, RouteWork};
 
