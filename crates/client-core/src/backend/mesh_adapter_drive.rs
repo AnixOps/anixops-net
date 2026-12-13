@@ -237,9 +237,16 @@ impl<H: DriveHost> Drive<H> {
         matches!(self.controller.state(), AdapterState::Failed(_))
     }
 
+    /// Publishes the snapshot the page reads. When the adapter failed and its scope could not be blocked either, the
+    /// controller's state says `Failed(BlockFailed)` and keeps the fault that led there in `cause()`: the page shows that
+    /// root cause (what the user can act on), while `failed` and `blocked` still tell that the block is not in place.
+    /// Without a recorded cause (nothing else known) it stays `BlockFailed`.
     fn publish(&self) {
         let report = self.controller.host().report();
         let fault = match self.controller.state() {
+            AdapterState::Failed(FaultCode::BlockFailed) => {
+                Some(self.controller.cause().unwrap_or(FaultCode::BlockFailed))
+            }
             AdapterState::Failed(code) => Some(code),
             _ => self.last_fault,
         };
@@ -602,6 +609,8 @@ mod tests {
         fail: Arc<Mutex<Vec<&'static str>>>,
         /// A step that fails once, after this many calls of it have worked.
         fail_after: Arc<Mutex<Option<(&'static str, usize)>>>,
+        /// The code the device open fails with (default: `AdapterUnavailable`).
+        open_code: Arc<Mutex<Option<FaultCode>>>,
         search: Arc<Mutex<Option<String>>>,
         overlapping: Arc<Mutex<Vec<String>>>,
         /// What the host finds the machine's routes shadow when asked.
@@ -649,7 +658,8 @@ mod tests {
 
     impl AdapterHost for Fake {
         fn open(&mut self, _: u64) -> Result<(), FaultCode> {
-            self.step("open", FaultCode::AdapterUnavailable)
+            let code = (*self.open_code.lock().unwrap()).unwrap_or(FaultCode::AdapterUnavailable);
+            self.step("open", code)
         }
         fn apply_firewall(&mut self) -> Result<(), FaultCode> {
             self.step("firewall", FaultCode::FirewallFailed)
@@ -773,6 +783,31 @@ mod tests {
         assert!(seen.blocked, "the block of before stays");
         assert!(drive.failed());
         assert!(!fake.calls().contains(&"unblock".to_string()));
+    }
+
+    #[test]
+    fn a_failed_block_after_a_refused_open_shows_the_root_cause_and_still_fails() {
+        let fake = Fake::default();
+        *fake.open_code.lock().unwrap() = Some(FaultCode::PermissionDenied);
+        fake.fail.lock().unwrap().extend(["open", "block"]);
+        let (mut drive, snapshot) = drive(&fake, None);
+        drive.start(1, Mode::MeshOnly).unwrap_err();
+        let seen = read(&snapshot);
+        assert_eq!(seen.fault, Some(FaultCode::PermissionDenied));
+        assert!(seen.failed);
+        assert!(!seen.blocked, "the block could not be set");
+    }
+
+    #[test]
+    fn a_failed_unblock_on_shutdown_keeps_the_block_fault_as_its_own_cause() {
+        let fake = Fake::default();
+        fake.fail.lock().unwrap().push("unblock");
+        let (mut drive, snapshot) = drive(&fake, Some(scope_of("192.0.2.0/24")));
+        assert_eq!(drive.shutdown(), Err(FaultCode::BlockFailed));
+        let seen = read(&snapshot);
+        assert_eq!(seen.fault, Some(FaultCode::BlockFailed));
+        assert!(seen.failed);
+        assert!(seen.blocked, "the block stays");
     }
 
     #[test]
