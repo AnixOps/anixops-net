@@ -200,7 +200,9 @@ fn a_join_carries_the_saved_value_in_the_configuration_and_sends_no_relay_comman
         .find(|request| request["cmd"] == "mesh_save_network")
         .unwrap();
     assert_eq!(saved["config"]["node"]["relay"], json!(false));
-    assert!(!sent.iter().any(|request| request["cmd"] == "mesh_set_relay"));
+    assert!(!sent
+        .iter()
+        .any(|request| request["cmd"] == "mesh_set_relay"));
     save_relay(&dir, "a", true, |_| None).unwrap();
     let mut sent = Vec::new();
     let refusals = join_saved(&load(&dir).unwrap(), |request| {
