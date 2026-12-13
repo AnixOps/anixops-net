@@ -709,8 +709,7 @@ mod tests {
     fn a_block_left_by_a_crash_is_adopted_and_lifted_only_after_the_adapter_is_ready() {
         let log = Log::default();
         let mut host = host(&log);
-        host.block.backend_mut().found =
-            Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
+        host.block.backend_mut().found = Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         let existing = host.existing_scope().unwrap().unwrap();
         assert_eq!(existing.ranges, vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         // Found, not removed.
@@ -740,10 +739,7 @@ mod tests {
         let mut host = host(&log);
         assert_eq!(host.existing_scope().unwrap(), None);
         host.block.backend_mut().found = Found::Unreadable;
-        assert_eq!(
-            host.existing_scope().unwrap(),
-            Some(MeshScope::default())
-        );
+        assert_eq!(host.existing_scope().unwrap(), Some(MeshScope::default()));
     }
 
     #[test]
@@ -815,7 +811,10 @@ mod tests {
         host.open(1).unwrap();
         host.open(1).unwrap();
         assert_eq!(
-            calls(&log).iter().filter(|c| *c == "adapter.create").count(),
+            calls(&log)
+                .iter()
+                .filter(|c| *c == "adapter.create")
+                .count(),
             1
         );
     }
