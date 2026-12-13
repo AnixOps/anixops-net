@@ -2335,6 +2335,9 @@ final class TunnelController {
         }
     }
 
+    /// Writes the joined mesh networks (`MeshNetworkLibrary`) into the profile for the next start, without a
+    /// restart: the running engine already took the change (`mesh_save_network`, `mesh_join`, R23). On macOS the
+    /// running extension gets their secrets with the start secrets. False when the profile could not be saved.
     func applyMeshNetworks() async -> Bool {
         await profileWrites.run { await syncMeshNetworks() }
     }
@@ -2343,6 +2346,7 @@ final class TunnelController {
     private func syncMeshNetworks(_ ports: [String: UInt16] = [:], beforeStart: Bool = false) async -> Bool {
         do {
             try await writeProfile { target in
+                // Without a profile the next import picks them up.
                 guard let tunnel = target.protocolConfiguration as? NETunnelProviderProtocol else { return false }
                 var config = tunnel.providerConfiguration ?? [:]
                 guard MeshNetworkLibrary.syncProfile(&config, ports: ports) else { return false }
@@ -2570,11 +2574,18 @@ final class TunnelController {
     /// Starts the saved tunnel; runs in `profileWrites`.
     private func start() async {
         #if os(macOS)
-        // 等待系统扩展获准后再连接。
+        // A newer build may carry a newer System Extension; activation replaces the running one first. When the user
+        // still has to allow the extension, the tunnel starts by itself once they do.
         guard await activateSystemExtension(afterApproval: { [weak self] in
-            guard let self else { return }
-            Task { await self.startAfterApproval() }
-        }) else { return }
+            guard let self else {
+                return
+            }
+            Task {
+                await self.startAfterApproval()
+            }
+        }) else {
+            return
+        }
         #endif
         await startNow()
     }
@@ -2583,7 +2594,9 @@ final class TunnelController {
     /// The connect that waited for the user to allow the System Extension, in `profileWrites` like any other.
     private func startAfterApproval() async {
         await writing {
-            guard manager != nil, !isConnected else { return }
+            guard manager != nil, !isConnected else {
+                return
+            }
             await startNow()
         }
     }
@@ -2594,6 +2607,7 @@ final class TunnelController {
         #if os(macOS)
         guard await syncMeshNetworks(beforeStart: true) else { return }
         #endif
+        // The user wants the tunnel up: On Demand keeps it up from here, including after the extension crashes.
         if onDemand.rules != nil, manager?.isOnDemandEnabled == false {
             do {
                 try await writeProfile { target in
@@ -2637,7 +2651,11 @@ final class TunnelController {
         localized: "请在“系统设置 › 通用 › 登录项与扩展 › 网络扩展”中允许 AnixOps Net，然后再连接"
     )
 
-    /// 系统扩展无法读取用户钥匙串，应用启动时传入所需凭据。
+    /// On macOS the tunnel may be a System Extension, which runs as root and cannot read the user's Keychain, so
+    /// the app hands over the node key, node library and MITM root at start (`TunnelStartSecrets`). iOS shares the
+    /// Keychain with the extension and passes no secrets.
+    /// Every start from the app is the user's own (`AutoReconnect.userStart`): it goes ahead even after reconnecting
+    /// stopped, and counts failed starts from one again.
     private static func startOptions(for manager: NETunnelProviderManager) -> [String: NSObject] {
         #if os(macOS)
         return AutoReconnect.userStart(TunnelStartSecrets.fromKeychain(nodeKeyVersion: nodeKeyVersion(of: manager)).options)
@@ -2732,7 +2750,13 @@ final class TunnelController {
         }
     }
 
-    /// 系统扩展的启动副本过期时，每份配置只重试一次。自动恢复须遵守按需连接设置。
+    /// Starts the tunnel with options once more after a start failed because the System Extension's copy of the start
+    /// secrets belongs to an older profile (`TunnelStartSecrets.staleCopyReason`): the profile was saved again while
+    /// the tunnel was not running (a new node key version, a new HTTPS decryption payload after a plugin or debug
+    /// mapping change, or a new MITM root), and the system then started it without the app. Once for each saved
+    /// profile, so a start that fails again does not loop; `requiresOnDemand` (on launch and on becoming active)
+    /// leaves a tunnel the user turned off alone. The mesh networks are written first (`syncMeshNetworks`), and
+    /// nothing starts when that fails. Runs in `profileWrites`. Returns whether it started the tunnel.
     private func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) async -> Bool {
         guard let manager, manager.isEnabled, manager.connection.status == .disconnected,
               !requiresOnDemand || manager.isOnDemandEnabled
@@ -3389,13 +3413,18 @@ final class TunnelController {
     }
 
     #if os(macOS)
-    /// 仅在自动恢复未能处理错误时提示用户重新连接。
+    /// A start failed because the System Extension's copy of the start secrets belongs to an older profile: starts
+    /// the tunnel again with options (`startAfterStaleCopy`); when it already did for this profile, asks the user
+    /// to connect from the app instead of blaming the node. Nothing more is posted when the mesh sync failure card
+    /// is already showing.
     private func recoverStaleCopy(_ text: String) async {
         let started = await writing {
             await startAfterStaleCopy(failure: text, requiresOnDemand: false)
         }
         lastDisconnectError = text
-        guard !started, notice?.retryMeshStart != true else { return }
+        guard !started, notice?.retryMeshStart != true else {
+            return
+        }
         if AppNotifications.settings.connection {
             AppNotifications.post(
                 title: String(localized: "AnixOps Net 已断开"),

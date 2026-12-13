@@ -122,23 +122,41 @@ enum MeshListen {
         return selected
     }
 
-    /// 与共享层一致，分别试绑 IPv4 通配地址。探测结束即关闭套接字。
+    /// 与共享层一致，分别试绑 IPv4 和 IPv6 通配地址（TCP、UDP）。探测结束即关闭套接字。
+    /// 设备没有 IPv6（EAFNOSUPPORT、EADDRNOTAVAIL）时忽略 IPv6 的失败。
     private static func portIsFree(_ port: UInt16) -> Bool {
-        func available(_ type: Int32) -> Bool {
-            let fd = socket(AF_INET, type, 0)
-            guard fd >= 0 else { return false }
+        func available(_ family: Int32, _ type: Int32) -> Bool {
+            let fd = socket(family, type, 0)
+            guard fd >= 0 else { return family == AF_INET6 && (errno == EAFNOSUPPORT || errno == EADDRNOTAVAIL) }
             defer { close(fd) }
-            var address = sockaddr_in()
-            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            address.sin_family = sa_family_t(AF_INET)
-            address.sin_port = port.bigEndian
-            let bound = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            let bound: Int32
+            if family == AF_INET6 {
+                var address = sockaddr_in6()
+                address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                address.sin6_family = sa_family_t(AF_INET6)
+                address.sin6_port = port.bigEndian
+                bound = withUnsafePointer(to: &address) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                    }
                 }
+                if bound != 0 { return errno == EAFNOSUPPORT || errno == EADDRNOTAVAIL }
+            } else {
+                var address = sockaddr_in()
+                address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                address.sin_family = sa_family_t(AF_INET)
+                address.sin_port = port.bigEndian
+                bound = withUnsafePointer(to: &address) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    }
+                }
+                if bound != 0 { return false }
             }
-            return bound == 0 && (type != SOCK_STREAM || Darwin.listen(fd, 1) == 0)
+            return type != SOCK_STREAM || Darwin.listen(fd, 1) == 0
         }
-        return available(SOCK_STREAM) && available(SOCK_DGRAM)
+        return [AF_INET, AF_INET6].allSatisfy { family in
+            available(family, SOCK_STREAM) && available(family, SOCK_DGRAM)
+        }
     }
 }
