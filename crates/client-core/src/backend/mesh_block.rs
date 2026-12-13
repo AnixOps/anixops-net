@@ -129,9 +129,12 @@ pub fn ruleset(scope: &MeshScope) -> String {
 /// prefix as a range).
 fn range_nets(start: IpAddr, end: IpAddr) -> Option<Vec<IpNet>> {
     let (mut current, last, bits, v4) = match (start, end) {
-        (IpAddr::V4(start), IpAddr::V4(end)) => {
-            (u128::from(u32::from(start)), u128::from(u32::from(end)), 32, true)
-        }
+        (IpAddr::V4(start), IpAddr::V4(end)) => (
+            u128::from(u32::from(start)),
+            u128::from(u32::from(end)),
+            32,
+            true,
+        ),
         (IpAddr::V6(start), IpAddr::V6(end)) => (u128::from(start), u128::from(end), 128, false),
         _ => return None,
     };
@@ -155,13 +158,21 @@ fn range_nets(start: IpAddr, end: IpAddr) -> Option<Vec<IpNet>> {
         };
         // The block must not run past `last`.
         while size > 0 {
-            let span = if size >= 128 { u128::MAX } else { (1u128 << size) - 1 };
+            let span = if size >= 128 {
+                u128::MAX
+            } else {
+                (1u128 << size) - 1
+            };
             if current.checked_add(span).is_some_and(|end| end <= last) {
                 break;
             }
             size -= 1;
         }
-        let span = if size >= 128 { u128::MAX } else { (1u128 << size) - 1 };
+        let span = if size >= 128 {
+            u128::MAX
+        } else {
+            (1u128 << size) - 1
+        };
         nets.push(make(current, bits - size)?);
         match current.checked_add(span) {
             Some(end) if end < last => current = end + 1,
@@ -512,9 +523,14 @@ mod tests {
     fn widening_replaces_the_table_in_one_transaction_and_never_removes_it_first() {
         let mut block = ScopeBlock::new(FakeNft::default());
         block.block(&scope(&["192.0.2.0/24"])).unwrap();
-        block.block(&scope(&["198.51.100.0/24", "2001:db8::/32"])).unwrap();
+        block
+            .block(&scope(&["198.51.100.0/24", "2001:db8::/32"]))
+            .unwrap();
         let backend = block.backend();
-        assert_eq!(backend.deleted, 0, "no gap: the table is never deleted on its own");
+        assert_eq!(
+            backend.deleted, 0,
+            "no gap: the table is never deleted on its own"
+        );
         assert_eq!(backend.applied.len(), 2);
         let second = &backend.applied[1];
         // One batch that adds (so that the delete cannot fail), deletes and defines the table again.
@@ -525,7 +541,11 @@ mod tests {
         assert!(second.contains("elements = { 2001:db8::/32 }"));
         assert_eq!(
             block.blocked().unwrap().ranges,
-            canonical(&[net("192.0.2.0/24"), net("198.51.100.0/24"), net("2001:db8::/32")])
+            canonical(&[
+                net("192.0.2.0/24"),
+                net("198.51.100.0/24"),
+                net("2001:db8::/32")
+            ])
         );
     }
 
@@ -567,7 +587,10 @@ mod tests {
         block.block(&scope(&["192.0.2.0/24"])).unwrap();
         block.nft.error = Some("busy".to_string());
         assert_eq!(block.unblock(), Err(FaultCode::BlockFailed));
-        assert!(block.blocked().is_some(), "a failed removal counts as still blocked");
+        assert!(
+            block.blocked().is_some(),
+            "a failed removal counts as still blocked"
+        );
         block.nft.error = None;
         block.unblock().unwrap();
         assert!(block.blocked().is_none());
@@ -617,8 +640,7 @@ mod tests {
             r#"{{"nftables":[{{"set":{{"table":"{TABLE}","elem":[{{"concat":[1]}}]}}}}]}}"#
         );
         assert!(parse_listing(&odd).is_none());
-        let empty =
-            format!(r#"{{"nftables":[{{"set":{{"table":"{TABLE}","name":"mesh_v4"}}}}]}}"#);
+        let empty = format!(r#"{{"nftables":[{{"set":{{"table":"{TABLE}","name":"mesh_v4"}}}}]}}"#);
         assert_eq!(parse_listing(&empty).unwrap().ranges, Vec::<IpNet>::new());
     }
 
@@ -635,7 +657,10 @@ mod tests {
         assert_eq!(text("192.0.2.0", "192.0.2.255"), ["192.0.2.0/24"]);
         assert_eq!(text("192.0.2.5", "192.0.2.5"), ["192.0.2.5/32"]);
         assert_eq!(text("2001:db8::", "2001:db8::ffff"), ["2001:db8::/112"]);
-        assert_eq!(text("::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), ["::/0"]);
+        assert_eq!(
+            text("::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
+            ["::/0"]
+        );
         assert!(range_nets("192.0.2.9".parse().unwrap(), "192.0.2.1".parse().unwrap()).is_none());
         assert!(range_nets("192.0.2.1".parse().unwrap(), "2001:db8::1".parse().unwrap()).is_none());
     }
@@ -653,7 +678,10 @@ mod tests {
         assert_eq!(block.backend().deleted, 0);
         block.block(&scope(&["10.144.144.0/24"])).unwrap();
         let rules = &block.backend().applied[0];
-        assert!(rules.contains("192.0.2.0/24"), "what was left stays in the table");
+        assert!(
+            rules.contains("192.0.2.0/24"),
+            "what was left stays in the table"
+        );
         assert!(rules.contains("10.144.144.0/24"));
     }
 
@@ -667,7 +695,10 @@ mod tests {
             ..FakeNft::default()
         });
         assert_eq!(block.found().unwrap(), Leftover::Unreadable);
-        assert!(block.blocked().is_some(), "an unreadable table still counts as a block");
+        assert!(
+            block.blocked().is_some(),
+            "an unreadable table still counts as a block"
+        );
         assert_eq!(block.backend().deleted, 0);
     }
 }
