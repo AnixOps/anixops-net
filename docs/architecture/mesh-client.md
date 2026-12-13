@@ -438,7 +438,7 @@
   配置的 `node.relay` 变化后回到配置值。
 - 显示规则（`client-view` 的 `mesh_relay::narrow_region`）：窗口在 `view.mesh_region` 的参数里写 `platform: "desktop"`（手机写 `"mobile"`）时，
   `canSetRelay` 还要求桌面、`network.state` 为 `joined` 或 `partial`、`self.role` 存在且不是 `client`（接入端）。不写 `platform` 时只看能力。
-  Apple 在 `MeshRelay` 里写同一规则，`fixtures/cases.json` 的样例两端共用。因此 Apple 的网络以 `role: access` 加入时（见「默认监听」，macOS 本次未改）开关不出现。
+  Apple 在 `MeshRelay` 里写同一规则，`fixtures/cases.json` 的样例两端共用。因此 Mac 上新添加的网络（完整节点，见「默认监听」）显示开关；macOS 在本次之前保存的 `role: access` 网络与 iOS 的网络不显示。
 - 保存：选择存进已保存网络的 `node.relay`（`client-core` 的 `mesh::save_relay`，Apple 为 `MeshNetworkLibrary.setRelay`），与自定义路径存进 `routing` 的方式相同；
   没有该键的桌面完整节点按关闭（`default_listen`）。先问引擎，被拒绝则不保存；引擎接受而文件写不进去时，把旧值发回引擎并答 `relay_not_saved`，
   旧值也发不回时答 `relay_not_restored`。没有引擎运行时只改文件。不是本机保存的网络（用户自己的配置里的网络）答 `mesh.not_found`。
@@ -539,11 +539,13 @@ macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧�
 
 ## 默认监听
 
-桌面（Windows、Linux）是完整节点，必须监听才能被其他成员直连；不监听时所有流量只能经中转。手机（iOS、Android）是接入端，内核拒绝接入节点监听（`mesh access nodes do not listen`），永不加监听。
+桌面（Windows、Linux、macOS）是完整节点，必须监听才能被其他成员直连；不监听时所有流量只能经中转。手机（iOS、Android）是接入端，内核拒绝接入节点监听（`mesh access nodes do not listen`），永不加监听。
 
 - 添加网络的表单（Windows `MeshNetworkForm`、Linux `NetworkForm`）不再写 `node.role: "access"`，由内核按平台缺省（桌面为 `full`）；此前显式写 `access` 的配置带监听端口会被内核整份拒绝，所以 Linux 的监听端口字段也从未生效。
 - `client-core` 的 `mesh::default_listen`（经 `save_network`、`set_joined`、`with_listen_defaults` 调用）：平台不是 Android、iOS（`LISTENS_BY_DEFAULT`），配置没有 `node.listen` 键，且 `node.role` 缺省或为 `full` 时，写入 `[{transport: tcp, port: P}, {transport: udp, port: P}]`。P 从 11010 起递增，跳过其他已加入网络已占用的端口，并用 TCP、UDP 各试绑定一次，跳过已被本机其他程序占用的端口；选定后写回保存的网络文件，之后不再改变。显式的 `listen: []` 表示不监听，原样保留；同处对没有 `node.relay` 键的完整节点写入 `relay: false`（桌面默认不替他人中转，显式值保留）；`role: access` 且没有 `listen` 的旧配置（旧版表单写入，不是用户的选择）删除 `role`、补 `relay: false` 与默认监听并写回，重复执行不再改动；`access` 带 `listen` 键的配置与其他角色不动，手机平台不迁移。
 - 已保存的旧网络：没有 `listen` 键、也没有显式角色的，在下次加入（`set_joined`）或引擎启动时（`with_listen_defaults`）补上。此前由表单保存、显式写了 `role: access` 的网络不会被改写：显式角色无法与用户的选择区分，需要重新添加网络才会监听。
 - 端口之后又被其他程序占用：内核以 `port_in_use`（`network.failure`，`detail` 为端口）拒绝启动，页面显示现有的提示条。选择端口时的试绑定已经避开了当时已占用的端口；没有在失败后自动换端口重试，因为失败只在引擎的状态里异步给出，且无法与用户手写的端口区分。
 - Windows 防火墙：不在安装器里加规则。服务在组网运行期间经内核的 `mesh_host` 添加「只放行监听端口」的入站规则和「拦截组网网卡入站」的规则（见上文「Windows 防火墙」），一条整程序的静态放行规则会把代理监听与控制端口一并向局域网开放。
-- macOS：本次不改。Apple 的表单（`MeshNetworks.swift`）与 iOS 共用，写 `role: access`，组网在系统扩展里运行，扩展沙盒能否监听入站、macOS 应用防火墙的放行都未核实，列入后续。
+- macOS：Mac 是桌面完整节点，在「添加网络」中新添加的网络默认监听（1.4 T12a）。Apple 不使用 `client-core`（见 `apple-client-view.md` 1.2），规则在 `NetworkCoreBridge/MeshListen.swift` 里按 `default_listen` 写了一份，取值相同：`MeshNetworkDraft.network()` 在 Mac 上写 `node.role: "full"`（显式写出，不依赖内核对 Apple 构建的平台缺省）、`relay: false` 与 TCP、UDP 各一条同一端口；端口从 11010 起，跳过其他已保存网络（手机一次只加入一个，但已保存的网络可以再加入）已占用的端口，并用 TCP、UDP 各试绑定一次跳过本机已被占用的端口；没有可用端口时写完整节点但不写 `listen`。iOS 的网络仍写 `role: access`，不监听、不写 `relay`。
+  - 已保存的网络不迁移：此前保存、写了 `role: access` 的网络保持原样（接入端，不监听，不显示转发开关），删除后重新添加即成为完整节点。与桌面其他平台不同，Apple 没有保存和加入时补写配置的路径；不迁移是因为这一改动会让用户的 Mac 在局域网上开放新的监听端口，应由用户在重新添加网络时做出，而不是升级后静默发生。Apple 没有导入网络配置的路径（用户自己的配置里的 `"type": "mesh"` 出站不是保存的网络，不被改写）。
+  - 可行性：组网引擎在 macOS 系统扩展（`NetworkCoreMacTunnel`）里运行，其权限文件 `Entitlements/NetworkCoreMacTunnel.entitlements` 与应用的 `NetworkCoreMac.entitlements` 已有 `com.apple.security.network.server` 与 `network.client`，不需要新增；iOS 的 `NetworkCorePacketTunnel.entitlements` 没有也不加。监听端口与代理的出站在同一进程，扩展经应用组共享配置，不需要新的应用组。macOS 应用防火墙对系统扩展监听入站连接的处理（是否弹出放行提示、被阻止时的表现）只能在真机上确认，列入 `docs/manual-intervention.md`。
