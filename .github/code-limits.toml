@@ -112,30 +112,6 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 # Source files over the hard limit, recorded when the limit was introduced. Only shrink: above the baseline fails,
 # below it prints the number to record, and a file within the limit must be removed from this list.
 
-[[oversize]]
-path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
-baseline = 4151
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/ios/Sources/NetworkCoreAppHost/MeshViews.swift"
-baseline = 2255
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/ios/Sources/NetworkCoreMac/MacSubscriptionPages.swift"
-baseline = 1849
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
-baseline = 1818
-owner = "kalijerry"
-deadline = "1.4.0"
-
 # Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
 # [[todo_baseline]]
 # path = "..."
