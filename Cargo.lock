@@ -19,6 +19,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aead"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
+dependencies = [
+ "crypto-common 0.2.2",
+ "inout 0.2.5",
+]
+
+[[package]]
 name = "aes"
 version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -27,6 +37,20 @@ dependencies = [
  "cipher 0.5.2",
  "cpubits",
  "cpufeatures 0.3.0",
+]
+
+[[package]]
+name = "aes-gcm"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f2b8006a0c83f52b62ba44a97b58bf76fe2f70a329e588f67f89691d93d498f"
+dependencies = [
+ "aead 0.6.1",
+ "aes",
+ "cipher 0.5.2",
+ "ctr",
+ "ctutils",
+ "ghash",
 ]
 
 [[package]]
@@ -237,16 +261,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "base64"
-version = "0.21.7"
+name = "aws-lc-rs"
+version = "1.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
+checksum = "faac5829c2b74c28f830747e7818ccfb684261b5f48a1118b1e2a13d36dfab13"
+dependencies = [
+ "aws-lc-sys",
+ "untrusted 0.7.1",
+ "zeroize",
+]
+
+[[package]]
+name = "aws-lc-sys"
+version = "0.46.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1622d8446a2d4b2ce0c7eefc73dd43a99779028d5ee5c2dd8073a658ba8a2bc"
+dependencies = [
+ "cc",
+ "cmake",
+ "dunce",
+ "fs_extra",
+ "pkg-config",
+]
 
 [[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "base64ct"
@@ -301,7 +349,7 @@ version = "0.10.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
 dependencies = [
- "digest",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -327,17 +375,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-buffer"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
+dependencies = [
+ "hybrid-array 0.4.15",
+]
+
+[[package]]
 name = "boringtun"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "15dd6a8a89cbe8997f37ca0cf035e6ea4d64cd2ecea4aed83ffb9f99f7126939"
 dependencies = [
- "aead",
+ "aead 0.5.2",
  "base64 0.22.1",
  "blake2",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "hex",
- "hmac",
+ "hmac 0.12.1",
  "ip_network",
  "ip_network_table",
  "libc",
@@ -347,7 +404,7 @@ dependencies = [
  "rand_core 0.6.4",
  "ring",
  "tracing",
- "untrusted",
+ "untrusted 0.9.0",
  "x25519-dalek 2.0.1",
 ]
 
@@ -377,6 +434,12 @@ name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
+
+[[package]]
+name = "byte_string"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11aade7a05aa8c3a351cedc44c3fc45806430543382fcc4743a9b757a2a0b4ed"
 
 [[package]]
 name = "byteorder"
@@ -464,6 +527,18 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chacha20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+dependencies = [
+ "cfg-if",
+ "cipher 0.5.2",
+ "cpufeatures 0.3.0",
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "chacha20"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818"
@@ -474,27 +549,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "chacha20"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.3.0",
- "rand_core 0.10.1",
-]
-
-[[package]]
 name = "chacha20poly1305"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35"
 dependencies = [
- "aead",
+ "aead 0.5.2",
  "chacha20 0.9.1",
  "cipher 0.4.4",
- "poly1305",
+ "poly1305 0.8.0",
  "zeroize",
+]
+
+[[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead 0.6.1",
+ "chacha20 0.10.2",
+ "cipher 0.5.2",
+ "poly1305 0.9.1",
 ]
 
 [[package]]
@@ -514,6 +590,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
+ "block-buffer 0.12.1",
  "crypto-common 0.2.2",
  "inout 0.2.5",
 ]
@@ -651,6 +728,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
 name = "combine"
 version = "4.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -662,8 +754,8 @@ dependencies = [
 
 [[package]]
 name = "config-core"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "control-domain",
@@ -677,6 +769,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-oid"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
+
+[[package]]
 name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -684,8 +782,8 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "control-domain"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "serde",
  "serde_json",
@@ -751,7 +849,27 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
+ "getrandom 0.4.3",
  "hybrid-array 0.4.15",
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "ctr"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "baaca1c4b237092596f64d571e9db6ce4109c4ef9742e27590f1709594461f21"
+dependencies = [
+ "cipher 0.5.2",
+]
+
+[[package]]
+name = "ctutils"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12218662ccac37d9714f2191252553d67585b97df8c839cbe49e0bde278dc865"
+dependencies = [
+ "cmov",
 ]
 
 [[package]]
@@ -763,6 +881,7 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "curve25519-dalek-derive",
+ "digest 0.10.7",
  "fiat-crypto 0.2.9",
  "rustc_version",
  "subtle",
@@ -893,9 +1012,21 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
+ "block-buffer 0.10.4",
  "crypto-common 0.1.7",
  "subtle",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.1",
+ "const-oid",
+ "crypto-common 0.2.2",
+ "ctutils",
 ]
 
 [[package]]
@@ -910,10 +1041,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "dynosaur"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdb33e6854ea615b65faf9c40d4ea9c4de9e9fa5d6772ad6ce57950a6da3957d"
+dependencies = [
+ "dynosaur_derive",
+]
+
+[[package]]
+name = "dynosaur_derive"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ac0893f103ae7bf50181323d748d505f27b6255777c28b502030bdaf8749f4c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "either"
@@ -941,8 +1098,8 @@ dependencies = [
 
 [[package]]
 name = "engine-embedded"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
@@ -950,13 +1107,20 @@ dependencies = [
  "bytes",
  "config-core",
  "control-domain",
+ "engine-inbound",
  "engine-native",
  "engine-outbound",
+ "etherparse",
  "flate2",
  "futures",
  "h2",
  "http",
+ "inbound-iwan",
  "inbound-mixed",
+ "inbound-shadowsocks",
+ "inbound-trojan",
+ "inbound-vless",
+ "inbound-vmess",
  "libc",
  "mitm-policy",
  "netstack-smoltcp",
@@ -991,9 +1155,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-inbound"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "bytes",
+ "engine-outbound",
+ "futures-util",
+ "h2",
+ "http",
+ "ring",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "engine-native"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "bytes",
  "control-domain",
@@ -1012,8 +1192,8 @@ dependencies = [
 
 [[package]]
 name = "engine-outbound"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "ring",
  "serde",
@@ -1026,6 +1206,16 @@ name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
+
+[[package]]
+name = "errno"
+version = "0.3.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "etherparse"
@@ -1041,9 +1231,6 @@ name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
-dependencies = [
- "getrandom 0.4.3",
-]
 
 [[package]]
 name = "fiat-crypto"
@@ -1092,7 +1279,7 @@ dependencies = [
  "fastrand",
  "futures-core",
  "futures-sink",
- "spin",
+ "spin 0.9.9",
 ]
 
 [[package]]
@@ -1130,6 +1317,12 @@ checksum = "8878864ba14bb86e818a412bfd6f18f9eabd4ec0f008a28e8f7eb61db532fcf9"
 dependencies = [
  "futures-core",
 ]
+
+[[package]]
+name = "fs_extra"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
 
 [[package]]
 name = "futures"
@@ -1325,6 +1518,15 @@ dependencies = [
  "r-efi 6.0.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "ghash"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5"
+dependencies = [
+ "polyval",
 ]
 
 [[package]]
@@ -1627,12 +1829,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "242402749acf71e6f32f5857598b7002c4058a4e3c3b22b4c7d51cab9aea754e"
 
 [[package]]
+name = "hkdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
+dependencies = [
+ "hmac 0.13.0",
+]
+
+[[package]]
 name = "hmac"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
- "digest",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "hmac"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
+dependencies = [
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -1861,11 +2081,122 @@ dependencies = [
 ]
 
 [[package]]
+name = "inbound-iwan"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "engine-inbound",
+ "engine-outbound",
+ "futures",
+ "netstack-smoltcp",
+ "outbound-iwan",
+ "ring",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "inbound-mixed"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "engine-outbound",
+ "tokio",
+]
+
+[[package]]
+name = "inbound-shadowsocks"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "blake3",
+ "chacha20poly1305 0.10.1",
+ "engine-inbound",
+ "engine-outbound",
+ "inbound-transport",
+ "outbound-shadowsocks",
+ "rcgen",
+ "ring",
+ "serde",
+ "serde_json",
+ "shadowsocks",
+ "tokio",
+ "transport-tls",
+ "transport-ws",
+]
+
+[[package]]
+name = "inbound-transport"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "engine-inbound",
+ "engine-outbound",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+ "transport-grpc",
+ "transport-quic",
+ "transport-tls",
+ "transport-ws",
+ "transport-xhttp",
+]
+
+[[package]]
+name = "inbound-trojan"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "engine-inbound",
+ "engine-outbound",
+ "inbound-transport",
+ "outbound-trojan",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tokio",
+ "transport-tls",
+]
+
+[[package]]
+name = "inbound-vless"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "engine-inbound",
+ "engine-outbound",
+ "inbound-transport",
+ "outbound-vless",
+ "rcgen",
+ "ring",
+ "serde",
+ "serde_json",
+ "tls-mimic",
+ "tokio",
+ "transport-tls",
+ "x25519-dalek 3.0.0",
+]
+
+[[package]]
+name = "inbound-vmess"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
+dependencies = [
+ "aes",
+ "crc32fast",
+ "engine-inbound",
+ "engine-outbound",
+ "inbound-transport",
+ "outbound-vmess",
+ "ring",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
@@ -2210,6 +2541,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
+name = "lru_time_cache"
+version = "0.11.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9106e1d747ffd48e6be5bb2d97fa706ed25b144fbee4d5c02eae110cd8d6badd"
+
+[[package]]
 name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2222,7 +2559,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
 dependencies = [
  "cfg-if",
- "digest",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -2269,8 +2616,8 @@ dependencies = [
 
 [[package]]
 name = "mitm-anixops-sys"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "cc",
  "pcre2-sys",
@@ -2278,8 +2625,8 @@ dependencies = [
 
 [[package]]
 name = "mitm-policy"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2301,18 +2648,19 @@ dependencies = [
  "kem",
  "rand_core 0.6.4",
  "sha3",
+ "zeroize",
 ]
 
 [[package]]
 name = "netstack-smoltcp"
 version = "0.2.4"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "etherparse",
  "futures",
  "rand 0.8.8",
  "smoltcp",
- "spin",
+ "spin 0.9.9",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2345,8 +2693,8 @@ dependencies = [
 
 [[package]]
 name = "node-import"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2437,28 +2785,34 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "outbound-http"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
+ "inbound-mixed",
  "serde",
+ "serde_json",
  "tokio",
  "transport-tls",
 ]
 
 [[package]]
 name = "outbound-hysteria2"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "bytes",
  "engine-outbound",
  "h3",
  "h3-quinn",
  "http",
+ "quinn",
+ "rcgen",
  "ring",
+ "rustls",
  "serde",
+ "serde_json",
  "tokio",
  "transport-quic",
  "transport-tls",
@@ -2466,21 +2820,22 @@ dependencies = [
 
 [[package]]
 name = "outbound-iwan"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "aes",
  "engine-outbound",
- "md-5",
+ "md-5 0.10.6",
  "serde",
+ "serde_json",
  "smoltcp",
  "tokio",
 ]
 
 [[package]]
 name = "outbound-mesh"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
@@ -2498,36 +2853,39 @@ dependencies = [
 
 [[package]]
 name = "outbound-mieru"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "engine-outbound",
  "ring",
  "serde",
+ "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "outbound-shadowsocks"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "aes",
  "base64 0.22.1",
  "blake3",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "engine-outbound",
- "md-5",
+ "md-5 0.10.6",
  "ring",
  "serde",
+ "serde_json",
+ "shadowsocks",
  "tokio",
 ]
 
 [[package]]
 name = "outbound-snell"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2535,29 +2893,37 @@ dependencies = [
  "engine-outbound",
  "ring",
  "serde",
+ "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "outbound-socks"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "engine-outbound",
+ "inbound-mixed",
  "serde",
+ "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "outbound-trojan"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "engine-outbound",
+ "futures",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
  "transport-grpc",
  "transport-tls",
  "transport-ws",
@@ -2566,13 +2932,17 @@ dependencies = [
 
 [[package]]
 name = "outbound-tuic"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "bytes",
  "engine-outbound",
+ "quinn",
+ "rcgen",
  "ring",
+ "rustls",
  "serde",
+ "serde_json",
  "tokio",
  "transport-quic",
  "transport-tls",
@@ -2580,30 +2950,36 @@ dependencies = [
 
 [[package]]
 name = "outbound-vless"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "engine-outbound",
+ "futures",
+ "rcgen",
  "ring",
+ "rustls",
  "serde",
  "serde_json",
  "tls-mimic",
  "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
  "transport-grpc",
  "transport-tls",
  "transport-ws",
  "transport-xhttp",
+ "x25519-dalek 3.0.0",
 ]
 
 [[package]]
 name = "outbound-vmess"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "aes",
  "crc32fast",
  "engine-outbound",
- "md-5",
+ "md-5 0.10.6",
  "ring",
  "serde",
  "serde_json",
@@ -2618,8 +2994,8 @@ dependencies = [
 
 [[package]]
 name = "outbound-wireguard"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
@@ -2715,6 +3091,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "pin-project"
+version = "1.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924"
+dependencies = [
+ "pin-project-internal",
+]
+
+[[package]]
+name = "pin-project-internal"
+version = "1.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2728,8 +3124,8 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform-windows"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2749,7 +3145,28 @@ checksum = "8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf"
 dependencies = [
  "cpufeatures 0.2.17",
  "opaque-debug",
- "universal-hash",
+ "universal-hash 0.5.1",
+]
+
+[[package]]
+name = "poly1305"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
+dependencies = [
+ "cpufeatures 0.3.0",
+ "universal-hash 0.6.1",
+]
+
+[[package]]
+name = "polyval"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0fa31d631f2b2cb2a544d0aa321ce847a94764d701ca2becc411138b93d49cd"
+dependencies = [
+ "cpubits",
+ "cpufeatures 0.3.0",
+ "universal-hash 0.6.1",
 ]
 
 [[package]]
@@ -2879,7 +3296,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2905,17 +3322,6 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rand"
-version = "0.8.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
-dependencies = [
- "libc",
- "rand_chacha",
- "rand_core 0.6.4",
-]
-
-[[package]]
-name = "rand"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80"
@@ -2923,6 +3329,17 @@ dependencies = [
  "chacha20 0.10.2",
  "getrandom 0.4.3",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
+dependencies = [
+ "libc",
+ "rand_chacha",
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -2937,18 +3354,18 @@ dependencies = [
 
 [[package]]
 name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.17",
 ]
-
-[[package]]
-name = "rand_core"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rand_pcg"
@@ -3092,7 +3509,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -3200,7 +3617,7 @@ checksum = "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281"
 dependencies = [
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -3238,12 +3655,23 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "script-runtime"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "rquickjs",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "sealed"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b68e2ea526d9fb32f23ca8894fb5da9e743f34c2f41701f0501dc8a25c4b343"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.3",
 ]
 
 [[package]]
@@ -3257,6 +3685,16 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+
+[[package]]
+name = "sendfd"
+version = "0.4.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8fa82bbd0ce6c16273ec6c310d3973f8b8f8665ecfe0ca02a49b3ea61b2418c"
+dependencies = [
+ "libc",
+ "tokio",
+]
 
 [[package]]
 name = "serde"
@@ -3276,7 +3714,7 @@ checksum = "7bd22781911de0ca6debda95f073c8f18bec65d1a94f1fa9573f3102e514cea4"
 dependencies = [
  "ahash",
  "annotate-snippets",
- "base64 0.21.7",
+ "base64 0.22.1",
  "encoding_rs_io",
  "getrandom 0.3.4",
  "granit-parser",
@@ -3342,6 +3780,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.0",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3349,7 +3798,7 @@ checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
- "digest",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -3358,8 +3807,63 @@ version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
 dependencies = [
- "digest",
+ "digest 0.10.7",
  "keccak",
+]
+
+[[package]]
+name = "shadowsocks"
+version = "1.25.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2065b026dbe4f47048eca384adf07f693bf901050d80abd3adb7b2422709b2d"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "blake3",
+ "byte_string",
+ "bytes",
+ "cfg-if",
+ "dynosaur",
+ "futures",
+ "libc",
+ "log",
+ "lru_time_cache",
+ "percent-encoding",
+ "pin-project",
+ "rand 0.10.2",
+ "sealed",
+ "sendfd",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "shadowsocks-crypto",
+ "socket2",
+ "spin 0.12.3",
+ "thiserror 2.0.19",
+ "tokio",
+ "tokio-tfo",
+ "trait-variant",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "shadowsocks-crypto"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b404a62ebea5003f44b9a2748dee7555c5f9ae39896508e466a2a91ee6fa5df5"
+dependencies = [
+ "aes",
+ "aes-gcm",
+ "aws-lc-rs",
+ "blake3",
+ "bytes",
+ "cfg-if",
+ "chacha20poly1305 0.11.0",
+ "hkdf",
+ "md-5 0.11.0",
+ "rand 0.10.2",
+ "sha1",
 ]
 
 [[package]]
@@ -3373,6 +3877,16 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "signal-hook-registry"
+version = "1.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
+dependencies = [
+ "errno",
+ "libc",
+]
 
 [[package]]
 name = "simd-adler32"
@@ -3414,7 +3928,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spin"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0134f9043ed38b087ac4f7d4af44c79e2c9e5094421fe3164f435ce585953b10"
+dependencies = [
+ "lock_api",
 ]
 
 [[package]]
@@ -3616,8 +4139,8 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "tls-mimic"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "ml-kem",
  "rand_core 0.6.4",
@@ -3637,7 +4160,9 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
+ "parking_lot",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",
@@ -3662,6 +4187,35 @@ checksum = "1729aa945f29d91ba541258c8df89027d5792d85a8841fb65e8bf0f4ede4ef61"
 dependencies = [
  "rustls",
  "tokio",
+]
+
+[[package]]
+name = "tokio-tfo"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6ad2c3b3bb958ad992354a7ebc468fc0f7cdc9af4997bf4d3fd3cb28bad36dc"
+dependencies = [
+ "cfg-if",
+ "futures",
+ "libc",
+ "log",
+ "once_cell",
+ "pin-project",
+ "socket2",
+ "tokio",
+ "windows-sys 0.60.2",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
 ]
 
 [[package]]
@@ -3727,13 +4281,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml_datetime"
+version = "1.1.2+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b86d767906c6c42421dcba507eb9d203e779497710a47782a224bb871653053"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "toml_edit"
 version = "0.25.13+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6975367e4d2ef766d86af01ffad14b622fecc8d4357a998fbc4deb6e9bacaf9b"
 dependencies = [
  "indexmap",
- "toml_datetime 1.1.1+spec-1.1.0",
+ "toml_datetime 1.1.2+spec-1.1.0",
  "toml_parser",
  "winnow 1.0.4",
 ]
@@ -3838,9 +4401,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "trait-variant"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b19a4867a870f6edc4c283f2b455804b1879c0baf0e642f26b03ed8ee262d9d3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "transport-grpc"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -3851,8 +4425,8 @@ dependencies = [
 
 [[package]]
 name = "transport-quic"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "blake2",
  "engine-outbound",
@@ -3864,10 +4438,11 @@ dependencies = [
 
 [[package]]
 name = "transport-tls"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "engine-outbound",
+ "rcgen",
  "ring",
  "rustls",
  "serde_json",
@@ -3879,19 +4454,21 @@ dependencies = [
 
 [[package]]
 name = "transport-ws"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
+ "futures",
  "ring",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
 name = "transport-xhttp"
-version = "0.5.4-rc.1"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=83d2c070420ce9c14de5cab68db1dc120a2ad407#83d2c070420ce9c14de5cab68db1dc120a2ad407"
+version = "0.2.0"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=92b7f6f5471908c9cfdbdb1a02140dca4995c2fe#92b7f6f5471908c9cfdbdb1a02140dca4995c2fe"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -3901,6 +4478,7 @@ dependencies = [
  "http",
  "ring",
  "serde",
+ "serde_json",
  "tokio",
  "transport-quic",
  "transport-tls",
@@ -3911,6 +4489,22 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "tungstenite"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.10.2",
+ "sha1",
+ "thiserror 2.0.19",
+]
 
 [[package]]
 name = "typed-arena"
@@ -3951,6 +4545,22 @@ dependencies = [
  "crypto-common 0.1.7",
  "subtle",
 ]
+
+[[package]]
+name = "universal-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+dependencies = [
+ "crypto-common 0.2.2",
+ "ctutils",
+]
+
+[[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"
