@@ -19,6 +19,8 @@ pub mod mesh;
 #[cfg(target_os = "linux")]
 pub mod mesh_adapter_linux;
 pub mod mesh_block;
+#[cfg(windows)]
+pub mod mesh_block_windows;
 #[cfg(target_os = "linux")]
 pub mod mesh_device;
 pub mod mesh_dns;
