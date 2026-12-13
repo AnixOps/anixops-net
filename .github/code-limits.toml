@@ -119,56 +119,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "apps/linux-native/src/mesh_page.rs"
-baseline = 3731
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/window.rs"
-baseline = 2545
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2344
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/MeshViews.swift"
 baseline = 2255
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/extensions_page.rs"
-baseline = 2107
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/rules_page.rs"
-baseline = 2033
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh/tests.rs"
-baseline = 2032
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/requests_page.rs"
-baseline = 1881
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/settings_window.rs"
-baseline = 1848
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -183,7 +135,6 @@ path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
 baseline = 1818
 owner = "kalijerry"
 deadline = "1.4.0"
-
 
 # Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
 # [[todo_baseline]]
