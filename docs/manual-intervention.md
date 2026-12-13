@@ -635,6 +635,16 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 - [ ] Windows 旧版数据搬运的真机核对（原生预览版发布后、正式切换之前）：在一台用过旧 Tauri 版（1.0.4 及更早）的 Windows 机器上装原生预览版，
   核对订阅、选中的节点、分流模式、DNS、我的规则、插件和解密根证书都在，旧版程序仍能照常启动。CI 里的夹具是照着旧版的
   结构体写的，不是真机上取的文件，所以要这一步。
+- [ ] Windows 旧版遗留的机器级 WinHTTP 代理清理的真机核对（原生版带上清理之后）：在装着原生版的 Windows 机器上，管理员
+  PowerShell 里 `netsh winhttp set proxy 127.0.0.1:7890 "<local>"`（没有任何程序监听 7890），重启服务（`Restart-Service AnixOpsNetCore`）：
+  几秒内 `netsh winhttp show proxy` 为直连，服务日志有 “had no listener and was reset to direct”，窗口连上后弹“网络设置已恢复”通知（三种语言各看一遍）。
+  再核对不该动的情况，每次设好后重启服务、`netsh winhttp show proxy` 都不变：①代理指向别的机器（`10.0.0.2:8080`）；
+  ②指向本机且有程序在监听（例如 Clash 或 `python -m http.server 7890` 开着）；③原生版已连接、本机代理端口就是它设的值。
+  然后核对旧版记录：用旧 Tauri 版（1.0.4 或更早）连接后强杀进程，WinHTTP 若被它写成本机端口，原生版服务启动后应放回
+  `%ProgramData%\AnixOps\NetworkCore\owned-proxy.json`（或 `desktop-state.json` 的 `proxy_snapshot`）记录的原值，旧目录里的文件不变（比较修改时间和哈希）；
+  旧版仍在运行时不动。设置页“恢复网络设置”在没有别的要恢复时也能清掉遗留的 WinHTTP 代理。最后在遗留状态下从“应用和功能”卸载，
+  卸载后 `netsh winhttp show proxy` 不是死掉的本机地址。启动时探测在 Clash 等开机自启的软件还没起来时会把用户自己设的
+  `127.0.0.1:端口` 当成遗留清掉：在装有这类软件、WinHTTP 指向它的机器上重启一次，确认清掉前的行为符合预期。CI 只测决策函数、记录解析和探测。
 - [ ] Windows 原生版 MSI 的真机核对（预览版发布后）：CI 的 runner 是管理员账号，测不到普通用户。在 Windows 10 和 11 上
   用标准用户账号（非管理员）登录，由管理员装好 MSI 后：窗口启动不弹 UAC，标题栏显示“核心服务 <版本>”；连接后浏览器走
   代理，断开后系统代理恢复；另一个用户同时登录时各自的系统代理互不影响；升级和卸载时窗口被关闭，卸载后“服务”里没有
