@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+      # Long-term stable lines (release/1.3, ...): same validation as main, so a tag from the branch has the CI
+      # run the release gate requires (docs/release-strategy.md).
+      - "release/**"
   pull_request:
     # `ci:apple` must be on the pull request before a commit is pushed: a re-run reuses the original event
     # payload, so a label added later is not seen until the next push.
@@ -280,6 +283,7 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -693,7 +697,7 @@ jobs:
           shared-key: ios-runtime-${{ matrix.target }}
           save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
-      # The macOS legs also build anixops-mcp (build-macos-mcp.sh), so the Xcode jobs compile no Rust.
+      # The macOS legs also build anixops-mcp (build-macos-mcp.sh) for the Xcode jobs.
       - name: Build the embedded runtime library
         shell: bash
         run: bash .github/scripts/build-ios-runtime-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
@@ -726,9 +730,9 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # Nothing here compiles Rust any more: apple-ios-runtime builds the runtime libraries and anixops-mcp. Only
-      # `cargo metadata` (kernel-root.sh) still runs, and it fetches the kernel git checkout, so the cargo
-      # registry and git caches stay; the target dir is not cached (cache-targets: false).
+      # apple-ios-runtime builds the runtime libraries and anixops-mcp. This job compiles the standalone mesh
+      # connection object and runs `cargo metadata` (kernel-root.sh) to fetch the kernel checkout. Keep the cargo
+      # registry and git caches with cache-targets disabled.
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -2879,7 +2883,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, ci-summary]
-    if: ${{ always() && needs.ci-summary.result == 'success' && needs.changes.outputs.apple_post == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.ci-summary.result == 'success' && needs.changes.outputs.apple_post == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

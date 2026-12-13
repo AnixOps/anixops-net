@@ -1,12 +1,6 @@
-//! The banners of the mesh page (`docs/mesh-ui.md`, 提示): which notices stand, in which order, and the
-//! ids, keys and values each carries. Split out of `mesh.rs`; the page's other answers stay there.
+//! The banners of the page (`notices`), split out of `mesh.rs`.
 
-use serde_json::{json, Value};
-
-use super::{
-    all_members, has_unmanaged_address, host_group, latency, list, member_name, opt_text,
-    region_name, region_summaries, subnet_kind, text,
-};
+use super::*;
 
 /// The banners of the page, in the order of `mesh-ui.md` (提示): a join failure, fallen-back custom
 /// paths, cross-region detours, unreachable members, then the region ones: a refused change request
