@@ -16,8 +16,8 @@ use serde_json::{json, Map, Value};
 
 use crate::capture::compare_text;
 
-mod notice_list;
 pub mod monitor;
+mod notice_list;
 #[cfg(test)]
 mod tests;
 
