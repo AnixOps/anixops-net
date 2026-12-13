@@ -142,8 +142,11 @@ final class MacSidebarGeometryTests: XCTestCase {
     }
 
     private func sidebarFrame(_ sidebar: XCUIElement, in window: CGRect) -> CGRect? {
-        guard sidebar.exists else { return nil }
-        let frame = sidebar.frame
+        // One snapshot, not `exists` and then `frame`: the element can leave the accessibility tree between the
+        // two while the sidebar collapses, and reading `frame` then throws and aborts the test. A sidebar that
+        // cannot be snapshotted is not on screen, which is what a collapsed state expects.
+        guard let snapshot = try? sidebar.snapshot() else { return nil }
+        let frame = snapshot.frame
         return frame.width > 1 && frame.height > 1 && frame.intersects(window) ? frame : nil
     }
 

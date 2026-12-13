@@ -162,45 +162,45 @@ struct MacHomePage: View {
 
     // MARK: Summary
 
+    /// The same eleven cells in rows of four columns; when four do not fit the width (each cell needs the width of its
+    /// widest control) the cells reflow into two columns, then one, never into a sideways scroll. Labels are
+    /// `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
     private var summary: some View {
-        ScrollView(.horizontal) {
-            MacHomeSummaryLayout {
-                // Supply the viewport width without adding to the grid's height.
-                Color.clear
-                    .containerRelativeFrame(.horizontal)
-                    .frame(height: 0)
-                    .accessibilityHidden(true)
-                summaryGrid
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityLabel("概览")
-    }
-
-    /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
-    /// like; a last row holds the peak rate, the direct delay and the takeover mode. Labels are `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
-    private var summaryGrid: some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 12) {
-            GridRow {
-                column("状态", index: 0, id: "overview.state") { statusValue }
-                column("节点", index: 1) { nodeValue }
-                column("模式", index: 2, combined: !modeIsPicker, id: "overview.routing_mode") { modeValue }
-                column("吞吐", index: 3, combined: false) { throughputValue }
-            }
-            GridRow {
-                column("网络", index: 0) { Text(DashboardModel.name(of: dashboard.network.interface)) }
-                column("DNS", index: 1) { dnsValue }
-                column("出口 IP", index: 2, id: "overview.egress_ip") { exitValue }
-                column("连接", index: 3) { connectionsValue }
-            }
-            GridRow {
-                column("峰值速率", index: 0, id: "overview.traffic_peak") { peakValue }
-                column("直连延迟", index: 1, id: "overview.direct_probe") { directValue }
-                column("接管方式", index: 2, combined: false) { TakeoverMenu(tunnel: tunnel) }
-            }
+        ViewThatFits(in: .horizontal) {
+            summaryFlow(columns: 4)
+            summaryFlow(columns: 2)
+            summaryFlow(columns: 1)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
+    }
+
+    private func summaryFlow(columns: Int) -> some View {
+        MacHomeSummaryLayout(columns: columns) {
+            ForEach(0..<11, id: \.self) { cell in
+                summaryCell(cell, columns: columns)
+            }
+        }
+    }
+
+    /// What is connected, then what the network and the exit look like; the last cells hold the peak rate, the
+    /// direct delay and the takeover mode.
+    private func summaryCell(_ cell: Int, columns: Int) -> AnyView {
+        let index = cell % columns
+        switch cell {
+        case 0: return AnyView(column("状态", index: index, id: "overview.state") { statusValue })
+        case 1: return AnyView(column("节点", index: index) { nodeValue })
+        case 2:
+            return AnyView(column("模式", index: index, combined: !modeIsPicker, id: "overview.routing_mode") { modeValue })
+        case 3: return AnyView(column("吞吐", index: index, combined: false) { throughputValue })
+        case 4: return AnyView(column("网络", index: index) { Text(DashboardModel.name(of: dashboard.network.interface)) })
+        case 5: return AnyView(column("DNS", index: index) { dnsValue })
+        case 6: return AnyView(column("出口 IP", index: index, id: "overview.egress_ip") { exitValue })
+        case 7: return AnyView(column("连接", index: index) { connectionsValue })
+        case 8: return AnyView(column("峰值速率", index: index, id: "overview.traffic_peak") { peakValue })
+        case 9: return AnyView(column("直连延迟", index: index, id: "overview.direct_probe") { directValue })
+        default: return AnyView(column("接管方式", index: index, combined: false) { TakeoverMenu(tunnel: tunnel) })
+        }
     }
 
     private func column<Value: View>(
@@ -799,23 +799,43 @@ struct MacHomePage: View {
     }
 }
 
-/// Propose the visible width to the grid and let its fixed-size controls extend the scrollable content if needed.
+/// The summary cells in `columns` equal columns. Its ideal width is what the widest cell needs at its narrowest
+/// (text truncates, a fixed-size control does not) times the columns, so `ViewThatFits` takes the most columns that fit.
 private struct MacHomeSummaryLayout: Layout {
+    var columns: Int
+    private let rowSpacing: CGFloat = 12
+
+    private func narrowest(_ subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0
+    }
+
+    private func rowHeights(_ subviews: Subviews, columnWidth: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+                .max() ?? 0
+        }
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = viewportWidth(in: subviews)
-        let grid = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
-        return CGSize(width: max(width, grid.width), height: grid.height)
+        let width = proposal.width ?? narrowest(subviews) * CGFloat(columns)
+        let heights = rowHeights(subviews, columnWidth: width / CGFloat(columns))
+        return CGSize(width: width, height: heights.reduce(0, +) + rowSpacing * CGFloat(max(heights.count - 1, 0)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let width = viewportWidth(in: subviews)
-        let gridProposal = ProposedViewSize(width: width, height: proposal.height)
-        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: .unspecified)
-        subviews[1].place(at: bounds.origin, anchor: .topLeading, proposal: gridProposal)
-    }
-
-    private func viewportWidth(in subviews: Subviews) -> CGFloat {
-        subviews[0].sizeThatFits(.unspecified).width
+        let columnWidth = bounds.width / CGFloat(columns)
+        var y = bounds.minY
+        for (row, height) in rowHeights(subviews, columnWidth: columnWidth).enumerated() {
+            for column in 0..<columns where row * columns + column < subviews.count {
+                subviews[row * columns + column].place(
+                    at: CGPoint(x: bounds.minX + columnWidth * CGFloat(column), y: y),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(width: columnWidth, height: height)
+                )
+            }
+            y += height + rowSpacing
+        }
     }
 }
 

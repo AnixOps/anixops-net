@@ -95,24 +95,32 @@ struct MacRootView: View {
     }
 
     private var detail: some View {
-        // Accept the column width even when a page's minimum content width exceeds it.
-        // Leading alignment keeps wide content from extending back into the sidebar.
-        page
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("内容")
-            .accessibilityIdentifier("detail-page-\(detailPageName)")
-            .navigationTitle(windowTitle)
-            // Overview shows its notice in the page. The other pages show it at the top of this same column.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if currentSection != .home, let message = tunnel.message {
-                    MacNotice(text: message) {
-                        tunnel.clearMessage()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
+        // The stack hosts each page's toolbar and the pushed pages that capture lists and tables open (the saved
+        // sessions, `activity.sessions`); without it those entries disappear, and the extension tables lose the
+        // title bar inset they scroll under (the screenshot never came to rest at the top).
+        // The width is taken outside the stack: accept the column width even when a page's minimum content width
+        // exceeds it, and align leading so wide content cannot extend back into the sidebar.
+        NavigationStack {
+            page
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // A labelled container, so the accessibility audit finds no anonymous group.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("内容")
+                .accessibilityIdentifier("detail-page-\(detailPageName)")
+                .navigationTitle(windowTitle)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The overview shows notices in its own place; every other page, and all of debug mode, which has no
+        // overview, shows them above the page, so a failure is told where it happened.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if currentSection != .home, let message = tunnel.message {
+                MacNotice(text: message) {
+                    tunnel.clearMessage()
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
             }
+        }
     }
 
     private var detailPageName: String {
