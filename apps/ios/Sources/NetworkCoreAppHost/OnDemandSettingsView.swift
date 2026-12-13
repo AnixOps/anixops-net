@@ -96,13 +96,10 @@ struct OnDemandSections: View {
 
 /// Removes this app's VPN configurations from the operating system.
 struct VPNConfigurationSection: View {
-    private enum RemovalPhase {
-        case idle, removing, removed, failed
-    }
-
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
-    @State private var phase = RemovalPhase.idle
+    /// What the removal has reached; the controller owns it, so a rebuilt page shows the same row.
+    private var phase: VPNRemovalPhase { tunnel.vpnRemoval }
     /// The busy indicator follows `phase` with a delay (docs/ui-ux.md, M15): not before 300 ms, then at least 400 ms.
     @State private var showsBusy = false
     @State private var busyShownAt: ContinuousClock.Instant?
@@ -112,7 +109,7 @@ struct VPNConfigurationSection: View {
         Section {
             GeoLabeledContent("VPN 配置") {
                 // The busy row also holds for the 400 ms minimum after the removal ended.
-                switch phase == .removing || showsBusy ? RemovalPhase.removing : phase {
+                switch phase == .removing || showsBusy ? VPNRemovalPhase.removing : phase {
                 case .idle, .failed:
                     actions
                 case .removing:
@@ -163,11 +160,6 @@ struct VPNConfigurationSection: View {
         .task(id: phase == .removing) {
             await updateBusy(removing: phase == .removing)
         }
-        .onChange(of: tunnel.profileState) { _, next in
-            if next != .missing, phase == .removed {
-                phase = .idle
-            }
-        }
     }
 
     private var removalActionTitle: LocalizedStringKey {
@@ -207,22 +199,15 @@ struct VPNConfigurationSection: View {
         guard showsBusy, let shownAt = busyShownAt else { return }
         let remaining = Duration.milliseconds(400) - (ContinuousClock.now - shownAt)
         if remaining > .zero {
-            do { try await Task.sleep(for: remaining) } catch { return }
+            // A cancelled wait only ends the minimum early: the indicator must not stay once the removal is over.
+            try? await Task.sleep(for: remaining)
         }
         showsBusy = false
         busyShownAt = nil
     }
 
     private func removeConfiguration() {
-        guard phase != .removing else { return }
-        phase = .removing
-        Task {
-            if await tunnel.removeVPNConfiguration() {
-                phase = tunnel.profileState == .missing ? .removed : .idle
-            } else {
-                phase = .failed
-            }
-        }
+        tunnel.startVPNConfigurationRemoval()
     }
 }
 
