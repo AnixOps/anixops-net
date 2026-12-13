@@ -25,7 +25,8 @@ use super::mesh_dns::Plan;
 use super::mesh_only::ErrorBackoff;
 
 /// How long the same plan is left alone before it is applied again while a route is left out for overlapping the
-/// machine's own: the route that stood in the way may be gone.
+/// machine's own: the route that stood in the way may be gone. The routes on the device are looked at against the
+/// machine's own on the same period, for a route the machine gained after ours (a VPN that came up later).
 pub const RECHECK: Duration = Duration::from_secs(30);
 
 /// What the adapter is asked to carry, and what the mesh may claim (what a failure blocks).
@@ -76,6 +77,38 @@ pub fn desired_of(routes: &[String], dns: Option<&Plan>) -> Desired {
     }
 }
 
+/// What the page names as overlapping: the routes left out, and the ones on the device that the machine's own shadow.
+fn overlap_report(report: &HostReport) -> Vec<String> {
+    let mut all = report.overlapping.clone();
+    for route in &report.shadowed {
+        if !all.contains(route) {
+            all.push(route.clone());
+        }
+    }
+    all
+}
+
+/// The scope of the networks saved now (joined ones, by the range of each one's `node.address`): what a leftover block
+/// that cannot be read stands for. Ranges that do not read are left out; empty when no network is joined.
+pub fn saved_scope(networks: &[super::mesh::SavedNetwork]) -> MeshScope {
+    let mut scope = MeshScope::default();
+    for network in networks.iter().filter(|network| network.joined) {
+        let range = network
+            .config
+            .get("node")
+            .and_then(|node| node.get("address"))
+            .and_then(serde_json::Value::as_str)
+            .and_then(IpNet::parse)
+            .and_then(|net| IpNet::new(net.network(), net.prefix()));
+        if let Some(range) = range {
+            if !scope.ranges.contains(&range) {
+                scope.ranges.push(range);
+            }
+        }
+    }
+    scope
+}
+
 /// What the block of an earlier run states, as the plan the first start applies before the block may go: its ranges as
 /// routes (the engine's own routes follow), so that nothing to the mesh is let out before the device carries them.
 fn initial_of(scope: &MeshScope) -> Desired {
@@ -100,6 +133,10 @@ fn initial_of(scope: &MeshScope) -> Desired {
 pub struct HostReport {
     /// The routes left out because the machine's own routes overlap them.
     pub overlapping: Vec<String>,
+    /// The routes on the device that a route the machine gained later equals or lies inside.
+    pub shadowed: Vec<String>,
+    /// Names were asked for, but the machine has no per-link DNS: a notice, not a fault.
+    pub split_dns_unavailable: bool,
     /// The system's words for the last fault, for the log only.
     pub detail: Option<String>,
 }
@@ -109,6 +146,8 @@ pub struct HostReport {
 pub trait DriveHost: AdapterHost {
     fn set_search(&self, search: Option<String>);
     fn report(&self) -> HostReport;
+    /// Looks at the routes on the device against the machine's own again (what [`HostReport::shadowed`] reports).
+    fn check_shadowed(&self);
     /// Blocks `scope` (united with what is blocked) and lifts it again, outside the controller: for a change of the
     /// adapter that failed and was taken back, which the controller keeps `Ready` and so does not block.
     fn block(&self, scope: &MeshScope) -> Result<(), FaultCode>;
@@ -126,7 +165,10 @@ pub struct Snapshot {
     pub failed: bool,
     /// The mode the controller is in, `None` before anything was started.
     pub mode: Option<Mode>,
+    /// The routes the machine's own routes overlap (left out) or shadow (put on, the machine's wins).
     pub overlapping: Vec<String>,
+    /// Names could not be split off the machine's DNS because it has no per-link resolver: shown as a notice.
+    pub split_dns_unavailable: bool,
 }
 
 pub type SharedSnapshot = Arc<Mutex<Snapshot>>;
@@ -146,6 +188,8 @@ pub struct Drive<H: DriveHost> {
     engine: u64,
     applied: Option<Desired>,
     applied_at: Option<Instant>,
+    /// When the routes on the device were last looked at against the machine's own.
+    checked_at: Option<Instant>,
     /// Every scope seen so far, so that a start after a failure applies at least what is blocked.
     known: MeshScope,
     backoff: ErrorBackoff,
@@ -169,6 +213,7 @@ impl<H: DriveHost> Drive<H> {
             engine: 0,
             applied: None,
             applied_at: None,
+            checked_at: None,
             known,
             backoff: ErrorBackoff::default(),
             last_fault: None,
@@ -199,8 +244,24 @@ impl<H: DriveHost> Drive<H> {
             blocked: self.controller.blocked() || self.extra_block,
             failed: self.failed(),
             mode: Some(self.controller.mode()),
-            overlapping: report.overlapping,
+            overlapping: overlap_report(&report),
+            split_dns_unavailable: report.split_dns_unavailable,
         };
+    }
+
+    /// Looks at the routes on the device against the machine's own once [`RECHECK`] has passed since the last look, with
+    /// nothing changed on the adapter, and publishes what it found.
+    fn recheck_shadowed(&mut self, now: Instant) {
+        if self.failed() || self.applied.is_none() {
+            return;
+        }
+        let since = self.checked_at.or(self.applied_at);
+        if since.is_some_and(|at| now.duration_since(at) < RECHECK) {
+            return;
+        }
+        self.checked_at = Some(now);
+        self.controller.host().check_shadowed();
+        self.publish();
     }
 
     /// Opens the adapter for `engine` in `mode`: device, firewall, routes, names, in that order. While a block stands
@@ -271,6 +332,7 @@ impl<H: DriveHost> Drive<H> {
                 .applied_at
                 .is_none_or(|at| now.duration_since(at) >= RECHECK);
         if !recheck && self.applied.as_ref() == Some(desired) {
+            self.recheck_shadowed(now);
             return Ok(false);
         }
         self.known = union(&self.known, &desired.scope);
@@ -280,6 +342,7 @@ impl<H: DriveHost> Drive<H> {
             Ok(()) => {
                 self.applied = Some(desired.clone());
                 self.applied_at = Some(now);
+                self.checked_at = Some(now);
                 self.backoff.recovered();
                 self.last_fault = None;
                 self.lift_extra_block();
@@ -384,9 +447,10 @@ impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
         self.lock().take_device()
     }
 
-    /// The scope of a block an earlier run left (`None` when there is none).
-    pub fn existing_scope(&self) -> Result<Option<MeshScope>, FaultCode> {
-        self.lock().existing_scope()
+    /// The scope of a block an earlier run left (`None` when there is none); `saved` stands for a table that cannot be
+    /// read ([`LinuxAdapterHost::existing_scope`]).
+    pub fn existing_scope(&self, saved: &MeshScope) -> Result<Option<MeshScope>, FaultCode> {
+        self.lock().existing_scope(saved)
     }
 }
 
@@ -399,8 +463,14 @@ impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
         let host = self.lock();
         HostReport {
             overlapping: host.overlapping_routes().to_vec(),
+            shadowed: host.shadowed_routes().to_vec(),
+            split_dns_unavailable: host.split_dns_unavailable(),
             detail: host.last_detail().map(str::to_string),
         }
+    }
+
+    fn check_shadowed(&self) {
+        self.lock().check_shadowed();
     }
 
     fn block(&self, scope: &MeshScope) -> Result<(), FaultCode> {
@@ -457,9 +527,9 @@ pub struct Adapter {
 impl Adapter {
     /// The adapter of this machine, with the block an earlier run left (read here) adopted. A block that cannot be
     /// looked for is logged by the caller from the error and left alone.
-    pub fn system() -> (Self, Result<Option<MeshScope>, FaultCode>) {
+    pub fn system(saved: &MeshScope) -> (Self, Result<Option<MeshScope>, FaultCode>) {
         let host = SharedHost::new(LinuxAdapterHost::system());
-        let existing = host.existing_scope();
+        let existing = host.existing_scope(saved);
         let snapshot = SharedSnapshot::default();
         let drive = Drive::new(
             host.clone(),
@@ -519,6 +589,12 @@ mod tests {
         fail_after: Arc<Mutex<Option<(&'static str, usize)>>>,
         search: Arc<Mutex<Option<String>>>,
         overlapping: Arc<Mutex<Vec<String>>>,
+        /// What the host finds the machine's routes shadow when asked.
+        shadowed: Arc<Mutex<Vec<String>>>,
+        /// What the host reports as found by the last look.
+        found: Arc<Mutex<Vec<String>>>,
+        /// The scopes the drive blocked itself.
+        blocked: Arc<Mutex<Vec<MeshScope>>>,
     }
 
     impl Fake {
@@ -589,10 +665,17 @@ mod tests {
         fn report(&self) -> HostReport {
             HostReport {
                 overlapping: self.overlapping.lock().unwrap().clone(),
+                shadowed: self.found.lock().unwrap().clone(),
+                split_dns_unavailable: false,
                 detail: None,
             }
         }
-        fn block(&self, _: &MeshScope) -> Result<(), FaultCode> {
+        fn check_shadowed(&self) {
+            self.note("check");
+            *self.found.lock().unwrap() = self.shadowed.lock().unwrap().clone();
+        }
+        fn block(&self, scope: &MeshScope) -> Result<(), FaultCode> {
+            self.blocked.lock().unwrap().push(scope.clone());
             self.step("extra.block", FaultCode::BlockFailed)
         }
         fn unblock(&self) -> Result<(), FaultCode> {
@@ -745,6 +828,15 @@ mod tests {
         assert!(seen.blocked, "the ranges that are not carried are blocked");
         assert_eq!(seen.fault, Some(FaultCode::RouteFailed));
         assert!(fake.calls().contains(&"extra.block".to_string()));
+        // The controller's own rollback is to the empty plan, which routes none of the candidate's ranges: the drive's
+        // block names them (the client-side guard of docs/compat-register.md).
+        let blocked = fake.blocked.lock().unwrap().clone();
+        assert!(
+            blocked
+                .iter()
+                .any(|scope| scope.ranges.contains(&IpNet::parse("192.0.2.0/24").unwrap())),
+            "{blocked:?}"
+        );
         // The next try works: the block goes and so does the fault.
         assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(120)), Ok(true));
         assert!(fake.calls().contains(&"extra.unblock".to_string()));
@@ -765,6 +857,52 @@ mod tests {
         assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(2)), Ok(false));
         assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
         assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(true));
+    }
+
+    #[test]
+    fn a_route_the_machine_gains_later_is_looked_for_after_the_wait_and_reported_as_an_overlap() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        drive.start(1, Mode::MeshOnly).unwrap();
+        let now = Instant::now();
+        let wanted = desired(&["192.0.2.0/24"], "mesh.example");
+        drive.apply(1, &wanted, now).unwrap();
+        // A VPN comes up and routes inside our range; the wait is not over, so nothing is looked at yet.
+        *fake.shadowed.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
+        assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(2)), Ok(false));
+        assert!(!fake.calls().contains(&"check".to_string()));
+        assert!(read(&snapshot).overlapping.is_empty());
+        // The wait is over: the same plan is not applied again, the routes are only looked at, and it is reported.
+        let applied = fake.calls().iter().filter(|call| *call == "routes").count();
+        assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(false));
+        assert!(fake.calls().contains(&"check".to_string()));
+        assert_eq!(fake.calls().iter().filter(|call| *call == "routes").count(), applied);
+        assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
+        // Not looked at again before the next wait is over; when the machine's route goes, so does the report.
+        fake.shadowed.lock().unwrap().clear();
+        let looks = fake.calls().iter().filter(|call| *call == "check").count();
+        drive.apply(1, &wanted, now + RECHECK + Duration::from_secs(2)).unwrap();
+        assert_eq!(fake.calls().iter().filter(|call| *call == "check").count(), looks);
+        drive.apply(1, &wanted, now + RECHECK * 2).unwrap();
+        assert!(read(&snapshot).overlapping.is_empty());
+    }
+
+    #[test]
+    fn the_saved_scope_is_the_range_of_each_joined_networks_address() {
+        let saved = |name: &str, joined: bool, address: serde_json::Value| super::super::mesh::SavedNetwork {
+            name: name.to_string(),
+            joined,
+            config: serde_json::json!({ "node": { "address": address } }),
+        };
+        let scope = saved_scope(&[
+            saved("a", true, serde_json::json!("192.0.2.5/24")),
+            saved("b", true, serde_json::json!("192.0.2.77/24")),
+            saved("off", false, serde_json::json!("198.51.100.1/24")),
+            saved("odd", true, serde_json::json!("nonsense")),
+            saved("none", true, serde_json::Value::Null),
+        ]);
+        assert_eq!(scope.ranges, [IpNet::parse("192.0.2.0/24").unwrap()]);
+        assert_eq!(saved_scope(&[]), MeshScope::default());
     }
 
     #[test]

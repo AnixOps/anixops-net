@@ -193,6 +193,10 @@ impl MeshOnly {
         if seen.fault == Some(engine_embedded::mesh_coexist::FaultCode::FirewallFailed) {
             issues.push(serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }));
         }
+        // The machine has no per-link resolver: the mesh's names cannot be split off its DNS. Not a fault, the mesh runs.
+        if seen.split_dns_unavailable {
+            issues.push(serde_json::json!({ "code": "split_dns_unavailable", "detail": null }));
+        }
         if !seen.overlapping.is_empty() {
             issues.push(
                 serde_json::json!({ "code": "route_overlap", "detail": seen.overlapping.join(", ") }),

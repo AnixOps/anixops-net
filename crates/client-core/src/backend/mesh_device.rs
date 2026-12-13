@@ -443,6 +443,14 @@ fn make_calls(
     Ok(())
 }
 
+/// Whether this machine has a resolver that takes per-link DNS (`resolvectl`, with systemd-resolved's runtime directory
+/// there). Without one the internal names cannot be split off the machine's DNS: that is how the machine is, not a
+/// fault, and the caller reports it as a notice. A resolver that is there but refuses a write is another matter
+/// ([`apply_dns`] fails).
+pub fn dns_available() -> bool {
+    program("resolvectl").is_ok() && std::path::Path::new("/run/systemd/resolve").is_dir()
+}
+
 /// Puts `plan` on the device's link in systemd-resolved, or removes what is there (`None`). `index` is the device the
 /// write is meant for: names are reused, and a write that finds another device under the name is refused (or taken
 /// back). An error says why the names cannot resolve (no `resolvectl`, systemd-resolved not running): the caller
