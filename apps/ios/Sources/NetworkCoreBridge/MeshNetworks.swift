@@ -188,7 +188,10 @@ public struct MeshNetworkDraft: Equatable {
     /// The first thing wrong with the form, or nil when it can be saved.
     public var problem: Problem? {
         let name = name.trimmingCharacters(in: .whitespaces)
-        if name.isEmpty || name.count > 64 || name.contains(where: { $0.isNewline || $0 == "/" }) {
+        // An embedded NUL would truncate the name at the C interface.
+        if name.isEmpty || name.count > 64 || name.utf8.contains(0)
+            || name.contains(where: { $0.isNewline || $0 == "/" })
+        {
             return .name
         }
         if secret.isEmpty {
@@ -315,6 +318,7 @@ public struct MeshNetworkDraft: Equatable {
 /// The saved mesh networks: the list in the app's settings, each secret in the shared Keychain.
 public enum MeshNetworkLibrary {
     static let defaultsKey = "networkcore.mesh-networks"
+    public static let joinedNetworksDidClear = Notification.Name("MeshNetworkLibrary.joinedNetworksDidClear")
 
     /// The Keychain account of a network's secret.
     public static func secretAccount(_ name: String) -> String {
@@ -430,6 +434,18 @@ public enum MeshNetworkLibrary {
             return updated
         }
         store(networks, defaults)
+    }
+
+    /// Clears the intent to join while keeping every saved network and its credentials.
+    public static func clearJoinedNetworks(_ defaults: UserDefaults = .standard) {
+        var networks = load(defaults)
+        if networks.contains(where: \.joined) {
+            for index in networks.indices {
+                networks[index].joined = false
+            }
+            store(networks, defaults)
+        }
+        NotificationCenter.default.post(name: joinedNetworksDidClear, object: defaults)
     }
 
     public static func secret(_ name: String) -> String? {

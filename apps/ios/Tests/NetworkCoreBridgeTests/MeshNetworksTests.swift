@@ -59,6 +59,16 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(draft(name: "", security: nil).problem, .name)
     }
 
+    func testDraftRejectsEmbeddedNULInOtherwiseValidNetworkName() {
+        let valid = draft(name: "办公室-office")
+        XCTAssertNil(valid.problem)
+        XCTAssertEqual(valid.network()?.name, "办公室-office")
+
+        let invalid = draft(name: "办公室\u{0}-office")
+        XCTAssertEqual(invalid.problem, .name)
+        XCTAssertNil(invalid.network())
+    }
+
     func testASavedNetworkWithoutAnAddressIsMissingOne() {
         func network(_ config: String) -> MeshNetwork {
             MeshNetwork(name: "office", config: config, joined: true)
@@ -356,6 +366,35 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(MeshNetworkLibrary.load(defaults).filter(\.joined).map(\.name), ["b"])
         MeshNetworkLibrary.setJoined("b", false, defaults)
         XCTAssertEqual(MeshNetworkLibrary.load(defaults).filter(\.joined).map(\.name), [])
+    }
+
+    func testClearingJoinedNetworksRetainsSettingsAndAllowsRejoining() throws {
+        let suite = "MeshNetworksClearJoined"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let office = MeshNetwork(name: "office", config: #"{"routing":{"policy":"hops"}}"#, joined: true)
+        let studio = MeshNetwork(name: "studio", config: #"{"routing":{"policy":"latency"}}"#, joined: true)
+        let home = MeshNetwork(name: "home", config: "{}", joined: false)
+        MeshNetworkLibrary.store([office, studio, home], defaults)
+
+        MeshNetworkLibrary.clearJoinedNetworks(defaults)
+        let saved = MeshNetworkLibrary.load(try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertEqual(saved, [
+            MeshNetwork(name: office.name, config: office.config, joined: false),
+            MeshNetwork(name: studio.name, config: studio.config, joined: false),
+            home,
+        ])
+        XCTAssertNil(MeshNetworkLibrary.gatedProfileValue(saved, enabled: true))
+        XCTAssertEqual(
+            MeshNetworkLibrary.savedNames(fromProfileValue: MeshNetworkLibrary.savedNamesValue(saved)),
+            Set(["office", "studio", "home"])
+        )
+
+        MeshNetworkLibrary.setJoined(studio.name, true, defaults)
+        let profile = MeshNetworkLibrary.gatedProfileValue(MeshNetworkLibrary.load(defaults), enabled: true)
+        XCTAssertEqual(MeshNetworkLibrary.fromProfileValue(profile), [studio])
     }
 
     func testRoutingEditsAreWrittenIntoTheSavedConfigurationAndReachTheEngine() throws {

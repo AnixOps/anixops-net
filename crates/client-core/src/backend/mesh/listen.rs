@@ -38,7 +38,7 @@ pub(super) fn port_is_free(port: u16) -> bool {
 }
 
 /// The ports the other joined networks than `name` listen on.
-fn taken_ports(networks: &[SavedNetwork], name: &str) -> Vec<u16> {
+pub(super) fn taken_ports(networks: &[SavedNetwork], name: &str) -> Vec<u16> {
     mesh_only::joined_listen_ports(networks)
         .into_iter()
         .filter(|(network, _)| network != name)
@@ -114,4 +114,3 @@ pub(super) fn with_default_listen(config: Value, networks: &[SavedNetwork], name
         port_is_free,
     )
 }
-

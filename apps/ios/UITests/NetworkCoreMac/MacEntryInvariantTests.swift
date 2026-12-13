@@ -66,6 +66,45 @@ final class MacEntryInvariantTests: XCTestCase {
         saved.terminate()
     }
 
+    /// The demo simulates removal without writing VPN preferences.
+    func testRemovingVPNConfigurationRequiresConfirmation() throws {
+        let app = try launch(mode: "proxy", page: "home", extra: ["-AnixOpsSettingsTab", "connection"])
+        defer { app.terminate() }
+        let menu = app.descendants(matching: .any).matching(identifier: "settings.vpn_configuration_actions").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "No VPN configuration actions in Connection settings")
+
+        func openConfirmation() {
+            menu.click()
+            let remove = app.menuItems.matching(NSPredicate(
+                format: "identifier == %@ OR label == %@", "settings.remove_vpn_configuration", "移除 VPN 配置"
+            )).firstMatch
+            XCTAssertTrue(remove.waitForExistence(timeout: 5), "No VPN removal action")
+            remove.click()
+        }
+
+        func alertButton(_ identifier: String, label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", identifier, label)).firstMatch
+        }
+
+        openConfirmation()
+        let cancel = alertButton("settings.remove_vpn_configuration.cancel", label: "取消")
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Removal must ask for confirmation")
+        cancel.click()
+        let menuReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == YES"), object: menu)
+        XCTAssertEqual(XCTWaiter.wait(for: [menuReady], timeout: 5), .completed, "Cancelling must keep the configuration")
+
+        openConfirmation()
+        let confirm = alertButton("settings.remove_vpn_configuration.confirm", label: "移除")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "No destructive confirmation button")
+        confirm.click()
+        let removed = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label CONTAINS %@ OR value == %@",
+            "settings.remove_vpn_configuration.removed", "已从系统移除", "已从系统移除"
+        )).firstMatch
+        XCTAssertTrue(removed.waitForExistence(timeout: 5), "The demo should show the configuration was removed")
+        XCTAssertFalse(menu.exists)
+    }
+
     /// The sidebar lists the objects: every subscription and 策略组 under 代理, 我的规则, 规则集, DNS and 规则工具 under 规则.
     func testSidebarListsTheObjects() throws {
         let proxies = try launch(mode: "proxy", page: "proxies")

@@ -20,7 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 mod listen;
-use listen::{default_listen, port_is_free, with_default_listen};
+use listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 
 /// The running tunnel's status and separate capability reply for a mesh page.
 #[derive(Serialize)]

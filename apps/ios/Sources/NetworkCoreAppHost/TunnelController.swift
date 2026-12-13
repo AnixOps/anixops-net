@@ -154,7 +154,7 @@ final class TunnelController {
 
     /// The VPN configuration as last read from or saved to the system settings. Only `writeProfile` and the reloads
     /// replace it; nothing changes it in place.
-    @ObservationIgnored private var manager: NETunnelProviderManager?
+    @ObservationIgnored private(set) var manager: NETunnelProviderManager?
     @ObservationIgnored private var statusObserver: NSObjectProtocol?
     /// `NEVPNConfigurationChange`, and on macOS the app becoming active: both read the configuration again.
     @ObservationIgnored private var reloadObservers: [NSObjectProtocol] = []
@@ -164,6 +164,11 @@ final class TunnelController {
     @ObservationIgnored private var keyVersionsInFlight: Set<String> = []
     /// Set while a reload waits in `profileWrites`; the notifications that arrive meanwhile share it.
     @ObservationIgnored private var reloadQueued = false
+    /// Nil during removal. A new value after removal invalidates connection requests already in flight.
+    private(set) var vpnRemovalToken: UUID? = UUID()
+    var requiresExplicitVPNConnect: Bool {
+        vpnRemovalToken == nil || VPNConfigurationRemoval.requiresExplicitConnect()
+    }
     /// Set when `restart()` stopped the tunnel; the tunnel starts again once it is down.
     @ObservationIgnored private var restartAfterStop = false
     /// Set while the start after such a stop waits in `profileWrites`, so it starts on the profile the writes before
@@ -418,14 +423,13 @@ final class TunnelController {
 
     /// One read-modify-write of the VPN configuration (`ConfigurationWrite`); runs in `profileWrites`. `change` sets
     /// the fields its write owns on a copy read right before, and returns false when the copy has them already.
-    /// `creating` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
+    /// `create` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
     /// the configuration as saved afterwards, or as saved now when the write failed.
     @discardableResult
     private func writeProfile(
-        creating: Bool = false,
+        create: (() -> NETunnelProviderManager)? = nil,
         _ change: (NETunnelProviderManager) throws -> Bool
     ) async throws -> ConfigurationWrite.Outcome<NETunnelProviderManager> {
-        let create: (() -> NETunnelProviderManager)? = creating ? { NETunnelProviderManager() } : nil
         do {
             let outcome = try await ConfigurationWrite.run(
                 load: { try await NETunnelProviderManager.loadAllFromPreferences().first },
@@ -474,7 +478,7 @@ final class TunnelController {
         }
         if runsDirectProfile {
             _ = await saveDirectProfile()
-        } else if subscriptions.activeID != nil, let groups = Self.withSelectedNode(subscriptions),
+        } else if subscriptions.activeID != nil, let groups = subscriptions.withSelectedNode(),
                   await saveActiveProfile(groups) {
             store(groups)
         }
@@ -572,7 +576,7 @@ final class TunnelController {
                     return
                 }
                 saved = await saveDirectProfile()
-            } else if runsDirectProfile, let groups = Self.withSelectedNode(subscriptions) {
+            } else if runsDirectProfile, let groups = subscriptions.withSelectedNode() {
                 saved = await saveActiveProfile(groups)
                 if saved {
                     store(groups)
@@ -681,8 +685,14 @@ final class TunnelController {
                 // A single node runs on its own; the subscription groups stay for switching back.
                 groups.activeID = nil
             }
-            guard await save(imported.profile, routed: groups.activeLibrary()?.routesByRules == true) else {
-                return false
+            let singleNode = imported.report == nil
+            // A single node lives only in the profile, so an explicit re-import may save it before Connect.
+            if canSaveProfile(singleNode ? .singleNodeImport : .subscriptionImport) {
+                guard await save(
+                    imported.profile, routed: groups.activeLibrary()?.routesByRules == true, importingSingleNode: singleNode
+                ) else {
+                    return false
+                }
             }
             store(groups)
             // The extension reads the node and its library only at start: a running tunnel reconnects on what was
@@ -1147,16 +1157,17 @@ final class TunnelController {
     /// Makes a node of any group the tunnel's node; its group becomes active. A running tunnel restarts on it
     /// unless that group's rules pick the nodes. Another tap on the same node while its save waits or runs waits for
     /// that save instead of saving again (`SerialAsyncQueue.run(unlessRepeating:_:)`).
-    func selectNode(_ nodeID: String, inGroup groupID: String) async {
+    func selectNode(_ nodeID: String, inGroup groupID: String, automatic: Bool = false) async {
         await profileWrites.run(unlessRepeating: Self.latencyKey(group: groupID, node: nodeID)) {
-            await selectNodeNow(nodeID, inGroup: groupID)
+            await selectNodeNow(nodeID, inGroup: groupID, automatic: automatic)
         }
     }
 
     /// `selectNode` in `profileWrites`, on the configuration as saved when its turn comes.
-    private func selectNodeNow(_ nodeID: String, inGroup groupID: String) async {
+    private func selectNodeNow(_ nodeID: String, inGroup groupID: String, automatic: Bool) async {
         await reloadNow()
-        guard var group = subscriptions.group(id: groupID), group.library.node(id: nodeID) != nil else {
+        guard !automatic || mayRun(.autoNodeSelect),
+              var group = subscriptions.group(id: groupID), group.library.node(id: nodeID) != nil else {
             return
         }
         let sameGroup = subscriptions.activeID == groupID
@@ -1492,6 +1503,10 @@ final class TunnelController {
             message = String(localized: "没有可用的节点")
             return false
         }
+        // Until Connect, changes to saved groups can be kept without installing a system configuration.
+        if !canSaveProfile(.subscriptionRefresh) {
+            return true
+        }
         let profile: TunnelProfile
         do {
             profile = try TunnelProfile(node: selected.standalone(among: library.nodes), profileID: Self.profileID)
@@ -1607,7 +1622,9 @@ final class TunnelController {
 
     /// Saves `profile` as the tunnel profile; `routed` makes the extension follow the node library's rules. Runs in
     /// `profileWrites`.
-    private func save(_ requested: TunnelProfile, routed requestedRouted: Bool = false) async -> Bool {
+    private func save(
+        _ requested: TunnelProfile, routed requestedRouted: Bool = false, importingSingleNode: Bool = false
+    ) async -> Bool {
         let profileID = Self.profileID
         // Debug mode with the direct exit keeps the direct profile whichever node is picked or refreshed; the
         // picks are kept in the subscription groups for when the exit goes through a node. (Not `usesDirectExit`:
@@ -1698,21 +1715,29 @@ final class TunnelController {
         }
         // A node list without subscription rules keeps the rule mode of its local rules (`ProxyMode.forNewProfile`).
         let localRuleList = library != nil && library?.routing == nil
+        // A stale save can replay on an existing profile. Only the factory's new manager receives a new marker.
+        var created: NETunnelProviderManager?
+        let create: (() -> NETunnelProviderManager)? = VPNConfigurationAccess.mayCreateProfile(
+            importingSingleNode ? .singleNodeImport : .subscriptionRefresh, removalPending: requiresExplicitVPNConnect
+        ) ? {
+            let target = NETunnelProviderManager()
+            created = target
+            return target
+        } : nil
         let outcome: ConfigurationWrite.Outcome<NETunnelProviderManager>
         do {
-            outcome = try await writeProfile(creating: true) { target in
+            outcome = try await writeProfile(create: create) { target in
                 // The mode and On Demand stay as saved now, whoever set them: the app, Shortcuts, Control Center,
                 // the widget, the Live Activity or Settings.
-                let current = ProxyMode.saved(
-                    in: (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
-                )
+                let previous = (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
                 var configuration = providerConfiguration
                 configuration[TunnelProfileKeys.mode] = ProxyMode.forNewProfile(
-                    current: current,
+                    current: ProxyMode.saved(in: previous),
                     routed: routed,
                     direct: profile.isDirect,
                     localRuleList: localRuleList
                 ).rawValue
+                VPNConfigurationRemoval.stampProfile(&configuration, previous: previous, creating: target === created)
                 let tunnelProtocol = NETunnelProviderProtocol()
                 tunnelProtocol.providerBundleIdentifier = providerBundleIdentifier
                 tunnelProtocol.serverAddress = profile.serverAddress
@@ -1727,6 +1752,11 @@ final class TunnelController {
             }
         } catch {
             message = String(localized: "保存 VPN 配置失败或未获授权") + Self.errorCode(error)
+            refresh()
+            return false
+        }
+        guard outcome.object != nil else {
+            try? NodeSecretStore.delete(account: NodeSecretStore.versionedAccount(keyVersion))
             refresh()
             return false
         }
@@ -1755,7 +1785,7 @@ final class TunnelController {
 
     /// The system error's domain and code after a failed save, so a screenshot of the notice says why
     /// (for example `NEVPNErrorDomain 5` is a read/write failure or a refused permission).
-    private static func errorCode(_ error: Error) -> String {
+    static func errorCode(_ error: Error) -> String {
         let error = error as NSError
         return " (\(error.domain) \(error.code))"
     }
@@ -2312,15 +2342,25 @@ final class TunnelController {
     /// Joining a network while the VPN is off starts it for the mesh alone; leaving the last joined network while it
     /// runs for the mesh alone stops it (docs/mesh-ui.md, 入口与导航: the VPN is up while either is on). The running
     /// engine takes joins and leaves itself (`MeshModel`); this only starts or stops the VPN around them.
-    func meshJoinedChanged() async {
+    func meshJoinedChanged(joining request: (name: String, removalToken: UUID?)? = nil) async {
         await writing {
-            if meshJoined {
-                guard vpnConnection == .disconnected || vpnConnection == .invalid else {
+            guard let vpnRemovalToken, request == nil || request?.removalToken == vpnRemovalToken else { return }
+            if vpnConnection == .disconnected || vpnConnection == .invalid {
+                guard MeshSupport.available, let decision = Self.meshConnectionDecision(joining: request?.name) else {
                     return
                 }
+                guard manager != nil || subscriptionsRead else {
+                    message = Self.subscriptionsUnreadText
+                    return
+                }
+                guard VPNConfigurationRemoval.beginConnect(
+                    automatic: (decision == .automatic ? VPNConfigurationEntry.automaticMeshJoin : .explicitMeshJoin).isAutomatic
+                ) else { return }
                 if manager == nil {
-                    // Nothing saved yet: the node-less profile carries the mesh, as debug mode's direct exit does.
-                    guard await saveDirectProfile() else {
+                    if let groups = subscriptions.withSelectedNode(unlessDirectExit: usesDirectExit) {
+                        guard await saveActiveProfile(groups) else { return }
+                        store(groups)
+                    } else if !(await saveDirectProfile()) {
                         return
                     }
                 }
@@ -2328,7 +2368,7 @@ final class TunnelController {
                     return
                 }
                 await start()
-            } else if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
+            } else if meshOnly, !meshJoined {
                 // As the user's disconnect: On Demand would start it again.
                 await disconnectNow()
             }
@@ -2395,16 +2435,19 @@ final class TunnelController {
     /// Connects unless the tunnel is up, coming up or still stopping: what "Retry" and `anixops://connect` ask for.
     /// Never a disconnect, unlike `toggle()`: a stop card's Retry tapped after On Demand reconnected leaves the
     /// tunnel up.
-    func connect() {
+    func connect(automatic: Bool = false) {
         guard !isConnected, connection != .disconnecting else {
             return
         }
-        toggle()
+        toggle(automatic: automatic)
     }
 
     /// Connects, or disconnects while the tunnel is up, as the switch shows it now. The connect or disconnect runs in
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
-    func toggle() {
+    func toggle(automatic: Bool = false) {
+        guard let vpnRemovalToken, !automatic || mayRun(.automaticConnect) else {
+            return
+        }
         let connects = !isConnected
         #if DEBUG
         if Self.isDemo {
@@ -2419,7 +2462,9 @@ final class TunnelController {
         logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {
+                guard self.vpnRemovalToken == vpnRemovalToken else { return }
                 if connects {
+                    guard !isConnected, VPNConfigurationRemoval.beginConnect(automatic: automatic) else { return }
                     await connectNow()
                 } else {
                     await disconnectNow()
@@ -2430,9 +2475,6 @@ final class TunnelController {
 
     /// Starts the tunnel unless it is up already; runs in `profileWrites`.
     private func connectNow() async {
-        guard !isConnected else {
-            return
-        }
         if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
             // The VPN runs for the mesh: it goes on with the proxy added (R23).
             await setMeshOnly(false, restarting: true)
@@ -2448,7 +2490,7 @@ final class TunnelController {
                 if await saveDirectProfile() {
                     await start()
                 }
-            } else if let groups = Self.withSelectedNode(subscriptions) {
+            } else if let groups = subscriptions.withSelectedNode() {
                 // Nodes are imported but no VPN profile is saved yet (or it was removed in Settings): save the
                 // profile for the selected node, then connect.
                 await saveProfileAndStart(groups)
@@ -2498,6 +2540,58 @@ final class TunnelController {
             message = String(localized: "无法关闭自动重连") + Self.errorCode(error)
         }
         manager?.connection.stopVPNTunnel()
+    }
+
+    /// Stops the whole VPN, including any mesh-only tunnel, and verifies removal in system preferences.
+    func removeVPNConfiguration() async -> Bool {
+        #if DEBUG
+        if Self.isDemo {
+            profileState = .missing
+            connection = .invalid
+            vpnConnection = .invalid
+            meshOnly = false
+            connectedSince = nil
+            runtimeStatus = nil
+            nodeName = nil
+            return true
+        }
+        #endif
+        guard vpnRemovalToken != nil else { return false }
+        vpnRemovalToken = nil
+        defer { vpnRemovalToken = UUID() }
+        return await profileWrites.run {
+            var prepared = false
+            do {
+                manager = try await Self.removeSavedVPNConfigurations(report: logRemovalFailure) { hasConfigurations in
+                    prepared = true
+                    restartAfterStop = false
+                    restartStartQueued = false
+                    resumeCapture = false
+                    #if os(macOS)
+                    afterSystemExtensionApproval = nil
+                    #endif
+                    UserDefaults.standard.removeObject(forKey: SubscriptionRefresh.pendingReconnectKey)
+                    if hasConfigurations { await copyLiveCaptureBeforeStop() }
+                }.first
+                if manager == nil {
+                    runtimeStatus = nil
+                    diagnostics = nil
+                    lastDisconnectError = nil
+                    if notice?.origin == .tunnelStopped { notice = nil }
+                }
+                followSavedMode()
+                refresh()
+                Self.reloadWidgets()
+                guard manager == nil else { return false }
+                MeshNetworkLibrary.clearJoinedNetworks()
+                removeCredentialsAfterRemoval()
+                VPNConfigurationRemoval.publishPendingSystemConnect()
+                return true
+            } catch {
+                if prepared { await reloadNow() }
+                return false
+            }
+        }
     }
 
     /// Saves new reconnect and Wi-Fi settings and puts them in the VPN configuration. On Demand stays as it was: on
@@ -2551,26 +2645,6 @@ final class TunnelController {
         await start()
     }
 
-    /// The groups with an active group that has a selected node: the active group's selection, else the first
-    /// group that has one, else the first node of the first non-empty group. Nil when there is no node at all.
-    static func withSelectedNode(_ subscriptions: SubscriptionGroups) -> SubscriptionGroups? {
-        var groups = subscriptions
-        if groups.active?.library.selected != nil {
-            return groups
-        }
-        if let group = groups.groups.first(where: { $0.library.selected != nil }) {
-            groups.activeID = group.id
-            return groups
-        }
-        guard var group = groups.groups.first(where: { !$0.library.nodes.isEmpty }) else {
-            return nil
-        }
-        group.library.selectedID = NodeLibrary.defaultNode(in: group.library.nodes)?.id
-        groups.upsert(group)
-        groups.activeID = group.id
-        return groups
-    }
-
     /// Starts the saved tunnel; runs in `profileWrites`.
     private func start() async {
         #if os(macOS)
@@ -2594,7 +2668,7 @@ final class TunnelController {
     /// The connect that waited for the user to allow the System Extension, in `profileWrites` like any other.
     private func startAfterApproval() async {
         await writing {
-            guard manager != nil, !isConnected else {
+            guard mayRun(.systemExtensionApproval), manager != nil, !isConnected else {
                 return
             }
             await startNow()
@@ -2758,7 +2832,7 @@ final class TunnelController {
     /// leaves a tunnel the user turned off alone. The mesh networks are written first (`syncMeshNetworks`), and
     /// nothing starts when that fails. Runs in `profileWrites`. Returns whether it started the tunnel.
     private func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) async -> Bool {
-        guard let manager, manager.isEnabled, manager.connection.status == .disconnected,
+        guard mayRun(.staleCopyRestart), let manager, manager.isEnabled, manager.connection.status == .disconnected,
               !requiresOnDemand || manager.isOnDemandEnabled
         else {
             return false
@@ -3184,8 +3258,8 @@ final class TunnelController {
             hasConfiguration: manager?.protocolConfiguration != nil, isEnabled: manager?.isEnabled == true
         )
         let previous = connection
-        meshOnly = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration?[TunnelProfileKeys.meshOnly] as? Bool == true
+        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
+        meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true
         #if os(macOS)
         if vpnConnection != .connected, manager?.connection.status == .connected, MeshSupport.enabled {
             Task {
@@ -3199,6 +3273,9 @@ final class TunnelController {
         }
         #endif
         vpnConnection = manager?.connection.status ?? .invalid
+        if vpnRemovalToken != nil {
+            VPNConfigurationRemoval.observeConnection(in: configuration, status: vpnConnection)
+        }
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
         if let notice, !notice.origin.applies(whileConnected: isConnected || (notice.retryMeshStart && vpnConnection == .connected)) {
@@ -3252,7 +3329,6 @@ final class TunnelController {
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
             showLastDisconnectError(wasUp: previous == .connected || previous == .reasserting)
         }
-        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         let previousNode = nodeName
         nodeName = configuration?[TunnelProfileKeys.nodeName] as? String
         runsDirectProfile = (configuration?[TunnelProfileKeys.runtimeConfig] as? Data)
@@ -3365,31 +3441,6 @@ final class TunnelController {
         }
     }
 
-    /// The home screen's sentence for a stop: the tunnel stopped, or it stopped reconnecting by itself.
-    private static func stopNoticeText(_ stopped: AutoReconnect.Outcome?) -> String {
-        switch stopped {
-        case .stopped(fatal: true):
-            return String(localized: "连接失败：重试无法解决，已停止自动重连。请查看下方原因或更换节点。")
-        case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。可以重试，或换一个节点。")
-        case .retry, nil:
-            return String(localized: "连接已断开：节点无响应、被干扰，或网络已切换。请重试或更换节点。")
-        }
-    }
-
-    #if os(macOS)
-    private static func stopNotificationBody(_ stopped: AutoReconnect.Outcome?) -> String {
-        switch stopped {
-        case .stopped(fatal: true):
-            return String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
-        case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
-        case .retry, nil:
-            return String(localized: "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。")
-        }
-    }
-    #endif
-
     /// Turns On Demand off after the extension stopped reconnecting, in case it could not do so itself (the macOS
     /// System Extension cannot): the system would otherwise keep starting a tunnel the extension refuses. The user's
     /// next connect turns it on again (`startNow`). Leaves it alone when the user started the tunnel after `since`.
@@ -3460,60 +3511,7 @@ final class TunnelController {
         return lines.joined(separator: "\n")
     }
 
-    /// The app cannot load the runtime itself: this build ships it inside the extension, which re-checks
-    /// the live handshake on every start.
-    private static func platformStatus(saved: Bool) -> IosPlatformStatus {
-        IosPlatformFactsProbe.currentStatus(
-            vpnConfiguration: saved ? .savedAndAuthorized : .notSaved,
-            embeddedRuntime: .available
-        )
-    }
-
     private static let profileID = NodeSecretStore.tunnelProfileAccount
-
-    private static func tunnelBundleIdentifier() -> String? {
-        if let identifier = systemExtensionIdentifier() {
-            return identifier
-        }
-        guard let plugins = Bundle.main.builtInPlugInsURL,
-              let urls = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil)
-        else {
-            return nil
-        }
-        for url in urls where url.pathExtension == "appex" {
-            guard let bundle = Bundle(url: url),
-                  let info = bundle.object(forInfoDictionaryKey: "NSExtension") as? [String: Any],
-                  info["NSExtensionPointIdentifier"] as? String == "com.apple.networkextension.packet-tunnel"
-            else {
-                continue
-            }
-            return bundle.bundleIdentifier
-        }
-        return nil
-    }
-
-    /// The packet tunnel System Extension in `Contents/Library/SystemExtensions` of a Developer ID build, or nil.
-    private static func systemExtensionIdentifier() -> String? {
-        #if os(macOS)
-        let folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions", isDirectory: true)
-        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
-            return nil
-        }
-        for url in urls where url.pathExtension == "systemextension" {
-            guard let bundle = Bundle(url: url),
-                  let info = bundle.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any],
-                  let providers = info["NEProviderClasses"] as? [String: Any],
-                  providers["com.apple.networkextension.packet-tunnel"] != nil
-            else {
-                continue
-            }
-            return bundle.bundleIdentifier
-        }
-        return nil
-        #else
-        return nil
-        #endif
-    }
 
     /// Shown when a change to the subscription groups waits for them to be read: the Keychain cannot be read before
     /// the device is first unlocked after a restart.
