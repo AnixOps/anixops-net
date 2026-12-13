@@ -2556,7 +2556,7 @@ final class TunnelController {
     /// Stops the whole VPN, including any mesh-only tunnel, and verifies removal in system preferences.
     func removeVPNConfiguration() async -> Bool {
         #if DEBUG
-        if Self.isDemo { return removeDemoVPNConfiguration() }
+        if Self.isDemo { (profileState, connection, vpnConnection, meshOnly, connectedSince, runtimeStatus, nodeName) = (.missing, .invalid, .invalid, false, nil, nil, nil); return true }
         #endif
         guard vpnRemovalToken != nil else { return false }
         vpnRemovalToken = nil

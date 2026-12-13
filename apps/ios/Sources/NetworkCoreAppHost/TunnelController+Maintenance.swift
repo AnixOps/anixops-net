@@ -84,37 +84,15 @@ extension TunnelController {
     }
 
     /// Removes the VPN configuration from Settings. The row follows `vpnRemoval`; a removal already running is not
-    /// started twice. The demo has nothing to wait for, so it ends in `removed` at once.
+    /// started twice. The demo goes through the same path: `removeVPNConfiguration` resets its state without touching system preferences.
     func startVPNConfigurationRemoval() {
         guard vpnRemoval != .removing else { return }
-        #if DEBUG
-        if Self.isDemo {
-            _ = removeDemoVPNConfiguration()
-            vpnRemoval = .removed
-            return
-        }
-        #endif
         vpnRemoval = .removing
         Task {
             let removed = await removeVPNConfiguration()
             vpnRemoval = removed ? (profileState == .missing ? .removed : .idle) : .failed
         }
     }
-
-    #if DEBUG
-    /// The demo's removal: the screenshot state of a client without a VPN configuration. It reads and writes no
-    /// configuration, mesh network or key, so nothing of it outlives the process.
-    func removeDemoVPNConfiguration() -> Bool {
-        profileState = .missing
-        connection = .invalid
-        vpnConnection = .invalid
-        meshOnly = false
-        connectedSince = nil
-        runtimeStatus = nil
-        nodeName = nil
-        return true
-    }
-    #endif
 
     func logRemovalFailure(_ step: String, _ error: Error) {
         logApp(step + Self.errorCode(error), level: .warning)
