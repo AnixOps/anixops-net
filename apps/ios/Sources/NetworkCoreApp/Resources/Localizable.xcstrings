@@ -26563,18 +26563,18 @@
         }
       }
     },
-    "移除后将断开 VPN，并退出已加入的组网网络。应用设置、订阅、节点列表、组网网络和密钥会保留，仅存于 VPN 配置的节点需重新导入。": {
+    "移除后将断开 VPN，并退出已加入的组网网络。应用设置、订阅、节点列表、组网网络和密钥会保留。如需继续使用组网，请手动重新加入；仅存于 VPN 配置的节点需重新导入。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removal disconnects the VPN and leaves joined mesh networks. App settings, subscriptions, node lists, mesh networks, and keys are kept. Nodes stored only in the VPN configuration must be imported again."
+            "value": "Removal disconnects the VPN and leaves joined mesh networks. App settings, subscriptions, node lists, mesh networks, and keys are kept. To keep using mesh networking, rejoin manually. Nodes stored only in the VPN configuration must be imported again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除後將中斷 VPN，並退出已加入的組網網路。應用程式設定、訂閱、節點清單、組網網路和金鑰會保留，僅存於 VPN 設定的節點須重新匯入。"
+            "value": "移除後將中斷 VPN，並退出已加入的組網網路。應用程式設定、訂閱、節點清單、組網網路和金鑰會保留。如需繼續使用組網，請手動重新加入；僅存於 VPN 設定的節點須重新匯入。"
           }
         }
       }
