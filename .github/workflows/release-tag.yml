@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       commit:
-        description: Commit on main to tag (empty for the latest main)
+        description: Commit to tag, on main or on release/MAJOR.MINOR of the version (empty for the latest main)
         required: false
         default: ""
         type: string
@@ -61,7 +61,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           COMMIT: ${{ inputs.commit }}
-        run: bash .github/scripts/require-post-merge.sh "${COMMIT}"
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/require-post-merge.sh "${COMMIT}" "${VERSION}"
 
       - name: Check version, commit, notes and CI
         id: check
@@ -95,8 +96,17 @@ jobs:
           else
             target="$(git rev-parse origin/main)"
           fi
-          if ! git merge-base --is-ancestor "${target}" origin/main; then
-            echo "::error::${target} is not on main."
+          # A tag v1.3.x may come from main or from release/1.3 (docs/release-strategy.md): the commit must be in the
+          # history of main or of the release branch with the tag's own MAJOR.MINOR, never of another release branch.
+          [[ "${VERSION}" =~ ${version_pattern} ]]
+          release_branch="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          if git merge-base --is-ancestor "${target}" origin/main; then
+            echo "${target} is on main."
+          elif git rev-parse --verify --quiet "refs/remotes/origin/${release_branch}" >/dev/null \
+            && git merge-base --is-ancestor "${target}" "refs/remotes/origin/${release_branch}"; then
+            echo "${target} is on ${release_branch}."
+          else
+            echo "::error::${target} is on neither main nor ${release_branch}."
             exit 1
           fi
           if [[ "${DRY_RUN}" != true && "${APPROVAL}" != "${VERSION}@${target}" ]]; then
@@ -167,7 +177,7 @@ jobs:
           fi
           published_prerelease="$(python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${target}")"
 
-          # Same-commit CI on main (or in its merge queue) must have finished successfully, as release.yml's CI
+          # Same-commit CI on main (or in its merge queue) or on the tag's release branch must have finished successfully, as release.yml's CI
           # gate requires. A push run whose commit the merge queue already verified skips the build jobs, so the
           # selected run is the newest one in which every job ran and passed.
           runs_json="$(gh api --method GET "repos/${REPO}/actions/workflows/ci.yml/runs" \
@@ -176,17 +186,17 @@ jobs:
             echo "::error::CI workflow runs query returned paginated results."
             exit 1
           fi
-          candidates="$(jq -c --arg sha "${target}" '
+          candidates="$(jq -c --arg sha "${target}" --arg rb "${release_branch}" '
             [ .workflow_runs[]
               | select(.head_sha == $sha)
               | select(
-                  ((.event == "push" or .event == "workflow_dispatch") and .head_branch == "main")
+                  ((.event == "push" or .event == "workflow_dispatch") and (.head_branch == "main" or .head_branch == $rb))
                   or (.event == "merge_group" and (.head_branch | startswith("gh-readonly-queue/main/")))
                 )
               | select(.conclusion == "success") ]
             | sort_by(.created_at, .run_attempt) | reverse | .[]' <<< "${runs_json}")"
           if [ -z "${candidates}" ]; then
-            echo "::error::No successful CI run on main for ${target}. Wait for CI to pass, then run this again."
+            echo "::error::No successful CI run on main or ${release_branch} for ${target}. Wait for CI to pass, then run this again."
             exit 1
           fi
           ci_url=""
@@ -213,7 +223,7 @@ jobs:
             break
           done <<< "${candidates}"
           if [ -z "${ci_url}" ]; then
-            echo "::error::${last_reason}. Run the CI workflow manually on main for ${target}, then run this again."
+            echo "::error::${last_reason}. Run the CI workflow manually on main or ${release_branch} for ${target}, then run this again."
             exit 1
           fi
 
@@ -228,7 +238,7 @@ jobs:
             report_dir="${parity_dir}/${platform}"
             mkdir -p "${report_dir}"
             if ! gh run download "${ci_id}" --repo "${REPO}" --name "parity-${platform}-${target}" --dir "${report_dir}"; then
-              echo "::error::CI run ${ci_url} has no parity report artifact parity-${platform}-${target} (missing or expired). Run the CI workflow manually on main for ${target}, then run this again."
+              echo "::error::CI run ${ci_url} has no parity report artifact parity-${platform}-${target} (missing or expired). Run the CI workflow manually on main or ${release_branch} for ${target}, then run this again."
               exit 1
             fi
             report_file="$(find "${report_dir}" -name "${platform}-report.json" -type f | head -n 1)"
@@ -289,8 +299,15 @@ jobs:
           TARGET: ${{ needs.verify.outputs.target }}
         run: |
           set -euo pipefail
-          if ! git merge-base --is-ancestor "${TARGET}" origin/main; then
-            echo "::error::${TARGET} is no longer on main."
+          version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
+          [[ "${VERSION}" =~ ${version_pattern} ]]
+          release_branch="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          on_main=false
+          if git merge-base --is-ancestor "${TARGET}" origin/main; then
+            on_main=true
+          elif ! { git rev-parse --verify --quiet "refs/remotes/origin/${release_branch}" >/dev/null \
+            && git merge-base --is-ancestor "${TARGET}" "refs/remotes/origin/${release_branch}"; }; then
+            echo "::error::${TARGET} is no longer on main or ${release_branch}."
             exit 1
           fi
           python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${TARGET}"
@@ -305,7 +322,13 @@ jobs:
           # refreshed protected branch immediately before writing a tag for this immutable target.
           git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
           current_main="$(git rev-parse --verify refs/remotes/origin/main)"
-          git merge-base --is-ancestor "${TARGET}" "${current_main}"
+          # A commit that is only on the release branch is checked against the freshly fetched branch instead.
+          if [ "${on_main}" = true ]; then
+            git merge-base --is-ancestor "${TARGET}" "${current_main}"
+          else
+            git fetch --no-tags origin "+refs/heads/${release_branch}:refs/remotes/origin/${release_branch}"
+            git merge-base --is-ancestor "${TARGET}" "refs/remotes/origin/${release_branch}"
+          fi
           bash .github/scripts/android-release-policy.sh tag "${VERSION}" "${TARGET}" "${current_main}"
           git tag -a "${VERSION}" -m "AnixOps Net ${VERSION}" "${TARGET}"
           git push origin "refs/tags/${VERSION}"

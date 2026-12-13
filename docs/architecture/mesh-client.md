@@ -365,6 +365,24 @@
     （`ct state established,related`）外一律丢弃，经设备转发的包也丢弃，所以组网成员够不到守护进程的控制端口和本机其他服务（与 Windows 防火墙守卫等价）。
     引擎停止时删表；守护进程启动时（任何引擎启动之前）删除上次崩溃遗留的表，卸载不需要额外清理。守卫在创建设备**之前**建立（设备出现时已受保护），设备启动失败则撤销；已存在 `anxmesh*` 设备时不清理遗留表。规则以 `counter drop` 计数。`.deb` 声明 `Depends: nftables, iproute2`。没有 `nft` 或建表失败时不阻止组网，写日志，
     `network.local_dns` 带 `inbound_unprotected`（`detail` 为 `guard`）。
+  - 范围阻断与本地代理共存的宿主（共存 C3b，内核 `mesh_coexist`，见内核 `mesh-module.md`「范围阻断」；`backend::mesh_block`、`backend::mesh_adapter_linux`）：
+    `LinuxAdapterHost` 实现 `AdapterHost`，由 `AdapterController` 驱动。`open` 创建 `anxmesh*` 设备，`apply_firewall` 装上面的入站守卫，`set_routes`、`set_dns` 沿用
+    差量路由（固定 metric、与本机重叠的路由不上，记为「已让出」而不是故障）和链路级分域 DNS；`close` 只移除设备、路由、链路 DNS 和守卫，**不**撤销范围阻断。
+    阻断是独立的 nftables 表 `inet anixops_net_mesh_block`（不与 `anixops_net_mesh`、`anixops_net_tun` 共用，设备或守卫删除时它留着）：output 与 forward 钩子（优先级 -20），
+    发往组网各前缀（IPv4、IPv6 各一个区间集合）的包在所有接口上立即拒绝（TCP 回 RST，其余回 ICMP admin-prohibited，快速失败而不是超时）。`block_scope` 把新范围与已阻断的范围取并集，
+    用同一个 `nft -f -` 事务（`add table`、`delete table`、重新定义）整表替换，所以扩大范围时没有空窗（共存 C3a 审计 L2）；事务失败时旧表原样保留。`unblock_scope` 删表，表不存在视为成功。
+    范围的取值只有前缀；nftables 无法按名字匹配，所以 DNS 后缀不在这张表里阻断（组网 DNS 服务器位于范围内，阻断期间不可达，后缀对应的链路域随设备移除）。
+    守护进程启动时**不**清理这张表：`find_leftover` 用 `nft -j list table` 读出上次遗留的范围，交给 `AdapterController::with_existing_block`，只按常规规则撤销（应用成功、`tun_took_over`、用户停止组网）；
+    表存在但读不出范围时按「已阻断、范围为空」接管，下一次 `block_scope` 以新范围整表替换。权限不足（`Operation not permitted`）返回 `permission_denied`，其余失败为 `block_failed`。
+    设备、守卫、路由、DNS 各步失败分别对应 `adapter_unavailable`（建卡，`permission_denied` 按系统错误码）、`firewall_failed`、`route_failed`、`dns_failed`。
+  - Windows 的宿主（共存 C3b，`backend::mesh_adapter_windows`、`backend::mesh_block_windows`）：`WindowsAdapterHost` 同样实现 `AdapterHost`。`open` 建只开组网用的 Wintun 适配器
+    （`mesh_only_settings`，登记为本程序自己的接口，路由不会被读成别家软件的），`apply_firewall` 沿用 Windows 防火墙规则（`mesh_firewall`，端口取自已加入的网络），`set_routes` 用 `WindowsTun::set_routes` 差量设置，
+    与其他适配器重叠的范围让出（记为「已让出」，不是故障），`set_dns` 写 NRPT 分域规则，组策略覆盖时答 `policy_override`；`close` 先撤 DNS 规则，再删适配器（路由随之消失），再撤防火墙规则，**不**撤销范围阻断。
+    阻断是 WFP 持久过滤器，放在本程序专属的 provider 与 sublayer（与网关断网保护的各用各的键）：组网每个前缀在三层各一条阻断——`ALE_AUTH_CONNECT`（本机发起的连接与数据报，立即以访问错误失败，
+    对应 Linux 的 TCP RST / ICMP 快速失败；WFP 不发 RST 或 ICMP）、`OUTBOUND_IPPACKET`（本机发出的所有包，含 ICMP 与原始套接字，静默丢弃）、`IPFORWARD`（转发的包，静默丢弃），IPv4、IPv6 各用各的层，所有接口。
+    扩大范围时在同一个 WFP 事务里整组替换（旧过滤器在提交前一直有效，失败则原样保留）；过滤器键为固定基数加序号，所以删除与读取都不需要枚举，上限 192 条（64 个前缀），超出按 `block_failed` 处理而不是漏阻断。
+    过滤器是持久的：服务崩溃或重启后仍然生效（失败时关闭），启动时按序号读出遗留的范围交给 `AdapterController::with_existing_block`，不清理；读不出范围按「已阻断、范围为空」接管。
+    系统返回 `ERROR_ACCESS_DENIED` 为 `permission_denied`，其余失败为 `block_failed`。与 Linux 一样不按 DNS 后缀阻断。本 PR 只含宿主与阻断，驱动器接线（`Drive`）与引擎在适配器上启动另行提交。
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_status` 对已加入的网络答「已暂停」`paused_local_proxy`，其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
@@ -432,7 +450,7 @@
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
-（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
+（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`60ef50c5`，含共存 C2、C3a 的 `mesh_coexist`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
 （Rust 的 `gate_for`、`refuse_outbounds(false, …)`、`prepared_start(…, false)`、`mesh_command_gated(…, false, …)`，Swift 的
 `available(enabled:)`、`gatedProfileValue(_:enabled:)` 等）。组网入口是否显示由引擎回答（`capabilities.mesh`），不是由闸门决定：
 
