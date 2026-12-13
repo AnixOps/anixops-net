@@ -342,6 +342,7 @@ extension TunnelController {
         profileState = TunnelProfileState.of(
             hasConfiguration: manager?.protocolConfiguration != nil, isEnabled: manager?.isEnabled == true
         )
+        if profileState != .missing, vpnRemoval == .removed { vpnRemoval = .idle }
         let previous = connection
         let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true
