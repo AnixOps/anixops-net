@@ -30,6 +30,65 @@ final class NodeSecretStoreTests: XCTestCase {
         XCTAssertEqual(NodeSecretStore.staleNodeKeyAccounts([first, second], keeping: []), [first, second])
     }
 
+    func testRemovalDeletesOnlyProfileCredentialsAndCanBeRepeated() throws {
+        let unrelated = [
+            SubscriptionGroups.keychainAccount,
+            NodeLibrary.keychainAccount,
+            MeshNetworkLibrary.secretAccount("mesh"),
+            MeshNetworkLibrary.privateKeyAccount("mesh"),
+            MitmProfileBundle.accountPrefix + "0",
+            "default-settings",
+        ]
+        var accounts = unrelated + [
+            NodeSecretStore.tunnelProfileAccount,
+            NodeSecretStore.versionedAccount("old"),
+            NodeSecretStore.versionedAccount("current"),
+        ]
+
+        for _ in 0..<2 {
+            try NodeSecretStore.removeTunnelProfileCredentials(
+                listAccounts: { accounts },
+                deleteAccount: { account in accounts.removeAll { $0 == account } }
+            )
+            XCTAssertEqual(accounts, unrelated)
+        }
+    }
+
+    func testRemovalReportsFailedDeleteAfterTryingOtherProfileAccounts() throws {
+        let first = NodeSecretStore.versionedAccount("first")
+        let second = NodeSecretStore.versionedAccount("second")
+        var accounts = [NodeSecretStore.tunnelProfileAccount, first, second]
+        let failure = NodeSecretStore.Failure(status: errSecInteractionNotAllowed)
+        XCTAssertThrowsError(try NodeSecretStore.removeTunnelProfileCredentials(
+            listAccounts: { accounts },
+            deleteAccount: { account in
+                if account == first { throw failure }
+                accounts.removeAll { $0 == account }
+            }
+        )) { error in
+            XCTAssertEqual(error as? NodeSecretStore.Failure, failure)
+        }
+        XCTAssertEqual(accounts, [first])
+
+        try NodeSecretStore.removeTunnelProfileCredentials(
+            listAccounts: { accounts },
+            deleteAccount: { account in accounts.removeAll { $0 == account } }
+        )
+        XCTAssertTrue(accounts.isEmpty)
+    }
+
+    func testRemovalAttemptsFixedAccountWhenListingFails() {
+        let failure = NodeSecretStore.Failure(status: errSecInteractionNotAllowed)
+        var attempted: [String] = []
+        XCTAssertThrowsError(try NodeSecretStore.removeTunnelProfileCredentials(
+            listAccounts: { throw failure },
+            deleteAccount: { attempted.append($0) }
+        )) { error in
+            XCTAssertEqual(error as? NodeSecretStore.Failure, failure)
+        }
+        XCTAssertEqual(attempted, [NodeSecretStore.tunnelProfileAccount])
+    }
+
     func testOnlyALockedKeychainCountsAsReadableLater() {
         // The app reads its subscription groups again after the first unlock and refuses to overwrite them until
         // then; a failure that repeats on every read must not block every write for good.

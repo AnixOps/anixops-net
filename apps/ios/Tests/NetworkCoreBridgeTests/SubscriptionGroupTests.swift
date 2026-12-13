@@ -28,6 +28,39 @@ final class SubscriptionGroupTests: XCTestCase {
 
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
+    func testNewProfileKeepsTheSelectedSubscriptionUnlessDirectExitIsRequested() throws {
+        let first = SubscriptionGroup(
+            id: "first", name: "First",
+            library: NodeLibrary(report: try report(plainReport), subscriptionURL: nil, keeping: "a")
+        )
+        var active = SubscriptionGroup(id: "active", name: "Active", library: first.library)
+        active.library.selectedID = "b"
+        let groups = SubscriptionGroups(groups: [first, active], activeID: active.id)
+
+        let profileGroups = try XCTUnwrap(groups.withSelectedNode())
+        XCTAssertEqual(profileGroups.activeID, active.id)
+        XCTAssertEqual(profileGroups.activeLibrary()?.selected?.id, "b")
+        XCTAssertNil(groups.withSelectedNode(unlessDirectExit: true))
+    }
+
+    func testNewProfileRestoresAnAvailableSubscriptionSelection() throws {
+        var available = SubscriptionGroup(
+            id: "available", name: "Available",
+            library: NodeLibrary(report: try report(plainReport), subscriptionURL: nil, keeping: "b")
+        )
+        let unselected = SubscriptionGroups(groups: [available])
+        let resumed = try XCTUnwrap(unselected.withSelectedNode())
+        XCTAssertEqual(resumed.activeID, available.id)
+        XCTAssertEqual(resumed.activeLibrary()?.selected?.id, "b")
+
+        available.library.selectedID = nil
+        let noSelection = SubscriptionGroups(groups: [available])
+        let restored = try XCTUnwrap(noSelection.withSelectedNode())
+        XCTAssertEqual(restored.activeID, available.id)
+        XCTAssertEqual(restored.activeLibrary()?.selected, NodeLibrary.defaultNode(in: available.library.nodes))
+        XCTAssertNil(SubscriptionGroups().withSelectedNode())
+    }
+
     func testUserInfoHeaderParses() throws {
         let info = try XCTUnwrap(SubscriptionUserInfo.parse(
             "upload=1073741824; download=2147483648; total=10737418240; expire=1798761600"
