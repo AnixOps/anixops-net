@@ -252,7 +252,6 @@ pub(crate) fn line() -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Horizontal, 12)
 }
 
-
 /// The ⋯ button of a row: a flat square with the icon, named for a screen reader and with a tip.
 pub(crate) fn menu_button(label: &str, name: &str) -> gtk::MenuButton {
     let button = gtk::MenuButton::new();

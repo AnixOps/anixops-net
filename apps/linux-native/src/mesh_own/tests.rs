@@ -555,8 +555,7 @@ fn the_settings_are_read_from_the_network() {
         Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
     assert!(managed.unwrap().device_managed);
     let foreign =
-        Settings::read(&json!({"network": {"routingPolicy": "hops", "savedHere": false}}))
-            .unwrap();
+        Settings::read(&json!({"network": {"routingPolicy": "hops", "savedHere": false}})).unwrap();
     assert!(foreign.not_saved && !foreign.device_managed);
     assert_eq!(Settings::read(&json!({})), None);
 }
@@ -856,8 +855,7 @@ fn a_draft_needs_a_target_and_one_to_six_waypoints() {
         Some("mesh.path.problem_waypoints")
     );
     assert!(
-        path_problem_text(&words(Language::English), "mesh.path.problem_waypoints")
-            .contains('6')
+        path_problem_text(&words(Language::English), "mesh.path.problem_waypoints").contains('6')
     );
 }
 
