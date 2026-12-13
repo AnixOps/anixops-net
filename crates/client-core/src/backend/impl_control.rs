@@ -57,6 +57,12 @@ impl Backend {
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|command| command.starts_with("mesh_"))
         {
+            // The Linux daemon runs the engine for the mesh alone beside the proxy: the request goes there.
+            if self.mesh_beside_proxy() {
+                if let Some(answer) = self.mesh_control(request) {
+                    return answer;
+                }
+            }
             // A running local proxy carries no mesh. `mesh_status` with a joined saved network says the mesh is paused
             // by the proxy ([`mesh_only::paused_status`]); every other `mesh_*` request is answered `unsupported` here,
             // the same code the engine itself gives, without asking it. Pinned by
@@ -84,7 +90,7 @@ impl Backend {
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         {
             let tunnel = self.engine.running_tunnel().or_else(|| {
-                (!self.engine.is_running())
+                (!self.engine.is_running() || self.mesh_beside_proxy())
                     .then(|| self.mesh_only.running_tunnel())
                     .flatten()
             });
@@ -111,6 +117,13 @@ impl Backend {
                         .and_then(|reply| serde_json::from_slice(&reply).ok())
                 } else {
                     None
+                };
+                // The Linux daemon runs the mesh beside a local proxy.
+                #[cfg(target_os = "linux")]
+                let capabilities = if self.mesh_coexists() {
+                    mesh_only::with_local_proxy_feature(capabilities)
+                } else {
+                    capabilities
                 };
                 if !tunnel.is_running() {
                     return Err("the engine is not running".to_string());
@@ -164,8 +177,16 @@ impl Backend {
     /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
     /// Android with the engine's refusal of the configuration.
     fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(windows)]
         let failure = self.mesh_retry.failure();
+        // Linux: the controller's fault names why the adapter does not carry the mesh, when it does not.
+        #[cfg(target_os = "linux")]
+        let failure = self.mesh_retry.failure().map(|retry| {
+            self.mesh_only
+                .adapter_snapshot()
+                .fault
+                .map_or(retry, |fault| fault.as_str())
+        });
         // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
         #[cfg(target_os = "android")]
         let failure = self.mesh_only.rejected();
