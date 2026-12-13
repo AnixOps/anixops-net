@@ -2536,8 +2536,9 @@ fn handler(name: &str) -> Option<Handler> {
         },
         "edit_mesh_network" => |client, args| {
             let answer = client.backend().edit_mesh_network(parse(args)?)?;
+            // 与保存、加入、退出同一步：Android 的系统 VPN 等宿主也要在改动后对齐。
             if answer["ok"] == true && answer["unchanged"] != true {
-                client.settle_mesh(true);
+                return Ok(client.mesh_changed(answer));
             }
             Ok(answer)
         },
