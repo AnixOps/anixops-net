@@ -20,13 +20,18 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+mod relay;
 mod status;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[path = "mesh/tests/gate.rs"]
 mod tests_gate;
+#[cfg(test)]
+#[path = "mesh/tests/relay.rs"]
+mod tests_relay;
 
+pub use self::relay::{relay_edit, save_relay, saved_relay, RelayEdit};
 pub use self::status::*;
 
 /// The running tunnel's status and separate capability reply for a mesh page.
@@ -317,8 +322,9 @@ fn save_network_gated(
     if let Some(refused) = saved.filter(|answer| !took_effect(answer)) {
         return Ok(refused);
     }
-    Ok(request(json!({ "cmd": "mesh_join", "network": name }))
-        .unwrap_or_else(|| json!({ "ok": true })))
+    let joined = request(json!({ "cmd": "mesh_join", "network": name }))
+        .unwrap_or_else(|| json!({ "ok": true }));
+    Ok(joined)
 }
 
 /// Tells a started engine to join every network saved as joined (`mesh_join`, which a network that runs already
@@ -332,11 +338,9 @@ pub fn join_saved(
 ) -> Vec<String> {
     let mut refused = Vec::new();
     for network in networks.iter().filter(|network| network.joined) {
-        match request(json!({ "cmd": "mesh_join", "network": network.name })) {
-            Some(answer) if !took_effect(&answer) => {
-                refused.push(format!("{}: {answer}", network.name));
-            }
-            _ => {}
+        let answer = request(json!({ "cmd": "mesh_join", "network": network.name }));
+        if let Some(answer) = answer.filter(|answer| !took_effect(answer)) {
+            refused.push(format!("{}: {answer}", network.name));
         }
     }
     refused

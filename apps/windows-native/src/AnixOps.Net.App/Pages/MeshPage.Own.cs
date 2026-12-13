@@ -375,20 +375,35 @@ public sealed partial class MeshPage
         var lines = new List<FrameworkElement>();
         if (roles.Relay is { } relay)
         {
-            lines.Add(RoleLine(strings!["mesh.role.relay"], "Mesh.Own.Relay", relay, wanted => ChangeAsync("relay", network => MeshControl.SetRelay(network.Id, wanted))));
+            lines.Add(RoleLine(strings!["mesh.role.relay"], strings["mesh.role.relay_note"], "Mesh.Own.Relay", relay, wanted => ChangeAsync("relay", network => MeshControl.SetRelay(network.Id, wanted))));
         }
         if (roles.HostMode is { } host)
         {
-            lines.Add(RoleLine(strings!["mesh.role.host_mode"], "Mesh.Own.HostMode", host, wanted => ChangeAsync("host", network => MeshControl.SetHostMode(network.Id, wanted))));
+            lines.Add(RoleLine(strings!["mesh.role.host_mode"], null, "Mesh.Own.HostMode", host, wanted => ChangeAsync("host", network => MeshControl.SetHostMode(network.Id, wanted))));
         }
         return Card(lines);
     }
 
-    // A role: its name and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
-    private Grid RoleLine(string label, string id, bool on, Func<bool, Task> change)
+    // A role: its name (and a word of explanation under it) and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
+    private Grid RoleLine(string label, string? note, string id, bool on, Func<bool, Task> change)
     {
         var line = OwnLine();
-        line.Children.Add(new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap });
+        var name = new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap };
+        if (note is null)
+        {
+            line.Children.Add(name);
+        }
+        else
+        {
+            // Two lines of text take more room than one: the row's padding is that of a paragraph.
+            line.Padding = new Thickness(16, 8, 16, 8);
+            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(name);
+            var explanation = new TextBlock { Text = note, Style = Look("MeshParagraphNote") };
+            AutomationProperties.SetAutomationId(explanation, id + ".Note");
+            text.Children.Add(explanation);
+            line.Children.Add(text);
+        }
         var toggle = new ToggleSwitch
         {
             IsOn = on,
