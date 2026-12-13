@@ -559,6 +559,7 @@ dependencies = [
  "node-edits",
  "node-import",
  "on-demand",
+ "outbound-mesh",
  "platform-windows",
  "reqwest",
  "serde",
