@@ -65,6 +65,7 @@ final class MeshModel {
 
     private var snapshot: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?
     @ObservationIgnored private var refreshGeneration = 0
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     /// What the extension did with the joined networks at the start of the running session; nil while all went in, and
     /// with no tunnel (`TunnelMeshStatus.meshOutcome`).
     private var outcome: TunnelMeshOutcome?
@@ -84,11 +85,28 @@ final class MeshModel {
     private(set) var availabilityVersion = 0
 
     init() {
-        // The block holds the model weakly; the observer itself lives as long as the process (a handful of models).
-        NotificationCenter.default.addObserver(
+        observers.append(NotificationCenter.default.addObserver(
             forName: MeshSupport.availabilityDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.availabilityVersion += 1 }
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: MeshNetworkLibrary.joinedNetworksDidClear, object: UserDefaults.standard, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshGeneration += 1
+                self.saved = MeshNetworkLibrary.load()
+                self.lastStop = nil
+                self.outcome = nil
+                self.store(nil)
+            }
+        })
+    }
+
+    deinit {
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
         }
     }
 
@@ -240,10 +258,9 @@ final class MeshModel {
     /// Joins or leaves the network the snapshot names. Joining and leaving do not touch the proxy (R23); the saved
     /// network and the profile follow once the engine took it.
     func setJoined(_ joined: Bool, tunnel: TunnelController) async {
-        guard !editingNetwork, !joined || MeshSupport.enabled else {
-            return
-        }
-        guard let id = network?.string("id") else {
+        guard !editingNetwork, !joined || MeshSupport.enabled, let id = network?.string("id"),
+              let removalToken = tunnel.vpnRemovalToken
+        else {
             return
         }
         if status != nil {
@@ -252,14 +269,15 @@ final class MeshModel {
                 return
             }
         }
-        guard saved.contains(where: { $0.name == id }) else {
+        guard removalToken == tunnel.vpnRemovalToken, MeshNetworkLibrary.load().contains(where: { $0.name == id }) else {
             return
         }
         MeshNetworkLibrary.setJoined(id, joined)
         saved = MeshNetworkLibrary.load()
         _ = await tunnel.applyMeshNetworks()
+        guard removalToken == tunnel.vpnRemovalToken else { return }
         // The VPN is up while the proxy or the mesh is on.
-        await tunnel.meshJoinedChanged()
+        await tunnel.meshJoinedChanged(joining: joined ? (id, removalToken) : nil)
     }
 
     /// Saves a network from 添加网络 with its secret and joins it: in the running engine at once (`mesh_save_network`,
@@ -267,7 +285,7 @@ final class MeshModel {
     /// for the next start. False when the secret could not be saved; the engine's refusal shows on the page.
     func addNetwork(_ added: MeshNetwork, secret: String, tunnel: TunnelController) async -> Bool {
         // The release gate holds here too, not only at the entry (`MeshSupport.enabled`).
-        guard !editingNetwork, MeshSupport.enabled else {
+        guard !editingNetwork, MeshSupport.enabled, let removalToken = tunnel.vpnRemovalToken else {
             return false
         }
         do {
@@ -276,19 +294,24 @@ final class MeshModel {
             return false
         }
         saved = MeshNetworkLibrary.load()
+        // Once saved, keep the configuration even if removal interrupts the join.
         if tunnel.vpnConnection == .connected, let config = added.runtimeConfigJSON(secret: secret) {
             if let current = network, let id = current.string("id"), id != added.name,
                ["joined", "joining", "partial"].contains(current.string("state") ?? "")
             {
                 await send(.meshLeave(network: id), tunnel: tunnel)
             }
+            guard removalToken == tunnel.vpnRemovalToken else { return true }
             await send(.meshSaveNetwork(configJSON: config), tunnel: tunnel)
+            guard removalToken == tunnel.vpnRemovalToken else { return true }
             if refusal == nil {
                 await send(.meshJoin(network: added.name), tunnel: tunnel)
             }
         }
+        guard removalToken == tunnel.vpnRemovalToken else { return true }
         _ = await tunnel.applyMeshNetworks()
-        await tunnel.meshJoinedChanged()
+        guard removalToken == tunnel.vpnRemovalToken else { return true }
+        await tunnel.meshJoinedChanged(joining: added.joined ? (added.name, removalToken) : nil)
         return true
     }
 
@@ -313,7 +336,8 @@ final class MeshModel {
         let live = MeshObject(status?["network"])
         guard live.string("id") == id else { return nil }
         if live.raw["fieldEdits"] as? Bool == false { return editFailure("unsupported") }
-        if !live.bool("savedHere") || live.raw["canEdit"] as? Bool == false || live.string("security") == "none" {
+        if live.string("security") == "none" { return editFailure("edit_unencrypted") }
+        if !live.bool("savedHere") || live.raw["canEdit"] as? Bool == false {
             return editFailure("not_found")
         }
         return nil
@@ -328,6 +352,7 @@ final class MeshModel {
         #endif
         guard !busy else { return String(localized: "正在保存网络更改。请稍候。") }
         guard MeshSupport.enabled else { return editFailure("unsupported") }
+        guard let removalToken = tunnel.vpnRemovalToken else { return editFailure("not_found") }
         let id = original.name
         guard network?.string("id") == id,
               let latest = MeshNetworkLibrary.load().first(where: { $0.name == id })
@@ -363,8 +388,12 @@ final class MeshModel {
         }
         let failure = await MeshEditTransaction.apply(
             network: updated, secret: newSecret, previous: latest, previousSecret: oldSecret, runtime: runtime,
-            selectedNetwork: { self.network?.string("id") },
+            selectedNetwork: {
+                removalToken == tunnel.vpnRemovalToken ? self.network?.string("id") : nil
+            },
             control: { command in
+                // The removal can invalidate this edit while an engine request is in flight.
+                guard removalToken == tunnel.vpnRemovalToken else { return nil }
                 let answer = await tunnel.control(command)
                 if RuntimeControl.Refusal.from(answer)?.code == "managed_owner_conflict" {
                     self.managedEditNames.insert(id)
@@ -372,14 +401,15 @@ final class MeshModel {
                 return answer
             },
             persist: {
-                await self.storeNetworkEdit(
+                guard removalToken == tunnel.vpnRemovalToken else { return self.editFailure("not_found") }
+                return await self.storeNetworkEdit(
                     latest, updated: updated, newSecret: draft.secret, oldSecret: oldSecret, tunnel: tunnel
                 )
             }
         )
         switch failure {
         case nil:
-            await refresh(tunnel)
+            if removalToken == tunnel.vpnRemovalToken { await refresh(tunnel) }
             return nil
         case let .engine(code)?:
             return editFailure(code)
@@ -400,6 +430,8 @@ final class MeshModel {
             return String(localized: "当前内核不支持编辑网络。请更新应用后再试。")
         case "managed_owner_conflict":
             return String(localized: "此网络由设备配置管理。请在管理端修改。")
+        case "edit_unencrypted":
+            return String(localized: "此网络未加密，无法在此表单中编辑。")
         case "not_found", "not_allowed":
             return String(localized: "网络设置已变更。请重新打开编辑窗口后再试。")
         case "invalid_argument", "config_rejected", "address_missing":

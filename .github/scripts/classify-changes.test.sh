@@ -38,6 +38,9 @@ expect .github/scripts/ui_geometry.py all
 # Platform-specific scripts select only the jobs that invoke them.
 expect .github/scripts/linux-native-a11y.py linux_native
 expect .github/scripts/linux_native_mesh_dialogs.py linux_native
+for part in __init__ common network_proxies subscriptions_groups settings_connections activity_extensions; do
+  expect ".github/scripts/linux_native_a11y_parts/${part}.py" linux_native
+done
 expect .github/scripts/linux-native-screenshots.sh linux_native
 expect .github/scripts/linux-mcp-e2e.py linux_native
 expect .github/scripts/linux-cli-e2e.py linux_native
@@ -79,6 +82,8 @@ expect crates/client-core/README.md "${shared_rust}"
 expect crates/client-view/fixtures/cases.json "android_native apple linux_native rust windows windows_native"
 expect crates/client-mcp/policy.json "android_native apple linux_native rust windows windows_native"
 expect crates/client-view/src/mesh.rs "${shared_rust}"
+expect crates/client-view/src/mesh_connection.rs all
+expect crates/client-view/include/mesh_connection.h all
 expect apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift apple
 expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native

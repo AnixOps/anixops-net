@@ -26468,6 +26468,214 @@
         }
       }
     },
+    "移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "移除 VPN 配置？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove VPN configuration?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 VPN 設定？"
+          }
+        }
+      }
+    },
+    "移除 VPN 配置失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing the VPN configuration failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 VPN 設定失敗"
+          }
+        }
+      }
+    },
+    "移除前读取 VPN 配置失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the VPN configuration before removal failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除前讀取 VPN 設定失敗"
+          }
+        }
+      }
+    },
+    "关闭自动重连失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning off auto-reconnect failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉自動重連失敗"
+          }
+        }
+      }
+    },
+    "VPN 配置已移除，清理节点密钥失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN configuration removed; cleaning up node keys failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 設定已移除，清理節點金鑰失敗"
+          }
+        }
+      }
+    },
+    "VPN 配置移除失败，请重试。自动连接已暂停，手动连接后恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN configuration removal failed. Auto-connect is paused until the next manual connection."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 設定移除失敗，請重試。自動連線已暫停，手動連線後恢復。"
+          }
+        }
+      }
+    },
+    "移除后将断开 VPN 并退出已加入的组网网络，组网需手动重新加入。应用设置、订阅、节点列表、组网网络和密钥会保留，仅存于 VPN 配置的节点需重新导入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal disconnects the VPN and leaves joined mesh networks, which must be rejoined manually. App settings, subscriptions, node lists, mesh networks and keys are kept; nodes stored only in the VPN configuration must be imported again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除後將中斷 VPN 並退出已加入的組網網路，組網需手動重新加入。應用程式設定、訂閱、節點清單、組網網路和金鑰會保留，僅存於 VPN 設定的節點須重新匯入。"
+          }
+        }
+      }
+    },
+    "从系统中移除此应用的 VPN 配置，并断开连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes this app’s VPN configuration from the system and disconnects the VPN."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從系統中移除此應用程式的 VPN 設定，並中斷連線。"
+          }
+        }
+      }
+    },
+    "已从系统移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from system"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從系統移除"
+          }
+        }
+      }
+    },
+    "正在移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "重试移除 VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry removal of VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試移除 VPN 設定"
+          }
+        }
+      }
+    },
+    "VPN 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 設定"
+          }
+        }
+      }
+    },
     "已移除路径。": {
       "localizations": {
         "en": {

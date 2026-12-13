@@ -17,7 +17,7 @@ struct MeshNetworkSheet: View {
     @State private var progressStarted: ContinuousClock.Instant?
     @State private var slowSave = false
     #if os(macOS)
-    @FocusState private var secretFocused: Bool
+    @FocusState private var peersFocused: Bool
     #else
     @State private var discarding = false
     #endif
@@ -93,7 +93,7 @@ struct MeshNetworkSheet: View {
                 }
                 .listRowBackground(brand.surface)
                 Section {
-                    TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
+                    TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
                         .plainTextEntry(url: true)
                         .accessibilityIdentifier(editing ? "mesh-edit-address" : "mesh-add-address")
                 } footer: {
@@ -238,9 +238,9 @@ struct MeshNetworkSheet: View {
                         .accessibilityIdentifier("mesh-add-name")
                 }
                 if editing {
+                    // Not focused at open: a focused secure field makes the system offer its Passwords menu over the
+                    // sheet (the CI screenshot showed it covering the hint), and the peers are what an edit changes.
                     SecureField("网络密钥", text: $draft.secret)
-                        .focused($secretFocused)
-                        .task { secretFocused = true }
                         .accessibilityIdentifier("mesh-edit-secret")
                     Text("留空保留原密钥。")
                         .foregroundStyle(brand.text2)
@@ -255,6 +255,8 @@ struct MeshNetworkSheet: View {
                     .lineLimit(2...6)
                     .multilineTextAlignment(.leading)
                     .plainTextEntry(url: true)
+                    .focused($peersFocused)
+                    .task { if editing { peersFocused = true } }
                     .accessibilityIdentifier(editing ? "mesh-edit-peers" : "mesh-add-peers")
                 Text("每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。")
                     .foregroundStyle(brand.text2)
@@ -273,7 +275,7 @@ struct MeshNetworkSheet: View {
                     .plainTextEntry(url: true)
                     .accessibilityIdentifier("mesh-edit-address")
             } else {
-                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
+                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
                     .plainTextEntry(url: true)
                     .accessibilityIdentifier("mesh-add-address")
             }

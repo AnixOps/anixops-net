@@ -9,7 +9,7 @@
 //! interface), and [`detach`] closes it when the client disconnects.
 //!
 //! On the Linux desktop the mesh alone (组网 while the proxy is off) runs on a device of its own that the engine owns
-//! ([`TunEngine::start_mesh_only`], made by [`super::mesh_device`] in the daemon, which runs as root): it is not the kept
+//! ([`TunEngine::start_on_device`], on a device that [`super::mesh_adapter_linux`] makes in the daemon, which runs as root): it is not the kept
 //! descriptor, so the proxy and its TUN mode never see it, and closing it when the engine stops removes the device with
 //! its routes.
 //!
@@ -320,15 +320,15 @@ impl TunEngine {
         })
     }
 
-    /// The Linux desktop's engine for the mesh alone: makes a TUN device of its own (it routes nothing until
-    /// [`TunEngine::set_routes`]), binds the engine's sockets to the machine's default route and starts `envelope` on it.
-    /// The device goes when the engine stops, or with the process.
+    /// The Linux desktop's engine for the mesh alone, on `device`, which the adapter's host made (it routes nothing until
+    /// the adapter's controller names the routes): binds the engine's sockets to the machine's default route and starts
+    /// `envelope` on it. The engine owns the descriptor from here: the device goes when the engine stops, or with the
+    /// process. A start that fails closes it.
     #[cfg(target_os = "linux")]
-    pub fn start_mesh_only(envelope: &str) -> Result<Self, TunStartError> {
-        let device = super::mesh_device::create().map_err(|error| TunStartError {
-            code: error.code,
-            message: error.message,
-        })?;
+    pub fn start_on_device(
+        envelope: &str,
+        device: super::mesh_device::Device,
+    ) -> Result<Self, TunStartError> {
         let descriptor = Descriptor::new(device.fd);
         super::mesh_device::protect_sockets();
         match Self::run_on(envelope, descriptor.clone()) {

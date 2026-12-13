@@ -6,8 +6,8 @@
 
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
-| 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 的这几个在合并队列和 main 上阻塞；普通 PR 不占 macOS，记为 deferred to merge queue，加 `ci:apple` 标签才在 PR 上跑）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签、或 PR 改动了 `apps/ios/`、`apps/macos/`、`docs/parity/` 时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
+| 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 应用和功能对等清单的改动在 PR 上也要通过编译与单测，其余 Apple 输入可推迟到合并队列）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
+| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；涉及 Apple 的 PR 加 `ci:apple` 标签时提前预览 | main 上必须全部通过，PR 的 `CI summary` 不等待预览 | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots”、iOS 与 macOS 功能对等检查 |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
@@ -36,11 +36,20 @@ main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新�
 - 之后沿用原有的闸门：同一提交上的 CI 运行必须所有 job 都运行并成功，`release.yml` 的 CI 闸门同样要求。队列运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 - 只改文档的提交，push 运行里所有构建 job 都跳过；但发布候选提交（见下节）的 push 会跑完整矩阵，不需要再手动触发。
 
-## 左移与只验证一次
+## PR 检查与发布候选
 
-目标：同一件事不在 PR、合并后、发布前反复验证。
+PR 的检查范围取两份差异的并集，一份是分支从共同祖先起的改动，另一份是测试用合并提交相对目标分支的改动。目标分支上其他人的提交不会单独触发本 PR 的平台测试。跨目录移动同时检查原路径和新路径。
 
-**Apple 界面改动在 PR 上就跑第 2 层。** `ci.yml` 的 Classify 步骤在 `pull_request` 事件里，只要 diff 触及 `apps/ios/`、`apps/macos/`（目前 Apple 应用都在 `apps/ios/`）或 `docs/parity/`（对齐清单，iOS 和 macOS 对齐闸门读它），就等同于加了 `ci:apple` 标签：`apple_post=true`，Apple UI 测试、截图和 iOS/macOS 功能对齐闸门在 PR 上运行，对齐或界面回归在合入前就能看到。谓词在 `.github/scripts/ci-path-rules.sh apple-ui`，测试在 `ci-path-rules.test.sh`。结果在 PR 上仍是显示不必需（与标签一致），合并队列行为不变（仍只跑第 1 层）。Windows、Linux、Android 的对齐闸门本来就按路径在 PR 上运行（`windows_native`、`linux_native`、`android_native`），没有标签门槛，无需改动。`ci:apple` 标签仍可用于其他改动想提前看 Apple 结果的情况。
+| PR 条件 | 必须通过 | 提前运行的 Apple UI、截图和功能对等检查 |
+| --- | --- | --- |
+| 改动 `apps/ios/`、`apps/macos/` 或 `docs/parity/` | Swift 包、五个运行时目标、Xcode Debug 和 Release | 默认不运行 |
+| 其他需要 Apple 验证的输入 | 队列已启用时在队列验证，规则缺失或查询失败时在 PR 验证 | 默认不运行 |
+| 以上两类 PR 在推送前加了 `ci:apple` | PR 与队列均验证编译和单测 | 在 PR 运行全套预览 |
+| 不涉及 Apple 的改动 | 依路径运行其他平台检查 | 不运行 |
+
+每次运行只有一个名为 `CI summary` 的必需检查。在 PR 上，它汇总第 1 层，已选中的任务失败、取消、跳过或缺失都会阻止合并。可选预览单独写到 `Apple preview report`。合并队列在待合入提交上验证第 1 层。main 的非纯文档推送、定时及手动完整运行仍由 `CI summary` 检查两层，只有全绿的 main 运行才能更新截图基线。
+
+Xcode 始终执行原有的 `build-for-testing` 和产物检查。仅当本次运行有预览或合并后检查时才打包测试产物。每个下游任务只下载同一运行中本平台的 Debug 目录及相应的 `.xctestrun`。发布构建不读取这些包。
 
 **发布候选只验证一次。** 发布候选提交指改动了 `docs/release-notes/**`（或 `.github/release-platforms.json`）的提交；版本号文件（根 `Cargo.toml`、Windows 的 `Directory.Build.props` 和 `app.manifest`、`apps/ios/project.yml`、Android `build.gradle.kts` 的 `versionName`/`versionCode`）本来就不属于“只改文档”，改了就跑完整矩阵。Classify 步骤对 main 的 push 里含候选文件的提交，和 `workflow_dispatch` 一样跑完整矩阵（含合并后的 Apple job，`apple_post=true`）。流程：
 
@@ -50,3 +59,19 @@ main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新�
 4. 之后又合入的只改文档的 PR 不影响发布：tag 的目标提交只需是 main 的祖先，不必是 main 的最新提交。
 
 没有放宽任何闸门：没有 job 因此被跳过，容差不变，`release-tag.yml` 的检查不变；只是把原来要手动补跑的完整运行改成发布候选 push 自动运行。
+
+## 版本线与 release 分支
+
+| 线 | 分支 | 用途 |
+| --- | --- | --- |
+| 1.3.x | `release/1.3`（2026-12 从 main 的 `6a186c9e` 切出） | 长期稳定线：只收补丁（1.3.x、`v1.3.2-rc.1`、`v1.3.2` 等）；tag 从这条分支打 |
+| 1.4 | `main` | 1.4 开发（内核 0.6）；1.4 的 rc 和正式版在 `release/1.4` 切出之前仍从 main 打 |
+
+规则：
+
+- **补丁流程。** 先在 main 修（或同时修），再把同一修复回补到 `release/1.3`：回补 PR 的 base 是 `release/1.3`，从 `release/1.3` 切分支、cherry-pick，PR 描述写明对应的 main PR。回补 PR 与 main 的 PR 一样要求 `CI summary` 全绿。发布候选（发布说明、版本号、`release-platforms.json`、固定的内核版本）直接做在 `release/1.3` 上，不进 main。
+- **合并方式。** `release/*` 没有合并队列：所有检查全绿后直接 squash 合并，不使用 auto-merge 排队。因为没有队列，macOS 编译在 `release/*` 的 PR 上照常运行，不推迟（`ci-apple-pr.sh` 按 PR 的 base 分支查询队列规则，release/* 没有队列）。
+- **CI 范围。** `ci.yml` 和 `release.yml` 对 `release/**` 的 push 与 main 的 push 做同样的验证（含合并后的 Apple UI 测试、截图比对和功能对等，包括截图基线 job；缓存仍只由 main 写入）。`post-merge-failure` 和 `release-validation-failure` 两个 issue job 仍只对 main 开 issue，release 分支上的失败由负责回补的线程直接修。
+- **发布闸门接受哪些运行。** 版本 `vX.Y.Z[-pre]` 的目标提交必须是 `main` 或 `release/X.Y` 的祖先（只认 tag 自己的 MAJOR.MINOR，不认其他 release 分支）；同一提交上要有已完成且成功的 `ci.yml` 运行，事件为 push 或 `workflow_dispatch`，分支为 `main` 或 `release/X.Y`（或 main 的合并队列运行），且所有 job 都运行并成功、`CI summary` 成功。三处同步执行：`release-tag.yml`（`verify` 和 `tag` job）、`release.yml` 的 CI 闸门、`require-post-merge.sh`（合并后的 Apple job）。`schedule` 运行仍不接受。其余检查（版本号、`stable-core-pin.py`、发布说明、扣留平台策略、Android 策略、功能对等）一字不改；扣留平台和 Android 策略仍与保护分支 `main` 的策略合并取并集。
+- **从哪里运行。** 打 tag 的 `release-tag.yml` 永远从 `main` 运行（`workflow_dispatch` 的 ref 必须是 main），`commit` 填 `release/1.3` 上要发布的提交的完整 SHA；tag 创建后 `release.yml` 在 tag 上运行，使用的是该提交里的 workflow，所以闸门的这些改动必须同时存在于 `release/1.3`（和 main 一样的内容）。
+- **规则集。** `release/*` 的分支规则集（禁止删除、禁止强推、必须经 PR、必需检查 `CI summary`）由仓库管理员在 GitHub 设置，步骤见 `docs/manual-intervention.md`「release/* 分支规则集」。

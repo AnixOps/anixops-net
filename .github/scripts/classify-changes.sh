@@ -25,7 +25,10 @@ while IFS= read -r path; do
     # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
     .github/scripts/linux-native-a11y.py | .github/scripts/linux_native_mesh_dialogs.py \
       | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
-      | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py)
+      | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py \
+      | .github/scripts/linux_native_a11y_parts/__init__.py | .github/scripts/linux_native_a11y_parts/common.py \
+      | .github/scripts/linux_native_a11y_parts/network_proxies.py | .github/scripts/linux_native_a11y_parts/subscriptions_groups.py \
+      | .github/scripts/linux_native_a11y_parts/settings_connections.py | .github/scripts/linux_native_a11y_parts/activity_extensions.py)
       linux_native=true ;;
     .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;
     # The Apple jobs (macOS screenshots and UI tests, iOS screenshots and UI tests, Swift package job).
@@ -57,9 +60,9 @@ while IFS= read -r path; do
     apps/ios/Design/*) apple=true; android_native=true; windows_native=true; linux_native=true ;;
     crates/client-ipc/fixtures/* | crates/client-service/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true ;;
-    # Shared files the Swift package tests read too (MeshViewTests runs the client-view samples, the health and
-    # MCP tests compare against the Rust sources): the Apple jobs check them as well.
+    # Shared files read by Swift package tests and the mesh connection decision linked by the Apple apps.
     crates/client-view/fixtures/* | crates/client-health/src/* | crates/client-mcp/policy.json \
+      | crates/client-view/src/mesh_connection.rs | crates/client-view/include/mesh_connection.h \
       | crates/client-mcp/src/control_channel.rs | crates/client-mcp/tests/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true
       linux_native=true; apple=true ;;

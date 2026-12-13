@@ -20,7 +20,7 @@ use gtk::gsk;
 use gtk::pango;
 use gtk::subclass::prelude::*;
 
-/// The top and bottom of the ink and the baseline of a label's first line.
+/// The top and bottom of the ink and the baseline of a label's first line, in the coordinates of `relative_to`.
 fn label_glyphs(label: &gtk::Label, relative_to: &gtk::Widget) -> Option<(f64, f64, f64)> {
     let layout = label.layout();
     let (ink, _) = layout.pixel_extents();
@@ -28,6 +28,7 @@ fn label_glyphs(label: &gtk::Label, relative_to: &gtk::Widget) -> Option<(f64, f
         return None;
     }
     let label_y = f64::from(label.compute_bounds(relative_to)?.y());
+    // Where the layout starts in the label, then the glyphs' top and bottom and the baseline from there.
     let (_, offset) = label.layout_offsets();
     let start = label_y + f64::from(offset);
     let ink_top = start + f64::from(ink.y());

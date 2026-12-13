@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "description": "1.0.4（Tauri）全部用户可见功能在各平台发布包里必须有的界面入口。status：pass 为检查器已确认；unverified 为按盘点已实现但检查器尚未确认；fail 为缺失。规则见 docs/release-gate-parity.md，判定见 .github/scripts/parity_gate.py。",
+ "description": "各平台发布包必须保留的用户可见功能入口，涵盖 1.0.4 盘点及随后纳入闸门的功能。status：pass 为检查器已确认；unverified 为按盘点已实现但检查器尚未确认；fail 为缺失。规则见 docs/release-gate-parity.md，判定见 .github/scripts/parity_gate.py。",
  "baseline_release": "1.0.4",
  "placeholders": {
   "ids": [
@@ -10777,6 +10777,170 @@
      }
     ]
    }
+  },
+  {
+   "id": "M1",
+   "title": "组网自定义路径：按目标、路径或状态排序",
+   "core_commands": [],
+   "windows": {
+    "since": "1.3.1",
+    "applicable": false,
+    "reason": "1.3.1 的自定义路径表头为静态文字，三个字段均未提供排序入口。"
+   },
+   "linux": {
+    "since": "1.3.1",
+    "entries": [
+     {
+      "locator": "mesh-paths-head-custom-target",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     },
+     {
+      "locator": "mesh-paths-head-custom-via",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     },
+     {
+      "locator": "mesh-paths-head-custom-state",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.3.1",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-mesh-custom-path-sort-mobile",
+      "category": "not-applicable",
+      "reason": "1.3.1 的自定义路径列表未提供任何排序入口。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.3.1",
+    "entries": [
+     {
+      "locator": "cell-mesh-custom-path-target-",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     },
+     {
+      "locator": "cell-mesh-custom-path-via-",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     },
+     {
+      "locator": "cell-mesh-custom-path-state-",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.3.1",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-mesh-custom-path-sort-mobile",
+      "category": "not-applicable",
+      "reason": "1.3.1 的自定义路径列表未提供任何排序入口。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   }
+  },
+  {
+   "id": "M2",
+   "title": "组网编辑网络：沿用添加表单并预填，密钥留空保留，托管网络只读",
+   "core_commands": [
+    "mesh_network_form",
+    "edit_mesh_network"
+   ],
+   "windows": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "Mesh.More.Edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.network.edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh-edit-network",
+      "kind": "button",
+      "page": "mesh",
+      "needs": [
+       "mesh_page"
+      ],
+      "route": "home",
+      "open": [
+       "mesh-more"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh-edit-save",
+      "kind": "button",
+      "page": "mesh",
+      "needs": [
+       "mesh_edit"
+      ],
+      "enabled": "conditional",
+      "route": "mesh",
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   }
   }
  ],
  "platform_exceptions": [
@@ -10808,6 +10972,18 @@
    "category": "product-decision",
    "title": "macOS 菜单栏图标",
    "reason": "系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "P-apple-vpn-profile-removal",
+   "platforms": [
+    "ios",
+    "macos"
+   ],
+   "category": "platform-limit",
+   "title": "移除 VPN 配置",
+   "locator": "settings.remove_vpn_configuration",
+   "reason": "从应用内移除保存在系统中的 VPN 配置。Windows、Linux、Android 不使用这种系统配置，均为 N/A（不适用）。",
    "source": "docs/platform-parity.md#平台例外"
   },
   {

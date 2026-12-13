@@ -34,6 +34,7 @@ impl NetworkMenu {
 }
 
 impl Inner {
+    /// The menu of the network, and the button that adds one where there is none.
     pub(super) fn connect_network_menu(self: &Rc<Self>) {
         self.network_menu(false);
         self.add_button.connect_clicked({
