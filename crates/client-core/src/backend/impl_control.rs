@@ -123,6 +123,13 @@ impl Backend {
                 } else {
                     None
                 };
+                // The Linux daemon runs the mesh beside a local proxy.
+                #[cfg(target_os = "linux")]
+                let capabilities = if self.mesh_coexists() {
+                    mesh_only::with_local_proxy_feature(capabilities)
+                } else {
+                    capabilities
+                };
                 if !tunnel.is_running() {
                     return Err("the engine is not running".to_string());
                 }
@@ -187,8 +194,16 @@ impl Backend {
     /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
     /// Android with the engine's refusal of the configuration.
     fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(windows)]
         let failure = self.mesh_retry.failure();
+        // Linux: the controller's fault names why the adapter does not carry the mesh, when it does not.
+        #[cfg(target_os = "linux")]
+        let failure = self.mesh_retry.failure().map(|retry| {
+            self.mesh_only
+                .adapter_snapshot()
+                .fault
+                .map_or(retry, |fault| fault.as_str())
+        });
         // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
         #[cfg(target_os = "android")]
         let failure = self.mesh_only.rejected();
