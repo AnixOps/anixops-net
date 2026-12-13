@@ -110,7 +110,8 @@ flowchart TB
 - 安卓、Windows、Linux 共用 `client-core`。Windows 与 Linux 的原生窗口不含引擎，只经 `client-ipc`（带长度前缀的 JSON 帧）
   跟后台服务通信，帧格式由 `crates/client-ipc/fixtures` 固定，C# 和 Rust 两端的测试都读这些样例。
 - 原生桌面界面的计划和进度见 [desktop-native.md](architecture/desktop-native.md)，安卓见
-  [android-native-compose.md](architecture/android-native-compose.md)。
+  [android-native-compose.md](architecture/android-native-compose.md)；Apple 接入共享层 `client-view` 的设计见
+  [apple-client-view.md](architecture/apple-client-view.md)。
 
 ## 3. HTTPS 解密（MITM）与脚本
 
@@ -184,4 +185,4 @@ flowchart LR
 | Linux | 主要页面（概览、代理、分组、连接、检查、扩展、应用链接、订阅、组网）直接调用 `client-view`。 |
 | Windows | 部分接入：`Checkup`、`Extensions`、`AppLinks`、`Requests`、组网等 Presentation 类型对应 `view.*` 命令；其余模型仍是手写。 |
 | Android | 部分接入：组网、抓包、代理的模型对应 `view.*` 命令；其余模型仍是手写。 |
-| Apple | 尚未接入：不使用 Rust 客户端服务层，组网视图规则由 Swift 手写移植（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`），靠 `crates/client-view/fixtures/cases.json` 的共用样本对拍。 |
+| Apple | 尚未接入：不使用 Rust 客户端服务层，组网视图规则由 Swift 手写移植（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`），靠 `crates/client-view/fixtures/cases.json` 的共用样本对拍。接入方案（C ABI、只进应用不进扩展）见 [apple-client-view.md](architecture/apple-client-view.md)。 |
