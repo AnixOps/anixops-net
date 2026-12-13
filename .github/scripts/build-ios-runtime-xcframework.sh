@@ -60,11 +60,9 @@ case "${slices}" in
   build-target) targets=("${single_target}") ;;
 esac
 
-# The Xcode jobs only package libraries from this run. They still check the
-# pinned kernel handshake and require every target, but need no Rust targets.
-if [[ "${slices}" == build-target || -z "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
-  rustup target add "${targets[@]}"
-fi
+# Needed on every path: with prebuilt runtime libraries the cargo build is skipped, but the mesh
+# decision object below is still compiled with rustc for every target and needs its std.
+rustup target add "${targets[@]}"
 
 # Matches the apps' deployment targets; release settings keep the extension binary small.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
