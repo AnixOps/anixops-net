@@ -375,6 +375,14 @@
     守护进程启动时**不**清理这张表：`find_leftover` 用 `nft -j list table` 读出上次遗留的范围，交给 `AdapterController::with_existing_block`，只按常规规则撤销（应用成功、`tun_took_over`、用户停止组网）；
     表存在但读不出范围时按「已阻断、范围为空」接管，下一次 `block_scope` 以新范围整表替换。权限不足（`Operation not permitted`）返回 `permission_denied`，其余失败为 `block_failed`。
     设备、守卫、路由、DNS 各步失败分别对应 `adapter_unavailable`（建卡，`permission_denied` 按系统错误码）、`firewall_failed`、`route_failed`、`dns_failed`。
+  - Windows 的宿主（共存 C3b，`backend::mesh_adapter_windows`、`backend::mesh_block_windows`）：`WindowsAdapterHost` 同样实现 `AdapterHost`。`open` 建只开组网用的 Wintun 适配器
+    （`mesh_only_settings`，登记为本程序自己的接口，路由不会被读成别家软件的），`apply_firewall` 沿用 Windows 防火墙规则（`mesh_firewall`，端口取自已加入的网络），`set_routes` 用 `WindowsTun::set_routes` 差量设置，
+    与其他适配器重叠的范围让出（记为「已让出」，不是故障），`set_dns` 写 NRPT 分域规则，组策略覆盖时答 `policy_override`；`close` 先撤 DNS 规则，再删适配器（路由随之消失），再撤防火墙规则，**不**撤销范围阻断。
+    阻断是 WFP 持久过滤器，放在本程序专属的 provider 与 sublayer（与网关断网保护的各用各的键）：组网每个前缀在三层各一条阻断——`ALE_AUTH_CONNECT`（本机发起的连接与数据报，立即以访问错误失败，
+    对应 Linux 的 TCP RST / ICMP 快速失败；WFP 不发 RST 或 ICMP）、`OUTBOUND_IPPACKET`（本机发出的所有包，含 ICMP 与原始套接字，静默丢弃）、`IPFORWARD`（转发的包，静默丢弃），IPv4、IPv6 各用各的层，所有接口。
+    扩大范围时在同一个 WFP 事务里整组替换（旧过滤器在提交前一直有效，失败则原样保留）；过滤器键为固定基数加序号，所以删除与读取都不需要枚举，上限 192 条（64 个前缀），超出按 `block_failed` 处理而不是漏阻断。
+    过滤器是持久的：服务崩溃或重启后仍然生效（失败时关闭），启动时按序号读出遗留的范围交给 `AdapterController::with_existing_block`，不清理；读不出范围按「已阻断、范围为空」接管。
+    系统返回 `ERROR_ACCESS_DENIED` 为 `permission_denied`，其余失败为 `block_failed`。与 Linux 一样不按 DNS 后缀阻断。本 PR 只含宿主与阻断，驱动器接线（`Drive`）与引擎在适配器上启动另行提交。
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_status` 对已加入的网络答「已暂停」`paused_local_proxy`，其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
