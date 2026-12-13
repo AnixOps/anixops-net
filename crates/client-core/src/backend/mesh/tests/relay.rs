@@ -184,132 +184,30 @@ fn a_choice_the_file_cannot_hold_is_sent_back_to_the_engine() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-/// What the engine is sent after a join, in order.
-fn commands(sent: &[Value]) -> Vec<(String, Option<bool>)> {
-    sent.iter()
-        .map(|request| {
-            (
-                request["cmd"].as_str().unwrap().to_string(),
-                request["enabled"].as_bool(),
-            )
-        })
-        .collect()
-}
-
 #[test]
-fn the_saved_choice_is_sent_again_after_every_join() {
-    let dir = test_dir("relay-reapply");
+fn a_join_carries_the_saved_value_in_the_configuration_and_sends_no_relay_command() {
+    // The kernel starts a joined network with `node.relay` of the configuration it was sent (core §14.2), so the
+    // saved value needs no `mesh_set_relay` after the join.
+    let dir = test_dir("relay-join");
     let mut sent = Vec::new();
-    // Saving a network joins it: the default (off) is sent after the join.
     save_network(&dir, config("a", "s"), |request| {
         sent.push(request);
         Some(json!({ "ok": true }))
     })
     .unwrap();
-    let last = commands(&sent).pop().unwrap();
-    assert_eq!(last, ("mesh_set_relay".to_string(), Some(false)));
-    let join = commands(&sent)
+    let saved = sent
         .iter()
-        .position(|(cmd, _)| cmd == "mesh_join")
+        .find(|request| request["cmd"] == "mesh_save_network")
         .unwrap();
-    assert_eq!(join + 2, sent.len());
+    assert_eq!(saved["config"]["node"]["relay"], json!(false));
+    assert!(!sent.iter().any(|request| request["cmd"] == "mesh_set_relay"));
     save_relay(&dir, "a", true, |_| None).unwrap();
-    // Leaving and joining again, and the start of an engine that joins what is saved.
-    set_joined(&dir, "a", false, taken).unwrap();
-    let mut sent = Vec::new();
-    set_joined(&dir, "a", true, |request| {
-        sent.push(request);
-        Some(json!({ "ok": true }))
-    })
-    .unwrap();
-    assert_eq!(
-        commands(&sent),
-        [
-            ("mesh_join".to_string(), None),
-            ("mesh_set_relay".to_string(), Some(true))
-        ]
-    );
     let mut sent = Vec::new();
     let refusals = join_saved(&load(&dir).unwrap(), |request| {
         sent.push(request);
         Some(json!({ "ok": true }))
     });
     assert!(refusals.is_empty());
-    assert_eq!(
-        commands(&sent),
-        [
-            ("mesh_join".to_string(), None),
-            ("mesh_set_relay".to_string(), Some(true))
-        ]
-    );
-    assert_eq!(sent[1]["network"], "a");
-    // Leaving sends nothing about relaying.
-    let mut sent = Vec::new();
-    set_joined(&dir, "a", false, |request| {
-        sent.push(request);
-        Some(json!({ "ok": true }))
-    })
-    .unwrap();
-    assert_eq!(commands(&sent), [("mesh_leave".to_string(), None)]);
-    fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn nothing_is_sent_for_an_access_node_or_a_refused_join_and_a_refusal_never_fails_the_join() {
-    let dir = test_dir("relay-reapply-skipped");
-    let mut sent = Vec::new();
-    let phone = with_node("p", json!({ "role": "access", "listen": [] }));
-    save_network(&dir, phone, |request| {
-        sent.push(request);
-        Some(json!({ "ok": true }))
-    })
-    .unwrap();
-    assert!(!commands(&sent)
-        .iter()
-        .any(|(cmd, _)| cmd == "mesh_set_relay"));
-    // A join the engine refused is not followed by the switch.
-    let mut sent = Vec::new();
-    let refused_join = join_saved(&load(&dir).unwrap(), |request| {
-        sent.push(request);
-        Some(json!({ "ok": false, "error": { "code": "mesh.join_failed" } }))
-    });
-    assert_eq!(refused_join.len(), 1);
-    assert_eq!(sent.len(), 1);
-    fs::remove_dir_all(&dir).unwrap();
-    // An engine without the command is left alone; any other refusal is reported by the rejoin, not the join.
-    let dir = test_dir("relay-reapply-refusal");
-    save_network(&dir, config("a", "s"), |_| None).unwrap();
-    let answer_with = |reply: Value| {
-        join_saved(&load(&dir).unwrap(), |request| {
-            Some(if request["cmd"] == "mesh_set_relay" {
-                reply.clone()
-            } else {
-                json!({ "ok": true })
-            })
-        })
-    };
-    assert!(answer_with(json!({ "ok": false, "error": { "code": "unsupported" } })).is_empty());
-    let other = answer_with(json!({ "ok": false, "error": { "code": "not_found" } }));
-    assert_eq!(other.len(), 1);
-    let answer = set_joined(&dir, "a", true, |request| {
-        Some(if request["cmd"] == "mesh_set_relay" {
-            json!({ "ok": false, "error": { "code": "not_found" } })
-        } else {
-            json!({ "ok": true })
-        })
-    })
-    .unwrap();
-    assert_eq!(answer, json!({ "ok": true }));
-    // The kernel keeps relaying on for a waypoint: an off value is not sent.
-    let waypoint = with_node("w", json!({ "waypoint_relay": true }));
-    save_network(&dir, waypoint, |_| None).unwrap();
-    let mut sent = Vec::new();
-    join_saved(&load(&dir).unwrap(), |request| {
-        sent.push(request);
-        Some(json!({ "ok": true }))
-    });
-    assert!(!commands(&sent)
-        .iter()
-        .any(|(cmd, _)| cmd == "mesh_set_relay"));
+    assert_eq!(sent, [json!({ "cmd": "mesh_join", "network": "a" })]);
     fs::remove_dir_all(&dir).unwrap();
 }

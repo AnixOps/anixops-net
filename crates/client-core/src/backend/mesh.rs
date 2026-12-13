@@ -324,9 +324,6 @@ fn save_network_gated(
     }
     let joined = request(json!({ "cmd": "mesh_join", "network": name }))
         .unwrap_or_else(|| json!({ "ok": true }));
-    if took_effect(&joined) {
-        relay::reapply(&config, &name, &mut request);
-    }
     Ok(joined)
 }
 
@@ -341,17 +338,9 @@ pub fn join_saved(
 ) -> Vec<String> {
     let mut refused = Vec::new();
     for network in networks.iter().filter(|network| network.joined) {
-        match request(json!({ "cmd": "mesh_join", "network": network.name })) {
-            Some(answer) if !took_effect(&answer) => {
-                refused.push(format!("{}: {answer}", network.name));
-            }
-            Some(_) => {
-                let relay = relay::reapply(&network.config, &network.name, &mut request);
-                if let Some(answer) = relay {
-                    refused.push(format!("{}: {answer}", network.name));
-                }
-            }
-            None => {}
+        let answer = request(json!({ "cmd": "mesh_join", "network": network.name }));
+        if let Some(answer) = answer.filter(|answer| !took_effect(answer)) {
+            refused.push(format!("{}: {answer}", network.name));
         }
     }
     refused
@@ -420,10 +409,6 @@ fn set_joined_gated(
         request(json!({ "cmd": cmd, "network": name })).unwrap_or_else(|| json!({ "ok": true }));
     if took_effect(&answer) {
         store(dir, &next)?;
-        let network = next.iter().find(|network| network.name == name);
-        if let Some(network) = network.filter(|_| joined) {
-            relay::reapply(&network.config, name, &mut request);
-        }
     }
     Ok(answer)
 }
