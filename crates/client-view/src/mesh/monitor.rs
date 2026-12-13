@@ -1,6 +1,6 @@
 //! Monitor instances in the member list (`docs/mesh-ui.md`, 监测节点).
 //!
-//! The original implementation's online monitoring service joins a network with short-lived instances.
+//! The online monitoring service joins a network with short-lived instances.
 //! They are not devices of the user, so the member list gathers them in one collapsed group and every
 //! count (member count, online count, connection statistics) leaves them out.
 //!
