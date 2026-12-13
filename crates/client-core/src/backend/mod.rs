@@ -16,7 +16,6 @@ pub mod lan_share;
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
-pub mod mesh_block;
 #[cfg(target_os = "linux")]
 pub mod mesh_adapter_linux;
 pub mod mesh_block;
