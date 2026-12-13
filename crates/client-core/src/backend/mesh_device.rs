@@ -60,7 +60,7 @@ pub const TUN_PREFIX: &str = "anxtun";
 /// the local network's routes, so that those win for the same prefix.
 pub const ROUTE_METRIC: &str = "2000";
 /// One call of `ip` or `nft`.
-const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
 /// One call of `resolvectl` (it asks systemd-resolved over D-Bus).
 const DNS_TIMEOUT: Duration = Duration::from_secs(20);
 /// Where the programs are looked for, in this order.
