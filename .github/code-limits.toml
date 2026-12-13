@@ -120,7 +120,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
-baseline = 4159
+baseline = 4104
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -132,7 +132,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
+baseline = 3151
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -228,7 +228,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
-baseline = 1818
+baseline = 1750
 owner = "kalijerry"
 deadline = "1.4.0"
 

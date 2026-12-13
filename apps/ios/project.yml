@@ -232,6 +232,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/RuleTextEditor.swift
       - path: Sources/NetworkCoreAppHost/RuleToolsView.swift
       - path: Sources/NetworkCoreAppHost/TunnelController.swift
+      - path: Sources/NetworkCoreAppHost/TunnelControllerTypes.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+CaptureCopies.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+Maintenance.swift
       - path: Sources/NetworkCoreAppHost/MaintenanceSections.swift
