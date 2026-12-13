@@ -69,6 +69,53 @@ final class EntryInvariantTests: XCTestCase {
         app.terminate()
     }
 
+    /// The demo simulates removal without writing VPN preferences.
+    func testRemovingVPNConfigurationRequiresConfirmation() throws {
+        let app = try launch(mode: "proxy", page: "settings", language: "(en)")
+        defer { app.terminate() }
+        let advanced = elements("settings.tab.advanced", in: app).firstMatch
+        let menu = elements("settings.vpn_configuration_actions", in: app).firstMatch
+        let alert = app.alerts.firstMatch
+
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        for _ in 0..<5 where !advanced.isHittable { app.swipeUp() }
+        XCTAssertTrue(advanced.isHittable, "No Advanced page in Settings")
+        advanced.tap()
+        XCTAssertTrue(app.navigationBars["Advanced"].waitForExistence(timeout: 5))
+        for _ in 0..<3 where !menu.isHittable { app.swipeUp() }
+        XCTAssertTrue(menu.isHittable, "No VPN configuration actions in Advanced settings")
+
+        func openConfirmation() {
+            menu.tap()
+            let remove = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "settings.remove_vpn_configuration", "Remove VPN configuration"
+            )).firstMatch
+            XCTAssertTrue(remove.waitForExistence(timeout: 5), "No VPN removal action")
+            remove.tap()
+            XCTAssertTrue(alert.waitForExistence(timeout: 5), "Removal must ask for confirmation")
+            XCTAssertTrue(alert.staticTexts["Remove VPN configuration?"].exists)
+        }
+
+        func alertButton(_ identifier: String, label: String) -> XCUIElement {
+            alert.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", identifier, label)).firstMatch
+        }
+
+        openConfirmation()
+        alertButton("settings.remove_vpn_configuration.cancel", label: "Cancel").tap()
+        let menuReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == YES"), object: menu)
+        XCTAssertEqual(XCTWaiter.wait(for: [menuReady], timeout: 5), .completed, "Cancelling must keep the configuration")
+
+        openConfirmation()
+        alertButton("settings.remove_vpn_configuration.confirm", label: "Remove").tap()
+        let removed = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label CONTAINS %@ OR value == %@",
+            "settings.remove_vpn_configuration.removed", "Removed from system", "Removed from system"
+        )).firstMatch
+        XCTAssertTrue(removed.waitForExistence(timeout: 5), "The demo should show the configuration was removed")
+        XCTAssertFalse(menu.exists)
+    }
+
     // MARK: Mesh paths on the phone (custom path editing stays on the phone, net #320)
 
     /// The phone keeps the editing of custom paths: the add action, and the removal by swipe. Each of the three
