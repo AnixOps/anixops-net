@@ -9,6 +9,9 @@ Inputs (each optional, as the artifact needs):
                          each module's license comes from its POM (following parent POMs) in --gradle-cache, or from
                          the Maven repository when the cache has no POM. Only Apache-2.0 modules are accepted (its
                          text is --apache-text); any other or missing license fails, to be reviewed by hand.
+  --pom-cache DIR        a persistent directory of fetched POMs (group/artifact/version/artifact-version.pom): read
+                         before any download, and every POM fetched is stored there (release POMs are immutable), so
+                         repeated runs do not hit the Maven repositories' rate limits. DIR/.grown marks new entries.
   --extra PATH           a hand-kept notice (third_party/notices/*.txt) for code that no package metadata
                          describes: C libraries compiled in by -sys crates, DLLs shipped beside the client, fonts.
   --require NAME         a package that must appear (guards against a generator silently producing an empty list).
@@ -21,9 +24,11 @@ Usage:
   third_party_notices.py --self-test
 """
 
+import email.utils
 import glob
 import json
 import os
+import random
 import re
 import socket
 import sys
@@ -40,7 +45,9 @@ APACHE_URLS = ("apache.org/licenses/license-2.0",)
 MAVEN_REPOSITORIES = ("https://dl.google.com/dl/android/maven2", "https://repo.maven.apache.org/maven2")
 GOOGLE_GROUPS = ("androidx.", "com.android.", "com.google.android.")
 FETCH_ATTEMPTS = 4  # per repository, for transient failures only
-FETCH_BACKOFF_SECONDS = 2.0  # doubled after each failed attempt: 2s, 4s, 8s
+FETCH_BACKOFF_SECONDS = 2.0  # doubled after each failed attempt: 2s, 4s, 8s, each stretched by up to JITTER_FRACTION
+FETCH_JITTER_FRACTION = 0.5  # concurrent jobs behind one IP must not retry in lockstep
+RETRY_AFTER_MAX_SECONDS = 120.0  # a server asking for longer than this is not worth waiting for inside one job
 FETCH_TIMEOUT_SECONDS = 30
 TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429})  # and every 5xx
 
@@ -155,6 +162,32 @@ def is_transient(error):
         or error.__class__.__module__.startswith("http.client")
 
 
+def retry_after_seconds(error):
+    """The server's Retry-After (delta-seconds or HTTP date) as a bounded number of seconds, or None."""
+    headers = getattr(error, "headers", None)
+    value = headers.get("Retry-After") if headers is not None else None
+    if not value:
+        return None
+    value = str(value).strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = email.utils.parsedate_to_datetime(value).timestamp() - time.time()
+        except (TypeError, ValueError):
+            return None
+    return min(max(seconds, 0.0), RETRY_AFTER_MAX_SECONDS)
+
+
+def backoff_delay(attempt, error):
+    """Seconds to wait after failed attempt number `attempt`: Retry-After when sent, else exponential with jitter."""
+    asked = retry_after_seconds(error)
+    exponential = FETCH_BACKOFF_SECONDS * 2 ** (attempt - 1)
+    if asked is not None:
+        return max(asked, exponential)
+    return exponential * (1 + random.uniform(0, FETCH_JITTER_FRACTION))
+
+
 def fetch_url(url):
     """(text, None) on success, (None, "404") when the repository does not have the file.
 
@@ -177,12 +210,29 @@ def fetch_url(url):
         if kind == "permanent":
             break
         if attempt < FETCH_ATTEMPTS:
-            time.sleep(FETCH_BACKOFF_SECONDS * 2 ** (attempt - 1))
+            time.sleep(backoff_delay(attempt, last))
     raise PomFetchError(f"GET {url}: {last.__class__.__name__}: {last}")
 
 
-def fetch_pom(group, name, version, cache):
-    """The POM text from the Gradle cache or a Maven repository; None only when every repository answers 404.
+def pom_cache_path(pom_cache, group, name, version):
+    return os.path.join(pom_cache, group, name, version, f"{name}-{version}.pom")
+
+
+def store_pom(pom_cache, group, name, version, text):
+    """Keep a fetched POM for later runs (release POMs are immutable); written atomically, marks the cache as grown."""
+    path = pom_cache_path(pom_cache, group, name, version)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = f"{path}.{os.getpid()}.tmp"
+    with open(temporary, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(temporary, path)
+    with open(os.path.join(pom_cache, ".grown"), "w", encoding="utf-8") as f:
+        f.write("1\n")
+
+
+def fetch_pom(group, name, version, cache, pom_cache=None):
+    """The POM text from the Gradle cache, the persistent POM cache or a Maven repository; None only when every
+    repository answers 404. A POM fetched from a repository is stored in pom_cache (a 404 is never stored).
 
     A repository that fails (after retries) is not a 404: unless another repository delivers the POM, this raises
     PomFetchError, so a network failure is never reported as a missing POM.
@@ -191,6 +241,12 @@ def fetch_pom(group, name, version, cache):
     for path in sorted(glob.glob(pattern)):
         with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
+    if pom_cache:
+        try:
+            with open(pom_cache_path(pom_cache, group, name, version), encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except FileNotFoundError:
+            pass
     repositories = MAVEN_REPOSITORIES if group.startswith(GOOGLE_GROUPS) else MAVEN_REPOSITORIES[::-1]
     relative = f"{group.replace('.', '/')}/{name}/{version}/{name}-{version}.pom"
     failures = []
@@ -201,17 +257,19 @@ def fetch_pom(group, name, version, cache):
             failures.append(str(error))
             continue
         if text is not None:
+            if pom_cache:
+                store_pom(pom_cache, group, name, version, text)
             return text
     if failures:
         raise PomFetchError("; ".join(failures))
     return None
 
 
-def pom_licenses(group, name, version, cache, depth=0):
+def pom_licenses(group, name, version, cache, pom_cache=None, depth=0):
     """[(name, url)] from the POM, or from its parents when it declares none."""
     if depth > 8:
         return []
-    text = fetch_pom(group, name, version, cache)
+    text = fetch_pom(group, name, version, cache, pom_cache)
     if text is None:
         return None
     root = strip_namespaces(ElementTree.fromstring(text.encode("utf-8")))
@@ -223,14 +281,14 @@ def pom_licenses(group, name, version, cache, depth=0):
     if parent is None:
         return []
     return pom_licenses(parent.findtext("groupId", "").strip(), parent.findtext("artifactId", "").strip(),
-                        parent.findtext("version", "").strip(), cache, depth + 1)
+                        parent.findtext("version", "").strip(), cache, pom_cache, depth + 1)
 
 
 def is_apache(license_name, license_url):
     return bool(APACHE_NAMES.search(license_name)) or any(u in license_url.lower() for u in APACHE_URLS)
 
 
-def read_gradle(path, cache, apache_text):
+def read_gradle(path, cache, apache_text, pom_cache=None):
     with open(path, encoding="utf-8") as f:
         modules = gradle_modules(f.read())
     components, errors, users = [], [], []
@@ -239,7 +297,7 @@ def read_gradle(path, cache, apache_text):
     for group, name, version in sorted(modules):
         coordinates = f"{group}:{name} {version}"
         try:
-            licenses = pom_licenses(group, name, version, cache)
+            licenses = pom_licenses(group, name, version, cache, pom_cache)
         except PomFetchError as error:
             errors.append(f"Gradle module {coordinates}: NETWORK FAILURE while fetching its POM (the POM was not "
                           f"found missing; retry the job): {error}")
@@ -319,7 +377,7 @@ def render(title, components, texts, mpl, extras):
 def build(args):
     title = out_path = None
     cargo, extras, required = [], [], []
-    gradle_deps = gradle_cache = apache_text = None
+    gradle_deps = gradle_cache = apache_text = pom_cache = None
     rest = list(args)
     while rest:
         option = rest.pop(0)
@@ -339,6 +397,8 @@ def build(args):
             gradle_deps = value
         elif option == "--gradle-cache":
             gradle_cache = value
+        elif option == "--pom-cache":
+            pom_cache = value
         elif option == "--apache-text":
             apache_text = value
         elif option == "--extra":
@@ -357,7 +417,7 @@ def build(args):
         parts = read_cargo(label, path)
         components += parts[0]; texts += parts[1]; mpl += parts[2]; errors += parts[3]
     if gradle_deps:
-        parts = read_gradle(gradle_deps, gradle_cache, apache_text)
+        parts = read_gradle(gradle_deps, gradle_cache, apache_text, pom_cache)
         components += parts[0]; texts += parts[1]; mpl += parts[2]; errors += parts[3]
     for extra in extras:
         if not os.path.isfile(extra) or not read_text(extra):
@@ -509,8 +569,35 @@ def self_test():
         if len(calls) != 1 or not calls[0].startswith("https://dl.google.com/"):
             failures.append(f"fetch_pom: Google group should ask Google Maven first: {calls}")
         check_fetch("transient then success", lambda url, n: pom if n == 3 else urllib.error.URLError("reset"), pom)
-        if sleeps != [FETCH_BACKOFF_SECONDS, FETCH_BACKOFF_SECONDS * 2]:
-            failures.append(f"fetch_pom: backoff should double: {sleeps}")
+        if len(sleeps) != 2 or not all(base <= slept <= base * (1 + FETCH_JITTER_FRACTION)
+                                       for slept, base in zip(sleeps, (FETCH_BACKOFF_SECONDS, FETCH_BACKOFF_SECONDS * 2))):
+            failures.append(f"fetch_pom: backoff should double with jitter: {sleeps}")
+        retry_error = urllib.error.HTTPError("https://x", 429, "err", {"Retry-After": "30"}, None)
+        check_fetch("429 with Retry-After then success", lambda url, n: pom if n == 2 else retry_error, pom)
+        if sleeps != [30.0]:
+            failures.append(f"fetch_pom: Retry-After should be honoured: {sleeps}")
+        huge = urllib.error.HTTPError("https://x", 429, "err", {"Retry-After": "86400"}, None)
+        if backoff_delay(1, huge) != RETRY_AFTER_MAX_SECONDS or retry_after_seconds(http_error(429)) is not None:
+            failures.append("fetch_pom: Retry-After must be bounded and optional")
+        junk = urllib.error.HTTPError("https://x", 503, "err", {"Retry-After": "soon"}, None)
+        if retry_after_seconds(junk) is not None:
+            failures.append("fetch_pom: unparsable Retry-After must be ignored")
+        # The persistent POM cache: a miss fetches and stores, a hit never touches the network, a 404 is not stored.
+        pom_cache = os.path.join(work, "pom-cache")
+        del calls[:]
+        globals()["open_url"] = serve(lambda url, n: pom)
+        if fetch_pom("org.example", "x", "1.0", os.path.join(work, "empty-cache"), pom_cache) != pom or len(calls) != 1:
+            failures.append(f"fetch_pom: cache miss should fetch once: {calls}")
+        globals()["open_url"] = serve(lambda url, n: http_error(503))
+        del calls[:]
+        if fetch_pom("org.example", "x", "1.0", os.path.join(work, "empty-cache"), pom_cache) != pom or calls:
+            failures.append(f"fetch_pom: cache hit must not use the network: {calls}")
+        if not os.path.exists(os.path.join(pom_cache, ".grown")):
+            failures.append("fetch_pom: storing a POM should mark the cache as grown")
+        globals()["open_url"] = serve(lambda url, n: http_error(404))
+        if fetch_pom("org.example", "gone", "1.0", os.path.join(work, "empty-cache"), pom_cache) is not None \
+                or os.path.exists(pom_cache_path(pom_cache, "org.example", "gone", "1.0")):
+            failures.append("fetch_pom: a 404 must stay a missing POM and must not be cached")
         check_fetch("429 then success", lambda url, n: pom if n == 2 else http_error(429), pom)
         check_fetch("timeout then success", lambda url, n: pom if n == 2 else socket.timeout("timed out"), pom)
         check_fetch("404 on google, found on central", lambda url, n: http_error(404) if "dl.google" in url else pom, pom)
