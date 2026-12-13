@@ -1,6 +1,7 @@
 use super::*;
 
-const LINK: &str = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@82.47.34.99:11111#HK";
+const LINK: &str =
+    "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@82.47.34.99:11111#HK";
 
 /// AI tools (docs/mcp-desktop.md): nothing but the settings while reading is off, only the policy's engine
 /// requests, never a window's command, and nodes without their addresses or credentials.

@@ -228,7 +228,10 @@ impl Client {
     }
 
     /// Saves a body as the inspector shows it (decoded) where exports go, and answers where it went.
-    pub(super) fn save_body(&self, file: &desktop_mitm::capture::BodyFile) -> Result<SavedFile, String> {
+    pub(super) fn save_body(
+        &self,
+        file: &desktop_mitm::capture::BodyFile,
+    ) -> Result<SavedFile, String> {
         let name = desktop_mitm::capture::body_file_name(&file.name, &file.content_type);
         let export = desktop_mitm::capture::Export {
             file_name: name,

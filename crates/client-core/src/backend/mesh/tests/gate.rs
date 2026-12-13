@@ -284,9 +284,8 @@ fn reads_the_tunnel_section_and_routes_only_the_mesh() {
         (bare.routes.clone(), Vec::new())
     );
 
-    let no_dns = Tunnel::from_status(
-        &json!({"tunnel": {"routes": [], "routesVersion": 1, "dns": null}}),
-    );
+    let no_dns =
+        Tunnel::from_status(&json!({"tunnel": {"routes": [], "routesVersion": 1, "dns": null}}));
     assert_eq!(no_dns.unwrap().dns_servers, Vec::<String>::new());
     assert!(Tunnel::from_status(&json!({"ok": false, "error": {"code": "unsupported"}})).is_none());
     // Before the engine answers, nothing is routed.

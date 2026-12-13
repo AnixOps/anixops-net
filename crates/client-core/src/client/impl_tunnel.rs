@@ -158,7 +158,11 @@ impl Client {
     /// stopped. Before the tunnel is opened and again, in one step with the start, before the connection is made,
     /// it is checked that the user has not disconnected meanwhile and the setting is still on; otherwise nothing
     /// is started and a tunnel opened for it is closed again. `open` makes the tunnel (a value, for tests).
-    pub(super) fn recover_once(&self, since: u64, open: &dyn Fn(&Client) -> Result<(), String>) -> Recovery {
+    pub(super) fn recover_once(
+        &self,
+        since: u64,
+        open: &dyn Fn(&Client) -> Result<(), String>,
+    ) -> Recovery {
         {
             let backend = self.backend();
             if !backend.recovery_allowed(since) {

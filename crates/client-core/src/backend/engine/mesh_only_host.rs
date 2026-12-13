@@ -555,7 +555,9 @@ impl DnsWork {
     #[cfg(target_os = "linux")]
     pub fn apply(&self) -> Result<super::super::mesh_dns::Applied, String> {
         match &self.interface {
-            Some((name, index)) => super::super::mesh_device::apply_dns(name, *index, self.plan.as_ref()),
+            Some((name, index)) => {
+                super::super::mesh_device::apply_dns(name, *index, self.plan.as_ref())
+            }
             None => Err("the TUN device is closed".to_string()),
         }
     }

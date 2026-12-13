@@ -153,7 +153,11 @@ impl Client {
     }
 
     /// Downloads source `id` again outside the lock and records the result.
-    pub(super) fn refresh_source(&self, id: &str, location: &str) -> Result<OperationResult, String> {
+    pub(super) fn refresh_source(
+        &self,
+        id: &str,
+        location: &str,
+    ) -> Result<OperationResult, String> {
         // Only links are updated: a source from a file or pasted links has no location to read again.
         let (content, meta) = match fetch(location, false) {
             Ok((content, meta)) => (Ok(content), Some(meta)),
@@ -186,7 +190,10 @@ impl Client {
 
     /// What importing `plugin` did. A new plugin is saved off and changes nothing the engine runs; one that
     /// replaced a plugin which was on is applied like any other change.
-    pub(super) fn plugin_imported(&self, plugin: &plugins::PluginSummary) -> Result<OperationResult, String> {
+    pub(super) fn plugin_imported(
+        &self,
+        plugin: &plugins::PluginSummary,
+    ) -> Result<OperationResult, String> {
         let result = plugin_imported(plugin);
         if plugin.enabled || plugin.replaced_one_on {
             return self.change_plugins(move |_| Ok(result));
