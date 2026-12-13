@@ -19,6 +19,7 @@ use engine_embedded::mesh_coexist::{
 use outbound_mesh::IpNet;
 
 use super::mesh_adapter_linux::{DeviceSystem, LinuxAdapterHost, SystemDevices};
+use super::mesh::SavedNetwork;
 use super::mesh_block::{union, NftBackend, SystemNft};
 use super::mesh_device::Device;
 use super::mesh_dns::Plan;
@@ -41,7 +42,10 @@ pub struct Desired {
 /// The engine's mesh routes (CIDR text, normal form) and the name resolution plan as the adapter carries them. The
 /// scope is what they state: the routes, the DNS servers as hosts and the suffixes (a leading dot dropped).
 pub fn desired_of(routes: &[String], dns: Option<&Plan>) -> Desired {
-    let routes: Vec<IpNet> = routes.iter().filter_map(|route| IpNet::parse(route)).collect();
+    let routes: Vec<IpNet> = routes
+        .iter()
+        .filter_map(|route| IpNet::parse(route))
+        .collect();
     let mut ranges = routes.clone();
     let mut dns_servers = Vec::new();
     let mut dns_suffixes = Vec::new();
@@ -90,7 +94,7 @@ fn overlap_report(report: &HostReport) -> Vec<String> {
 
 /// The scope of the networks saved now (joined ones, by the range of each one's `node.address`): what a leftover block
 /// that cannot be read stands for. Ranges that do not read are left out; empty when no network is joined.
-pub fn saved_scope(networks: &[super::mesh::SavedNetwork]) -> MeshScope {
+pub fn saved_scope(networks: &[SavedNetwork]) -> MeshScope {
     let mut scope = MeshScope::default();
     for network in networks.iter().filter(|network| network.joined) {
         let range = network
@@ -292,7 +296,9 @@ impl<H: DriveHost> Drive<H> {
 
     /// Lifts the drive's own block, unless the controller blocks too (its own rules lift that one).
     fn lift_extra_block(&mut self) {
-        if self.extra_block && !self.controller.blocked() && self.controller.host().unblock().is_ok()
+        if self.extra_block
+            && !self.controller.blocked()
+            && self.controller.host().unblock().is_ok()
         {
             self.extra_block = false;
         }
@@ -379,9 +385,15 @@ impl<H: DriveHost> Drive<H> {
         self.applied = None;
         let result = self
             .controller
-            .switch(Mode::LocalProxy, &AdapterPlan::default(), &MeshScope::default())
+            .switch(
+                Mode::LocalProxy,
+                &AdapterPlan::default(),
+                &MeshScope::default(),
+            )
             .map(|outcome| outcome.fault)
-            .map_or(Err(FaultCode::RouteFailed), |fault| fault.map_or(Ok(()), Err));
+            .map_or(Err(FaultCode::RouteFailed), |fault| {
+                fault.map_or(Ok(()), Err)
+            });
         self.publish();
         result
     }
@@ -405,7 +417,9 @@ impl<H: DriveHost> Drive<H> {
             .controller
             .switch(Mode::Tun, &AdapterPlan::default(), &MeshScope::default())
             .map(|outcome| outcome.fault)
-            .map_or(Err(FaultCode::RouteFailed), |fault| fault.map_or(Ok(()), Err));
+            .map_or(Err(FaultCode::RouteFailed), |fault| {
+                fault.map_or(Ok(()), Err)
+            });
         self.publish();
         result
     }
@@ -576,6 +590,7 @@ impl AdapterWork {
 
 #[cfg(test)]
 mod tests {
+    use super::super::mesh::SavedNetwork;
     use super::*;
 
     type Log = Arc<Mutex<Vec<String>>>;
@@ -695,7 +710,10 @@ mod tests {
 
     fn drive(fake: &Fake, existing: Option<MeshScope>) -> (Drive<Fake>, SharedSnapshot) {
         let snapshot = SharedSnapshot::default();
-        (Drive::new(fake.clone(), existing, snapshot.clone()), snapshot)
+        (
+            Drive::new(fake.clone(), existing, snapshot.clone()),
+            snapshot,
+        )
     }
 
     fn scope_of(range: &str) -> MeshScope {
@@ -709,15 +727,24 @@ mod tests {
     fn the_desired_state_names_the_routes_the_servers_as_hosts_and_the_suffixes_in_its_scope() {
         let wanted = desired(&["192.0.2.0/24", "2001:db8::/32"], "mesh.example");
         assert_eq!(wanted.plan.routes.len(), 2);
-        assert_eq!(wanted.plan.dns_servers, ["192.0.2.53".parse::<IpAddr>().unwrap()]);
+        assert_eq!(
+            wanted.plan.dns_servers,
+            ["192.0.2.53".parse::<IpAddr>().unwrap()]
+        );
         assert_eq!(wanted.plan.dns_suffixes, ["mesh.example"]);
         assert_eq!(wanted.search.as_deref(), Some("mesh.example"));
-        assert!(wanted.scope.ranges.contains(&IpNet::host("192.0.2.53".parse().unwrap())));
+        assert!(wanted
+            .scope
+            .ranges
+            .contains(&IpNet::host("192.0.2.53".parse().unwrap())));
         // What it carries is what its scope allows, or the controller would refuse it.
         assert!(wanted.plan.validate(&wanted.scope).is_ok());
         assert_eq!(desired_of(&[], None), Desired::default());
         // A route that does not read is left out, not guessed.
-        assert!(desired_of(&["not a route".to_string()], None).plan.routes.is_empty());
+        assert!(desired_of(&["not a route".to_string()], None)
+            .plan
+            .routes
+            .is_empty());
     }
 
     #[test]
@@ -725,7 +752,10 @@ mod tests {
         let fake = Fake::default();
         let (mut drive, snapshot) = drive(&fake, None);
         drive.start(1, Mode::LocalProxyMesh).unwrap();
-        assert_eq!(fake.calls(), ["open", "firewall", "routes 0", "routes", "dns 0", "dns"]);
+        assert_eq!(
+            fake.calls(),
+            ["open", "firewall", "routes 0", "routes", "dns 0", "dns"]
+        );
         let seen = read(&snapshot);
         assert_eq!(seen.mode, Some(Mode::LocalProxyMesh));
         assert_eq!(seen.fault, None);
@@ -755,7 +785,10 @@ mod tests {
         let routes = calls.iter().position(|call| call == "routes").unwrap();
         let unblock = calls.iter().position(|call| call == "unblock").unwrap();
         assert!(routes < unblock, "{calls:?}");
-        assert!(calls.contains(&"routes 1".to_string()), "the leftover's range is the first plan");
+        assert!(
+            calls.contains(&"routes 1".to_string()),
+            "the leftover's range is the first plan"
+        );
         assert!(!read(&snapshot).blocked);
     }
 
@@ -768,10 +801,20 @@ mod tests {
         let first = desired(&["192.0.2.0/24"], "mesh.example");
         assert_eq!(drive.apply(1, &first, now), Ok(true));
         let calls = fake.calls().len();
-        assert_eq!(drive.apply(1, &first, now + Duration::from_secs(2)), Ok(false));
-        assert_eq!(fake.calls().len(), calls, "nothing is done every two seconds");
+        assert_eq!(
+            drive.apply(1, &first, now + Duration::from_secs(2)),
+            Ok(false)
+        );
+        assert_eq!(
+            fake.calls().len(),
+            calls,
+            "nothing is done every two seconds"
+        );
         let wider = desired(&["192.0.2.0/24", "198.51.100.0/24"], "mesh.example");
-        assert_eq!(drive.apply(1, &wider, now + Duration::from_secs(4)), Ok(true));
+        assert_eq!(
+            drive.apply(1, &wider, now + Duration::from_secs(4)),
+            Ok(true)
+        );
         assert_eq!(fake.search.lock().unwrap().as_deref(), Some("mesh.example"));
     }
 
@@ -797,11 +840,17 @@ mod tests {
         fake.fail.lock().unwrap().push("dns");
         let wider = desired(&["192.0.2.0/24", "198.51.100.0/24"], "mesh.example");
         let at = now + Duration::from_secs(2);
-        assert_eq!(drive.apply(1, &wider, at), Err(UpdateError::Host(FaultCode::DnsFailed)));
+        assert_eq!(
+            drive.apply(1, &wider, at),
+            Err(UpdateError::Host(FaultCode::DnsFailed))
+        );
         assert_eq!(read(&snapshot).fault, Some(FaultCode::DnsFailed));
         // The wait is not over: nothing is tried, nothing reported.
         let calls = fake.calls().len();
-        assert_eq!(drive.apply(1, &wider, at + Duration::from_secs(1)), Ok(false));
+        assert_eq!(
+            drive.apply(1, &wider, at + Duration::from_secs(1)),
+            Ok(false)
+        );
         assert_eq!(fake.calls().len(), calls);
         // The plan before could not be restored either: the adapter failed, its block stands, and the engine is to be
         // started again on a new one.
@@ -831,14 +880,16 @@ mod tests {
         // The controller's own rollback is to the empty plan, which routes none of the candidate's ranges: the drive's
         // block names them (the client-side guard of docs/compat-register.md).
         let blocked = fake.blocked.lock().unwrap().clone();
+        let range = IpNet::parse("192.0.2.0/24").unwrap();
         assert!(
-            blocked
-                .iter()
-                .any(|scope| scope.ranges.contains(&IpNet::parse("192.0.2.0/24").unwrap())),
+            blocked.iter().any(|scope| scope.ranges.contains(&range)),
             "{blocked:?}"
         );
         // The next try works: the block goes and so does the fault.
-        assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(120)), Ok(true));
+        assert_eq!(
+            drive.apply(1, &wanted, now + Duration::from_secs(120)),
+            Ok(true)
+        );
         assert!(fake.calls().contains(&"extra.unblock".to_string()));
         let seen = read(&snapshot);
         assert!(!seen.blocked);
@@ -854,42 +905,48 @@ mod tests {
         let wanted = desired(&["192.0.2.0/24"], "mesh.example");
         drive.apply(1, &wanted, now).unwrap();
         *fake.overlapping.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
-        assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(2)), Ok(false));
+        assert_eq!(
+            drive.apply(1, &wanted, now + Duration::from_secs(2)),
+            Ok(false)
+        );
         assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
         assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(true));
     }
 
     #[test]
-    fn a_route_the_machine_gains_later_is_looked_for_after_the_wait_and_reported_as_an_overlap() {
+    fn a_route_the_machine_gains_later_is_looked_for_after_the_wait_and_is_reported() {
         let fake = Fake::default();
         let (mut drive, snapshot) = drive(&fake, None);
         drive.start(1, Mode::MeshOnly).unwrap();
+        let count = |call: &str| fake.calls().iter().filter(|seen| *seen == call).count();
         let now = Instant::now();
         let wanted = desired(&["192.0.2.0/24"], "mesh.example");
         drive.apply(1, &wanted, now).unwrap();
         // A VPN comes up and routes inside our range; the wait is not over, so nothing is looked at yet.
         *fake.shadowed.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
-        assert_eq!(drive.apply(1, &wanted, now + Duration::from_secs(2)), Ok(false));
-        assert!(!fake.calls().contains(&"check".to_string()));
+        let soon = now + Duration::from_secs(2);
+        assert_eq!(drive.apply(1, &wanted, soon), Ok(false));
+        assert_eq!(count("check"), 0);
         assert!(read(&snapshot).overlapping.is_empty());
         // The wait is over: the same plan is not applied again, the routes are only looked at, and it is reported.
-        let applied = fake.calls().iter().filter(|call| *call == "routes").count();
+        let applied = count("routes");
         assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(false));
-        assert!(fake.calls().contains(&"check".to_string()));
-        assert_eq!(fake.calls().iter().filter(|call| *call == "routes").count(), applied);
+        assert_eq!(count("check"), 1);
+        assert_eq!(count("routes"), applied);
         assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
         // Not looked at again before the next wait is over; when the machine's route goes, so does the report.
         fake.shadowed.lock().unwrap().clear();
-        let looks = fake.calls().iter().filter(|call| *call == "check").count();
-        drive.apply(1, &wanted, now + RECHECK + Duration::from_secs(2)).unwrap();
-        assert_eq!(fake.calls().iter().filter(|call| *call == "check").count(), looks);
+        let later = now + RECHECK + Duration::from_secs(2);
+        drive.apply(1, &wanted, later).unwrap();
+        assert_eq!(count("check"), 1);
         drive.apply(1, &wanted, now + RECHECK * 2).unwrap();
+        assert_eq!(count("check"), 2);
         assert!(read(&snapshot).overlapping.is_empty());
     }
 
     #[test]
     fn the_saved_scope_is_the_range_of_each_joined_networks_address() {
-        let saved = |name: &str, joined: bool, address: serde_json::Value| super::super::mesh::SavedNetwork {
+        let saved = |name: &str, joined: bool, address: serde_json::Value| SavedNetwork {
             name: name.to_string(),
             joined,
             config: serde_json::json!({ "node": { "address": address } }),
@@ -901,7 +958,8 @@ mod tests {
             saved("odd", true, serde_json::json!("nonsense")),
             saved("none", true, serde_json::Value::Null),
         ]);
-        assert_eq!(scope.ranges, [IpNet::parse("192.0.2.0/24").unwrap()]);
+        let range = IpNet::parse("192.0.2.0/24").unwrap();
+        assert_eq!(scope.ranges, [range]);
         assert_eq!(saved_scope(&[]), MeshScope::default());
     }
 

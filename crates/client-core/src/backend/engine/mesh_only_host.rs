@@ -129,7 +129,10 @@ impl MeshOnly {
         #[cfg(target_os = "linux")]
         let issues = {
             let mut issues = issues;
-            let fault = self.adapter.as_ref().and_then(|adapter| adapter.snapshot().fault);
+            let fault = self
+                .adapter
+                .as_ref()
+                .and_then(|adapter| adapter.snapshot().fault);
             if fault == Some(engine_embedded::mesh_coexist::FaultCode::DnsFailed) {
                 issues.push(serde_json::json!({ "code": "write_failed", "detail": null }));
             }
@@ -188,7 +191,11 @@ impl MeshOnly {
         if self.running_tunnel().is_none() {
             return Vec::new();
         }
-        let seen = self.adapter.as_ref().map(|adapter| adapter.snapshot()).unwrap_or_default();
+        let seen = self
+            .adapter
+            .as_ref()
+            .map(|adapter| adapter.snapshot())
+            .unwrap_or_default();
         let mut issues = Vec::new();
         if seen.fault == Some(engine_embedded::mesh_coexist::FaultCode::FirewallFailed) {
             issues.push(serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }));

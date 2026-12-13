@@ -742,7 +742,8 @@ mod tests {
                 "elem":[{"prefix":{"addr":"192.0.2.0","len":24}}]}}]}"#
                 .to_string(),
         );
-        let existing = host.existing_scope(&MeshScope::default()).unwrap().unwrap();
+        let none = MeshScope::default();
+        let existing = host.existing_scope(&none).unwrap().unwrap();
         assert_eq!(existing.ranges, vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         // Found, not removed.
         assert!(!calls(&log).contains(&"block.delete".to_string()));
@@ -781,10 +782,8 @@ mod tests {
         // The saved networks' ranges stand in for what the table stated: the block outlasts an empty first plan.
         assert_eq!(host.existing_scope(&scope()).unwrap(), Some(scope()));
         // With no network configured the scope is empty: the caller lifts the block at once.
-        assert_eq!(
-            host.existing_scope(&MeshScope::default()).unwrap(),
-            Some(MeshScope::default())
-        );
+        let none = MeshScope::default();
+        assert_eq!(host.existing_scope(&none).unwrap(), Some(none));
         // Found, not removed.
         assert!(!calls(&log).contains(&"block.delete".to_string()));
     }
@@ -931,7 +930,7 @@ mod tests {
         host.check_shadowed();
         assert!(host.shadowed_routes().is_empty());
         let job = host.system.jobs.last().unwrap();
-        assert!(job.add.is_empty() && job.remove.is_empty(), "the check changes nothing");
+        assert!(job.add.is_empty() && job.remove.is_empty());
         assert_eq!(job.check.len(), 2);
         host.system.shadowed = vec!["192.0.2.0/24".into()];
         host.check_shadowed();
@@ -945,7 +944,8 @@ mod tests {
         // A route that is no longer wanted is forgotten with it.
         host.system.shadowed = vec!["192.0.2.0/24".into()];
         host.check_shadowed();
-        host.set_routes(&[IpNet::parse("2001:db8::/32").unwrap()]).unwrap();
+        let only = [IpNet::parse("2001:db8::/32").unwrap()];
+        host.set_routes(&only).unwrap();
         assert!(host.shadowed_routes().is_empty());
     }
 
@@ -981,7 +981,13 @@ mod tests {
         host.set_routes(&plan().routes).unwrap();
         assert!(host.overlapping_routes().is_empty());
         assert!(host.left_out_routes().is_empty());
-        assert!(host.system.jobs.last().unwrap().add.contains(&"2001:db8::/32".to_string()));
+        assert!(host
+            .system
+            .jobs
+            .last()
+            .unwrap()
+            .add
+            .contains(&"2001:db8::/32".to_string()));
     }
 
     #[test]

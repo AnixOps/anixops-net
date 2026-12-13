@@ -85,7 +85,10 @@ impl MeshOnly {
                 "other"
             });
             self.log_fault("the adapter could not be set up", code);
-            return Err(format!("the adapter could not be set up ({})", code.as_str()));
+            return Err(format!(
+                "the adapter could not be set up ({})",
+                code.as_str()
+            ));
         }
         let Some(device) = adapter.host.take_device() else {
             let _ = adapter.drive().release();
@@ -155,7 +158,10 @@ impl MeshOnly {
             return;
         };
         if let Err(code) = adapter.drive().tun_took_over() {
-            self.log_fault("the block could not be lifted after the TUN took over", code);
+            self.log_fault(
+                "the block could not be lifted after the TUN took over",
+                code,
+            );
         }
     }
 

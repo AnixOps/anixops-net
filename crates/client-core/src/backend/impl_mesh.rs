@@ -225,7 +225,10 @@ impl Backend {
                     self.mesh_only.stop_keeping_block();
                     self.mesh_only.begin_tun();
                     self.mesh_only.tun_took_over();
-                    self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+                    self.log(
+                        LogLevel::Info,
+                        "mesh only: stopped, the TUN carries the mesh",
+                    );
                     return;
                 }
                 self.stop_mesh_only();
@@ -292,7 +295,10 @@ impl Backend {
     pub(super) fn make_way_for_proxy(&mut self) -> bool {
         if tun::attached() {
             if self.mesh_only.stop_keeping_block() {
-                self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+                self.log(
+                    LogLevel::Info,
+                    "mesh only: stopped, the TUN carries the mesh",
+                );
             }
             self.mesh_only.begin_tun();
             return true;
