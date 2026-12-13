@@ -1184,8 +1184,12 @@ mod tests {
         let again = with_local_proxy_feature(Some(listed.clone())).unwrap();
         assert_eq!(again, listed);
         // An engine without the list gets one.
-        let bare = with_local_proxy_feature(Some(json!({ "capabilities": { "mesh": true } }))).unwrap();
-        assert_eq!(bare["capabilities"]["mesh_features"], json!(["mesh_local_proxy"]));
+        let bare =
+            with_local_proxy_feature(Some(json!({ "capabilities": { "mesh": true } }))).unwrap();
+        assert_eq!(
+            bare["capabilities"]["mesh_features"],
+            json!(["mesh_local_proxy"])
+        );
         // No mesh, no reply, or no capabilities: nothing is added.
         let off = json!({ "capabilities": { "mesh": false } });
         assert_eq!(with_local_proxy_feature(Some(off.clone())), Some(off));
@@ -1202,7 +1206,10 @@ mod tests {
             shown["network"]["failure"],
             json!({ "code": "route_failed", "detail": null })
         );
-        assert_eq!(shown["network"]["state"], "joined", "the state is the engine's");
+        assert_eq!(
+            shown["network"]["state"], "joined",
+            "the state is the engine's"
+        );
         // The engine's own failure gives way: nothing of the mesh gets through.
         let own = json!({ "network": { "state": "joined", "failure": { "code": "unreachable_peers", "detail": null } } });
         assert_eq!(
@@ -1211,6 +1218,9 @@ mod tests {
         );
         // No fault, or no network: unchanged.
         assert_eq!(with_adapter_fault(running.clone(), None), running);
-        assert_eq!(with_adapter_fault(json!({}), Some("block_failed")), json!({}));
+        assert_eq!(
+            with_adapter_fault(json!({}), Some("block_failed")),
+            json!({})
+        );
     }
 }

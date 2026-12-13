@@ -325,7 +325,7 @@
   CI（`MeshCoexistTests`）用第二张 Wintun 网卡模拟 Tailscale（`Tailscale`，`100.76.1.2/32`，路由 `100.64.0.0/10`），同时加入一个网段空闲的网络和一个网段在
   `100.64.0.0/10` 内的网络，核对空闲网段只以精确前缀装在组网网卡上、重叠的不装且日志点名，加入与退出之后模拟网卡的地址、路由与默认路由都不变。
   尚未覆盖：成员通告的重叠子网（需要一个真实对端通告子网，CI 里没有）与 `overlapSource` 的端到端显示，由内核的单元测试与共享层的用例分别覆盖。
-  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
+  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒、Linux 没有分域名解析）：
   服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
   同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）。
   本地代理（非 TUN）模式下组网随代理连接而暂停，组网页现在说明原因：已加入网络的 `mesh_status` 答占位快照（`engineRunning: false`、`state` 仍为 `joining`，加入开关保持开启），
@@ -338,16 +338,18 @@
     代理连上或断开只改模式，设备与引擎不动。
   - 启动顺序：控制器同步完成 open（宿主建 `anxmesh*` 设备）、防火墙、路由、名称；引擎在宿主已开好的设备上启动（`TunEngine::start_on_device`，`take_device` 交出描述符）。
     引擎的路由与名称（每两秒读一次 `mesh_status`）变化时交给 `controller.update`，不再由轮询线程直接写；`ip`、`resolvectl`、`nft` 在放开后端锁后执行。相同方案不重复写；
-    本机已有同网段路由而被留出的路由每 30 秒再试一次；写入失败只记一次日志，按 5、10、20、40、60 秒重试。没有名称可移除时不调用 `resolvectl`，没有 systemd-resolved 的机器照常启动。
+    本机已有同网段路由而被留出的路由每 30 秒再试一次；已在设备上的路由也每 30 秒（`RECHECK`）对照本机路由表一次（`LinuxAdapterHost::check_shadowed`，不改动适配器、不经控制器）：本机之后出现了与某条相等或落在其内的路由（如稍后连上的 VPN）时，该条保留，并与被留出的路由一起报 `route_overlap`；比它更宽的本机路由不报。写入失败只记一次日志，按 5、10、20、40、60 秒重试。没有名称可移除时不调用 `resolvectl`。
   - 失败：任何一步失败，控制器先对内部网段加阻断表（`inet anixops_net_mesh_block`，对所有接口 reject，不随设备移除），再关设备；引擎随即重启，成功后才撤销阻断。
-    控制器把候选变更撤回并保持 `Ready` 时（例如新路由写入失败），`Drive` 自己对候选范围加阻断，直到下一次变更成功。阻断不依赖设备，所以失败期间流向内部网段的流量被拒绝，不会走默认路由。
+    控制器把候选变更撤回并保持 `Ready` 时（例如新路由写入失败），`Drive` 自己对候选范围加阻断，直到下一次变更成功。这是客户端一侧的保护：内核的回滚回到上一个已确认的方案，首个方案失败时就是空方案，它不路由候选的范围，而控制器此时不加阻断，流向这些范围的流量会走默认路由；内核日后阻断回滚后未被覆盖的候选范围时，删除这段保护（`docs/compat-register.md`，测试 `a_change_the_controller_took_back_blocks_its_ranges_until_one_works`）。阻断不依赖设备，所以失败期间流向内部网段的流量被拒绝，不会走默认路由。
   - 停止：组网关闭、最后一个网络退出、守护进程退出调用 `shutdown`（撤销阻断）；引擎自行结束或适配器失败只停引擎并保留阻断。守护进程启动时若发现遗留的阻断表，
-    用 `with_existing_block` 接管（第一轮计划先按表里的范围写路由，写成功才撤销）；组网已关闭则直接 `shutdown`。
+    用 `with_existing_block` 接管（第一轮计划先按表里的范围写路由，写成功才撤销）；组网已关闭则直接 `shutdown`。表里的范围读不出来时，以当前已保存且已加入的网络的范围（各网络 `node.address` 的网段，`mesh_adapter_drive::saved_scope`）接管；没有保存任何网络时范围为空，此时组网等于关闭，同样 `shutdown` 并删除该表。
   - 状态：`mesh_status` 的 `network.failure.code` 带控制器的固定故障码（`block_failed`、`route_failed`、`dns_failed`、`firewall_failed`、`permission_denied`、`adapter_unavailable`），
     字符串 `mesh.failure.<code>` 在 `client-strings`；能力 `mesh_local_proxy` 写入 `capabilities.mesh_features`，仅 Linux 守护进程声明。
     本地代理模式不再答 `paused_local_proxy`（Windows 仍答，待其宿主完成）。
-  - 限制：nftables 不能匹配域名，内部域名后缀不被阻断（阻断期间内部 DNS 服务器在被阻断的范围内，解析自然失败）；
-    只开组网的路由不再周期性检查本机后来才出现的同网段路由（原 `shadowed`），只重试被留出的路由。
+  - 没有 systemd-resolved：机器没有 `resolvectl`，或 systemd-resolved 的运行目录不存在时，没有可用的分域名解析，这是机器的能力而不是故障：`set_dns` 成功返回、不安装任何东西，控制器照常继续（不加阻断），
+    `network.local_dns` 带 `split_dns_unavailable`（字符串 `mesh.notice.split_dns_unavailable`：本机没有可用的分域名解析，内部域名无法解析；内部网段的访问不受影响），不影响 `network.failure`。
+    `resolvectl` 存在而写入失败仍是 `dns_failed`，属于故障，按上文处理。
+  - 限制：nftables 不能匹配域名，内部域名后缀不被阻断（阻断期间内部 DNS 服务器在被阻断的范围内，解析自然失败）。
   - e2e（`linux-mesh-only-e2e.py`）：本地代理已连接时设备、路由、守卫不变且监听口应答；路由写入失败（同前缀同 metric 已经由 `anxtun*` 命名的设备路由，内核拒绝重复路由）时
     阻断表出现、到内部网段的 TCP 被 reset 且计数增加、移除冲突后阻断撤销；阻断存在时 `kill -9`，表留存，下次启动接管并在应用成功后撤销；组网关闭时遗留阻断在启动时被清除。
     CI 没有真实对端，成员 ping、TCP 与内部域名解析未覆盖。

@@ -42,7 +42,16 @@ import tempfile
 import time
 
 NETWORK = "ci-mesh-only"
+# The mesh's range. Private 10.x is right here: the mesh only carries private ranges (anything else is left out of the
+# routes), so a documentation range cannot stand in for it. Nothing leaves the machine; the only other address the test
+# configures is the peer, 192.0.2.1 (documentation range), which does not answer.
 SUBNET = "10.144.144.0/24"
+# The longest the daemon waits before it tries a failed start again (mesh_dns::retry_wait: 5 s doubling up to 60 s).
+MAX_RETRY_WAIT = 60
+# How long the block may stand after its cause is gone, if the daemon is not nudged: one full retry wait for a try that
+# is already running its wait out, one more for a try that fails once more while the cause is being removed, and a margin
+# for the start itself.
+LIFT_WAIT = 2 * MAX_RETRY_WAIT + 30
 TABLE = "anixops_net_mesh"
 BLOCK_TABLE = "anixops_net_mesh_block"
 # The local proxy's default listening port.
@@ -466,8 +475,10 @@ def failed_routes_are_blocked(daemon: Daemon) -> None:
         )
     finally:
         sh("ip", "link", "del", FAKE_TUN)
-    # The route can be put on now: the daemon tries again and lifts the block after the apply.
-    poll(lambda: not block_present(), lambda: daemon.failure("the block was not lifted after the route went on"), 150)
+    # The route can be put on now. Joining again is the user's action that makes the daemon try a start at once, instead of
+    # after the retry wait; the block is lifted after that apply. LIFT_WAIT covers a nudge that is missed.
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
+    poll(lambda: not block_present(), lambda: daemon.failure("the block was not lifted after the route went on"), LIFT_WAIT)
     name = poll(devices, lambda: daemon.failure("no mesh device after the route went on"), 60)[0]
     poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name} after recovering"), 30)
     daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
