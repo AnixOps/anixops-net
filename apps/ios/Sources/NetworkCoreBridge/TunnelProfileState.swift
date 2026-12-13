@@ -109,7 +109,8 @@ public enum VPNConfigurationRemoval {
         func removeAll<Configuration>(
             load: () async throws -> [Configuration],
             prepare: (Bool) async -> Void = { _ in },
-            remove: (Configuration) async throws -> Void
+            remove: (Configuration) async throws -> Void,
+            failed: (Error) -> Void = { _ in }
         ) async throws -> [Configuration] {
             let initial = try await load()
             if !initial.isEmpty {
@@ -117,7 +118,7 @@ public enum VPNConfigurationRemoval {
                 await prepare(true)
             }
             for configuration in initial {
-                try? await remove(configuration)
+                do { try await remove(configuration) } catch { failed(error) }
             }
             let remaining = try await load()
             if initial.isEmpty, remaining.isEmpty {
@@ -223,8 +224,9 @@ public enum VPNConfigurationRemoval {
     public static func removeAll<Configuration>(
         load: () async throws -> [Configuration],
         prepare: (Bool) async -> Void,
-        remove: (Configuration) async throws -> Void
+        remove: (Configuration) async throws -> Void,
+        failed: (Error) -> Void = { _ in }
     ) async throws -> [Configuration] {
-        try await connectGate().removeAll(load: load, prepare: prepare, remove: remove)
+        try await connectGate().removeAll(load: load, prepare: prepare, remove: remove, failed: failed)
     }
 }

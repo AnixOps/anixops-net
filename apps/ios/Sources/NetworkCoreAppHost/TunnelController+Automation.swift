@@ -38,7 +38,7 @@ extension TunnelController {
     /// from the window's launch task, so a background launch of the app (a refresh the system asked for) never
     /// connects. Nothing happens without a saved node, or when the tunnel is up already (On Demand got there first).
     func connectOnLaunchIfWanted() {
-        guard autoConnect, loaded, !launchConnectDone, !requiresExplicitVPNConnect else {
+        guard autoConnect, loaded, !launchConnectDone, mayRun(.launchAutoConnect) else {
             return
         }
         launchConnectDone = true
@@ -62,7 +62,7 @@ extension TunnelController {
         if let upSince, Date().timeIntervalSince(upSince) >= AutomationSettings.stableSeconds {
             recoveryAttempts = 0
         }
-        guard autoRecover, !stoppedOnPurpose, !requiresExplicitVPNConnect, connection == .disconnected,
+        guard autoRecover, !stoppedOnPurpose, mayRun(.crashRecovery), connection == .disconnected,
               recoveryAttempts < AutomationSettings.maxRecoveries
         else {
             return

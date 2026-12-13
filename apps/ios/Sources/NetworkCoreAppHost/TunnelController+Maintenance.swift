@@ -36,21 +36,31 @@ extension TunnelController {
     }
 
     /// This API returns all configurations created by the calling app, including older and duplicate entries.
-    static func removeSavedVPNConfigurations(prepare: (Bool) async -> Void) async throws -> [NETunnelProviderManager] {
+    /// `report` hears each failure the removal goes on after (the step's name, then the error), so it is logged.
+    static func removeSavedVPNConfigurations(
+        report: @escaping (String, Error) -> Void, prepare: (Bool) async -> Void
+    ) async throws -> [NETunnelProviderManager] {
         try await VPNConfigurationRemoval.removeAll(
             load: { try await NETunnelProviderManager.loadAllFromPreferences() },
             prepare: prepare,
-            remove: { try await stopAndRemoveVPNConfiguration($0) }
+            remove: { try await stopAndRemoveVPNConfiguration($0, report: report) },
+            failed: { report(String(localized: "移除 VPN 配置失败"), $0) }
         )
     }
 
-    private static func stopAndRemoveVPNConfiguration(_ manager: NETunnelProviderManager) async throws {
-        try? await manager.loadFromPreferences()
+    private static func stopAndRemoveVPNConfiguration(
+        _ manager: NETunnelProviderManager, report: (String, Error) -> Void
+    ) async throws {
+        do { try await manager.loadFromPreferences() } catch {
+            report(String(localized: "移除前读取 VPN 配置失败"), error)
+        }
         if manager.isOnDemandEnabled {
             manager.isOnDemandEnabled = false
             // Disable On Demand before stopping so the system does not immediately try another start.
             // Still attempt removal if the save fails. The final read checks whether the profile remains.
-            try? await manager.saveToPreferences()
+            do { try await manager.saveToPreferences() } catch {
+                report(String(localized: "关闭自动重连失败"), error)
+            }
         }
         let connection = manager.connection
         connection.stopVPNTunnel()
@@ -62,8 +72,34 @@ extension TunnelController {
                 break
             }
         }
-        try? await manager.loadFromPreferences()
+        do { try await manager.loadFromPreferences() } catch {
+            report(String(localized: "移除前读取 VPN 配置失败"), error)
+        }
         try await manager.removeFromPreferences()
+    }
+
+    func logRemovalFailure(_ step: String, _ error: Error) {
+        logApp(step + Self.errorCode(error), level: .warning)
+    }
+
+    /// The configurations are verified gone: a key that stays behind is cleaned up by a later removal and is not a
+    /// failed removal, so it is logged and the removal still counts as done.
+    func removeCredentialsAfterRemoval() {
+        do { try NodeSecretStore.removeTunnelProfileCredentials() } catch {
+            logRemovalFailure(String(localized: "VPN 配置已移除，清理节点密钥失败"), error)
+        }
+    }
+
+    /// Whether an automatic path may run now: false while a removal of the VPN configuration is pending.
+    func mayRun(_ entry: VPNConfigurationEntry) -> Bool {
+        VPNConfigurationAccess.mayStart(entry, removalPending: requiresExplicitVPNConnect)
+    }
+
+    /// Whether the path may write the VPN configuration now (create it, or change the one that exists).
+    func canSaveProfile(_ entry: VPNConfigurationEntry) -> Bool {
+        VPNConfigurationAccess.maySaveProfile(
+            entry, removalPending: requiresExplicitVPNConnect, hasConfiguration: manager != nil
+        )
     }
 
     /// The home screen's sentence for a stop: the tunnel stopped, or it stopped reconnecting by itself.

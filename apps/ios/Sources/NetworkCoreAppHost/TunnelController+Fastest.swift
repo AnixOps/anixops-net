@@ -23,7 +23,7 @@ extension TunnelController {
         guard !pickingFastest else {
             return .busy
         }
-        guard !automatic || !requiresExplicitVPNConnect,
+        guard !automatic || mayRun(.autoFastest),
               let group = subscriptions.group(id: groupID), !group.library.routesByRules else {
             return .notApplicable
         }
@@ -70,7 +70,7 @@ extension TunnelController {
     /// The 30-minute pick for the active subscription, when the setting is on and one is due. Called by a loop that
     /// looks once a minute; a subscription whose rules choose the nodes has nothing to pick.
     func runAutoFastestIfDue(now: Date = Date()) async {
-        guard autoFastest, loaded, !pickingFastest, !requiresExplicitVPNConnect,
+        guard autoFastest, loaded, !pickingFastest, mayRun(.autoFastest),
               FastestNode.AutoPick.isDue(last: lastAutoFastest, now: now),
               let activeID = subscriptions.activeID
         else {

@@ -103,19 +103,32 @@ struct VPNConfigurationSection: View {
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
     @State private var phase = RemovalPhase.idle
+    /// The busy indicator follows `phase` with a delay (docs/ui-ux.md, M15): not before 300 ms, then at least 400 ms.
+    @State private var showsBusy = false
+    @State private var busyShownAt: ContinuousClock.Instant?
     @State private var confirmsRemoval = false
 
     var body: some View {
         Section {
             GeoLabeledContent("VPN 配置") {
-                switch phase {
+                // The busy row also holds for the 400 ms minimum after the removal ended.
+                switch phase == .removing || showsBusy ? RemovalPhase.removing : phase {
                 case .idle, .failed:
                     actions
                 case .removing:
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("正在移除 VPN 配置")
-                        .accessibilityIdentifier("settings.remove_vpn_configuration.removing")
+                    // Visible text next to the spinner (M16); until the delay has passed the row stays empty.
+                    HStack(spacing: 6) {
+                        if showsBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在移除 VPN 配置")
+                                .geometryValue()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("正在移除 VPN 配置")
+                    .accessibilityIdentifier("settings.remove_vpn_configuration.removing")
                 case .removed:
                     Text("已从系统移除")
                         .geometryValue()
@@ -131,7 +144,7 @@ struct VPNConfigurationSection: View {
             case .idle, .removing:
                 Text("从系统中移除此应用的 VPN 配置，并断开连接。")
             case .failed:
-                Text("VPN 配置移除失败。请重试。")
+                Text("VPN 配置移除失败，请重试。自动连接已暂停，手动连接后恢复。")
                     .foregroundStyle(brand.danger)
                     .accessibilityIdentifier("settings.remove_vpn_configuration.failed")
             case .removed:
@@ -145,7 +158,10 @@ struct VPNConfigurationSection: View {
             Button("移除", role: .destructive, action: removeConfiguration)
                 .accessibilityIdentifier("settings.remove_vpn_configuration.confirm")
         } message: {
-            Text("移除此应用的全部系统 VPN 配置会断开 VPN 连接并退出已加入的组网网络，保留应用设置、订阅、已保存的节点列表、组网网络和组网密钥。继续使用组网需手动重新加入，仅存于 VPN 配置的节点需重新导入。")
+            Text("移除后将断开 VPN，并退出已加入的组网网络。应用设置、订阅、节点列表、组网网络和密钥会保留，仅存于 VPN 配置的节点需重新导入。")
+        }
+        .task(id: phase == .removing) {
+            await updateBusy(removing: phase == .removing)
         }
         .onChange(of: tunnel.profileState) { _, next in
             if next != .missing, phase == .removed {
@@ -177,6 +193,24 @@ struct VPNConfigurationSection: View {
         .help("更多")
         #endif
         .accessibilityIdentifier("settings.vpn_configuration_actions")
+    }
+
+    /// The indicator appears after 300 ms of waiting and, once shown, stays for at least 400 ms. A removal that ends
+    /// sooner never flashes it.
+    private func updateBusy(removing: Bool) async {
+        if removing {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            busyShownAt = .now
+            showsBusy = true
+            return
+        }
+        guard showsBusy, let shownAt = busyShownAt else { return }
+        let remaining = Duration.milliseconds(400) - (ContinuousClock.now - shownAt)
+        if remaining > .zero {
+            do { try await Task.sleep(for: remaining) } catch { return }
+        }
+        showsBusy = false
+        busyShownAt = nil
     }
 
     private func removeConfiguration() {
