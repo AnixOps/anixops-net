@@ -171,6 +171,9 @@ struct MacHomePage: View {
             summaryFlow(columns: 2)
             summaryFlow(columns: 1)
         }
+        // The summary's own height does not set the window's minimum: one column of eleven cells is taller than the
+        // screen of a small display, which pushed the window's content past its bottom (parity gate, macOS).
+        .frame(minHeight: 0)
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
     }
@@ -818,7 +821,12 @@ private struct MacHomeSummaryLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? narrowest(subviews) * CGFloat(columns)
+        // Never narrower than `columns` of the narrowest cell, and never infinite: the minimum probe (a proposal of
+        // zero) must answer with the width these columns need, so `ViewThatFits` moves on to fewer columns, and a
+        // zero-width probe must not wrap every cell to a letter a line (that height reached the window's minimum).
+        let needed = narrowest(subviews) * CGFloat(columns)
+        let offered = proposal.width.map { $0.isFinite ? $0 : needed } ?? needed
+        let width = max(offered, needed)
         let heights = rowHeights(subviews, columnWidth: width / CGFloat(columns))
         return CGSize(width: width, height: heights.reduce(0, +) + rowSpacing * CGFloat(max(heights.count - 1, 0)))
     }
