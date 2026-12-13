@@ -41,4 +41,8 @@ grep -q 'no job matching' <<< "${out}" || fail "the missing job is not reported:
 
 echo '{"jobs": []}' > "${tmp}/empty.json"
 if bash "${here}/require-post-merge.sh" check-jobs "${tmp}/empty.json" > /dev/null; then fail "a run without jobs was accepted"; fi
+[ "$(bash "${here}/require-post-merge.sh" release-branch v1.3.2-rc.1)" = release/1.3 ] || fail "release branch of v1.3.2-rc.1"
+[ "$(bash "${here}/require-post-merge.sh" release-branch v1.10.0)" = release/1.10 ] || fail "release branch of v1.10.0"
+if bash "${here}/require-post-merge.sh" release-branch 1.3 > /dev/null 2>&1; then fail "a non-version was accepted"; fi
+if bash "${here}/require-post-merge.sh" release-branch 'v1.3.2;x' > /dev/null 2>&1; then fail "a malformed version was accepted"; fi
 echo "ok"

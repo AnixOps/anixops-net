@@ -29,16 +29,23 @@ printf 'x\n' | bash "${here}/ci-path-rules.sh" bogus 2> /dev/null
 [[ $? == 2 ]] || { echo "::error::unknown mode must exit 2"; failures=$((failures + 1)); }
 # Exercise the real PR decision with a stubbed rules API, including missing or unreadable rules.
 gh() {
-  [[ "$1" == api && "$2" == repos/test/repo/rules/branches/main ]] || return 2
-  [[ "${QUEUE}" != unavailable ]] || return 1
-  echo "${QUEUE}"
+  [[ "$1" == api ]] || return 2
+  case "$2" in
+    # release/* has no merge queue, whatever main has.
+    repos/test/repo/rules/branches/release%2F1.3) echo false ;;
+    repos/test/repo/rules/branches/main)
+      [[ "${QUEUE}" != unavailable ]] || return 1
+      echo "${QUEUE}"
+      ;;
+    *) return 2 ;;
+  esac
 }
 export -f gh
 check_pr() {
   local want="$1" queue="$2" labels="$3" selected got
   shift 3
   selected="$(printf '%s\n' "$@" | bash "${here}/classify-changes.sh" | sed -n 's/^apple=//p')"
-  got="$(printf '%s\n' "$@" | REPO=test/repo QUEUE="${queue}" PR_LABELS="${labels}" \
+  got="$(printf '%s\n' "$@" | REPO=test/repo QUEUE="${queue}" BASE_REF="${BASE_REF:-main}" PR_LABELS="${labels}" \
     bash "${here}/ci-apple-pr.sh" "${selected}")" || got=error
   if [[ "${got}" != "${want}" ]]; then
     echo "::error::PR $*: expected ${want}, got ${got}"
@@ -50,6 +57,8 @@ check_pr compile true '[]' docs/parity/features.json apps/linux-native/page.rs
 check_pr compile true '[]' apps/macos/App/Main.swift
 check_pr defer true '[]' Cargo.lock
 check_pr compile false '[]' Cargo.lock
+# A pull request into release/1.3 never defers: its base has no queue, even while main has one.
+BASE_REF=release/1.3 check_pr compile true '[]' Cargo.lock
 check_pr compile unavailable '[]' crates/client-view/fixtures/cases.json
 check_pr preview true '["ci:apple"]' apps/ios/Sources/App.swift
 check_pr preview true '["ci:release","ci:apple"]' Cargo.lock
