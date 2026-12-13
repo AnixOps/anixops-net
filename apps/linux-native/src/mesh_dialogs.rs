@@ -1,5 +1,12 @@
-//! The mesh page's libadwaita forms dispatch changes through [`Submit`] and validate them in [`crate::mesh_own`].
-//! Cancelling a dirty form asks for confirmation before closing (C4).
+//! The forms of the mesh page: the request to change the region, the network settings, 添加网络, 编辑网络 (the same form, filled in), the editor of a
+//! custom path and the question that comes before removing a network. Each is a libadwaita dialog made of groups of
+//! rows; what it sends is the page's ([`Submit`]: a change and what to do with the reason it was refused, or
+//! `None`), so that demo mode, the link and the refusals are dealt with in one place. What a sentence says is the
+//! catalogue's; the rules of what is valid are in [`crate::mesh_own`].
+//!
+//! A form with edits that is cancelled (the button, Esc or the close gesture) asks 放弃更改？ first (C4); with no edit
+//! it closes at once. The dialog never closes by itself while it can be asked to: `can-close` is off, and what
+//! closes it is [`adw::Dialog::force_close`] after the question or after the change was taken.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -85,7 +92,9 @@ fn group(title: Option<&str>) -> adw::PreferencesGroup {
     group
 }
 
-/// Focuses Cancel for screenshots so the first field shows its resting appearance.
+/// Takes the focus off the first field of a form and gives it to the form's cancel button, so that a field that is
+/// not being edited is drawn as it is when it is empty (its title in the middle of the row, not above the text).
+/// For the screenshots; a form that a person opens has the focus in its first field.
 pub fn rest_focus(dialog: &adw::Dialog) {
     fn cancel(widget: &gtk::Widget) -> Option<gtk::Widget> {
         if widget.is::<gtk::Button>() && widget.widget_name().ends_with("-cancel") {
@@ -749,7 +758,9 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
     frame.dialog
 }
 
-/// 两种操作共用输入控件。仅添加时检查重名，编辑时按原名保存。
+/// 添加网络 (`prefill` is `None`) and 编辑网络 (the saved values, and whether the listening port is shown): name, secret,
+/// peers, virtual address, listening port and encryption, the same controls for both. The region is the network's to
+/// assign. `taken` are the names a new network cannot have: the saved ones; an edit keeps the name it opened with.
 pub fn network(
     language: Language,
     taken: Vec<String>,
@@ -787,6 +798,8 @@ pub fn network(
     hint.set_selectable(false);
     hint.add_css_class("mesh-quiet");
     address_group.add(&hint);
+    // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
+    // keeps the core's default, which its title says.
     let listen = adw::EntryRow::new();
     listen.set_widget_name("mesh-add-listen");
     let port_label = words.get(if editing {
@@ -892,10 +905,15 @@ pub fn network(
         &title,
         Some(&words.get(action)),
         &words.get("action.cancel"),
+        // As high as its groups, like the settings: a guessed height left the second encryption choice under the
+        // footer once the listening port row was added. The edit form scrolls, so it has a height of its own.
         height,
         Some(dirty.clone()),
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);
+    // The form joins only when the kernel takes it: the button stays off until every field is valid. The address is the
+    // field that can be the last one wrong, so its problem is said at once, and so is the encryption mode left unchosen;
+    // the others are said on pressing the button. An edit is saved only when it changes something.
     if let Some(button) = &frame.primary {
         let refresh: Rc<dyn Fn()> = Rc::new({
             let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
@@ -1448,53 +1466,4 @@ pub fn remove(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pending_edit_blocks_close_and_refusal_restores_the_dialog() {
-        adw::init().unwrap();
-        let words = Words(Language::English);
-        let checked = Rc::new(Cell::new(false));
-        let frame = Frame::new(
-            words.0,
-            "mesh-edit",
-            &words.get("mesh.network.edit"),
-            Some(&words.get("action.save")),
-            &words.get("action.cancel"),
-            820,
-            Some(Rc::new({
-                let checked = checked.clone();
-                move || {
-                    checked.set(true);
-                    false
-                }
-            })),
-        );
-        let pending = Rc::new(RefCell::new(None));
-        let submit: Submit = Rc::new({
-            let pending = pending.clone();
-            move |_, done| assert!(pending.borrow_mut().replace(done).is_none())
-        });
-        let answer = mesh::demo::answer("mesh_network_form");
-        let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
-        let mut current = initial.clone();
-        current.listen = "11011".into();
-        let edit = Change::Edit { current, initial };
-        frame.send(words, &submit, edit.clone());
-        frame.send(words, &submit, edit);
-        assert!(!frame.close.is_sensitive());
-        assert!(!frame.spinner.is_visible());
-        frame.dialog.emit_by_name::<()>("close-attempt", &[]);
-        assert!(!checked.get());
-        let done = pending.borrow_mut().take().unwrap();
-        done(Some("demo_change".into()));
-        assert!(frame.close.is_sensitive());
-        assert!(frame.page.is_sensitive());
-        assert!(frame.errors.property::<bool>("visible"));
-        assert_eq!(
-            frame.error.label().as_str(),
-            words.get("mesh.failure.demo_change")
-        );
-    }
-}
+mod tests;

@@ -282,6 +282,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         AutomationProperties.SetAutomationId(address, id + "Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
         var security = new RadioButtons { Header = strings["mesh.security"], MaxColumns = 1 };
+        // No selection until the user picks a mode (add): nothing is preselected.
         var forwardSecrecy = new RadioButton { Content = strings["mesh.security.forward_secrecy"] };
         var standard = new RadioButton { Content = strings["mesh.add.standard"] };
         AutomationProperties.SetAutomationId(forwardSecrecy, id + "Security.ForwardSecrecy");
@@ -378,6 +379,9 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             }
         }
 
+        // The button stays off until the shared layer's review says the form is valid (and, for an edit, changed). The
+        // address and the encryption mode are the last fields that can keep it off, so their problems are said at once;
+        // the others are said on pressing the button.
         void Refresh()
         {
             if (submitting)

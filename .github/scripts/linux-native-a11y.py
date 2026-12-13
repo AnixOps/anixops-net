@@ -2359,6 +2359,8 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
             stop(windows.pop())
 
+            # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络
+            # (its button stays off until the name is typed); 编辑网络 is checked above, in each language.
             app = start("--mesh-dialog", "settings")
             until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
             until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))

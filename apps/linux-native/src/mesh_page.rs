@@ -759,9 +759,10 @@ impl MeshPage {
         name.set_selectable(true);
         name.add_css_class("title-2");
         name.set_hexpand(true);
+        // The menu of the network (its settings, editing and adding one, removing this one) is at the end of the name's row.
         let more = network::NetworkMenu::new(words);
         more.button.set_visible(false);
-        // The button is centred in the row, outside the optically centred text line.
+        // The button is centred in the row and not in the line, which is moved to centre the glyphs of the name.
         name.set_margin_end(TOOL + 12);
         let name_line = line();
         name_line.append(&name);

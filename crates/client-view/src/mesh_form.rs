@@ -3,6 +3,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 pub const DEFAULT_PORT: u16 = 11010;
 
+/// A peer line read: `[tcp://|udp://]host[:port]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     pub server: String,
@@ -27,7 +28,7 @@ pub fn peers(text: &str) -> Option<Value> {
     parse_lines(text).ok().flatten()
 }
 
-/// 添加和编辑使用同一套协议、地址、作用域及端口规则。
+/// A peer line: `[tcp://|udp://]host[:port]`, with IPv6 hosts in brackets. 添加和编辑使用同一套协议、地址、作用域及端口规则。
 pub fn read_peer(line: &str) -> Option<Peer> {
     let line = line.trim();
     let (scheme, endpoint) = line.split_once("://").unwrap_or(("tcp", line));
