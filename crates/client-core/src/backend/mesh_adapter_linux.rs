@@ -11,6 +11,7 @@
 //! the text goes to [`LinuxAdapterHost::last_detail`] for the log.
 
 use std::net::IpAddr;
+use std::time::{Duration, Instant};
 
 use engine_embedded::mesh_coexist::{AdapterHost, FaultCode, MeshScope};
 use outbound_mesh::IpNet;
@@ -78,6 +79,10 @@ struct Link {
     ipv6: bool,
 }
 
+/// How long a route left out for overlapping (or for the device having no IPv6) is left alone before the next
+/// `set_routes` tries it again: the route of the machine that stood in the way may be gone.
+const RETRY_LEFT_OUT: Duration = Duration::from_secs(30);
+
 /// A refused access is `permission_denied`, anything else is `otherwise`.
 fn fault_of(otherwise: FaultCode, text: &str) -> FaultCode {
     if text.contains("Operation not permitted") || text.contains("Permission denied") {
@@ -96,8 +101,17 @@ pub struct LinuxAdapterHost<S: DeviceSystem, N: NftBackend> {
     generation: u64,
     /// The routes on the device, as `ip` knows them.
     routes: Vec<String>,
-    /// The routes left off because the machine has the range already (reported by the caller, not a fault).
+    /// The routes left off because the machine has the range already, or the device has no IPv6 (reported by the
+    /// caller, not a fault).
     left_out: Vec<String>,
+    /// Those of `left_out` that the machine's own routes overlap (the page's `route_overlap`).
+    overlapping: Vec<String>,
+    /// When `set_routes` last put the left-out routes up for another try.
+    tried: Option<Instant>,
+    /// The device's own region's suffix, a search domain for bare host names (not part of the controller's plan).
+    search: Option<String>,
+    /// Names are set on the device's link (so that removing them has something to remove).
+    dns_set: bool,
     detail: Option<String>,
 }
 
@@ -118,8 +132,22 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
             generation: 0,
             routes: Vec::new(),
             left_out: Vec::new(),
+            overlapping: Vec::new(),
+            tried: None,
+            search: None,
+            dns_set: false,
             detail: None,
         }
+    }
+
+    /// The search domain the next `set_dns` puts on the link next to the mesh's suffixes.
+    pub fn set_search(&mut self, search: Option<String>) {
+        self.search = search;
+    }
+
+    /// The left-out routes the machine's own routes overlap.
+    pub fn overlapping_routes(&self) -> &[String] {
+        &self.overlapping
     }
 
     /// Looks for a block an earlier run left (the daemon's start, before the controller is made). The block is never
@@ -183,6 +211,9 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         self.link = None;
         self.routes.clear();
         self.left_out.clear();
+        self.overlapping.clear();
+        self.tried = None;
+        self.dns_set = false;
     }
 }
 
@@ -227,7 +258,19 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
         let mut desired: Vec<String> = routes.iter().map(net_text).collect();
         desired.sort();
         desired.dedup();
-        // A route left off for overlapping the machine's own is neither tried again nor removed.
+        // A route left off for overlapping the machine's own is neither removed nor tried again at every call, only
+        // once the wait is over.
+        let now = Instant::now();
+        self.left_out.retain(|route| desired.contains(route));
+        self.overlapping.retain(|route| desired.contains(route));
+        if self
+            .tried
+            .is_none_or(|at| now.duration_since(at) >= RETRY_LEFT_OUT)
+        {
+            self.left_out.clear();
+            self.overlapping.clear();
+            self.tried = Some(now);
+        }
         let (mut add, remove) = mesh_device::route_changes(&self.routes, &desired);
         add.retain(|route| !self.left_out.contains(route));
         let job = RouteJob {
@@ -243,10 +286,14 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
         // What is on the device now: what was there and still is wanted, and what was added.
         self.routes.retain(|route| desired.contains(route));
         self.routes.extend(outcome.added.iter().cloned());
-        self.left_out.retain(|route| desired.contains(route));
         for route in outcome.overlapping.iter().chain(&outcome.no_ipv6) {
             if !self.left_out.contains(route) {
                 self.left_out.push(route.clone());
+            }
+        }
+        for route in &outcome.overlapping {
+            if !self.overlapping.contains(route) {
+                self.overlapping.push(route.clone());
             }
         }
         match outcome.errors.first() {
@@ -263,11 +310,18 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
                 .map(|suffix| format!(".{}", suffix.trim_matches('.')))
                 .collect(),
             servers: servers.iter().map(IpAddr::to_string).collect(),
-            search: None,
+            search: self.search.clone(),
         });
+        // No names on the link and none to set: nothing to remove, and no `resolvectl` is needed for that.
+        if plan.is_none() && !self.dns_set {
+            return Ok(());
+        }
         match self.system.apply_dns(&link.name, link.index, plan.as_ref()) {
             // Linux has no group policy that overrides the link's rules.
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                self.dns_set = plan.is_some();
+                Ok(())
+            }
             Err(text) => Err(self.fail(FaultCode::DnsFailed, text)),
         }
     }
@@ -722,17 +776,56 @@ mod tests {
         let log = Log::default();
         let mut host = host(&log);
         host.open(1).unwrap();
+        // Nothing is set yet, so removing it needs no system call (a machine without systemd-resolved still starts).
         host.set_dns(&[], &[]).unwrap();
-        assert_eq!(host.system.plans, [None]);
+        assert!(host.system.plans.is_empty());
         host.set_dns(
             &["2001:db8::53".parse().unwrap()],
             &["Mesh.Example.".to_string()],
         )
         .unwrap();
-        let plan = host.system.plans[1].as_ref().unwrap();
+        let plan = host.system.plans[0].as_ref().unwrap();
         assert_eq!(plan.namespaces, [".Mesh.Example"]);
         assert_eq!(plan.servers, ["2001:db8::53"]);
         assert_eq!(plan.search, None);
+        // What is set is removed by an empty suffix list.
+        host.set_dns(&[], &[]).unwrap();
+        assert_eq!(host.system.plans[1], None);
+    }
+
+    #[test]
+    fn the_search_domain_goes_with_the_names_and_is_not_part_of_the_plan() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.open(1).unwrap();
+        host.set_search(Some("eu.mesh.example".into()));
+        host.set_dns(
+            &["192.0.2.53".parse().unwrap()],
+            &["mesh.example".to_string()],
+        )
+        .unwrap();
+        let plan = host.system.plans[0].as_ref().unwrap();
+        assert_eq!(plan.search.as_deref(), Some("eu.mesh.example"));
+    }
+
+    #[test]
+    fn a_left_out_route_is_reported_as_an_overlap_and_tried_again_once_the_wait_is_over() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.system.overlapping = vec!["2001:db8::/32".into()];
+        host.open(1).unwrap();
+        host.set_routes(&plan().routes).unwrap();
+        assert_eq!(host.overlapping_routes(), ["2001:db8::/32"]);
+        // The machine's route is gone, but the wait is not over: the route stays left out.
+        host.system.overlapping.clear();
+        host.set_routes(&plan().routes).unwrap();
+        assert_eq!(host.overlapping_routes(), ["2001:db8::/32"]);
+        // The wait is over: it is put on.
+        host.tried = Some(Instant::now() - RETRY_LEFT_OUT);
+        host.set_routes(&plan().routes).unwrap();
+        assert!(host.overlapping_routes().is_empty());
+        assert!(host.left_out_routes().is_empty());
+        assert!(host.system.jobs.last().unwrap().add.contains(&"2001:db8::/32".to_string()));
     }
 
     #[test]

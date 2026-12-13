@@ -470,9 +470,13 @@ pub struct MeshOnly {
     /// Why the mesh's own addresses could not be put on the adapter, so that it is logged once (Windows).
     #[cfg(windows)]
     address_error: Option<(Vec<(std::net::IpAddr, u8)>, String)>,
-    /// Why the inbound guard is not in place while the engine runs (Linux), for the page.
+    /// The adapter the engine runs on (Linux): the controller that opens the device, the firewall, the routes and the
+    /// names, and keeps the block on the mesh's scope ([`super::mesh_adapter_drive`]). Set when the daemon starts.
     #[cfg(target_os = "linux")]
-    guard_failure: Option<String>,
+    adapter: Option<super::mesh_adapter_drive::Adapter>,
+    /// A local proxy runs beside the engine (Linux), which makes its adapter's mode local proxy plus mesh.
+    #[cfg(target_os = "linux")]
+    local_proxy: bool,
     /// The routes left out for overlapping the machine's own that were logged, so that each set is logged once.
     #[cfg(target_os = "linux")]
     overlap_logged: Vec<String>,
@@ -502,14 +506,14 @@ impl MeshOnly {
     /// nothing yet), after stopping one that runs.
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     pub fn start(&mut self, envelope: &str) -> Result<(), String> {
-        // A refused start still stops the one that runs: no stale engine stays behind the error.
+        // A refused start still stops the one that runs: no stale engine stays behind the error. A block that stands
+        // stays (Linux): only the user's stop lifts it.
+        #[cfg(target_os = "linux")]
+        self.stop_keeping_block();
+        #[cfg(not(target_os = "linux"))]
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
         let envelope = super::mesh::start_envelope(envelope)?;
-        // The guard first: it matches the device by name, so it needs none to be there, and from the moment the device
-        // is up nothing from the mesh gets in unguarded.
-        #[cfg(target_os = "linux")]
-        self.put_guard();
         #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock
@@ -524,12 +528,16 @@ impl MeshOnly {
             #[cfg(target_os = "linux")]
             self.overlap_logged.clear();
             self.failure = None;
-            TunEngine::start_mesh_only(&envelope).map_err(|error| {
+            #[cfg(windows)]
+            let started = TunEngine::start_mesh_only(&envelope).map_err(|error| {
                 // A start that failed for no system reason while the engine refuses the configuration itself:
                 // the page words it as a rejected configuration, not as a join that has not finished.
                 self.failure = Some(start_failure_code(error.code, &envelope));
                 super::mesh::map_kernel_refusal(error.message)
-            })
+            });
+            #[cfg(target_os = "linux")]
+            let started = self.start_on_adapter(&envelope);
+            started
         };
         #[cfg(target_os = "android")]
         let tunnel = {
@@ -542,10 +550,6 @@ impl MeshOnly {
                 super::mesh::map_kernel_refusal(error)
             })
         };
-        #[cfg(target_os = "linux")]
-        if tunnel.is_err() {
-            self.remove_guard();
-        }
         self.tunnel = Some(tunnel?);
         Ok(())
     }
@@ -566,13 +570,27 @@ impl MeshOnly {
     /// while the adapter is still there to find, and the adapter goes with it; on Linux the device goes with the engine,
     /// and with it its routes and the settings of its link in systemd-resolved, and the inbound guard is removed.
     pub fn stop(&mut self) -> bool {
+        let ran = self.stop_engine();
+        // The mesh stops for good: the adapter goes and so does the block on its scope.
+        #[cfg(target_os = "linux")]
+        self.shutdown_adapter();
+        ran
+    }
+
+    /// The engine alone stops; on Linux the adapter is closed and a block that stands stays.
+    #[cfg(target_os = "linux")]
+    pub fn stop_keeping_block(&mut self) -> bool {
+        let ran = self.stop_engine();
+        self.release_adapter();
+        ran
+    }
+
+    fn stop_engine(&mut self) -> bool {
         #[cfg(any(target_os = "linux", windows))]
         self.remove_name_rules();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         if let Some(mut tunnel) = self.tunnel.take() {
             tunnel.stop();
-            #[cfg(target_os = "linux")]
-            self.remove_guard();
             return true;
         }
         false
@@ -620,6 +638,8 @@ fn start_failure_code(code: &'static str, envelope: &str) -> &'static str {
 
 #[cfg(any(target_os = "linux", windows))]
 mod mesh_only_host;
+#[cfg(target_os = "linux")]
+mod mesh_only_adapter;
 #[cfg(any(target_os = "linux", windows))]
 pub use self::mesh_only_host::{DnsWork, RouteWork};
 

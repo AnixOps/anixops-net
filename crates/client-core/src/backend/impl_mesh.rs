@@ -20,7 +20,7 @@ impl Backend {
     /// One mesh request to a running engine; `None` while none runs, else the engine's answer (`{"ok":true}` or its
     /// refusal, `{"ok":false,"error":{code,detail}}`).
     fn mesh_request(&self, request: Value) -> Option<Value> {
-        let answer = if self.engine.is_running() {
+        let answer = if self.engine.is_running() && !self.mesh_beside_proxy() {
             self.engine.request(&request)
         } else if self.mesh_only.is_running() {
             self.mesh_only.request(&request)
@@ -42,7 +42,9 @@ impl Backend {
     /// [`Self::wants_mesh_only`], or why the saved networks could not be read: a read that fails now (the sealed file
     /// is briefly unreadable) says nothing about what is wanted, and the caller keeps what runs.
     pub fn wants_mesh_only_checked(&self) -> Result<bool, String> {
-        if self.engine.is_running() || !self.mesh_supported() {
+        // A local proxy carries no mesh, but on the Linux daemon the engine for the mesh alone runs beside it; an
+        // engine on a TUN device carries the mesh itself.
+        if (self.engine.is_running() && !self.mesh_beside_proxy()) || !self.mesh_supported() {
             return Ok(false);
         }
         Ok(self.joined_networks()?.any)
@@ -73,7 +75,26 @@ impl Backend {
     /// ([`Self::wants_mesh_only`], [`Self::mesh_control`]) ask only while no engine runs, where this is
     /// `mesh::supported()`; the running-engine clause is a safeguard for a caller that asks otherwise.
     pub fn mesh_supported(&self) -> bool {
-        mesh::supported() && (!self.engine.is_running() || self.engine.carries_mesh())
+        mesh::supported()
+            && (!self.engine.is_running() || self.engine.carries_mesh() || self.mesh_coexists())
+    }
+
+    /// The Linux daemon runs the engine for the mesh alone beside a local proxy (the adapter's controller is set up,
+    /// [`Self::init_mesh_adapter`]).
+    #[cfg(target_os = "linux")]
+    pub(super) fn mesh_coexists(&self) -> bool {
+        self.mesh_coexist
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn mesh_coexists(&self) -> bool {
+        false
+    }
+
+    /// A local proxy runs and the mesh runs beside it, on the engine for the mesh alone: the mesh requests go there, the
+    /// proxy answers none of them.
+    pub(super) fn mesh_beside_proxy(&self) -> bool {
+        self.mesh_coexists() && self.engine.is_running() && !self.engine.carries_mesh()
     }
 
     pub fn mesh_only_running(&self) -> bool {
@@ -102,6 +123,11 @@ impl Backend {
     /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
     /// ([`Self::apply_mesh_routes`]).
     pub fn start_mesh_only(&mut self) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        {
+            let beside = self.mesh_beside_proxy();
+            self.mesh_only.set_local_proxy(beside);
+        }
         let networks = mesh::with_instance_ids(self.store.dir(), mesh::load(self.store.dir())?)?;
         let networks = mesh::with_listen_defaults(self.store.dir(), networks)?;
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
@@ -136,8 +162,24 @@ impl Backend {
     #[cfg(any(target_os = "linux", windows))]
     pub fn settle_mesh_only(&mut self, force: bool) {
         let now = std::time::Instant::now();
-        if self.mesh_only.ended() {
-            self.log(LogLevel::Error, "mesh only: the engine ended by itself");
+        let ended = self.mesh_only.ended();
+        #[cfg(target_os = "linux")]
+        let failed = self.mesh_only.adapter_failed();
+        #[cfg(not(target_os = "linux"))]
+        let failed = false;
+        if ended || failed {
+            self.log(
+                LogLevel::Error,
+                if ended {
+                    "mesh only: the engine ended by itself"
+                } else {
+                    "mesh only: the adapter failed; the engine is started again on a new one"
+                },
+            );
+            // The block of a failed adapter stays until a start works.
+            #[cfg(target_os = "linux")]
+            self.mesh_only.stop_keeping_block();
+            #[cfg(not(target_os = "linux"))]
             self.mesh_only.stop();
             self.mesh_retry.failed(now, "other");
         }
@@ -160,6 +202,14 @@ impl Backend {
                 return;
             }
         };
+        #[cfg(target_os = "linux")]
+        {
+            let beside = self.mesh_beside_proxy();
+            self.mesh_only.set_local_proxy(beside);
+            if !wants {
+                self.mesh_only.lift_idle_block();
+            }
+        }
         let situation = mesh_only::Situation {
             ending: self.mesh_ending,
             force,
@@ -169,6 +219,15 @@ impl Backend {
         match mesh_only::settle(&mut self.mesh_retry, now, situation) {
             mesh_only::Step::Idle => {}
             mesh_only::Step::Stop => {
+                #[cfg(target_os = "linux")]
+                if self.engine.carries_mesh() {
+                    // The proxy's TUN device carries the mesh now.
+                    self.mesh_only.stop_keeping_block();
+                    self.mesh_only.begin_tun();
+                    self.mesh_only.tun_took_over();
+                    self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+                    return;
+                }
                 self.stop_mesh_only();
             }
             mesh_only::Step::Start => {
@@ -190,6 +249,60 @@ impl Backend {
                 }
             }
         }
+    }
+
+    /// Sets up the adapter's controller (the Linux daemon, as root, before anything runs): a block on the mesh's scope
+    /// that an earlier run left is adopted and stays until the mesh is ready, and is lifted at once when the mesh is
+    /// off ([`engine::MeshOnly::lift_idle_block`]).
+    #[cfg(target_os = "linux")]
+    pub fn init_mesh_adapter(&mut self) {
+        self.mesh_coexist = true;
+        let (adapter, existing) = mesh_adapter_drive::Adapter::system();
+        match existing {
+            Ok(Some(_)) => self.log(
+                LogLevel::Warn,
+                "mesh only: a block on the mesh's ranges from an earlier run stands until the mesh is ready",
+            ),
+            Ok(None) => {}
+            Err(code) => self.log(
+                LogLevel::Error,
+                &format!(
+                    "mesh only: a block from an earlier run could not be looked for ({})",
+                    code.as_str()
+                ),
+            ),
+        }
+        self.mesh_only.set_adapter(adapter);
+        // Mesh off (nothing joined, or this build runs none): a block that stands is lifted. Saved networks that cannot
+        // be read now say nothing, and the block stays.
+        if self.wants_mesh_only_checked() == Ok(false) {
+            self.mesh_only.lift_idle_block();
+        }
+    }
+
+    /// The proxy connects (Linux): in TUN mode the engine for the mesh alone gives way to the proxy's device, which
+    /// carries the mesh itself (answers whether it is TUN mode; [`engine::MeshOnly::tun_took_over`] follows the start);
+    /// a local proxy leaves it running where the daemon runs it beside the proxy, and stops it elsewhere.
+    #[cfg(target_os = "linux")]
+    pub(super) fn make_way_for_proxy(&mut self) -> bool {
+        if tun::attached() {
+            if self.mesh_only.stop_keeping_block() {
+                self.log(LogLevel::Info, "mesh only: stopped, the TUN carries the mesh");
+            }
+            self.mesh_only.begin_tun();
+            return true;
+        }
+        if !self.mesh_coexists() {
+            self.stop_mesh_only();
+        }
+        false
+    }
+
+    /// What the engine wants of the adapter now (Linux); applied by the caller with the backend let go
+    /// ([`mesh_adapter_drive::AdapterWork::run`]).
+    #[cfg(target_os = "linux")]
+    pub fn mesh_adapter_work(&mut self) -> Result<Option<mesh_adapter_drive::AdapterWork>, String> {
+        self.mesh_only.adapter_work()
     }
 
     /// Reads the engine's mesh routes and puts them on the adapter for the mesh alone when the set changed (Windows;
