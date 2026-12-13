@@ -127,13 +127,15 @@ final class MacSidebarGeometryTests: XCTestCase {
     }
 
     private func toggleSidebar(in window: XCUIElement, name: String) -> Bool {
-        let buttons = window.toolbars.buttons.allElementsBoundByIndex
-        let candidates = buttons.filter { button in
-            let label = button.label.lowercased()
-            let identifier = button.identifier.lowercased()
-            return button.isHittable && (identifier.contains("togglesidebar") || label.contains("sidebar") || label.contains("边栏"))
-        }
+        // One query for the title bar buttons that look like the toggle; hit-testing only those few. Enumerating every
+        // toolbar button costs ~0.7 s each (one accessibility round trip per element), twice per page.
+        let toolbarButtons = window.toolbars.buttons
+        let named = toolbarButtons.matching(NSPredicate(
+            format: "identifier CONTAINS[c] 'togglesidebar' OR label CONTAINS[c] 'sidebar' OR label CONTAINS '边栏'"
+        )).allElementsBoundByIndex
+        let candidates = named.filter { $0.isHittable }
         guard candidates.count == 1, let button = candidates.first else {
+            let buttons = toolbarButtons.allElementsBoundByIndex
             XCTFail("\(name): expected one native sidebar toggle, toolbar buttons: \(buttons.map { ($0.identifier, $0.label) })")
             return false
         }
@@ -145,7 +147,9 @@ final class MacSidebarGeometryTests: XCTestCase {
         // One snapshot, not `exists` and then `frame`: the element can leave the accessibility tree between the
         // two while the sidebar collapses, and reading `frame` then throws and aborts the test. A sidebar that
         // cannot be snapshotted is not on screen, which is what a collapsed state expects.
-        guard let snapshot = try? sidebar.snapshot() else { return nil }
+        // `exists` does not retry; `snapshot()` on an absent element retries for ~3.5 s, which made every collapsed
+        // state cost ~10 s of polling for an element that was correctly gone.
+        guard sidebar.exists, let snapshot = try? sidebar.snapshot() else { return nil }
         let frame = snapshot.frame
         return frame.width > 1 && frame.height > 1 && frame.intersects(window) ? frame : nil
     }
