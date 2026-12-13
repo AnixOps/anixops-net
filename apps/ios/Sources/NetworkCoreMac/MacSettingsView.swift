@@ -200,6 +200,7 @@ private struct MacConnectionSettings: View {
         Form {
             AutomationSections(tunnel: tunnel)
             OnDemandSections(tunnel: tunnel)
+            VPNConfigurationSection(tunnel: tunnel)
         }
         .settingsTabForm()
     }
