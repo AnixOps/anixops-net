@@ -477,7 +477,10 @@ fn a_joined_network_with_the_proxy_off_runs_or_fails_visibly() {
         "node": { "role": "access", "address": "10.144.144.5/24" },
         "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }]
     } });
+    // A start asked before the supervisor ran sets the adapter's controller up itself: the refusal then comes from
+    // the system (the device), not from an adapter that is "not set up".
     client.invoke("save_mesh_network", config).unwrap();
+    assert!(client.backend().mesh_adapter_ready());
     let status = client
         .backend()
         .runtime_control(&serde_json::json!({ "cmd": "mesh_status" }))

@@ -54,6 +54,12 @@ impl Backend {
         } else if !self.engine.carries_mesh() {
             let command = request["cmd"].as_str().unwrap_or_default();
             if command.starts_with("mesh_") {
+                // The Linux daemon runs the engine for the mesh alone beside the proxy: the request goes there.
+                if self.mesh_beside_proxy() {
+                    if let Some(answer) = self.mesh_control(request) {
+                        return answer;
+                    }
+                }
                 let caps = self.mesh_proxy_capabilities();
                 if let Some(caps) = &caps {
                     if command == "mesh_status" {
@@ -89,7 +95,7 @@ impl Backend {
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         {
             let tunnel = self.engine.running_tunnel().or_else(|| {
-                (!self.engine.is_running())
+                (!self.engine.is_running() || self.mesh_beside_proxy())
                     .then(|| self.mesh_only.running_tunnel())
                     .flatten()
             });

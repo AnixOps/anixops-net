@@ -119,26 +119,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = ".github/scripts/linux-native-a11y.py"
-baseline = 2773
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = ".github/scripts/ui_lint.py"
-baseline = 2257
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/MeshViews.swift"
 baseline = 2255
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-view/src/mesh.rs"
-baseline = 2150
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -153,13 +135,6 @@ path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
 baseline = 1818
 owner = "kalijerry"
 deadline = "1.4.0"
-
-[[oversize]]
-path = ".github/scripts/ui_geometry.py"
-baseline = 1548
-owner = "kalijerry"
-deadline = "1.4.0"
-
 
 # Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
 # [[todo_baseline]]

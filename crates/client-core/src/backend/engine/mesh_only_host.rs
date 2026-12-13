@@ -124,7 +124,21 @@ impl MeshOnly {
         if self.running_tunnel().is_none() {
             return Vec::new();
         }
-        self.dns.issues()
+        let issues = self.dns.issues();
+        // Linux: a write the adapter's host could not make (no `resolvectl`, systemd-resolved not running).
+        #[cfg(target_os = "linux")]
+        let issues = {
+            let mut issues = issues;
+            let fault = self
+                .adapter
+                .as_ref()
+                .and_then(|adapter| adapter.snapshot().fault);
+            if fault == Some(engine_embedded::mesh_coexist::FaultCode::DnsFailed) {
+                issues.push(serde_json::json!({ "code": "write_failed", "detail": null }));
+            }
+            issues
+        };
+        issues
     }
 
     pub(super) fn remove_name_rules(&mut self) {
@@ -154,28 +168,6 @@ impl MeshOnly {
         }
     }
 
-    /// Puts the inbound guard in place now that the device is up ([`super::super::mesh_device::install_guard`]). A guard that
-    /// cannot be set does not stop the mesh: it is logged and shown on the page (`inbound_unprotected`).
-    #[cfg(target_os = "linux")]
-    pub(super) fn put_guard(&mut self) {
-        match super::super::mesh_device::install_guard() {
-            Ok(()) => self.guard_failure = None,
-            Err(error) => {
-                write_log(&self.log, app_log::Level::Error, &error);
-                self.guard_failure = Some(error);
-            }
-        }
-    }
-
-    /// Takes the inbound guard away after the device went.
-    #[cfg(target_os = "linux")]
-    pub(super) fn remove_guard(&mut self) {
-        self.guard_failure = None;
-        if let Err(error) = super::super::mesh_device::remove_guard() {
-            write_log(&self.log, app_log::Level::Warn, &error);
-        }
-    }
-
     /// Whether the inbound guard may be left (the daemon's start, after a crash): removed, once, before any engine
     /// starts. Nothing is there to remove on a clean machine.
     #[cfg(target_os = "linux")]
@@ -196,18 +188,25 @@ impl MeshOnly {
     /// because the machine already has one that equals or overlaps them (`route_overlap`, `detail` names them).
     #[cfg(target_os = "linux")]
     pub fn device_issues(&self) -> Vec<serde_json::Value> {
-        let Some(tunnel) = self.running_tunnel() else {
+        if self.running_tunnel().is_none() {
             return Vec::new();
-        };
-        let mut issues: Vec<serde_json::Value> = self
-            .guard_failure
-            .iter()
-            .map(|_| serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }))
-            .collect();
-        let overlapping = tunnel.overlapping_routes();
-        if !overlapping.is_empty() {
+        }
+        let seen = self
+            .adapter
+            .as_ref()
+            .map(|adapter| adapter.snapshot())
+            .unwrap_or_default();
+        let mut issues = Vec::new();
+        if seen.fault == Some(engine_embedded::mesh_coexist::FaultCode::FirewallFailed) {
+            issues.push(serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }));
+        }
+        // The machine has no per-link resolver: the mesh's names cannot be split off its DNS. Not a fault, the mesh runs.
+        if seen.split_dns_unavailable {
+            issues.push(serde_json::json!({ "code": "split_dns_unavailable", "detail": null }));
+        }
+        if !seen.overlapping.is_empty() {
             issues.push(
-                serde_json::json!({ "code": "route_overlap", "detail": overlapping.join(", ") }),
+                serde_json::json!({ "code": "route_overlap", "detail": seen.overlapping.join(", ") }),
             );
         }
         issues
@@ -326,7 +325,7 @@ impl MeshOnly {
         }
     }
 
-    fn read_and_apply_routes(&mut self) -> Result<RouteWork, String> {
+    pub(super) fn read_and_apply_routes(&mut self) -> Result<RouteWork, String> {
         let Some(running) = self.running_tunnel() else {
             return Ok(RouteWork::default());
         };
@@ -401,11 +400,13 @@ impl MeshOnly {
         self.apply_own_addresses(&status);
         // Linux: worked out here, done by the caller with the lock let go.
         #[cfg(target_os = "linux")]
-        let (applied, job) = (
+        let (applied, job, desired) = (
             None,
-            self.tunnel
-                .as_mut()
-                .and_then(|tunnel| tunnel.plan_routes(&routes, std::time::Instant::now())),
+            None,
+            Some(super::super::mesh_adapter_drive::desired_of(
+                &routes,
+                dns.as_ref(),
+            )),
         );
         // After the routes: the first lookup finds the way to the servers.
         let now = std::time::Instant::now();
@@ -419,6 +420,8 @@ impl MeshOnly {
             dns,
             #[cfg(target_os = "linux")]
             routes: job,
+            #[cfg(target_os = "linux")]
+            desired,
         })
     }
 
@@ -515,6 +518,10 @@ pub struct RouteWork {
     /// ([`super::super::mesh_device::RouteJob::run`]) and records it ([`MeshOnly::finish_routes`]).
     #[cfg(target_os = "linux")]
     pub routes: Option<super::super::mesh_device::RouteJob>,
+    /// What the engine wants of the adapter now (Linux): the adapter's controller takes it
+    /// ([`super::super::mesh_adapter_drive`]); `routes` is no longer made.
+    #[cfg(target_os = "linux")]
+    pub desired: Option<super::super::mesh_adapter_drive::Desired>,
 }
 
 /// A write of the name resolution rules, for the engine of one generation ([`MeshOnly::finish_dns`]).
@@ -565,7 +572,7 @@ impl DnsWork {
 
 /// Writes one line to the app log, if there is one.
 #[cfg(any(target_os = "linux", windows))]
-fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: &str) {
+pub(super) fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: &str) {
     if let Some(path) = path {
         let _ = app_log::append(path, level, &format!("mesh only: {message}"));
     }
