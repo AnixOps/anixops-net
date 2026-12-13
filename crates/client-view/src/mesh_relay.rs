@@ -78,11 +78,17 @@ mod tests {
         let phone = status("joined", Some("client"));
         assert_eq!(narrow_region(region.clone(), &phone, None), region);
         let narrowed = narrow_region(region.clone(), &phone, Some(DESKTOP));
-        assert_eq!(narrowed, json!({ "canSetRelay": false, "canSetHostMode": true }));
+        assert_eq!(
+            narrowed,
+            json!({ "canSetRelay": false, "canSetHostMode": true })
+        );
         let full = status("joined", Some("server"));
         assert_eq!(narrow_region(region.clone(), &full, Some(DESKTOP)), region);
         // An engine that does not list the command stays without the switch.
         let unlisted = json!({ "canSetRelay": false });
-        assert_eq!(narrow_region(unlisted.clone(), &full, Some(DESKTOP)), unlisted);
+        assert_eq!(
+            narrow_region(unlisted.clone(), &full, Some(DESKTOP)),
+            unlisted
+        );
     }
 }
