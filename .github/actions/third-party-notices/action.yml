@@ -2,7 +2,8 @@ name: Third-party notices
 description: >-
   Writes THIRD_PARTY_NOTICES.txt for each kind of artifact from the package managers' own metadata
   (.github/scripts/third_party_notices.py): cargo-about over the client's and the pinned kernel's Cargo.lock,
-  the Android app's Gradle runtime classpath and its POMs, plus the
+  the Android app's Gradle runtime classpath and its POMs (fetched POMs are kept in an actions/cache directory, because
+  release POMs are immutable and Maven Central rate-limits shared runner IPs), plus the
   hand-kept notices in third_party/notices. Fails when a license cannot be determined or is not one the project
   accepts (about.toml, the same set as deny.toml), so no artifact ships without complete notices.
   Outputs <output-dir>/desktop, android and apple/THIRD_PARTY_NOTICES.txt. Used by ci.yml, release.yml,
@@ -28,6 +29,19 @@ runs:
         gradle-version: "8.14.3"
         cache-read-only: true
 
+    # Release POMs on the Maven repositories never change, so they are fetched once and reused by every later run.
+    # The key carries the run id so a run that fetched something new can always save; restore-keys picks the latest
+    # entry of the same dependency set, then of any earlier one.
+    - name: Restore the Maven POM cache
+      id: pom-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/maven-pom-cache
+        key: maven-pom-v1-${{ hashFiles('apps/android-native/gradle/libs.versions.toml', 'apps/android-native/**/build.gradle.kts') }}-${{ github.run_id }}
+        restore-keys: |
+          maven-pom-v1-${{ hashFiles('apps/android-native/gradle/libs.versions.toml', 'apps/android-native/**/build.gradle.kts') }}-
+          maven-pom-v1-
+
     - name: Install cargo-about
       uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
       with:
@@ -37,6 +51,7 @@ runs:
       shell: bash
       env:
         OUTPUT_DIR: ${{ inputs.output-dir }}
+        POM_CACHE: ${{ runner.temp }}/maven-pom-cache
       run: |
         set -euo pipefail
         raw="${OUTPUT_DIR}/raw"
@@ -70,6 +85,7 @@ runs:
           --cargo "client=${raw}/cargo-client.json" \
           --gradle-deps "${raw}/gradle-deps.txt" \
           --gradle-cache "${gradle_cache}" \
+          --pom-cache "${POM_CACHE}" \
           --apache-text LICENSE \
           --extra "${notices}/quickjs-ng.txt" \
           --extra "${notices}/pcre2.txt" \
@@ -82,3 +98,21 @@ runs:
           --extra "${notices}/pcre2.txt" \
           --require ring --require QuickJS-ng
         wc -c "${OUTPUT_DIR}"/*/THIRD_PARTY_NOTICES.txt
+
+    # Save even when the build failed (a rate-limited run still keeps the POMs it did fetch), but only when new
+    # POMs were stored.
+    - name: Check whether the POM cache grew
+      id: pom-cache-grown
+      if: ${{ always() }}
+      shell: bash
+      env:
+        POM_CACHE: ${{ runner.temp }}/maven-pom-cache
+      run: |
+        if [ -f "${POM_CACHE}/.grown" ]; then echo "grown=true" >> "${GITHUB_OUTPUT}"; else echo "grown=false" >> "${GITHUB_OUTPUT}"; fi
+
+    - name: Save the Maven POM cache
+      if: ${{ always() && steps.pom-cache-grown.outputs.grown == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/maven-pom-cache
+        key: maven-pom-v1-${{ hashFiles('apps/android-native/gradle/libs.versions.toml', 'apps/android-native/**/build.gradle.kts') }}-${{ github.run_id }}
