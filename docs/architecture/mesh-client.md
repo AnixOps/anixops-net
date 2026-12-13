@@ -442,8 +442,9 @@
 - 保存：选择存进已保存网络的 `node.relay`（`client-core` 的 `mesh::save_relay`，Apple 为 `MeshNetworkLibrary.setRelay`），与自定义路径存进 `routing` 的方式相同；
   没有该键的桌面完整节点按关闭（`default_listen`）。先问引擎，被拒绝则不保存；引擎接受而文件写不进去时，把旧值发回引擎并答 `relay_not_saved`，
   旧值也发不回时答 `relay_not_restored`。没有引擎运行时只改文件。不是本机保存的网络（用户自己的配置里的网络）答 `mesh.not_found`。
-- 加入后重发：`save_network`、`set_joined`（加入）、`join_saved`（引擎启动时加入已保存的网络）在 `mesh_join` 成功后，对桌面完整节点把已保存的值再发一次
-  `mesh_set_relay`。接入端、手机、以及「值为关且配置开启 `node.waypoint_relay`」（内核会拒绝）时不发；引擎答 `unsupported` 时忽略；其他拒绝只记日志，不让加入失败，页面显示的是引擎自己的 `self.relay`。
+- 加入不重发：`mesh_join` 所用的网络配置（`save_network` 经 `mesh_save_network` 发出、引擎启动时由已保存的网络生成）带着已保存的 `node.relay`，
+  内核按它启动网络（core §14.2 第 5 条：运行时取值只在运行中的网络上生效，配置重新下发且 `node.relay` 变化时回到配置值），所以加入后不再发 `mesh_set_relay`。
+  开关的保存路径（`save_relay`）先改引擎、再改文件，两者因此始终一致。
 - 拒绝的用词：`invalid_argument` 的 `detail` 含 `waypoint_relay` 时答 `relay_waypoint_on`（`mesh.failure.relay_waypoint_on`：网络配置已开启途经点中转，须先在网络配置中关闭），
   含 `do not relay` 时答 `relay_not_full`；配置开启 `node.waypoint_relay` 时关闭在询问引擎之前就以 `relay_waypoint_on` 拒绝。其余码照旧。
 

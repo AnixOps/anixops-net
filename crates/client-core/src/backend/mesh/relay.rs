@@ -1,11 +1,11 @@
 //! The per-network switch 「为其他成员转发」 (`docs/architecture/mesh-client.md`, 为其他成员转发): the saved choice,
-//! the edit a window sends (`mesh_set_relay`) and the re-apply after a network joins.
+//! and the edit a window sends (`mesh_set_relay`).
 //!
 //! The kernel keeps the switch only in the running engine (core `docs/protocols/intranet-mesh.md` §14.2), so the
 //! choice is kept in the saved network's `node.relay`, the field the kernel reads when the network starts, exactly
 //! as custom paths and the policy are kept in `routing` ([`super::save_routing`]). A desktop that never chose
-//! relays for nobody (`node.relay: false`, [`super::default_listen`]). After every join the saved value is sent
-//! to the engine again, because an engine that outlives a runtime holds the value of the earlier configuration.
+//! relays for nobody (`node.relay: false`, [`super::default_listen`]). A join needs no second command: the
+//! configuration it sends carries the saved value, which the kernel starts the network with (§14.2 item 5).
 
 use std::path::Path;
 
@@ -169,27 +169,4 @@ pub fn save_relay(
         return Ok(refusal(code, error));
     }
     Ok(answer)
-}
-
-/// Sends the engine the saved value of a network that has just joined (`mesh_set_relay`), for a desktop's full node.
-/// Nothing is sent for a phone or an access node, nor for an off value with `node.waypoint_relay` on (the kernel keeps
-/// relaying on and would refuse). An engine without the command (`unsupported`) is left alone. Answers the refusal
-/// of any other kind, in [`mapped`] form; a refusal never fails the join, because the page shows the engine's own
-/// value (`self.relay`).
-pub(super) fn reapply(
-    config: &Value,
-    name: &str,
-    request: &mut impl FnMut(Value) -> Option<Value>,
-) -> Option<Value> {
-    let enabled = saved_relay(config);
-    if !LISTENS_BY_DEFAULT || !is_full_node(config) || (!enabled && waypoint_relay(config)) {
-        return None;
-    }
-    let reply = request(set(name, enabled))?;
-    let unsupported = reply
-        .get("error")
-        .and_then(|error| error.get("code"))
-        .and_then(Value::as_str)
-        == Some("unsupported");
-    (!took_effect(&reply) && !unsupported).then(|| mapped(reply))
 }
