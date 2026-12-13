@@ -96,10 +96,18 @@ mod tests {
 
     #[test]
     fn any_missing_condition_keeps_the_member_in_the_list() {
-        assert!(!is_monitor(&member("HealthCheckNode", Some("10.144.144.9/24"), "relay")));
+        assert!(!is_monitor(&member(
+            "HealthCheckNode",
+            Some("10.144.144.9/24"),
+            "relay"
+        )));
         assert!(!is_monitor(&member("HealthCheckNode", None, "direct")));
         assert!(!is_monitor(&member("HealthCheckNode", None, "unreachable")));
-        assert!(!is_monitor(&member("HealthCheckNode", None, "cross_region")));
+        assert!(!is_monitor(&member(
+            "HealthCheckNode",
+            None,
+            "cross_region"
+        )));
         assert!(!is_monitor(&member("healthchecknode", None, "relay")));
         assert!(!is_monitor(&member("HealthCheckNode-2", None, "relay")));
         assert!(!is_monitor(&member("nas", None, "relay")));
