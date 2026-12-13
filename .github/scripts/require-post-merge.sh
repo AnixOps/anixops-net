@@ -6,7 +6,10 @@
 # gate rejects it), has every job named in post-merge-jobs.txt concluded `success`.
 #
 # Usage:
-#   require-post-merge.sh [<commit>]            needs GH_TOKEN and REPO; empty or no commit = origin/main
+#   require-post-merge.sh [<commit> [<version>]]  needs GH_TOKEN and REPO; empty or no commit = origin/main.
+#                                               With a version vMAJOR.MINOR.PATCH[-pre] the run may also come from
+#                                               release/MAJOR.MINOR (a 1.3.x tag from release/1.3), never another branch.
+#   require-post-merge.sh release-branch <version>  prints release/MAJOR.MINOR for a version, or exits 1
 #   require-post-merge.sh check-jobs <jobs.json>   the jobs of one run (the API's {"jobs": [...]}); prints what is wrong
 #                                               and exits 1, or exits 0. Used by the issue job and the tests.
 # The job list is .github/scripts/post-merge-jobs.txt (one regular expression per line, matched against job names).
@@ -31,6 +34,19 @@ check_jobs() {
     fi
 }
 
+release_branch() {
+    if [[ "$1" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]]; then
+        echo "release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+    else
+        return 1
+    fi
+}
+
+if [ "${1:-}" = release-branch ]; then
+    release_branch "$2"
+    exit $?
+fi
+
 if [ "${1:-}" = check-jobs ]; then
     check_jobs "$2"
     exit $?
@@ -39,6 +55,10 @@ fi
 : "${GH_TOKEN:?GH_TOKEN is required}"
 : "${REPO:?REPO is required}"
 target="${1:-}"
+rb="-"
+if [ -n "${2:-}" ]; then
+    rb="$(release_branch "$2")" || { echo "::error::${2} is not a release version."; exit 1; }
+fi
 if [ -z "${target}" ]; then
     target="$(git rev-parse origin/main)"
 elif ! target="$(git rev-parse --verify --quiet --end-of-options "${target}^{commit}")"; then
@@ -52,9 +72,9 @@ if [ "$(jq -r '.total_count // 0' <<< "${runs_json}")" -gt "$(jq -r '.workflow_r
     echo "::error::CI workflow runs query returned paginated results."
     exit 1
 fi
-candidates="$(jq -c --arg sha "${target}" '
+candidates="$(jq -c --arg sha "${target}" --arg rb "${rb}" '
     [ .workflow_runs[]
-      | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success")
+      | select(.head_sha == $sha and (.head_branch == "main" or .head_branch == $rb) and .conclusion == "success")
       | select(.event == "push" or .event == "workflow_dispatch") ]
     | sort_by(.created_at, .run_attempt) | reverse | .[]' <<< "${runs_json}")"
 
@@ -82,12 +102,12 @@ while IFS= read -r run; do
     report="${report}${url} (${event}): $(tr '\n' ';' <<< "${problems}")"$'\n'
 done <<< "${candidates}"
 
-echo "::error::The post-merge Apple jobs (macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push-to-main run of ci.yml, or a manual full run of ci.yml on main for it (the merge queue and schedule runs do not count)."
+echo "::error::The post-merge Apple jobs (macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push run of ci.yml on main (or on the tag's release/MAJOR.MINOR), or a manual full run of ci.yml there for it (the merge queue and schedule runs do not count)."
 if [ -n "${report}" ]; then
     echo "Runs checked:"
     printf '%s' "${report}"
 else
-    echo "No successful push or workflow_dispatch run of ci.yml on main was found for ${target}."
+    echo "No successful push or workflow_dispatch run of ci.yml on main or ${rb} was found for ${target}."
 fi
 echo "Fix: wait for the push run of ${target} to finish green, or dispatch ci.yml on main (workflow_dispatch) while ${target} is the head of main; then run this again."
 exit 1

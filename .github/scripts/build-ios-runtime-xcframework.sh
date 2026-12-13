@@ -24,6 +24,8 @@
 # Output: apps/ios/Generated/NetworkCoreRuntime.xcframework, whose headers expose two Clang
 # modules: NetworkCoreRuntimeC (tunnel runtime and delay test) and NetworkCoreImportC (the
 # node-import C ABI, whose symbols the engine-embedded library carries).
+# The packaging modes also build apps/ios/Generated/NetworkCoreMesh.xcframework from the
+# standalone client-view mesh decision source, exposed to the host apps as NetworkCoreMeshC.
 set -euo pipefail
 
 slices="${1:-all}"
@@ -58,11 +60,9 @@ case "${slices}" in
   build-target) targets=("${single_target}") ;;
 esac
 
-# The Xcode jobs only package libraries from this run. They still check the
-# pinned kernel handshake and require every target, but need no Rust targets.
-if [[ "${slices}" == build-target || -z "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
-  rustup target add "${targets[@]}"
-fi
+# Needed on every path: with prebuilt runtime libraries the cargo build is skipped, but the mesh
+# decision object below is still compiled with rustc for every target and needs its std.
+rustup target add "${targets[@]}"
 
 # Matches the apps' deployment targets; release settings keep the extension binary small.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
@@ -107,28 +107,28 @@ else
   done
 fi
 
-# package <library file> <xcframework name> <crate dir>:<header>:<module>...
+# package <artifact dir> <library file> <xcframework name> <header path>:<module>...
 package() {
-  local lib="$1" name="$2"
-  shift 2
+  local artifact_dir="$1" lib="$2" name="$3"
+  shift 3
   local out="${root}/apps/ios/Generated/${name}.xcframework"
   local work="${RUNNER_TEMP:-${root}/target}/networkcore-ios-${name}"
   rm -rf "${work}" "${out}"
   mkdir -p "$(dirname "${out}")"
   # Each module map sits in a directory named after its module, so the module maps of one
   # XCFramework (and of any other linked one, which Xcode copies into the same include/) never collide.
-  local spec crate header module
+  local spec header module
   for spec in "$@"; do
-    IFS=: read -r crate header module <<< "${spec}"
+    IFS=: read -r header module <<< "${spec}"
     mkdir -p "${work}/headers/${module}"
-    cp "${kernel}/crates/${crate}/include/${header}" "${work}/headers/${module}/"
-    printf 'module %s {\n    header "%s"\n    export *\n}\n' "${module}" "${header}" > "${work}/headers/${module}/module.modulemap"
+    cp "${header}" "${work}/headers/${module}/"
+    printf 'module %s {\n    header "%s"\n    export *\n}\n' "${module}" "${header##*/}" > "${work}/headers/${module}/module.modulemap"
   done
 
   local args=()
   if [[ "${slices}" != macos ]]; then
     mkdir -p "${work}/device"
-    cp "${target_dir}/${device_target}/release/${lib}" "${work}/device/${lib}"
+    cp "${artifact_dir}/${device_target}/release/${lib}" "${work}/device/${lib}"
     args+=(-library "${work}/device/${lib}" -headers "${work}/headers")
   fi
 
@@ -136,7 +136,7 @@ package() {
     mkdir -p "${work}/simulator"
     local sim_libs=()
     for target in "${sim_targets[@]}"; do
-      sim_libs+=("${target_dir}/${target}/release/${lib}")
+      sim_libs+=("${artifact_dir}/${target}/release/${lib}")
     done
     lipo -create "${sim_libs[@]}" -output "${work}/simulator/${lib}"
     args+=(-library "${work}/simulator/${lib}" -headers "${work}/headers")
@@ -146,7 +146,7 @@ package() {
     mkdir -p "${work}/macos"
     local mac_libs=()
     for target in "${mac_targets[@]}"; do
-      mac_libs+=("${target_dir}/${target}/release/${lib}")
+      mac_libs+=("${artifact_dir}/${target}/release/${lib}")
     done
     lipo -create "${mac_libs[@]}" -output "${work}/macos/${lib}"
     args+=(-library "${work}/macos/${lib}" -headers "${work}/headers")
@@ -160,9 +160,22 @@ package() {
   echo "Built ${out} (${slices})"
 }
 
-package libengine_embedded.a NetworkCoreRuntime \
-  engine-embedded:networkcore_ios_runtime.h:NetworkCoreRuntimeC \
-  node-import:networkcore_import.h:NetworkCoreImportC
+package "${target_dir}" libengine_embedded.a NetworkCoreRuntime \
+  "${kernel}/crates/engine-embedded/include/networkcore_ios_runtime.h:NetworkCoreRuntimeC" \
+  "${kernel}/crates/node-import/include/networkcore_import.h:NetworkCoreImportC"
+
+# The mesh decision has no Rust library dependencies and can be compiled as a single object.
+# Keep these artifacts separate so packaging never changes a supplied runtime archive.
+mesh_target_dir="${RUNNER_TEMP:-${root}/target}/networkcore-mesh-objects"
+for target in "${targets[@]}"; do
+  mesh_slice="${mesh_target_dir}/${target}/release"
+  mkdir -p "${mesh_slice}"
+  rustc --edition=2021 --crate-type lib --emit=obj -C panic=abort -C codegen-units=1 -O \
+    --target "${target}" "${root}/crates/client-view/src/mesh_connection.rs" -o "${mesh_slice}/mesh_connection.o"
+  xcrun libtool -static -o "${mesh_slice}/libnetworkcore_mesh.a" "${mesh_slice}/mesh_connection.o"
+done
+package "${mesh_target_dir}" libnetworkcore_mesh.a NetworkCoreMesh \
+  "${root}/crates/client-view/include/mesh_connection.h:NetworkCoreMeshC"
 
 # The macOS app also bundles the MCP program (docs/mcp-desktop.md).
 if [[ "${slices}" != device ]]; then

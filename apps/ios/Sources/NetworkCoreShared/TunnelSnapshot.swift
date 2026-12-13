@@ -47,6 +47,7 @@ enum TunnelSwitch {
     }
 
     static func set(on: Bool) async throws {
+        let removal = on ? VPNConfigurationRemoval.pendingSystemConnect() : nil
         guard let manager = try await NETunnelProviderManager.loadAllFromPreferences().first,
               manager.protocolConfiguration != nil
         else {
@@ -73,6 +74,9 @@ enum TunnelSwitch {
             try manager.connection.startVPNTunnel(options: AutoReconnect.userStart())
         } catch {
             throw Failure.startFailed
+        }
+        if let removal {
+            VPNConfigurationRemoval.acceptSystemConnect(for: removal)
         }
     }
 }

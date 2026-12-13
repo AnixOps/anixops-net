@@ -149,12 +149,6 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/MeshViews.swift"
 baseline = 2255
 owner = "kalijerry"

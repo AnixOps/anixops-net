@@ -6,6 +6,7 @@
 # (+ the audit repro app and the colour contrast run, both pinned to shard 3 in ci.yml).
 1 MacAccessibilityAuditTests/testMainWindowPagesPassTheAccessibilityAudit
 2 MacAccessibilityAuditTests/testMeshPagesPassTheAccessibilityAudit
+2 MacEntryInvariantTests/testRemovingVPNConfigurationRequiresConfirmation
 2 MacEntryInvariantTests/testTheRequestsTableKeepsPolicyAndBytesInView
 3 MacAccessibilityAuditTests/testEmptyOverviewPassesTheAccessibilityAudit
 3 MacAccessibilityAuditTests/testSettingsAndOverlaysPassTheAccessibilityAudit

@@ -199,6 +199,7 @@ Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1–D3 
 | `P-ios-system-entries` | ios | iOS 小组件、控制中心开关、实时活动、快捷指令、后台刷新 | product-decision | 这些是系统入口，各平台各用自己的；Windows 和 Linux 对应的入口是托盘。 |
 | `P-android-system-entries` | android | Android 快捷设置磁贴、始终开启的 VPN | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
 | `P-macos-menu-bar` | macos | macOS 菜单栏图标 | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
+| `P-apple-vpn-profile-removal` | ios、macos | 移除 VPN 配置（`settings.remove_vpn_configuration`） | platform-limit | 从设置中确认移除本应用保存的系统 VPN 配置。Windows、Linux、Android 不使用这种系统配置，均为 N/A（不适用）。 |
 | `P-qr-scan-phones` | ios、android | 扫码导入订阅和节点 | platform-limit | 只在有相机的手机上提供，桌面不需要。 |
 | `P-cellular-radio` | ios | CELLULAR-RADIO 规则 | platform-limit | 只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。 |
 
