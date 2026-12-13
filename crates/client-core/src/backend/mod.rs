@@ -20,7 +20,11 @@ pub mod mesh;
 pub mod mesh_adapter_drive;
 #[cfg(target_os = "linux")]
 pub mod mesh_adapter_linux;
+#[cfg(windows)]
+pub mod mesh_adapter_windows;
 pub mod mesh_block;
+#[cfg(windows)]
+pub mod mesh_block_windows;
 #[cfg(target_os = "linux")]
 pub mod mesh_device;
 pub mod mesh_dns;

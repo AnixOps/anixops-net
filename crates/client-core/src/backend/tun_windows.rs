@@ -77,7 +77,7 @@ const ACCESS_DENIED: i32 = 5;
 
 /// The failure code of an adapter that could not be created: `permission_denied` for a refused access, else `other`
 /// (an address or route the system refused is not told apart here).
-fn adapter_failure_code(error: &io::Error) -> &'static str {
+pub(super) fn adapter_failure_code(error: &io::Error) -> &'static str {
     if error.raw_os_error() == Some(ACCESS_DENIED)
         || error.kind() == io::ErrorKind::PermissionDenied
     {

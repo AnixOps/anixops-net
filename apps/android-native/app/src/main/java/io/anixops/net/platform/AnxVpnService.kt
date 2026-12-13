@@ -196,6 +196,14 @@ class AnxVpnService : VpnService() {
     /** The user turned the VPN off in the system settings, or another VPN took over: no waiting, no restart. */
     private var revoked = false
 
+    /**
+     * The id of the latest start command delivered. Every stop passes it ([stopSelfNow]): a plain stopSelf() also
+     * discards a startForegroundService() the system has queued but not delivered yet (the client's connect right
+     * after a disconnect), and that start then never reaches startForeground: ForegroundServiceDidNotStartInTime
+     * kills the process (ParityGateTest walkTheManifest, 2026-12-13).
+     */
+    private var lastStartId = -1
+
     private val state get() = store(this)
 
     override fun onCreate() {
@@ -213,6 +221,7 @@ class AnxVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent == null) return restarted()
         // Every start is a foreground start and must reach startForeground in time, also one with nothing to do.
         if (alwaysOnStart(intent.action)) {
@@ -357,8 +366,11 @@ class AnxVpnService : VpnService() {
         }
         remember(VpnWant.None)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfNow()
     }
+
+    /** Stops only when no later start is queued; -1 (no start delivered yet) stops unconditionally. */
+    private fun stopSelfNow() = stopSelf(lastStartId)
 
     private fun closedIfWaiting() {
         if (!connected) closed(waitForNetwork = false)
@@ -375,7 +387,7 @@ class AnxVpnService : VpnService() {
         }
         if (want == VpnWant.Connected) remember(VpnWant.None)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfNow()
         return START_NOT_STICKY
     }
 
@@ -512,6 +524,6 @@ class AnxVpnService : VpnService() {
         val app = application as AnixApplication
         app.scope.launch { runCatching { app.core.disconnect() } }
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfNow()
     }
 }
