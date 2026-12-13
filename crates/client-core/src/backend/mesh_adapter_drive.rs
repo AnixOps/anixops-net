@@ -18,8 +18,8 @@ use engine_embedded::mesh_coexist::{
 };
 use outbound_mesh::IpNet;
 
-use super::mesh_adapter_linux::{DeviceSystem, LinuxAdapterHost, SystemDevices};
 use super::mesh::SavedNetwork;
+use super::mesh_adapter_linux::{DeviceSystem, LinuxAdapterHost, SystemDevices};
 use super::mesh_block::{union, NftBackend, SystemNft};
 use super::mesh_device::Device;
 use super::mesh_dns::Plan;
