@@ -32,6 +32,7 @@ on:
     # applies the same path list to a push to main itself and skips the slow jobs when nothing on it changed.
     branches:
       - main
+      - "release/**"
   pull_request:
     # `ci:release` runs the packaging and the parity gate on the pull request; it must be on the pull request before a
     # commit is pushed (a re-run reuses the original event payload, so a label added later is not seen by it).
@@ -418,8 +419,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
           RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
+          # A tag vMAJOR.MINOR.PATCH may also be released from release/MAJOR.MINOR (docs/release-strategy.md): a push
+          # or manual CI run on that branch counts like one on main. No other branch is accepted.
+          release_branch="-"
+          if [[ "${RELEASE_VERSION}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]]; then
+            release_branch="release/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          fi
           # Not filtered by branch: a commit that came through the merge queue was verified by a merge_group run
           # whose head_branch is gh-readonly-queue/main/..., while its push run to main skips what the queue verified.
           runs_json="$(gh api --method GET "repos/${RELEASE_REPOSITORY}/actions/workflows/ci.yml/runs" \
@@ -434,7 +442,7 @@ jobs:
           fi
 
           # Candidates, newest first: a push or manual run on main, or a merge queue run for the main queue.
-          candidates="$(jq -c --arg sha "${RELEASE_SHA}" --arg repo "${RELEASE_REPOSITORY}" '
+          candidates="$(jq -c --arg sha "${RELEASE_SHA}" --arg repo "${RELEASE_REPOSITORY}" --arg rb "${release_branch}" '
             [
               .workflow_runs[]
               | select(.name == "CI")
@@ -443,7 +451,7 @@ jobs:
               | select(.status == "completed")
               | select(.conclusion == "success")
               | select(
-                  ((.event == "push" or .event == "workflow_dispatch") and .head_branch == "main")
+                  ((.event == "push" or .event == "workflow_dispatch") and (.head_branch == "main" or .head_branch == $rb))
                   or (.event == "merge_group" and (.head_branch | startswith("gh-readonly-queue/main/")))
                 )
               | select(.repository.full_name == $repo)
@@ -453,7 +461,7 @@ jobs:
             | .[]
           ' <<< "${runs_json}")"
           if [ -z "${candidates}" ]; then
-            echo "::error::No successful completed CI run on main or in its merge queue was found for ${RELEASE_REPOSITORY}@${RELEASE_SHA}."
+            echo "::error::No successful completed CI run on main, ${release_branch} or in the main merge queue was found for ${RELEASE_REPOSITORY}@${RELEASE_SHA}."
             exit 1
           fi
 

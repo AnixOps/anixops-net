@@ -113,20 +113,8 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 # below it prints the number to record, and a file within the limit must be removed from this list.
 
 [[oversize]]
-path = "crates/client-core/src/client.rs"
-baseline = 5144
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/linux-native/src/mesh_page.rs"
 baseline = 3731
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -145,12 +133,6 @@ deadline = "1.4.0"
 [[oversize]]
 path = "apps/linux-native/src/mesh_own.rs"
 baseline = 2344
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -185,12 +167,6 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/linux-native/src/requests_page.rs"
 baseline = 1881
 owner = "kalijerry"
@@ -199,12 +175,6 @@ deadline = "1.4.0"
 [[oversize]]
 path = "apps/linux-native/src/settings_window.rs"
 baseline = 1848
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mod.rs"
-baseline = 1845
 owner = "kalijerry"
 deadline = "1.4.0"
 
