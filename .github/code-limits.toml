@@ -113,12 +113,6 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 # below it prints the number to record, and a file within the limit must be removed from this list.
 
 [[oversize]]
-path = "crates/client-core/src/client.rs"
-baseline = 5144
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
 baseline = 4159
 owner = "kalijerry"
@@ -127,12 +121,6 @@ deadline = "1.4.0"
 [[oversize]]
 path = "apps/linux-native/src/mesh_page.rs"
 baseline = 3731
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -173,12 +161,6 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/linux-native/src/requests_page.rs"
 baseline = 1881
 owner = "kalijerry"
@@ -197,202 +179,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-core/src/backend/mod.rs"
-baseline = 1845
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift"
 baseline = 1818
 owner = "kalijerry"
 deadline = "1.4.0"
 
-
-# Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
-# [[todo_baseline]]
-# path = "..."
-# count = 1
-
-
-# Existing references from one platform's files to another platform's directory (checked by check-module-deps.py).
-
-[[cross_platform]]
-path = "apps/android-native/app/src/main/java/io/anixops/net/ui/OpticalColumn.kt"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/core_compat.rs"
-target = "apps/windows-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/extensions.rs"
-target = "apps/windows-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/mesh.rs"
-target = "apps/windows-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/mesh/demo.rs"
-target = "apps/windows-native"
-reason = "代码引用：编译期读取该平台的文件，两侧必须保持一致；移除须先把共享部分移入 crates/ 共享层"
-
-[[cross_platform]]
-path = "apps/linux-native/src/overview_panels.rs"
-target = "apps/windows-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/rules.rs"
-target = "apps/windows-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/linux-native/src/sections.rs"
-target = "apps/windows-native"
-reason = "代码引用：编译期读取该平台的文件，两侧必须保持一致；移除须先把共享部分移入 crates/ 共享层"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/AgentActions.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/AppLinks.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/AppMode.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Checkup.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/CliTool.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Connections.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Extensions.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Groups.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/NetworkMode.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Node.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Overview.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/OverviewPanels.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Proxies.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Rules.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Settings.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/SettingsGateway.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/Subscriptions.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/src/AnixOps.Net.Presentation/UpdateCheck.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/CheckupTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/ConnectionsTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/ExtensionsTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/GroupsTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/NetworkModeTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/NodeTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/OverviewTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/ProxiesTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/RulesTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
-
-[[cross_platform]]
-path = "apps/windows-native/tests/AnixOps.Net.Presentation.Tests/SubscriptionsTests.cs"
-target = "apps/linux-native"
-reason = "仅注释引用，指向对应的另一平台实现（页面与判断须与其一致，docs/platform-parity.md）；注释改写后移除"
