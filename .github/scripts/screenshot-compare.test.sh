@@ -177,6 +177,8 @@ out="$(env PATH="${pm}:${PATH}" GH_TOKEN=x REPO=o/r REF=refs/heads/feat bash "${
 [[ "${out}" == $'prs=506\nbase=mergebase1' ]] || fail "branch dispatch: expected merge base and the open PR, got: ${out}"
 out="$(env PATH="${pm}:${PATH}" GH_TOKEN=x REPO=o/r REF=refs/heads/main bash "${here}/post-merge-prs.sh" headsha)"
 [[ "${out}" == $'prs=77\nbase=parent1' ]] || fail "main: expected parent and merged PR, got: ${out}"
+out="$(env PATH="${pm}:${PATH}" GH_TOKEN=x REPO=o/r REF=refs/heads/release/1.3 bash "${here}/post-merge-prs.sh" headsha)"
+[[ "${out}" == $'prs=77\nbase=parent1' ]] || fail "release branch: expected parent and merged PR, got: ${out}"
 
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} failure(s)"
