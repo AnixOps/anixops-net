@@ -44,6 +44,7 @@ control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev =
 engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf76a63f03e23ecc954d3a56ce7e1f2c1dc37084" }
 inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf76a63f03e23ecc954d3a56ce7e1f2c1dc37084" }
 node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf76a63f03e23ecc954d3a56ce7e1f2c1dc37084" }
+outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf76a63f03e23ecc954d3a56ce7e1f2c1dc37084" }
 platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf76a63f03e23ecc954d3a56ce7e1f2c1dc37084" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
@@ -52,4 +53,5 @@ platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev
 # engine-embedded = { path = "../networkcore_anixops/crates/engine-embedded" }
 # inbound-mixed = { path = "../networkcore_anixops/crates/inbound-mixed" }
 # node-import = { path = "../networkcore_anixops/crates/node-import" }
+# outbound-mesh = { path = "../networkcore_anixops/crates/outbound-mesh" }
 # platform-windows = { path = "../networkcore_anixops/crates/platform-windows" }
