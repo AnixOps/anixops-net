@@ -6,8 +6,8 @@
 
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
-| 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 的这几个在合并队列和 main 上阻塞；普通 PR 不占 macOS，记为 deferred to merge queue，加 `ci:apple` 标签才在 PR 上跑）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签、或 PR 改动了 `apps/ios/`、`apps/macos/`、`docs/parity/` 时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
+| 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 应用和功能对等清单的改动在 PR 上也要通过编译与单测，其余 Apple 输入可推迟到合并队列）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
+| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；涉及 Apple 的 PR 加 `ci:apple` 标签时提前预览 | main 上必须全部通过，PR 的 `CI summary` 不等待预览 | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵（“macOS sidebar geometry”四个分片）、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots”、iOS 与 macOS 功能对等检查 |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
@@ -22,11 +22,7 @@
 
 main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新）标签为 `release-validation-failure` 的 issue，点名自上一次成功且做过打包的运行以来合入的 PR（脚本 `.github/scripts/post-merge-issue.sh`，与 `ci.yml` 共用，各用各的标签）；之后全绿的运行评论并关闭它。
 
-主窗口侧栏几何矩阵属于第二层，由 `apple_post` 选择。合并队列跳过该矩阵。带 `ci:apple` 标签或因改动路径而启用第二层检查的 PR 提前运行矩阵，结果仅供评审参考。main 的合并后检查要求四个语言与外观分片全部成功，截图纳入基线比对。每个候选及正式 tag 均须由 `require-post-merge.sh` 核实目标提交的四个分片全部通过。
-
-按每个组合启动应用 8 次、截取 336 张窗口图估算，构建完成后几何检查增加约 12–20 分钟，四个分片合计约 48–80 分钟运行器时间。此估算不含排队和基线比对，实际耗时以首次完整运行为准。
-
-合并队列的关键路径为运行时构建（约 6.6 分钟）和应用构建（约 7.7 分钟），共约 15 分钟。此前完整界面测试和截图均在队列内运行时，实测约 41 分钟。
+预期：合并队列的关键路径是 iOS 运行时（约 6.6 分钟）加 Xcode build（约 7.7 分钟），共约 15 分钟，Windows 原生约 12.8 分钟；此前把 Apple UI 测试和截图放在队列里，实测约 41 分钟。
 
 ## 合并后失败的处理
 
@@ -40,11 +36,20 @@ main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新�
 - 之后沿用原有的闸门：同一提交上的 CI 运行必须所有 job 都运行并成功，`release.yml` 的 CI 闸门同样要求。队列运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 - 只改文档的提交，push 运行里所有构建 job 都跳过；但发布候选提交（见下节）的 push 会跑完整矩阵，不需要再手动触发。
 
-## 左移与只验证一次
+## PR 检查与发布候选
 
-目标：同一件事不在 PR、合并后、发布前反复验证。
+PR 的检查范围取两份差异的并集，一份是分支从共同祖先起的改动，另一份是测试用合并提交相对目标分支的改动。目标分支上其他人的提交不会单独触发本 PR 的平台测试。跨目录移动同时检查原路径和新路径。
 
-**Apple 界面改动在 PR 上就跑第 2 层。** `ci.yml` 的 Classify 步骤在 `pull_request` 事件里，只要 diff 触及 `apps/ios/`、`apps/macos/`（目前 Apple 应用都在 `apps/ios/`）或 `docs/parity/`（对齐清单，iOS 和 macOS 对齐闸门读它），就等同于加了 `ci:apple` 标签：`apple_post=true`，Apple UI 测试、截图和 iOS/macOS 功能对齐闸门在 PR 上运行，对齐或界面回归在合入前就能看到。谓词在 `.github/scripts/ci-path-rules.sh apple-ui`，测试在 `ci-path-rules.test.sh`。结果在 PR 上仍是显示不必需（与标签一致），合并队列行为不变（仍只跑第 1 层）。Windows、Linux、Android 的对齐闸门本来就按路径在 PR 上运行（`windows_native`、`linux_native`、`android_native`），没有标签门槛，无需改动。`ci:apple` 标签仍可用于其他改动想提前看 Apple 结果的情况。
+| PR 条件 | 必须通过 | 提前运行的 Apple UI、截图和功能对等检查 |
+| --- | --- | --- |
+| 改动 `apps/ios/`、`apps/macos/` 或 `docs/parity/` | Swift 包、五个运行时目标、Xcode Debug 和 Release | 默认不运行 |
+| 其他需要 Apple 验证的输入 | 队列已启用时在队列验证，规则缺失或查询失败时在 PR 验证 | 默认不运行 |
+| 以上两类 PR 在推送前加了 `ci:apple` | PR 与队列均验证编译和单测 | 在 PR 运行全套预览 |
+| 不涉及 Apple 的改动 | 依路径运行其他平台检查 | 不运行 |
+
+每次运行只有一个名为 `CI summary` 的必需检查。在 PR 上，它汇总第 1 层，已选中的任务失败、取消、跳过或缺失都会阻止合并。可选预览单独写到 `Apple preview report`。合并队列在待合入提交上验证第 1 层。main 的非纯文档推送、定时及手动完整运行仍由 `CI summary` 检查两层，只有全绿的 main 运行才能更新截图基线。
+
+Xcode 始终执行原有的 `build-for-testing` 和产物检查。仅当本次运行有预览或合并后检查时才打包测试产物。每个下游任务只下载同一运行中本平台的 Debug 目录及相应的 `.xctestrun`。发布构建不读取这些包。
 
 **发布候选只验证一次。** 发布候选提交指改动了 `docs/release-notes/**`（或 `.github/release-platforms.json`）的提交；版本号文件（根 `Cargo.toml`、Windows 的 `Directory.Build.props` 和 `app.manifest`、`apps/ios/project.yml`、Android `build.gradle.kts` 的 `versionName`/`versionCode`）本来就不属于“只改文档”，改了就跑完整矩阵。Classify 步骤对 main 的 push 里含候选文件的提交，和 `workflow_dispatch` 一样跑完整矩阵（含合并后的 Apple job，`apple_post=true`）。流程：
 

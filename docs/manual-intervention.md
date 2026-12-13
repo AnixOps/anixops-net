@@ -4,7 +4,7 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
-## 合并队列（macOS 任务只在队列里跑）
+## 合并队列与 Apple 检查
 
 三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：
 
@@ -15,7 +15,7 @@
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
+- main 的非纯文档 push 运行全部 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## Windows 组网与其他组网软件共存（内核钉版）
 
@@ -945,6 +945,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.3.1-rc.1` 发布准备固定内核预发布版 `v0.5.3-rc.1`（`16cf78ae`），`versionCode` 3019；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3019）。
 - [ ] `v1.3.1-rc.2` 发布准备固定内核预发布版 `v0.5.3-rc.2`（`ca1626b2`），`versionCode` 3020（须高于 `v1.3.1-rc.1` 的 3019）；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3020）。
   进度：`v1.3.1` 发布准备固定内核 `v0.5.3`（`5c34fddd`），`versionCode` 3021。
+- [ ] `v1.3.2-rc.1` 固定内核预发布版 `v0.5.4-rc.1`（`83d2c070`），`versionCode` 3022。合并后待目标提交通过发布闸门，用 `release-tag.yml` 打候选版 tag。准备 `v1.3.2` 正式版时，固定稳定内核 `v0.5.4`，同步更新 `stable-core-pin.py` 的 `CORE_PATCH_VERSIONS` 和自测，并将 `versionCode` 提高到最后一个候选版之上。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥

@@ -60,16 +60,26 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         return root;
     }
     if variant == "paths" {
-        // Two custom paths on top of the links: the paths view has something to show in every section.
-        if let Some(root) = root.as_object_mut() {
-            root.insert(
-                "paths".into(),
-                json!([
-                    {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-1"], "state": "active"},
-                    {"id": "p-2", "target": {"peer": "m-3"}, "via": ["m-1"], "state": "active"}
-                ]),
-            );
+        // Show all four path states and both problem lines in the screenshots.
+        let paths = json!([
+            {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "pending"},
+            {"id": "p-2", "target": {"peer": "m-3"}, "via": ["m-1"], "state": "first_hop_only", "reason": "unsupported", "unreachable": "m-1"},
+            {"id": "p-3", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1", "m-3"], "state": "fallback", "reason": "hop_limit"},
+            {"id": "p-4", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-3"], "state": "active"}
+        ]);
+        // Keep the sample subnets selectable in the path editor.
+        for path in paths.as_array().unwrap() {
+            if let Some(cidr) = path["target"]["subnet"].as_str() {
+                let mut subnet = root["subnets"][0].clone();
+                subnet["cidr"] = json!(cidr);
+                root["subnets"].as_array_mut().unwrap().push(subnet);
+                root["members"][1]["subnets"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!(cidr));
+            }
         }
+        root["paths"] = paths;
         return root;
     }
     if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {

@@ -143,6 +143,13 @@ jobs:
           python3 -I .github/scripts/check-todo-markers.py --self-test
           python3 -I .github/scripts/check-todo-markers.py
 
+      # The iOS app and its extensions must not be offered on Apple-silicon Macs as "Designed for iPhone/iPad"; the Mac
+      # gets the native NetworkCoreMac app.
+      - name: iOS not offered on Mac
+        run: |
+          python3 -I .github/scripts/check-ios-not-on-mac.py --self-test
+          python3 -I .github/scripts/check-ios-not-on-mac.py
+
       # A new direct third-party dependency (Cargo, Gradle, NuGet, Swift, npm) needs a row with licence and reason in
       # docs/dependency-register.md. Licence and advisory checks of the Rust crates stay with cargo-deny (rust-deps).
       - name: Third-party dependency register
@@ -176,8 +183,10 @@ jobs:
         run: python3 -I .github/scripts/check-artifact-budget.py --self-test
 
       # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
-      - name: Post-merge job gate for release tags
-        run: bash .github/scripts/require-post-merge.test.sh
+      - name: CI summary and post-merge job gate for release tags
+        run: |
+          python3 -I .github/scripts/ci-summary.py --self-test
+          bash .github/scripts/require-post-merge.test.sh
 
       # A screenshot baseline counts only with a valid `.complete` marker: a job the platform cancels midway must
       # not leave one that later pull requests compare with (screenshot-complete.sh, screenshot-compare.sh).
@@ -189,6 +198,9 @@ jobs:
       # build; this pins the check itself.
       - name: Runtime handshake check catches drift
         run: bash .github/scripts/ios-runtime-handshake.test.sh
+
+      - name: Apple test archives preserve each platform's XCTest layout
+        run: bash .github/scripts/pack-apple-products.test.sh
 
       - name: iOS container lookup preserves its retry budget
         run: bash .github/scripts/ios-ui-container-readiness.test.sh
@@ -232,7 +244,9 @@ jobs:
 
       # 组网 1.1/1.2 gates stay open and the 1.3-only parts closed in every build (release.yml runs the same check).
       - name: Mesh release gate invariant
-        run: bash .github/scripts/mesh-release-gate.sh
+        run: |
+          bash .github/scripts/mesh-release-gate.sh --self-test
+          bash .github/scripts/mesh-release-gate.sh
 
       # The download page and latest.json point to the newest stable release; a later beta never replaces it.
       - name: Download page picks the stable release
@@ -246,8 +260,8 @@ jobs:
       #
       # Three layers (docs/release-strategy.md):
       #   1. Blocking on pull requests and in the merge queue: compile and unit tests on every platform, including the
-      #      Apple compile jobs (`apple`), which a plain pull request defers to the merge queue (apple_deferred) as before; the
-      #      label `ci:apple` runs them on the pull request. Required through CI summary.
+      #      Apple compile jobs (`apple`). Apple app and parity changes keep these required on the PR too.
+      #      Other Apple inputs may defer compilation to an active merge queue (apple_deferred).
       #   2. Post-merge (`apple_post`): the Apple UI tests and the screenshot comparisons. They run on push to main,
       #      the daily schedule and manual dispatch, where CI summary requires them. A pull request and the merge
       #      queue skip them (reported as "post-merge", not a failure); the label `ci:apple` runs them on the pull
@@ -255,8 +269,7 @@ jobs:
       #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
       #      .github/scripts/require-post-merge.sh).
       # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
-      # on a pull request true with the label or when the diff touches apps/ios, apps/macos or docs/parity
-      # (.github/scripts/ci-path-rules.sh apple-ui). A release-candidate push to main (docs/release-notes/**,
+      # true on a pull request only with ci:apple. A release-candidate push to main (docs/release-notes/**,
       # .github/release-platforms.json; the version files already run everything) runs the full matrix like a manual
       # run (ci-path-rules.sh release-candidate), so that push is the one validation a release needs.
       - name: Classify changed paths
@@ -300,7 +313,7 @@ jobs:
             # A new branch, or a force push whose old commit is gone, cannot be diffed: run everything.
             if [[ "${PUSH_BEFORE}" =~ ^0+$ ]] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
               all
-            elif ! changed="$(git diff --name-only "${PUSH_BEFORE}" "${PUSH_AFTER}")" || [[ -z "${changed}" ]]; then
+            elif ! changed="$(git diff --no-renames --name-only "${PUSH_BEFORE}" "${PUSH_AFTER}")" || [[ -z "${changed}" ]]; then
               all
             elif bash .github/scripts/ci-path-rules.sh release-candidate <<< "${changed}"; then
               # A release candidate (release notes, release-platforms.json) is validated once, here: the push that
@@ -321,39 +334,25 @@ jobs:
           elif [[ "${EVENT_NAME}" == merge_group ]]; then
             # Fails closed: a path the script does not name runs every job. The queue runs layer 1 only: the
             # post-merge Apple jobs (apple_post=false) run on main after the merge.
-            classified="$(git diff --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
+            classified="$(git diff --no-renames --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
           elif [[ "${EVENT_NAME}" != pull_request ]]; then
             # Manual and scheduled runs: everything, post-merge jobs included.
             all
             apple_post="${apple}"
           else
-            # Fails closed: a path the script does not name runs every job.
-            classified="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
+            changed="$(bash .github/scripts/ci-path-rules.sh pr-paths)"
+            classified="$(bash .github/scripts/classify-changes.sh <<< "${changed}")"
             eval "${classified}"
-            # The label ci:apple runs all Apple jobs on the pull request, the post-merge ones included (early
-            # feedback, not required). Without it a plain pull request stays off macOS: the Apple compile jobs
-            # wait for the merge queue (apple=false, apple_deferred=true) when main has a merge_queue rule; an API
-            # error or a missing rule leaves them on the pull request (fail closed).
-            # Shift left: a pull request whose diff touches the Apple app sources (apps/ios, apps/macos) or the
-            # parity manifest (docs/parity) is treated as if it carried the label, so a parity or UI regression
-            # shows on the pull request. The merge queue is unchanged. The Windows, Linux and Android parity jobs
-            # already run on pull requests by path (windows_native, linux_native, android_native), no label.
-            apple_ui=false
-            # The paths go in as a here-string: the rule exits at the first match, and a pipe from git diff would
-            # then end in SIGPIPE, which pipefail turns into "no match".
-            if bash .github/scripts/ci-path-rules.sh apple-ui <<< "$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"; then
-              apple_ui=true
-            fi
-            if [[ "${apple}" == true ]]; then
-              if [[ "${apple_ui}" == true ]] || jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
-                apple_post=true
-              elif gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
-                apple=false
-                apple_deferred=true
-                echo "The merge queue is active on main: the Apple jobs are deferred to the queue (label ci:apple runs them here)."
-              fi
-            fi
+            plan="$(bash .github/scripts/ci-apple-pr.sh "${apple}" <<< "${changed}")"
+            case "${plan}" in
+              preview) apple=true; apple_post=true ;;
+              compile) apple=true ;;
+              defer) apple=false; apple_deferred=true ;;
+              none) apple=false ;;
+              *) echo "::error::unknown Apple PR plan"; exit 1 ;;
+            esac
+            echo "Apple PR checks: ${plan}"
           fi
           {
             echo "rust=${rust}"
@@ -624,7 +623,9 @@ jobs:
       # The gate must keep working with macOS bash 3.2; this keeps the script working there.
       - name: Mesh release gate runs with the macOS bash
         shell: bash
-        run: /bin/bash .github/scripts/mesh-release-gate.sh
+        run: |
+          /bin/bash .github/scripts/mesh-release-gate.sh --self-test
+          /bin/bash .github/scripts/mesh-release-gate.sh
 
       - name: Test
         shell: bash
@@ -955,18 +956,34 @@ jobs:
           assert "not running" in status["content"][0]["text"], status
           PY
 
-      # The screenshots, UI tests and accessibility audits run in the jobs below, side by side on their own machines,
-      # from these products: the apps, the UI test bundles and their .xctestrun files.
+      # The queue and compile-only PRs have no consumers. Every UI job downloads just
+      # its platform from this run. gzip already compressed the tar stream.
       - name: Pack the built products
+        if: needs.changes.outputs.apple_post == 'true'
         shell: bash
-        run: tar -C apps/ios/build/Build -czf "${RUNNER_TEMP}/apple-products.tgz" Products
+        run: bash .github/scripts/pack-apple-products.sh apps/ios/build/Build
 
-      - name: Upload the built products
+      - name: Upload the iOS test products
+        if: needs.changes.outputs.apple_post == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: apple-products-${{ github.sha }}
-          path: ${{ runner.temp }}/apple-products.tgz
+          name: ios-products-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-products.tgz
+          compression-level: 0
           retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload the macOS test products
+        if: needs.changes.outputs.apple_post == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-products-${{ github.sha }}
+          path: ${{ runner.temp }}/macos-products.tgz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
   apple-release-compile:
     name: iOS and macOS Release compile
@@ -1073,14 +1090,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: macos-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/macos-products.tgz"
 
       # The entry checks of docs/ui-ux.md (入口不变量) on the Mac app: the sidebar's connection switch on every page
       # of both modes, and a failure on the page the user is on. A failure here fails the build.
@@ -1222,14 +1239,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: macos-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/macos-products.tgz"
 
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
       # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
@@ -1432,14 +1449,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: ios-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/ios-products.tgz"
 
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
       # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
@@ -1701,14 +1718,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: ios-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/ios-products.tgz"
 
       # One part of the iPhone app's UI tests per machine: the entry checks of docs/ui-ux.md (入口不变量: the
       # connection switch where each mode needs it, exactly once, and a failure on the page the user is on).
@@ -2779,14 +2796,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: ios-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/ios-products.tgz"
 
       - name: Run the iOS parity walk
         shell: bash
@@ -2844,14 +2861,14 @@ jobs:
       - name: Download the built products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apple-products-${{ github.sha }}
+          name: macos-products-${{ github.sha }}
           path: ${{ runner.temp }}
 
       - name: Unpack the built products
         shell: bash
         run: |
           mkdir -p apps/ios/build/Build
-          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/macos-products.tgz"
 
       - name: Run the macOS parity walk
         shell: bash
@@ -2889,8 +2906,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  ci-summary:
-    name: CI summary
+  # Exactly one required check named CI summary per event. A PR never waits for
+  # an advisory preview. On every other event the final check also needs layer 2.
+  build-summary:
+    name: ${{ github.event_name == 'pull_request' && 'CI summary' || 'Build and test summary' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: ${{ always() }}
@@ -2910,6 +2929,25 @@ jobs:
       - apple-ios-runtime
       - ios-xcode-build
       - apple-release-compile
+    steps:
+      - name: Checkout summary script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check job results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 -I .github/scripts/ci-summary.py build
+
+  ci-summary:
+    name: ${{ github.event_name == 'pull_request' && 'Apple preview report' || 'CI summary' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.apple_post == 'true') }}
+    needs:
+      - changes
+      - build-summary
       - apple-mac-ui-tests
       - apple-mac-sidebar
       - apple-mac-screenshots
@@ -2919,67 +2957,15 @@ jobs:
       - apple-ios-parity
       - apple-mac-parity
     steps:
-      - name: Check required jobs
-        shell: bash
+      - name: Checkout summary script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check job results
         env:
           RESULTS: ${{ toJSON(needs) }}
-          EVENT_NAME: ${{ github.event_name }}
-          APPLE_POST: ${{ needs.changes.outputs.apple_post }}
-          APPLE_DEFERRED: ${{ needs.changes.outputs.apple_deferred }}
-        run: |
-          set -euo pipefail
-          # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
-          post_jobs="apple-mac-ui-tests apple-mac-sidebar apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
-          echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
-          # Layer 1 jobs must pass everywhere. The post-merge jobs are required on push to main, the schedule and
-          # manual runs; on a pull request (run there with the label ci:apple) a failure is shown, not required.
-          required="${RUNNER_TEMP}/required.txt"
-          cp "${RUNNER_TEMP}/results.txt" "${required}"
-          if [[ "${EVENT_NAME}" == pull_request ]]; then
-            for job in ${post_jobs}; do
-              if grep -Eqx "${job}=(failure|cancelled)" "${RUNNER_TEMP}/results.txt"; then
-                echo "::warning::${job} failed on this pull request (ci:apple); it is not required here and runs again after the merge"
-              fi
-              sed -i "/^${job}=/d" "${required}"
-            done
-          fi
-          if grep -Eq '=(failure|cancelled)$' "${required}"; then
-            echo "::error::one or more CI jobs failed or were cancelled"
-            exit 1
-          fi
-          # The classification must have run: without it every job would be skipped and look fine.
-          if ! grep -qx 'changes=success' "${RUNNER_TEMP}/results.txt"; then
-            echo "::error::path classification did not succeed"
-            exit 1
-          fi
-          # A plain pull request: the Apple compile jobs wait for the merge queue, where they are required.
-          if [[ "${APPLE_DEFERRED}" == true ]]; then
-            for job in swift apple-ios-runtime ios-xcode-build apple-release-compile; do
-              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
-                echo "${job}: deferred to merge queue"
-                echo "- ${job}: deferred to merge queue" >> "${GITHUB_STEP_SUMMARY}"
-              fi
-            done
-          fi
-          if [[ "${EVENT_NAME}" == pull_request || "${EVENT_NAME}" == merge_group ]]; then
-            # Not selected on a pull request without the label, nor in the merge queue: reported as post-merge, not a failure.
-            if [[ "${APPLE_POST}" != true ]]; then
-              for job in ${post_jobs}; do
-                if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
-                  echo "${job}: post-merge (runs on main after the merge)"
-                  echo "- ${job}: post-merge (runs on main after the merge)" >> "${GITHUB_STEP_SUMMARY}"
-                fi
-              done
-            fi
-          elif [[ "${APPLE_POST}" == true ]]; then
-            # Push to main, schedule, manual run: every post-merge job must have run and passed.
-            for job in ${post_jobs}; do
-              if ! grep -qx "${job}=success" "${RUNNER_TEMP}/results.txt"; then
-                echo "::error::post-merge job ${job} did not succeed ($(grep "^${job}=" "${RUNNER_TEMP}/results.txt" || echo missing))"
-                exit 1
-              fi
-            done
-          fi
+        run: python3 -I .github/scripts/ci-summary.py post
 
   # Layer 2 baseline: the screenshots of a main commit become the baseline later runs compare with only when the
   # whole run on main is green (CI summary succeeded, which on main requires every post-merge job). A red commit

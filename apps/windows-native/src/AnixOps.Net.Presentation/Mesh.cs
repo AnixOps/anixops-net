@@ -1037,7 +1037,7 @@ public static class MeshDemo
         }
         if (variant == "paths")
         {
-            // Two cross-region links, one of them down, and two custom paths: the paths view has something to show.
+            // Show all four path states and both problem lines in the screenshots.
             root["links"] = JsonNode.Parse("""
                 [
                   {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
@@ -1046,10 +1046,25 @@ public static class MeshDemo
                 """);
             root["paths"] = JsonNode.Parse("""
                 [
-                  {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-3"], "state": "active"},
-                  {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"}
+                  {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-3"], "state": "pending"},
+                  {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "first_hop_only", "reason": "unsupported", "unreachable": "m-1"},
+                  {"id": "p-3", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1", "m-3"], "state": "fallback", "reason": "hop_limit"},
+                  {"id": "p-4", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-3"], "state": "active"}
                 ]
                 """);
+            // Keep the sample subnets selectable in the path editor.
+            var subnets = root["subnets"]!.AsArray();
+            foreach (var path in root["paths"]!.AsArray())
+            {
+                if (path?["target"]?["subnet"]?.GetValue<string>() is not { } cidr)
+                {
+                    continue;
+                }
+                var subnet = subnets[0]!.DeepClone();
+                subnet["cidr"] = cidr;
+                subnets.Add(subnet);
+                root["members"]![1]!["subnets"]!.AsArray().Add(cidr);
+            }
             return Parse(root.ToJsonString());
         }
         var self = root["self"]!.AsObject();

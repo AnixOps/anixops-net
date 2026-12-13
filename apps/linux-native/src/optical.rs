@@ -31,6 +31,7 @@ mod imp {
         pub reference: RefCell<Option<gtk::Label>>,
         pub also: RefCell<Vec<gtk::Label>>,
         pub report: Cell<Option<super::Report>>,
+        pub even_height: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -59,9 +60,20 @@ mod imp {
         }
 
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
-            match self.child.borrow().as_ref() {
+            let (min, natural, min_baseline, natural_baseline) = match self.child.borrow().as_ref()
+            {
                 Some(child) if child.is_visible() => child.measure(orientation, for_size),
-                _ => (0, 0, -1, -1),
+                _ => return (0, 0, -1, -1),
+            };
+            if orientation == gtk::Orientation::Vertical && self.even_height.get() {
+                (
+                    min + min % 2,
+                    natural + natural % 2,
+                    min_baseline,
+                    natural_baseline,
+                )
+            } else {
+                (min, natural, min_baseline, natural_baseline)
             }
         }
 
@@ -172,6 +184,14 @@ glib::wrapper! {
 }
 
 impl OpticalBox {
+    /// Round vertical size requests up to even logical pixels so a centred control of even height
+    /// can share the midpoint on a whole logical pixel.
+    pub(crate) fn request_even_height(&self) {
+        if !self.imp().even_height.replace(true) {
+            self.queue_resize();
+        }
+    }
+
     /// Adds the other texts of the row to the span that is centred: it then runs from the highest top of any
     /// of the labels to the lowest baseline among them, whatever alignment each has inside the row.
     pub fn count_also(&self, labels: &[&gtk::Label]) {

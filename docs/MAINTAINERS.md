@@ -32,9 +32,9 @@
 
 下表「CI 作业」一列写该模块改动触发的作业。通用部分如下。
 
-- 每次运行都有：`changes` 作业里的检查（设计副本、设计令牌、Windows 图标、无预设、中性术语、界面 lint 与对比度、Apple 文案、出站地址文档、路径分类自测、版本一致、工作流供应链、组网发布闸门等）、`ui-rules`、`parity-static`、`ci-summary`。
+- 每次运行都有：`changes` 作业里的检查（设计副本、设计令牌、Windows 图标、无预设、中性术语、界面 lint 与对比度、Apple 文案、出站地址文档、路径分类自测、版本一致、工作流供应链、组网发布闸门等）、`ui-rules`、`parity-static`、`build-summary`。必需检查 `CI summary` 在 PR 上由 `build-summary` 提供，其他事件由 `ci-summary` 汇总两层。
 - `crates/*` 的改动（`classify-changes.sh` 不区分具体 crate）触发：`rust-linux`、`rust-deps`、`windows`、`android-native`、`android-native-smoke`、`windows-native`、`linux-native`、`third-party-notices`。`crates/client-ipc/fixtures/*`、`crates/client-service/fixtures/*` 不触发 `linux-native`。
-- Apple 作业（`swift`、`apple-ios-runtime`、`ios-xcode-build`、`apple-release-compile`）在合并队列运行；加 `ci:apple` 标签才在 PR 上运行。UI 测试、截图、对等闸门（`apple_post`）在合并后的 main 运行。
+- Apple 作业（`swift`、`apple-ios-runtime`、`ios-xcode-build`、`apple-release-compile`）在合并队列验证。改动 Apple 应用或功能对等清单的 PR 也须通过这些检查。其他 Apple 输入可推迟到队列。UI、截图、对等检查在合并后运行，涉及 Apple 的 PR 用 `ci:apple` 标签提前预览。
 - 独立工作流：`release.yml`（打包与对等闸门，PR 上只跑 Release policy）、`release-tag.yml`、`download-page.yml`、`ui-selfcheck.yml`、`play-bundle.yml`、`play-demo-video.yml`、`tidy-release.yml`、`refresh-cargo-lock.yml`。
 
 ## 模块表
@@ -76,7 +76,7 @@
 | `examples/mitm/**` | HTTPS 解密的示例插件与脚本 | 示例文件，文档引用 | 无 | 未命中路径规则，运行全部作业（见路由缺口报告） | kalijerry | 示例不得带预设规则（`docs/no-presets.md`） |
 | `docs/parity/**`、`docs/release-gate-parity.md` | 桌面与移动功能对等清单（`features.json`）与闸门说明 | `features.json`：各平台对等闸门读取；`parity_gate.py` 校验 | 无 | `parity-static`；`windows-native`、`linux-native`（读取清单） | kalijerry | 清单只增不删、不放宽（相对上一个正式版） |
 | `docs/architecture/**`、`docs/*.md`（根级）、`docs/ui-rules.json`、`docs/release-notes/**` | 架构、界面规范、网络行为、发布策略与发布说明 | 文档；`docs/ui-rules.json` 是界面规则注册表（`ui-rules` 作业读取）；`docs/network-behavior.md` 与 `outbound_hosts.py` 对照 | 无 | 只改文档不触发构建；`ui-rules`、`changes` 作业的检查始终运行 | kalijerry | 规格变更先改文档再改代码；`docs/manual-intervention.md` 只增记录 |
-| `.github/workflows/ci.yml`、`.github/scripts/classify-changes.sh`、`classify-changes.test.sh`、代码量限制检查（`.github/code-limits.toml`、`.github/artifact-budget.toml`、`code_limits.py`、`check-file-size.py`、`check-todo-markers.py`、`pr-size.py`、`check-function-size.py`、`check-artifact-budget.py`、`check-module-deps.py`、`check-dependency-register.py`） | 主 CI、路径分类（失败即全跑）与代码量、依赖方向、第三方依赖检查 | `changes` 作业输出的平台标记 | 无 | 改动运行全部作业（`.github/*`）；`classify-changes.test.sh` 自测 | kalijerry | 映射缩小前确认没有任务读取该路径；测试同步样例路径 |
+| `.github/workflows/ci.yml`、`.github/scripts/classify-changes.sh`、`classify-changes.test.sh`、代码量限制检查（`.github/code-limits.toml`、`.github/artifact-budget.toml`、`code_limits.py`、`check-file-size.py`、`check-todo-markers.py`、`check-ios-not-on-mac.py`、`pr-size.py`、`check-function-size.py`、`check-artifact-budget.py`、`check-module-deps.py`、`check-dependency-register.py`） | 主 CI、路径分类（失败即全跑）与代码量、依赖方向、第三方依赖检查 | `changes` 作业输出的平台标记 | 无 | 改动运行全部作业（`.github/*`）；`classify-changes.test.sh` 自测 | kalijerry | 映射缩小前确认没有任务读取该路径；测试同步样例路径 |
 | `.github/workflows/{release,release-tag,tidy-release,download-page,play-bundle,play-demo-video,ui-selfcheck,refresh-cargo-lock}.yml`、`.github/actions/**` 及发布脚本（`release-platforms.py`、`stable-core-pin.py`、`require-post-merge.sh`、`android-*.sh`、`play-upload.py`、`download_page.py` 等） | 发布、打包、签名与分发 | 发布产物与门禁（`docs/release-strategy.md`）；`release-platforms.json` | 无 | 改动运行全部作业；各工作流自身的路径过滤 | kalijerry | 发布门禁不接受 `schedule` 的运行；签名密钥只在声明了受保护环境的作业里出现 |
 | `.github/scripts/**` 中的平台专用脚本（Apple：`mac-*.sh`、`ios-*.sh`；Linux：`linux-*.py`；Windows：`native-msi-lifecycle.ps1`） | 各平台截图、UI 测试与端到端检查 | 脚本参数；在 `classify-changes.sh` 里逐文件登记 | 无 | 登记的文件只触发所属平台作业；未登记的脚本运行全部作业 | kalijerry | 新脚本先走全跑，确认只属一个平台后再逐文件登记 |
 | `Cargo.toml`、`Cargo.lock`、`deny.toml`、`.cargo/**`、`about.toml`、`docs/dependency-register.md` | workspace 成员、版本、内核固定 `rev`、依赖锁定与许可证策略 | `[workspace.package]` 版本（`version.py` 检查各处副本一致）；`[workspace.dependencies]` 的内核 `rev` | 无 | 改动运行全部作业；`rust-deps` | kalijerry | 升级内核 `rev` 须先在内核仓库合并；不得依赖私有仓库 |
