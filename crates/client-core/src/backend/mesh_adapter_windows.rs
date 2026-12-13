@@ -476,9 +476,9 @@ mod tests {
         fn apply_dns(&mut self, plan: Option<&Plan>, interface: u32) -> Result<Applied, String> {
             assert_eq!(interface, 41);
             self.log.borrow_mut().push(if plan.is_some() {
-                "dns.set".into()
+                "dns_set".into()
             } else {
-                "dns.clear".into()
+                "dns_clear".into()
             });
             self.plans.push(plan.cloned());
             match &self.dns_error {
@@ -589,7 +589,7 @@ mod tests {
         assert_eq!(controller.state(), AdapterState::Ready);
         assert_eq!(
             calls(&log),
-            ["adapter.create", "firewall.apply", "routes", "dns.set"]
+            ["adapter.create", "firewall.apply", "routes", "dns_set"]
         );
         let host = controller.host();
         assert_eq!(host.interface_index(), Some(41));
@@ -727,7 +727,7 @@ mod tests {
                 "adapter.create",
                 "firewall.apply",
                 "routes",
-                "dns.set",
+                "dns_set",
                 "block.delete"
             ]
         );
@@ -790,7 +790,7 @@ mod tests {
             .unwrap();
         second.close(1);
         let log = calls(&log);
-        let clear = log.iter().position(|call| call == "dns.clear").unwrap();
+        let clear = log.iter().position(|call| call == "dns_clear").unwrap();
         let dropped = log.iter().position(|call| call == "adapter.drop").unwrap();
         assert!(clear < dropped, "{log:?}");
     }
