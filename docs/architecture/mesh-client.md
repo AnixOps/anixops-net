@@ -11,9 +11,9 @@
 | 1.1（不单独发布，并入 1.2.0） | 0.3 | 加入开关（独立于连接开关）、网络状态与加密模式、成员与子网视图、内网域名、添加与移除网络 |
 | 1.2 | 0.4 | 地区分组与归属依据、迁区建议与申请（R24）、边界与宿主组（组地址段，R21、R26）、地址分配（固定 / 自动）、其他地区与骨干的可达状态（R19）、外部网络（R36） |
 | 1.3 | 0.5 | 自定义路径与回落提示、个人电脑用入网凭据加入 |
-| 1.4.0（T23 目标） | 0.6 | Windows、Linux 的「本地代理」及 macOS 的「仅系统代理」可与组网同时运行 |
+| 1.4.0 目标 | 0.6 | Windows、Linux 的「本地代理」及 macOS 的「仅系统代理」可与组网同时运行 |
 
-构建不支持组网时，各平台不显示组网入口。T23 组合模式就绪前，运行实例的 `mesh: false` 仅表示组网命令尚不可用。版本内尚未提供的字段缺省即可，
+构建不支持组网时，各平台不显示组网入口。代理与组网共存模式就绪前，运行实例的 `mesh: false` 仅表示组网命令尚不可用。版本内尚未提供的字段缺省即可，
 界面按缺省值降级：没有 `regions` 时成员不分组，没有 `links` 时路径页不显示跨区链路，没有 `paths` 时不显示自定义路径。
 
 ## 读取：状态快照
@@ -259,7 +259,7 @@
     网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 不支持共存时，代理连接由 `Backend::start` 先停止仅组网引擎。TUN 模式的代理引擎承载已加入的网络并接手同一 GUID 的网卡；
     本地代理模式下，已加入网络的 `mesh_status` 返回带 `paused_local_proxy` 的占位快照，其余 `mesh_*` 返回 `unsupported`。
-    代理断开后由 `settle_mesh` 接回。支持共存的本地代理按 T23 交接。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
+    代理断开后由 `settle_mesh` 接回。支持共存的本地代理按「桌面代理与组网共存」交接。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
     再放下防火墙守卫并最多等 10 秒。服务崩溃时网卡随进程移除，名称解析规则与防火墙规则的残留由下次启动前的 `clear_leftovers`、
     `recover_mesh_host` 清理，卸载（`--purge`）同样清理。
   - 启动失败或引擎自行退出：停掉残留，按 5、10、20、40 秒、之后每 60 秒重试（`mesh_only::StartRetry`）。启动成功**不**清零：引擎崩溃循环
@@ -370,7 +370,7 @@
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 不支持共存时，代理连接由 `Backend::start` 先停止仅组网引擎。本地代理模式下，已加入网络的 `mesh_status` 返回带
-    `paused_local_proxy` 的占位快照，其余 `mesh_*` 返回 `unsupported`。代理断开后由 `settle_mesh` 接回。支持共存的本地代理按 T23 交接。TUN 代理的
+    `paused_local_proxy` 的占位快照，其余 `mesh_*` 返回 `unsupported`。代理断开后由 `settle_mesh` 接回。支持共存的本地代理按「桌面代理与组网共存」交接。TUN 代理的
     设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。守护进程（root）创建 `anxtun*` 设备时，在设备出现之前用同一套规则建表 `inet anixops_net_tun`：从 `anxtun*` 进来的包，除本机发出请求的回应外一律丢弃；经设备转发进来的包同样丢弃，但转发连接的回应（`ct state established,related`）放行，网关模式因此不受影响。守卫随设备存在，设备关闭（`tun_helper::release`）时删表，守护进程启动时若没有 `anxtun*` 设备则删除崩溃遗留的表。没有 `nft` 或建表失败时不阻止代理，写日志，组网页提示入站保护未生效（`inbound_unprotected`）。非 root 的 `pkexec` 助手路径不建守卫。代理引擎自行退出后，接手前先 `release_dead_tunnel`。
   - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
     遗留的表由下次启动清理。
@@ -410,9 +410,9 @@
   配置中不同的 `node.instance_id` 一律以设备的为准。该文件存在但内容不合格式时报错，不替换，以免面板看到的设备标识变化。
   `members[].id` 会随对端重启而变化，客户端不得以它作为任何持久化内容的键。
 
-## T23：桌面代理与组网共存（1.4.0 目标）
+## 桌面代理与组网共存（1.4.0 目标）
 
-本节记录客户端目标设计，运行时合同见[内核 T4a（#671）](https://github.com/AnixOps/AnixOps-core/blob/9ddc00a63dfb0886cc5be2f3545c59cef93a9d9f/docs/architecture/mesh-module.md)。
+本节记录客户端目标设计，运行时合同见[内核共存合同（#671）](https://github.com/AnixOps/AnixOps-core/blob/9ddc00a63dfb0886cc5be2f3545c59cef93a9d9f/docs/architecture/mesh-module.md)。
 当前基础为现有代理、仅组网和全量 TUN 路径。组合模式须由当前宿主和内核共同声明支持，旧的组网暂停行为仅用于组合模式不受支持时。
 
 | 平台 | 代理入口 | 组网入口 |
@@ -587,7 +587,7 @@
   只做校验的 `from_json`（保存 DNS、规则、数据列表、设备名、重定向，Windows 的「检查配置」）经 `mesh::check_envelope`，同样写入 `allow_mesh`。
   不支持共存的本地代理引擎返回 `capabilities.mesh: false`，`mesh_*` 由 `Backend::runtime_control` 或引擎返回
   `unsupported`；已加入网络的 `mesh_status` 由 `mesh_only::paused_status` 返回带 `paused_local_proxy` 的占位快照。
-  没有运行引擎时，`Backend::mesh_supported` 以 `mesh::supported()` 为准。支持共存的宿主按 T23 扩展应答判断组网入口是否可用。
+  没有运行引擎时，`Backend::mesh_supported` 以 `mesh::supported()` 为准。支持共存的宿主按共存扩展应答判断组网入口是否可用。
   `mesh-release-gate.sh` 断言各启动文件里这些调用都在预期的函数内（不计注释行），锁定两处写入点的取值（`set_allow_mesh(config, ENABLED)`、
   Swift 的 `settingAllowMesh(MeshSupport.enabled)`），并在非测试源码里拦截把 `allow_mesh` 写成 `true` 的字面写法（同一行出现 `allow_mesh`、`allowMesh` 或 `AllowMesh` 与单词 `true`，含带参数的助手、
   `Value::Bool(true)`、下标赋值与转义的 JSON 文本）。拦不住的是变量传值、`!false`、常量、宏、折行的 `insert`、改名的 serde 字段；所以脚本另外按整个仓库
