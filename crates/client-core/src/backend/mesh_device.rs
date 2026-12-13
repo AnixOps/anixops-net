@@ -88,6 +88,16 @@ pub fn failure_code(error: &io::Error) -> &'static str {
     }
 }
 
+/// The failure code of a call of `ip` that failed: `ip` has no error code to give, only its message, so a refused access
+/// (the device may be opened without `CAP_NET_ADMIN`, configuring it may not) is told by the system's own words for it.
+fn refused_code(message: &str) -> &'static str {
+    if message.contains("Operation not permitted") || message.contains("Permission denied") {
+        "permission_denied"
+    } else {
+        "other"
+    }
+}
+
 /// A TUN device made for the mesh alone. Its descriptor is the caller's to close (that removes the device).
 #[derive(Debug)]
 pub struct Device {
@@ -145,7 +155,7 @@ pub fn create() -> Result<Device, DeviceError> {
     })?;
     // While it is configured the device belongs to `owned`: a failure drops it, which removes it.
     let ipv6 = configure(&name).map_err(|message| DeviceError {
-        code: "other",
+        code: refused_code(&message),
         message,
     })?;
     let index = index_of(&name).unwrap_or(0);
@@ -441,6 +451,14 @@ fn make_calls(
         }
     }
     Ok(())
+}
+
+/// Whether this machine has a resolver that takes per-link DNS (`resolvectl`, with systemd-resolved's runtime directory
+/// there). Without one the internal names cannot be split off the machine's DNS: that is how the machine is, not a
+/// fault, and the caller reports it as a notice. A resolver that is there but refuses a write is another matter
+/// ([`apply_dns`] fails).
+pub fn dns_available() -> bool {
+    program("resolvectl").is_ok() && std::path::Path::new("/run/systemd/resolve").is_dir()
 }
 
 /// Puts `plan` on the device's link in systemd-resolved, or removes what is there (`None`). `index` is the device the
@@ -775,6 +793,22 @@ mod tests {
             servers: vec!["198.18.0.2".into(), "fd00::53".into()],
             search: Some("eu.mesh.internal".into()),
         }
+    }
+
+    #[test]
+    fn a_refused_configuration_is_permission_denied_and_the_rest_other() {
+        assert_eq!(
+            refused_code("ip link set dev t0 up: RTNETLINK answers: Operation not permitted"),
+            "permission_denied"
+        );
+        assert_eq!(
+            refused_code("ip addr add 192.0.2.1 dev t0: Permission denied"),
+            "permission_denied"
+        );
+        assert_eq!(
+            refused_code("ip link set dev t0 up: Cannot find device"),
+            "other"
+        );
     }
 
     #[test]
