@@ -57,6 +57,12 @@ impl Backend {
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|command| command.starts_with("mesh_"))
         {
+            // The Linux daemon runs the engine for the mesh alone beside the proxy: the request goes there.
+            if self.mesh_beside_proxy() {
+                if let Some(answer) = self.mesh_control(request) {
+                    return answer;
+                }
+            }
             // A running local proxy carries no mesh. `mesh_status` with a joined saved network says the mesh is paused
             // by the proxy ([`mesh_only::paused_status`]); every other `mesh_*` request is answered `unsupported` here,
             // the same code the engine itself gives, without asking it. Pinned by
@@ -84,7 +90,7 @@ impl Backend {
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         {
             let tunnel = self.engine.running_tunnel().or_else(|| {
-                (!self.engine.is_running())
+                (!self.engine.is_running() || self.mesh_beside_proxy())
                     .then(|| self.mesh_only.running_tunnel())
                     .flatten()
             });

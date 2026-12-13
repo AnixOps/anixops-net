@@ -61,6 +61,11 @@ impl Client {
                 self.clear_mesh_leftovers();
             }
         }
+        // Every start goes through the adapter's controller: one that is asked before the supervisor set it up (a
+        // network saved right at start, or a client without the supervisor) sets it up here, or the start would
+        // fail as "not set up" in place of the system's own refusal.
+        #[cfg(target_os = "linux")]
+        self.backend().init_mesh_adapter();
         self.backend().settle_mesh_only(force);
     }
 
@@ -202,10 +207,10 @@ impl Client {
 
     /// Linux: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`], in the daemon
     /// (`OwnAdapter`, root). It settles the engine for the mesh alone (start at boot and after a failed one, stop when it
-    /// was left), puts the engine's mesh routes on its TUN device, and writes the internal domain names into the device's
-    /// link in systemd-resolved with the backend let go (`resolvectl` is bounded, but a lock held for it would hold every
-    /// window). A guard (nftables) a crash left is removed before the first engine starts. It does nothing where the core
-    /// does not make its own device.
+    /// was left) and hands the engine's mesh routes and internal domain names to the adapter's controller with the
+    /// backend let go (`ip`, `resolvectl` and `nft` are bounded, but a lock held for them would hold every window). A
+    /// guard (nftables) a crash left is removed before the first engine starts, and a block on the mesh's scope is
+    /// adopted. The engine runs beside a local proxy too. It does nothing where the core does not make its own device.
     #[cfg(target_os = "linux")]
     pub(super) fn start_mesh_host(self: &Arc<Self>) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
@@ -213,6 +218,8 @@ impl Client {
         }
         let log_path = self.backend().log_path();
         engine::MeshOnly::clear_leftovers(&log_path);
+        // The adapter's controller, with the block an earlier run left adopted (or lifted when the mesh is off).
+        self.backend().init_mesh_adapter();
         let client = self.clone();
         let spawned = thread::Builder::new()
             .name("mesh-host".into())
@@ -221,38 +228,44 @@ impl Client {
                 if client.mesh_ending.load(Ordering::Acquire) {
                     return;
                 }
-                // What the engine for the mesh alone needs of the device is worked out with the backend held and done with
-                // it let go (`ip` and `resolvectl` are bounded, but a lock held for them would hold every window), then
-                // recorded under it again.
-                let (job, work) = {
+                // What the engine for the mesh alone needs of the adapter is worked out with the backend held and done
+                // with it let go (`ip`, `resolvectl` and `nft` are bounded, but a lock held for them would hold every
+                // window): the controller applies it in order (open, firewall, routes, names) and keeps the mesh's scope
+                // blocked while it fails.
+                let work = {
                     let mut backend = client.backend();
                     if client.mesh_connecting.load(Ordering::Acquire) == 0 {
-                        match backend.apply_mesh_routes() {
-                            Ok(done) => (done.routes, done.dns),
+                        match backend.mesh_adapter_work() {
+                            Ok(work) => work,
                             Err(error) => {
                                 backend.log(
                                     app_log::Level::Error,
-                                    &format!("mesh only: the routes could not be applied: {error}"),
+                                    &format!("mesh only: the routes could not be read: {error}"),
                                 );
-                                (None, None)
+                                None
                             }
                         }
                     } else {
-                        (None, None)
+                        None
                     }
                 };
-                if let Some(job) = job {
-                    let outcome = job.run();
-                    let mut backend = client.backend();
-                    if let Err(error) = backend.finish_mesh_routes(&job, &outcome) {
-                        backend.log(app_log::Level::Error, &format!("mesh only: {error}"));
-                    }
-                }
                 if let Some(work) = work {
-                    let result = work.apply();
-                    // A write that ran while the engine stopped or started again is refused or taken back where it
-                    // would have landed on the device that came after (the write checks the device's index).
-                    let _ = client.backend().finish_mesh_dns(work, result);
+                    let result = work.run(Instant::now());
+                    let backend = client.backend();
+                    match result {
+                        Ok(true) => backend.log(
+                            app_log::Level::Info,
+                            "mesh only: the adapter carries the engine's routes and names",
+                        ),
+                        Ok(false) => {}
+                        Err(error) => backend.log(
+                            app_log::Level::Error,
+                            &format!(
+                                "mesh only: the adapter could not be updated ({error:?}): {}",
+                                work.detail().unwrap_or_default()
+                            ),
+                        ),
+                    }
                 }
                 thread::sleep(MESH_ROUTES_POLL);
             });
