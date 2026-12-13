@@ -38,6 +38,9 @@ expect .github/scripts/ui_geometry.py all
 # Platform-specific scripts select only the jobs that invoke them.
 expect .github/scripts/linux-native-a11y.py linux_native
 expect .github/scripts/linux_native_mesh_dialogs.py linux_native
+for part in __init__ common network_proxies subscriptions_groups settings_connections activity_extensions; do
+  expect ".github/scripts/linux_native_a11y_parts/${part}.py" linux_native
+done
 expect .github/scripts/linux-native-screenshots.sh linux_native
 expect .github/scripts/linux-mcp-e2e.py linux_native
 expect .github/scripts/linux-cli-e2e.py linux_native

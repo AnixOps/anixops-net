@@ -39,12 +39,13 @@ repository = "https://github.com/AnixOps/anixops-net"
 # CI also builds the iOS runtime and the Windows CLI from this same checkout (.github/scripts/kernel-root.sh).
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
-config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
-control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
-inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
-node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
-platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "92b7f6f5471908c9cfdbdb1a02140dca4995c2fe" }
+config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
+platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "60ef50c519137f5173ca284468a1fed8a887f709" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
 # config-core = { path = "../networkcore_anixops/crates/config-core" }
@@ -52,4 +53,5 @@ platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev
 # engine-embedded = { path = "../networkcore_anixops/crates/engine-embedded" }
 # inbound-mixed = { path = "../networkcore_anixops/crates/inbound-mixed" }
 # node-import = { path = "../networkcore_anixops/crates/node-import" }
+# outbound-mesh = { path = "../networkcore_anixops/crates/outbound-mesh" }
 # platform-windows = { path = "../networkcore_anixops/crates/platform-windows" }
