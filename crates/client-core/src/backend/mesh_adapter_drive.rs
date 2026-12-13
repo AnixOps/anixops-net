@@ -903,13 +903,14 @@ mod tests {
         drive.start(1, Mode::MeshOnly).unwrap();
         let now = Instant::now();
         let wanted = desired(&["192.0.2.0/24"], "mesh.example");
-        drive.apply(1, &wanted, now).unwrap();
+        // The host leaves the route out while it is applied (the report is published by an apply, not by a no-op).
         *fake.overlapping.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
+        drive.apply(1, &wanted, now).unwrap();
+        assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
         assert_eq!(
             drive.apply(1, &wanted, now + Duration::from_secs(2)),
             Ok(false)
         );
-        assert_eq!(read(&snapshot).overlapping, ["192.0.2.0/24"]);
         assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(true));
     }
 
