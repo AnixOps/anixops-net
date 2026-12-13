@@ -805,7 +805,10 @@ mod tests {
             refused_code("ip addr add 192.0.2.1 dev t0: Permission denied"),
             "permission_denied"
         );
-        assert_eq!(refused_code("ip link set dev t0 up: Cannot find device"), "other");
+        assert_eq!(
+            refused_code("ip link set dev t0 up: Cannot find device"),
+            "other"
+        );
     }
 
     #[test]
