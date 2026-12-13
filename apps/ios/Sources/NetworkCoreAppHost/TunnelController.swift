@@ -36,6 +36,8 @@ final class TunnelController {
     /// The VPN configuration as the disconnected status line explains it (`TunnelProfileState`). Stored, since
     /// `manager` is not observed.
     private(set) var profileState = TunnelProfileState.missing
+    /// The Settings row's removal progress, set by `startVPNConfigurationRemoval`; it lives here so it survives the page being rebuilt.
+    var vpnRemoval = VPNRemovalPhase.idle
     /// Set once `load()` has read the saved profile and node library, so first-run screens do not flash for a
     /// user who already has nodes.
     private(set) var loaded = false
@@ -2554,16 +2556,7 @@ final class TunnelController {
     /// Stops the whole VPN, including any mesh-only tunnel, and verifies removal in system preferences.
     func removeVPNConfiguration() async -> Bool {
         #if DEBUG
-        if Self.isDemo {
-            profileState = .missing
-            connection = .invalid
-            vpnConnection = .invalid
-            meshOnly = false
-            connectedSince = nil
-            runtimeStatus = nil
-            nodeName = nil
-            return true
-        }
+        if Self.isDemo { (profileState, connection, vpnConnection, meshOnly, connectedSince, runtimeStatus, nodeName) = (.missing, .invalid, .invalid, false, nil, nil, nil); return true }
         #endif
         guard vpnRemovalToken != nil else { return false }
         vpnRemovalToken = nil
@@ -3260,6 +3253,7 @@ final class TunnelController {
         profileState = TunnelProfileState.of(
             hasConfiguration: manager?.protocolConfiguration != nil, isEnabled: manager?.isEnabled == true
         )
+        if profileState != .missing, vpnRemoval == .removed { vpnRemoval = .idle }
         let previous = connection
         let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true

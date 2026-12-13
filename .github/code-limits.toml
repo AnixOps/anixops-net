@@ -114,7 +114,7 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 
 [[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
-baseline = 4159
+baseline = 4151
 owner = "kalijerry"
 deadline = "1.4.0"
 
