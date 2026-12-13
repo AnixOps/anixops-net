@@ -533,9 +533,12 @@ mod tests {
         assert!(controller.host().device_name().is_none());
     }
 
+    /// A step name, how to make it fail, and the fault code it must report.
+    type FaultCase = (&'static str, fn(&mut Host), FaultCode);
+
     #[test]
     fn every_step_maps_to_its_fixed_fault_code() {
-        let cases: [(&str, fn(&mut Host), FaultCode); 5] = [
+        let cases: [FaultCase; 5] = [
             (
                 "create",
                 |host| host.system.create_error = Some("permission_denied"),
