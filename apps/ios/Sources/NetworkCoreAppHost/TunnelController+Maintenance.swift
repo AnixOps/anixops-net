@@ -3,6 +3,11 @@ import NetworkCoreBridge
 import NetworkCoreMeshC
 import NetworkExtension
 
+/// The removal row in Settings (`VPNConfigurationSection`).
+enum VPNRemovalPhase: Equatable {
+    case idle, removing, removed, failed
+}
+
 extension TunnelController {
     enum MeshConnectionDecision {
         case automatic
@@ -76,6 +81,17 @@ extension TunnelController {
             report(String(localized: "移除前读取 VPN 配置失败"), error)
         }
         try await manager.removeFromPreferences()
+    }
+
+    /// Removes the VPN configuration from Settings. The row follows `vpnRemoval`; a removal already running is not
+    /// started twice. The demo goes through the same path: `removeVPNConfiguration` resets its state without touching system preferences.
+    func startVPNConfigurationRemoval() {
+        guard vpnRemoval != .removing else { return }
+        vpnRemoval = .removing
+        Task {
+            let removed = await removeVPNConfiguration()
+            vpnRemoval = removed ? (profileState == .missing ? .removed : .idle) : .failed
+        }
     }
 
     func logRemovalFailure(_ step: String, _ error: Error) {

@@ -2,7 +2,7 @@
 # For a commit on main (REF=refs/heads/main), or a run on another branch (manual dispatch): prints `prs=<pull request numbers, space separated>` and `base=<parent commit>` for
 # $GITHUB_OUTPUT, the inputs screenshot-compare.sh takes after the merge (docs/ui-ux.md, 合并后的截图比对).
 # Usage: post-merge-prs.sh <commit>   (needs GH_TOKEN, REPO and REF, the run's github.ref)
-#   Any ref but main is compared like a pull request: base = the merge base with main (main's own history, so the
+#   Any ref but main and release/* is compared like a pull request: base = the merge base with main (main's own history, so the
 #   baseline walk starts at main, never on the branch), pull requests = the branch's open pull request (if any).
 #   The pull request is found from commits/<sha>/pulls, or from the "(#N)" the squash commit subject ends with.
 #   A commit that no pull request reaches prints an empty `prs=`; the comparison then reads no description and
@@ -11,7 +11,8 @@ set -euo pipefail
 
 sha="$1"
 ref="${REF:-refs/heads/main}"
-if [ "${ref}" != refs/heads/main ]; then
+# A release branch (release/1.3, ...) is its own line like main: parent commit and merged pull request.
+if [ "${ref}" != refs/heads/main ] && [[ "${ref}" != refs/heads/release/* ]]; then
     branch="${ref#refs/heads/}"
     base="$(gh api "repos/${REPO}/compare/main...${sha}" --jq '.merge_base_commit.sha // empty')"
     if [ -z "${base}" ]; then
