@@ -61,6 +61,11 @@ impl Client {
                 self.clear_mesh_leftovers();
             }
         }
+        // Every start goes through the adapter's controller: one that is asked before the supervisor set it up (a
+        // network saved right at start, or a client without the supervisor) sets it up here, or the start would
+        // fail as "not set up" in place of the system's own refusal.
+        #[cfg(target_os = "linux")]
+        self.backend().init_mesh_adapter();
         self.backend().settle_mesh_only(force);
     }
 
