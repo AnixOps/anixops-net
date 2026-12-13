@@ -471,8 +471,7 @@ fn a_joined_network_with_the_proxy_off_runs_or_fails_visibly() {
         },
         Arc::new(OwnAdapter),
     );
-    // Initialize the adapter as the daemon does before it starts the mesh supervisor.
-    client.backend().init_mesh_adapter();
+    assert!(!client.backend().mesh_adapter_ready());
     let config = serde_json::json!({ "config": {
         "config_version": 1,
         "network": { "name": "linux-mesh-only", "secret": "linux-mesh-only-secret", "kind": "legacy" },
