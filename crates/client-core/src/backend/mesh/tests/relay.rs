@@ -119,7 +119,10 @@ fn turning_off_is_refused_before_the_engine_while_the_configuration_relays_for_w
     assert!(!asked);
     assert_eq!(relay_of(&dir, "a"), json!(true));
     // Turning on is allowed, and leaves `waypoint_relay` as it was.
-    assert_eq!(save_relay(&dir, "a", true, taken).unwrap(), json!({ "ok": true }));
+    assert_eq!(
+        save_relay(&dir, "a", true, taken).unwrap(),
+        json!({ "ok": true })
+    );
     let config = load(&dir).unwrap().remove(0).config;
     assert_eq!(config["node"]["waypoint_relay"], json!(true));
     fs::remove_dir_all(&dir).unwrap();
@@ -261,7 +264,9 @@ fn nothing_is_sent_for_an_access_node_or_a_refused_join_and_a_refusal_never_fail
         Some(json!({ "ok": true }))
     })
     .unwrap();
-    assert!(!commands(&sent).iter().any(|(cmd, _)| cmd == "mesh_set_relay"));
+    assert!(!commands(&sent)
+        .iter()
+        .any(|(cmd, _)| cmd == "mesh_set_relay"));
     // A join the engine refused is not followed by the switch.
     let mut sent = Vec::new();
     let refused_join = join_saved(&load(&dir).unwrap(), |request| {
@@ -303,6 +308,8 @@ fn nothing_is_sent_for_an_access_node_or_a_refused_join_and_a_refusal_never_fail
         sent.push(request);
         Some(json!({ "ok": true }))
     });
-    assert!(!commands(&sent).iter().any(|(cmd, _)| cmd == "mesh_set_relay"));
+    assert!(!commands(&sent)
+        .iter()
+        .any(|(cmd, _)| cmd == "mesh_set_relay"));
     fs::remove_dir_all(&dir).unwrap();
 }
