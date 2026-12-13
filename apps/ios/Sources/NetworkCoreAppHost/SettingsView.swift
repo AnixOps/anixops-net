@@ -95,6 +95,7 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
+                VPNConfigurationSection(tunnel: tunnel)
             }
         case .privacy:
             Form {
