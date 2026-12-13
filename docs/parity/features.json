@@ -10902,8 +10902,14 @@
       "locator": "mesh-edit-network",
       "kind": "button",
       "page": "mesh",
-      "verify": "static",
-      "status": "fail"
+      "needs": [
+       "mesh_page"
+      ],
+      "route": "home",
+      "open": [
+       "mesh-more"
+      ],
+      "status": "unverified"
      }
     ]
    },

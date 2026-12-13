@@ -117,6 +117,10 @@ final class ParityGate {
             if need == "exit_ip_card" {
                 arguments += ["-home-dashboard-layout", "speed,usage,latency,connections,recent,top_hosts,rules,events,exit_ip,-network,-dns,-groups"]
             }
+            if need == "mesh_page" {
+                // The mesh page is pushed from the home page at launch; the demo has a network that can be edited.
+                arguments += ["-AnixOpsMesh", "members"]
+            }
         }
         return arguments
     }

@@ -84,7 +84,7 @@ struct MeshNetworkSheet: View {
                 }
                 .listRowBackground(brand.surface)
                 Section {
-                    TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
+                    TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
                         .plainTextEntry(url: true)
                         .accessibilityIdentifier(editing ? "mesh-edit-address" : "mesh-add-address")
                 } footer: {
@@ -241,7 +241,7 @@ struct MeshNetworkSheet: View {
             }
             .listRowBackground(brand.surface)
             Section {
-                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
+                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
                     .plainTextEntry(url: true)
                     .accessibilityIdentifier("mesh-add-address")
                 securityPicker
@@ -343,9 +343,9 @@ struct MeshNetworkSheet: View {
         case let .peer(line):
             return String(localized: "对端地址无效：\(line)")
         case .addressMissing:
-            return String(localized: "须填写虚拟地址，格式如 10.144.144.5/24。")
+            return String(localized: "须填写虚拟地址，格式如 192.0.2.5/24。")
         case .address:
-            return String(localized: "虚拟地址无效，格式如 10.144.144.5/24。")
+            return String(localized: "虚拟地址无效，格式如 192.0.2.5/24。")
         case .encryptionMissing:
             return String(localized: "须选择加密模式。")
         }

@@ -41,7 +41,7 @@
 
 组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、声明按字段保存能力、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端解析、地址与端口校验、有效改动比较和提交字段选择。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 直接调用 `client-view` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。`client-core` 的 `client/impl_mesh.rs` 放组网引擎在保存、加入、退出、移除与编辑之后的对齐步骤（`mesh_changed`、`settle_mesh`），编辑与其他改动走同一步。Windows 的 `MeshForms.cs` 记录提交状态，`MeshControl.cs` 分别构造表单校验与保存请求。
 
-在 `release/1.3` 切出后的共享层接入任务（T9）完成前，iOS 的 `NetworkCoreBridge/MeshNetworks.swift` 用 Swift 实现相同的组网表单逻辑，`MeshViewTests` 读取 `client-view/fixtures/cases.json` 验证行为一致。`NetworkCoreAppHost/MeshModel.swift` 负责本机配置、钥匙串、隧道和运行实例的保存与恢复，无新增运行时依赖。
+在 `release/1.3` 切出后的共享层接入任务（T9）完成前，iOS 的 `NetworkCoreBridge/MeshNetworks.swift` 用 Swift 实现相同的组网表单逻辑，`MeshViewTests` 读取 `client-view/fixtures/cases.json` 验证行为一致。编辑网络时的按字段合并与所有权判断（`MeshNetworks.swift` 的 `applying(to:from:)`、`MeshModel.swift` 的 `editAccessError`）同属这段重复逻辑，一并在 T9 移除，已登记在 `docs/compat-register.md`。`NetworkCoreAppHost/MeshModel.swift` 负责本机配置、钥匙串、隧道和运行实例的保存与恢复，无新增运行时依赖。
 
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |

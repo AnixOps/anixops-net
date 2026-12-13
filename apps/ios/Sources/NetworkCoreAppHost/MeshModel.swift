@@ -336,7 +336,8 @@ final class MeshModel {
         let live = MeshObject(status?["network"])
         guard live.string("id") == id else { return nil }
         if live.raw["fieldEdits"] as? Bool == false { return editFailure("unsupported") }
-        if !live.bool("savedHere") || live.raw["canEdit"] as? Bool == false || live.string("security") == "none" {
+        if live.string("security") == "none" { return editFailure("edit_unencrypted") }
+        if !live.bool("savedHere") || live.raw["canEdit"] as? Bool == false {
             return editFailure("not_found")
         }
         return nil
@@ -429,6 +430,8 @@ final class MeshModel {
             return String(localized: "当前内核不支持编辑网络。请更新应用后再试。")
         case "managed_owner_conflict":
             return String(localized: "此网络由设备配置管理。请在管理端修改。")
+        case "edit_unencrypted":
+            return String(localized: "此网络未加密，无法在此表单中编辑。")
         case "not_found", "not_allowed":
             return String(localized: "网络设置已变更。请重新打开编辑窗口后再试。")
         case "invalid_argument", "config_rejected", "address_missing":
