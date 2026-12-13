@@ -11,6 +11,12 @@
 //! whether anything listens on the port and whether the engine of this client runs. The file reading, the port
 //! probe and the writing are in [`machine`] (Windows).
 //!
+//! A proxy that is only a local address with nobody listening may be a program the user has not started yet (a
+//! proxy tool that starts after the service at boot). So when the service starts, a reset without a record waits
+//! for [`BOOT_GRACE`] since the machine started, looks again, waits [`RECHECK_AFTER`] and looks once more; only if
+//! [`agree`] finds both looks the same does it reset. A record that matches is put back at once, and so is the
+//! user's own "restore network settings" and the removal, where the client asks or is leaving.
+//!
 //! The old client's records are only ever read (`legacy_windows` promises the old folder is left as it was):
 //! `owned-proxy.json` (since 1.0: the process that owns the proxy, what it applied, what to put back) and the
 //! `proxy_snapshot` / `applied_proxy` copy in `desktop-state.json`.
@@ -24,6 +30,14 @@ use serde::Deserialize;
 /// `WINHTTP_ACCESS_TYPE_NO_PROXY` and `WINHTTP_ACCESS_TYPE_NAMED_PROXY` (winhttp.h).
 pub const NO_PROXY: u32 = 1;
 pub const NAMED_PROXY: u32 = 3;
+
+/// How long after the machine started the service waits before it resets a local proxy that has no record: a
+/// proxy tool the user starts at login has had time to listen by then. A service that starts later waits no more.
+pub const BOOT_GRACE: Duration = Duration::from_secs(5 * 60);
+
+/// How long after the first look the service looks again, so that a program that was only slow to start, or a
+/// value the user is changing, is not mistaken for a leftover.
+pub const RECHECK_AFTER: Duration = Duration::from_secs(60);
 
 /// How long a connect to a local port may take before it is taken as "something is there".
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -212,6 +226,17 @@ pub fn decide(
     Action::Reset
 }
 
+/// What two looks at the same proxy, [`RECHECK_AFTER`] apart, decide: a reset only when the value is the same
+/// both times and both say reset (nothing began to listen, the engine did not start, no record appeared);
+/// anything else is left alone. Only a reset needs this; a restore from a record is acted on at once.
+pub fn agree(first: (&WinHttp, &Action), second: (&WinHttp, &Action)) -> Action {
+    if first.0 == second.0 && *first.1 == Action::Reset && *second.1 == Action::Reset {
+        Action::Reset
+    } else {
+        Action::Leave
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct RawApplied {
@@ -305,11 +330,15 @@ pub mod machine {
 
     use std::fs;
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::Instant;
 
     use platform_windows::system_integration::{
         read_winhttp_proxy, restore_winhttp_proxy, WindowsWinHttpProxy,
     };
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+    use windows_sys::Win32::System::SystemInformation::GetTickCount64;
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -386,13 +415,37 @@ pub mod machine {
         .map_err(|error| format!("the WinHTTP proxy could not be put back: {}", error.message))
     }
 
-    /// Looks at the machine's WinHTTP proxy and, when [`decide`] says so, puts the old client's recorded value
-    /// back or resets it to direct. `legacy_dir` is the old client's data folder, whose files are only read.
-    /// `None`: nothing to do. Can take a few seconds (the port probe); call it without a lock held where it matters.
-    pub fn check(
+    /// Set when the client shuts down, so that the waits of [`check_at_start`] end.
+    static STOP: AtomicBool = AtomicBool::new(false);
+
+    /// Ends the waits of [`check_at_start`]; call when the client shuts down.
+    pub fn stop() {
+        STOP.store(true, Ordering::Release);
+    }
+
+    /// How long the machine has been up.
+    fn uptime() -> Duration {
+        // SAFETY: takes nothing and returns the tick count.
+        Duration::from_millis(unsafe { GetTickCount64() })
+    }
+
+    /// Waits for `time` in short steps; `false` when the client shut down meanwhile.
+    fn wait(time: Duration) -> bool {
+        let end = Instant::now() + time;
+        while Instant::now() < end {
+            if STOP.load(Ordering::Acquire) {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(500).min(end - Instant::now()));
+        }
+        !STOP.load(Ordering::Acquire)
+    }
+
+    /// One look: the current value and what [`decide`] says about it; `None` while WinHTTP names no proxy.
+    fn look(
         legacy_dir: Option<&Path>,
         engine_running: bool,
-    ) -> Result<Option<Outcome>, String> {
+    ) -> Result<Option<(WinHttp, Action)>, String> {
         let read = read_winhttp_proxy()
             .map_err(|error| format!("the WinHTTP proxy could not be read: {}", error.message))?;
         let current = WinHttp {
@@ -406,14 +459,19 @@ pub mod machine {
         let records = legacy_dir.map(read_records).unwrap_or_default();
         let listener =
             loopback_endpoints(&current.server).is_some_and(|addresses| any_listener(&addresses));
-        let from = current.server.clone();
-        match decide(
+        let action = decide(
             &current,
             &records,
             process_running,
             listener,
             engine_running,
-        ) {
+        );
+        Ok(Some((current, action)))
+    }
+
+    fn apply(current: &WinHttp, action: Action) -> Result<Option<Outcome>, String> {
+        let from = current.server.clone();
+        match action {
             Action::Leave => Ok(None),
             Action::Restore(previous) => {
                 write(&previous)?;
@@ -424,6 +482,54 @@ pub mod machine {
                 Ok(Some(Outcome::Reset { from }))
             }
         }
+    }
+
+    /// Looks at the machine's WinHTTP proxy and, when [`decide`] says so, puts the old client's recorded value
+    /// back or resets it to direct, at once: for the user's "restore network settings" and the removal.
+    /// `legacy_dir` is the old client's data folder, whose files are only read. `None`: nothing to do. Can take a
+    /// few seconds (the port probe); call it without a lock held where it matters.
+    pub fn check(
+        legacy_dir: Option<&Path>,
+        engine_running: bool,
+    ) -> Result<Option<Outcome>, String> {
+        match look(legacy_dir, engine_running)? {
+            Some((current, action)) => apply(&current, action),
+            None => Ok(None),
+        }
+    }
+
+    /// The look when the service starts. A record that matches is put back at once. A reset without a record waits
+    /// until the machine has been up [`BOOT_GRACE`], looks again, waits [`RECHECK_AFTER`] and looks once more, and
+    /// resets only if [`agree`] says so (`engine_running` is asked afresh each time). Ends without doing anything
+    /// when [`stop`] is called during a wait.
+    pub fn check_at_start(
+        legacy_dir: Option<&Path>,
+        engine_running: &dyn Fn() -> bool,
+    ) -> Result<Option<Outcome>, String> {
+        let Some((first, action)) = look(legacy_dir, engine_running())? else {
+            return Ok(None);
+        };
+        if action != Action::Reset {
+            return apply(&first, action);
+        }
+        if !wait(BOOT_GRACE.saturating_sub(uptime())) {
+            return Ok(None);
+        }
+        let Some((first, action)) = look(legacy_dir, engine_running())? else {
+            return Ok(None);
+        };
+        if action != Action::Reset {
+            // A record or a listener appeared: the same rules as at once.
+            return apply(&first, action);
+        }
+        if !wait(RECHECK_AFTER) {
+            return Ok(None);
+        }
+        let Some((second, again)) = look(legacy_dir, engine_running())? else {
+            return Ok(None);
+        };
+        let action = agree((&first, &action), (&second, &again));
+        apply(&second, action)
     }
 }
 
@@ -603,6 +709,30 @@ mod tests {
         assert_eq!(loopback_endpoints(""), None);
         assert_eq!(loopback_endpoints("127.0.0.1:99999"), None);
         assert_eq!(loopback_endpoints("127.0.0.1:0"), None);
+    }
+
+    #[test]
+    fn a_reset_needs_two_looks_that_agree() {
+        let value = proxy("127.0.0.1:7890");
+        let reset = Action::Reset;
+        assert_eq!(agree((&value, &reset), (&value, &reset)), Action::Reset);
+        // The value changed between the looks.
+        let other = proxy("127.0.0.1:7891");
+        assert_eq!(agree((&value, &reset), (&other, &reset)), Action::Leave);
+        let mut bypass = value.clone();
+        bypass.bypass = "x".to_string();
+        assert_eq!(agree((&value, &reset), (&bypass, &reset)), Action::Leave);
+        // A listener (or the engine, or a record) showed up: the second look says leave, or restore.
+        for later in [Action::Leave, Action::Restore(WinHttp::direct())] {
+            assert_eq!(agree((&value, &reset), (&value, &later)), Action::Leave);
+            assert_eq!(agree((&value, &later), (&value, &reset)), Action::Leave);
+        }
+    }
+
+    #[test]
+    fn the_waits_are_five_minutes_and_one() {
+        assert_eq!(BOOT_GRACE, Duration::from_secs(300));
+        assert_eq!(RECHECK_AFTER, Duration::from_secs(60));
     }
 
     #[test]

@@ -34,7 +34,9 @@ closed (`apps/windows-service/src/cleanup.rs`).
 Machine-wide WinHTTP proxy: the native client never writes it. An earlier (Tauri) client may have left it on a
 local address such as `127.0.0.1:7890`, which cuts off every program that reads WinHTTP (Windows Update, games).
 The service looks at it when it starts and `anixops-net-service --purge` does on removal: a value the earlier
-client recorded is put back as recorded, and a local address that nothing listens on is reset to direct. A proxy
+client recorded is put back as recorded, and a local address that nothing listens on is reset to direct (at service start only after the machine has been
+up 5 minutes and two looks a minute apart agree, so a proxy tool that starts late is not mistaken for a leftover;
+removal and the user's "restore network settings" act at once). A proxy
 elsewhere, or one with a listener, is never touched.
 
 TUN mode: `wintun.dll` (WireGuard's signed build, unchanged, with `wintun-LICENSE.txt`) is installed beside
