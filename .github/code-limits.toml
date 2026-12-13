@@ -113,32 +113,14 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 # below it prints the number to record, and a file within the limit must be removed from this list.
 
 [[oversize]]
-path = "crates/client-core/src/client.rs"
-baseline = 5144
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift"
 baseline = 4159
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3229
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = ".github/scripts/linux-native-a11y.py"
 baseline = 2773
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -161,20 +143,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "apps/ios/Sources/NetworkCoreMac/MacSubscriptionPages.swift"
 baseline = 1849
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "crates/client-core/src/backend/mod.rs"
-baseline = 1845
 owner = "kalijerry"
 deadline = "1.4.0"
 

@@ -1,0 +1,11 @@
+[
+  { "requested": null, "joined": [], "result": 0 },
+  { "requested": null, "joined": [""], "result": 0 },
+  { "requested": null, "joined": ["mesh"], "result": 1 },
+  { "requested": "", "joined": ["", "mesh"], "result": 0 },
+  { "requested": "mesh", "joined": [], "result": 0 },
+  { "requested": "mesh", "joined": ["other", "mesh"], "result": 2 },
+  { "requested": "mesh", "joined": ["other"], "result": 0 },
+  { "requested": "Mesh", "joined": ["mesh"], "result": 0 },
+  { "requested": "组网", "joined": ["组网"], "result": 2 }
+]

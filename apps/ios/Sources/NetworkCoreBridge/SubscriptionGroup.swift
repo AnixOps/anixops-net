@@ -267,6 +267,27 @@ public struct SubscriptionGroups: Codable, Equatable {
         groups.first { $0.id == activeID }
     }
 
+    /// Chooses a subscription profile when the caller needs one. Keeps the active selection when possible,
+    /// then tries the first group with a selection, then the default node of the first non-empty group.
+    public func withSelectedNode(unlessDirectExit: Bool = false) -> SubscriptionGroups? {
+        guard !unlessDirectExit else { return nil }
+        var next = self
+        if active?.library.selected != nil {
+            return next
+        }
+        if let group = groups.first(where: { $0.library.selected != nil }) {
+            next.activeID = group.id
+            return next
+        }
+        guard var group = groups.first(where: { !$0.library.nodes.isEmpty }) else {
+            return nil
+        }
+        group.library.selectedID = NodeLibrary.defaultNode(in: group.library.nodes)?.id
+        next.upsert(group)
+        next.activeID = group.id
+        return next
+    }
+
     public func group(id: String) -> SubscriptionGroup? {
         groups.first { $0.id == id }
     }

@@ -23,7 +23,8 @@ extension TunnelController {
         guard !pickingFastest else {
             return .busy
         }
-        guard let group = subscriptions.group(id: groupID), !group.library.routesByRules else {
+        guard !automatic || mayRun(.autoFastest),
+              let group = subscriptions.group(id: groupID), !group.library.routesByRules else {
             return .notApplicable
         }
         pickingFastest = true
@@ -50,7 +51,7 @@ extension TunnelController {
                 return .alreadyCurrent(name: current?.displayName ?? best.displayName, millis: currentMillis ?? bestMillis)
             }
         }
-        await selectNode(best.id, inGroup: groupID)
+        await selectNode(best.id, inGroup: groupID, automatic: automatic)
         return .picked(name: best.displayName, millis: bestMillis)
     }
 
@@ -69,7 +70,8 @@ extension TunnelController {
     /// The 30-minute pick for the active subscription, when the setting is on and one is due. Called by a loop that
     /// looks once a minute; a subscription whose rules choose the nodes has nothing to pick.
     func runAutoFastestIfDue(now: Date = Date()) async {
-        guard autoFastest, loaded, !pickingFastest, FastestNode.AutoPick.isDue(last: lastAutoFastest, now: now),
+        guard autoFastest, loaded, !pickingFastest, mayRun(.autoFastest),
+              FastestNode.AutoPick.isDue(last: lastAutoFastest, now: now),
               let activeID = subscriptions.activeID
         else {
             return
