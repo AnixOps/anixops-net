@@ -50,9 +50,8 @@ fn region_actions_require_live_capabilities_and_an_active_region() {
         "capabilities": {"mesh": true, "mesh_features": ["mesh_region_requests"]},
     });
     assert_eq!(region(&status)["canRequest"], false);
-    let actions = |status: &Value, capabilities: &Value| {
-        region_with_capabilities(status, Some(capabilities))
-    };
+    let actions =
+        |status: &Value, capabilities: &Value| region_with_capabilities(status, Some(capabilities));
     assert_eq!(actions(&status, &capabilities)["canRequest"], true);
     capabilities["ok"] = json!(false);
     assert_eq!(actions(&status, &capabilities)["canRequest"], false);
@@ -102,7 +101,8 @@ fn runtime_edit_controls_follow_the_commands_the_engine_lists() {
     assert!(all_are(&panel(Some(&malformed)), false));
     let no_mesh = json!({"capabilities": {"mesh": false, "mesh_commands": ["mesh_set_paths"]}});
     assert!(all_are(&panel(Some(&no_mesh)), false));
-    let refused = json!({"ok": false, "capabilities": {"mesh": true, "mesh_commands": ["mesh_set_paths"]}});
+    let refused =
+        json!({"ok": false, "capabilities": {"mesh": true, "mesh_commands": ["mesh_set_paths"]}});
     assert!(all_are(&panel(Some(&refused)), false));
 
     // Listed: exactly the listed ones.
@@ -146,7 +146,8 @@ fn a_refused_handshake_has_its_own_notice_and_action() {
         assert_eq!(shown[0]["notify"], false, "{code}");
     }
     // An address the kernel could not tell is an empty string, shown as it is; no detail adds no value.
-    let bare = json!({ "network": { "state": "joining", "failure": { "code": "handshake_refused" } } });
+    let bare =
+        json!({ "network": { "state": "joining", "failure": { "code": "handshake_refused" } } });
     assert_eq!(notices(&bare)[0]["values"], json!([]));
     // `unencrypted_refused` may come with neighbours: the network runs and the notice stays.
     let running = json!({
