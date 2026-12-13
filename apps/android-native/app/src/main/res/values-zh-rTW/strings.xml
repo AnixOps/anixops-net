@@ -1047,7 +1047,7 @@
     <string name="mesh_edit_reconnect">儲存後，已加入的網路會重新連線，現有連線可能中斷。</string>
     <string name="mesh_edit_loading">正在讀取網路設定…</string>
     <string name="mesh_edit_saving">正在儲存網路設定…</string>
-    <string name="mesh_edit_discard_title">捨棄對「%1$s」的變更？</string>
+    <string name="mesh_edit_discard_title">放棄變更？</string>
     <string name="mesh_edit_discard">捨棄</string>
     <string name="mesh_edit_continue">繼續編輯</string>
     <string name="mesh_edit_retry">重試</string>

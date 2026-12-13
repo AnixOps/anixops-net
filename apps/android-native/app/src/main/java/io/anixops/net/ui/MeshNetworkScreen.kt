@@ -93,7 +93,13 @@ internal fun MeshEditNetworkScreen(state: MeshNetworkEdit, actions: MeshActions,
     }
     BackTo(close)
     Page(stringResource(R.string.mesh_edit_title, state.network), modifier, onBack = close, backEnabled = !state.pending) {
-        MeshNetworkFields(draft, editing = true, enabled = !state.pending, onChange = actions.updateNetworkEdit)
+        MeshNetworkFields(
+            draft,
+            editing = true,
+            enabled = !state.pending,
+            addressInvalid = state.review?.invalidAddress == true,
+            onChange = actions.updateNetworkEdit,
+        )
         val problem = state.review?.problem(draft)
         if (problem != MeshNetworkDraft.Problem.Address && problem != MeshNetworkDraft.Problem.AddressMissing) {
             problemText(problem)?.let { Text(it, color = LocalBrandPalette.current.danger) }
@@ -124,7 +130,7 @@ internal fun MeshEditNetworkScreen(state: MeshNetworkEdit, actions: MeshActions,
     if (discarding) {
         AlertDialog(
             onDismissRequest = { discarding = false },
-            title = { Text(stringResource(R.string.mesh_edit_discard_title, state.network)) },
+            title = { Text(stringResource(R.string.mesh_edit_discard_title)) },
             confirmButton = {
                 TextButton(onClick = actions.closeNetworkEdit) {
                     Text(stringResource(R.string.mesh_edit_discard), color = LocalBrandPalette.current.danger)
@@ -142,6 +148,7 @@ private fun MeshNetworkFields(
     draft: MeshNetworkDraft,
     editing: Boolean,
     enabled: Boolean,
+    addressInvalid: Boolean = false,
     onChange: (MeshNetworkDraft) -> Unit,
 ) {
     if (!editing) {
@@ -176,7 +183,7 @@ private fun MeshNetworkFields(
         modifier = Modifier.fillMaxWidth(),
     )
     val addressError = if (editing) {
-        !MeshNetworkDraft.validAddress(draft.address.trim())
+        draft.address.isBlank() || addressInvalid
     } else {
         draft.problem == MeshNetworkDraft.Problem.Address
     }

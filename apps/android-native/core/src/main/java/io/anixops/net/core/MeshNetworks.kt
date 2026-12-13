@@ -15,13 +15,15 @@ data class MeshNetworkReview(
     val changed: Boolean,
     val fields: List<String>,
     val invalidPeer: String? = null,
+    val invalidAddress: Boolean = false,
+    val invalidListen: Boolean = false,
     val peers: JsonArray? = null,
 ) {
     fun problem(draft: MeshNetworkDraft): MeshNetworkDraft.Problem? = when {
         invalidPeer != null -> MeshNetworkDraft.Problem.Peer(invalidPeer)
         peers.isNullOrEmpty() -> MeshNetworkDraft.Problem.Peers
         draft.address.isBlank() -> MeshNetworkDraft.Problem.AddressMissing
-        !MeshNetworkDraft.validAddress(draft.address.trim()) -> MeshNetworkDraft.Problem.Address
+        invalidAddress -> MeshNetworkDraft.Problem.Address
         draft.forwardSecrecy == null -> MeshNetworkDraft.Problem.EncryptionMissing
         else -> null
     }
@@ -58,6 +60,12 @@ data class MeshNetworkDraft(
      * Null until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.
      */
     val forwardSecrecy: Boolean? = null,
+    /**
+     * The saved listening port of the network being edited, kept as the shared form gave it and never shown (the
+     * phone is an access node). It is sent back to the shared review unchanged, so a saved port is neither dropped
+     * nor rewritten. Empty for a new network.
+     */
+    val listen: String = "",
 ) {
     sealed interface Problem {
         data object Name : Problem

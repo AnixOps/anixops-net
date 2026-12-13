@@ -1045,12 +1045,12 @@
     <string name="mesh_add_network">添加网络</string>
     <string name="mesh_more">更多网络操作</string>
     <string name="mesh_edit_network">编辑网络</string>
-    <string name="mesh_edit_title">编辑网络「%1$s」</string>
+    <string name="mesh_edit_title">编辑网络“%1$s”</string>
     <string name="mesh_edit_keep_secret">留空保留原密钥。</string>
     <string name="mesh_edit_reconnect">保存后，已加入的网络会重新连接，现有连接可能中断。</string>
     <string name="mesh_edit_loading">正在读取网络设置…</string>
     <string name="mesh_edit_saving">正在保存网络设置…</string>
-    <string name="mesh_edit_discard_title">放弃对「%1$s」的更改？</string>
+    <string name="mesh_edit_discard_title">放弃更改？</string>
     <string name="mesh_edit_discard">放弃</string>
     <string name="mesh_edit_continue">继续编辑</string>
     <string name="mesh_edit_retry">重试</string>

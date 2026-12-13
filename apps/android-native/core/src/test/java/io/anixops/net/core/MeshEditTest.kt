@@ -40,8 +40,8 @@ class MeshEditTest {
             when (command) {
                 "view.mesh_form" -> {
                     val expected = """{"initial":{"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24",
-                        "standard":false,"listen":""},"current":{"peers":"$peers","address":"192.0.2.5/24 ",
-                        "standard":false,"listen":""},"secretEntered":false}"""
+                        "standard":false,"listen":"11010"},"current":{"peers":"$peers","address":"192.0.2.5/24 ",
+                        "standard":false,"listen":"11010"},"secretEntered":false}"""
                     assertEquals(json(expected), json(args))
                     """{"ok":{"changed":true,"fields":["peers"],"listen":null,"invalidPeer":null,
                         "peers":[{"server":"2001:db8::2%0003","port":443,"transport":"udp"}]}}"""
@@ -57,11 +57,22 @@ class MeshEditTest {
         assertEquals(listOf("view.mesh_form", "edit_mesh_network"), calls)
     }
 
+    @Test
+    fun theAddressVerdictComesFromTheSharedReview() {
+        val review = Envelope.json.decodeFromString(
+            MeshNetworkReview.serializer(),
+            """{"changed":true,"fields":["address"],"invalidAddress":true,"invalidListen":false,
+                "peers":[{"server":"192.0.2.10","port":11010,"transport":"tcp"}]}""",
+        )
+        assertEquals(MeshNetworkDraft.Problem.Address, review.problem(initial.copy(address = "192.0.2.5/31")))
+    }
+
     private fun json(text: String) = Envelope.json.parseToJsonElement(text).jsonObject
 
     private companion object {
         val initial = MeshNetworkDraft(
             name = "orchard", peers = "udp://192.0.2.10:11010", address = "192.0.2.5/24", forwardSecrecy = true,
+            listen = "11010",
         )
     }
 }

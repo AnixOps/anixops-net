@@ -178,7 +178,10 @@ class Core(
         if (text("name") != network || standard == null || peers == null || address == null) {
             throw CoreException("Invalid mesh form", code = "edit_load_failed")
         }
-        return MeshNetworkDraft(name = network, peers = peers, address = address, forwardSecrecy = !standard)
+        // The listening port is kept hidden: null (no single shared port) and "" (none saved) both read as unset.
+        return MeshNetworkDraft(
+            name = network, peers = peers, address = address, forwardSecrecy = !standard, listen = text("listen").orEmpty(),
+        )
     }
 
     suspend fun reviewMeshNetworkDraft(current: MeshNetworkDraft, initial: MeshNetworkDraft): MeshNetworkReview {
@@ -186,7 +189,7 @@ class Core(
             put("peers", draft.peers)
             put("address", draft.address)
             put("standard", JsonPrimitive(draft.forwardSecrecy?.not()))
-            put("listen", "")
+            put("listen", draft.listen)
         }
         return call(
             "view.mesh_form",

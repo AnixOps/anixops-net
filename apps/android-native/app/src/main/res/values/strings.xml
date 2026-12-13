@@ -1086,7 +1086,7 @@
     <string name="mesh_edit_reconnect">Saving reconnects a joined network and may interrupt current connections.</string>
     <string name="mesh_edit_loading">Reading network settings…</string>
     <string name="mesh_edit_saving">Saving network settings…</string>
-    <string name="mesh_edit_discard_title">Discard changes to “%1$s”?</string>
+    <string name="mesh_edit_discard_title">Discard changes?</string>
     <string name="mesh_edit_discard">Discard</string>
     <string name="mesh_edit_continue">Continue editing</string>
     <string name="mesh_edit_retry">Try again</string>
