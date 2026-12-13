@@ -125,12 +125,6 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "apps/linux-native/src/mesh_page.rs"
-baseline = 3731
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "crates/client-core/src/backend/mesh.rs"
 baseline = 3229
 owner = "kalijerry"
@@ -139,18 +133,6 @@ deadline = "1.4.0"
 [[oversize]]
 path = ".github/scripts/linux-native-a11y.py"
 baseline = 2773
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/window.rs"
-baseline = 2545
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2344
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -179,38 +161,8 @@ owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
-path = "apps/linux-native/src/extensions_page.rs"
-baseline = 2107
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/rules_page.rs"
-baseline = 2033
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/mesh/tests.rs"
-baseline = 2032
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
 path = "crates/client-core/src/backend/engine.rs"
 baseline = 1960
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/requests_page.rs"
-baseline = 1881
-owner = "kalijerry"
-deadline = "1.4.0"
-
-[[oversize]]
-path = "apps/linux-native/src/settings_window.rs"
-baseline = 1848
 owner = "kalijerry"
 deadline = "1.4.0"
 
