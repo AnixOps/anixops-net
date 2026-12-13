@@ -184,6 +184,15 @@ baseline = 1818
 owner = "kalijerry"
 deadline = "1.4.0"
 
+
+# Existing marker words without (owner, condition), counted per file; the count may not grow. None at the moment.
+# [[todo_baseline]]
+# path = "..."
+# count = 1
+
+
+# Existing references from one platform's files to another platform's directory (checked by check-module-deps.py).
+
 [[cross_platform]]
 path = "apps/android-native/app/src/main/java/io/anixops/net/ui/OpticalColumn.kt"
 target = "apps/linux-native"
