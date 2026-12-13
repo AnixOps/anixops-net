@@ -158,7 +158,7 @@ struct VPNConfigurationSection: View {
             Button("移除", role: .destructive, action: removeConfiguration)
                 .accessibilityIdentifier("settings.remove_vpn_configuration.confirm")
         } message: {
-            Text("移除后将断开 VPN，并退出已加入的组网网络。应用设置、订阅、节点列表、组网网络和密钥会保留。如需继续使用组网，请手动重新加入；仅存于 VPN 配置的节点需重新导入。")
+            Text("移除后将断开 VPN 并退出已加入的组网网络，组网需手动重新加入。应用设置、订阅、节点列表、组网网络和密钥会保留，仅存于 VPN 配置的节点需重新导入。")
         }
         .task(id: phase == .removing) {
             await updateBusy(removing: phase == .removing)
