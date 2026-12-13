@@ -65,10 +65,11 @@ internal static class MeshDialogs
         return heading;
     }
 
-    /// <summary>A line of explanation under a field: the size of the values, in label 2.</summary>
+    /// <summary>A line of explanation under a field: the size of the values, in label 2. The style carries the brush as a ThemeResource, so
+/// that it follows the theme of the dialog (a brush looked up in the application's resources stayed dark on a dark dialog).</summary>
     public static TextBlock Note(string text, string? id = null)
     {
-        var note = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"], Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SecondaryBodyTextStyle"], TextWrapping = TextWrapping.Wrap };
         if (id is not null)
         {
             AutomationProperties.SetAutomationId(note, id);
