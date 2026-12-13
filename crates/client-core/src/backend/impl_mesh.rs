@@ -260,6 +260,10 @@ impl Backend {
     /// networks saved now; with none saved it protects nothing and is lifted too.
     #[cfg(target_os = "linux")]
     pub fn init_mesh_adapter(&mut self) {
+        // Once: a second call (the first start settled before the supervisor began) would drop the adapter's state.
+        if self.mesh_only.has_adapter() {
+            return;
+        }
         self.mesh_coexist = true;
         let saved = mesh::load(self.store.dir())
             .map(|networks| mesh_adapter_drive::saved_scope(&networks))
@@ -286,6 +290,12 @@ impl Backend {
         if self.wants_mesh_only_checked() == Ok(false) {
             self.mesh_only.lift_idle_block();
         }
+    }
+
+    /// Whether the adapter's controller is set up ([`Self::init_mesh_adapter`]).
+    #[cfg(target_os = "linux")]
+    pub fn mesh_adapter_ready(&self) -> bool {
+        self.mesh_only.has_adapter()
     }
 
     /// The proxy connects (Linux): in TUN mode the engine for the mesh alone gives way to the proxy's device, which
