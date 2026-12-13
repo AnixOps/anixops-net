@@ -57,15 +57,25 @@ extension TunnelController {
     /// Joining a network while the VPN is off starts it for the mesh alone; leaving the last joined network while it
     /// runs for the mesh alone stops it (docs/mesh-ui.md, 入口与导航: the VPN is up while either is on). The running
     /// engine takes joins and leaves itself (`MeshModel`); this only starts or stops the VPN around them.
-    func meshJoinedChanged() async {
+    func meshJoinedChanged(joining request: (name: String, removalToken: UUID?)? = nil) async {
         await writing {
-            if meshJoined {
-                guard vpnConnection == .disconnected || vpnConnection == .invalid else {
+            guard let vpnRemovalToken, request == nil || request?.removalToken == vpnRemovalToken else { return }
+            if vpnConnection == .disconnected || vpnConnection == .invalid {
+                guard MeshSupport.available, let decision = Self.meshConnectionDecision(joining: request?.name) else {
                     return
                 }
+                guard manager != nil || subscriptionsRead else {
+                    message = Self.subscriptionsUnreadText
+                    return
+                }
+                guard VPNConfigurationRemoval.beginConnect(
+                    automatic: (decision == .automatic ? VPNConfigurationEntry.automaticMeshJoin : .explicitMeshJoin).isAutomatic
+                ) else { return }
                 if manager == nil {
-                    // Nothing saved yet: the node-less profile carries the mesh, as debug mode's direct exit does.
-                    guard await saveDirectProfile() else {
+                    if let groups = subscriptions.withSelectedNode(unlessDirectExit: usesDirectExit) {
+                        guard await saveActiveProfile(groups) else { return }
+                        store(groups)
+                    } else if !(await saveDirectProfile()) {
                         return
                     }
                 }
@@ -73,7 +83,7 @@ extension TunnelController {
                     return
                 }
                 await start()
-            } else if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
+            } else if meshOnly, !meshJoined {
                 // As the user's disconnect: On Demand would start it again.
                 await disconnectNow()
             }
@@ -149,16 +159,19 @@ extension TunnelController {
     /// Connects unless the tunnel is up, coming up or still stopping: what "Retry" and `anixops://connect` ask for.
     /// Never a disconnect, unlike `toggle()`: a stop card's Retry tapped after On Demand reconnected leaves the
     /// tunnel up.
-    func connect() {
+    func connect(automatic: Bool = false) {
         guard !isConnected, connection != .disconnecting else {
             return
         }
-        toggle()
+        toggle(automatic: automatic)
     }
 
     /// Connects, or disconnects while the tunnel is up, as the switch shows it now. The connect or disconnect runs in
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
-    func toggle() {
+    func toggle(automatic: Bool = false) {
+        guard let vpnRemovalToken, !automatic || mayRun(.automaticConnect) else {
+            return
+        }
         let connects = !isConnected
         #if DEBUG
         if Self.isDemo {
@@ -173,7 +186,9 @@ extension TunnelController {
         logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {
+                guard self.vpnRemovalToken == vpnRemovalToken else { return }
                 if connects {
+                    guard !isConnected, VPNConfigurationRemoval.beginConnect(automatic: automatic) else { return }
                     await connectNow()
                 } else {
                     await disconnectNow()
@@ -184,9 +199,6 @@ extension TunnelController {
 
     /// Starts the tunnel unless it is up already; runs in `profileWrites`.
     private func connectNow() async {
-        guard !isConnected else {
-            return
-        }
         if meshOnly, vpnConnection != .disconnected, vpnConnection != .invalid {
             // The VPN runs for the mesh: it goes on with the proxy added (R23).
             await setMeshOnly(false, restarting: true)
@@ -202,7 +214,7 @@ extension TunnelController {
                 if await saveDirectProfile() {
                     await start()
                 }
-            } else if let groups = Self.withSelectedNode(subscriptions) {
+            } else if let groups = subscriptions.withSelectedNode() {
                 // Nodes are imported but no VPN profile is saved yet (or it was removed in Settings): save the
                 // profile for the selected node, then connect.
                 await saveProfileAndStart(groups)
@@ -305,26 +317,6 @@ extension TunnelController {
         await start()
     }
 
-    /// The groups with an active group that has a selected node: the active group's selection, else the first
-    /// group that has one, else the first node of the first non-empty group. Nil when there is no node at all.
-    static func withSelectedNode(_ subscriptions: SubscriptionGroups) -> SubscriptionGroups? {
-        var groups = subscriptions
-        if groups.active?.library.selected != nil {
-            return groups
-        }
-        if let group = groups.groups.first(where: { $0.library.selected != nil }) {
-            groups.activeID = group.id
-            return groups
-        }
-        guard var group = groups.groups.first(where: { !$0.library.nodes.isEmpty }) else {
-            return nil
-        }
-        group.library.selectedID = NodeLibrary.defaultNode(in: group.library.nodes)?.id
-        groups.upsert(group)
-        groups.activeID = group.id
-        return groups
-    }
-
     /// Starts the saved tunnel; runs in `profileWrites`.
     func start() async {
         #if os(macOS)
@@ -348,7 +340,7 @@ extension TunnelController {
     /// The connect that waited for the user to allow the System Extension, in `profileWrites` like any other.
     private func startAfterApproval() async {
         await writing {
-            guard manager != nil, !isConnected else {
+            guard mayRun(.systemExtensionApproval), manager != nil, !isConnected else {
                 return
             }
             await startNow()
@@ -483,7 +475,7 @@ extension TunnelController {
 
     /// When the app becomes active: a start the system made while the app was in the background may have failed on
     /// a stale copy of the start secrets (`startAfterStaleCopy`).
-    private func checkStaleStartSecrets() {
+    func checkStaleStartSecrets() {
         Task {
             await writing {
                 guard manager?.connection.status == .disconnected else {
@@ -501,7 +493,7 @@ extension TunnelController {
     /// profile, so a start that fails again does not loop; `requiresOnDemand` (on launch and on becoming active)
     /// leaves a tunnel the user turned off alone. Runs in `profileWrites`. Returns whether it started the tunnel.
     func startAfterStaleCopy(failure: String?, requiresOnDemand: Bool) -> Bool {
-        guard let manager, manager.isEnabled, manager.connection.status == .disconnected,
+        guard mayRun(.staleCopyRestart), let manager, manager.isEnabled, manager.connection.status == .disconnected,
               !requiresOnDemand || manager.isOnDemandEnabled
         else {
             return false

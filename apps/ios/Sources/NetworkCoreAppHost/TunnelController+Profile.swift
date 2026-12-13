@@ -12,7 +12,9 @@ import AppKit
 extension TunnelController {
     /// Saves `profile` as the tunnel profile; `routed` makes the extension follow the node library's rules. Runs in
     /// `profileWrites`.
-    func save(_ requested: TunnelProfile, routed requestedRouted: Bool = false) async -> Bool {
+    func save(
+        _ requested: TunnelProfile, routed requestedRouted: Bool = false, importingSingleNode: Bool = false
+    ) async -> Bool {
         let profileID = Self.profileID
         // Debug mode with the direct exit keeps the direct profile whichever node is picked or refreshed; the
         // picks are kept in the subscription groups for when the exit goes through a node. (Not `usesDirectExit`:
@@ -103,21 +105,29 @@ extension TunnelController {
         }
         // A node list without subscription rules keeps the rule mode of its local rules (`ProxyMode.forNewProfile`).
         let localRuleList = library != nil && library?.routing == nil
+        // A stale save can replay on an existing profile. Only the factory's new manager receives a new marker.
+        var created: NETunnelProviderManager?
+        let create: (() -> NETunnelProviderManager)? = VPNConfigurationAccess.mayCreateProfile(
+            importingSingleNode ? .singleNodeImport : .subscriptionRefresh, removalPending: requiresExplicitVPNConnect
+        ) ? {
+            let target = NETunnelProviderManager()
+            created = target
+            return target
+        } : nil
         let outcome: ConfigurationWrite.Outcome<NETunnelProviderManager>
         do {
-            outcome = try await writeProfile(creating: true) { target in
+            outcome = try await writeProfile(create: create) { target in
                 // The mode and On Demand stay as saved now, whoever set them: the app, Shortcuts, Control Center,
                 // the widget, the Live Activity or Settings.
-                let current = ProxyMode.saved(
-                    in: (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
-                )
+                let previous = (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
                 var configuration = providerConfiguration
                 configuration[TunnelProfileKeys.mode] = ProxyMode.forNewProfile(
-                    current: current,
+                    current: ProxyMode.saved(in: previous),
                     routed: routed,
                     direct: profile.isDirect,
                     localRuleList: localRuleList
                 ).rawValue
+                VPNConfigurationRemoval.stampProfile(&configuration, previous: previous, creating: target === created)
                 let tunnelProtocol = NETunnelProviderProtocol()
                 tunnelProtocol.providerBundleIdentifier = providerBundleIdentifier
                 tunnelProtocol.serverAddress = profile.serverAddress
@@ -132,6 +142,11 @@ extension TunnelController {
             }
         } catch {
             message = String(localized: "保存 VPN 配置失败或未获授权") + Self.errorCode(error)
+            refresh()
+            return false
+        }
+        guard outcome.object != nil else {
+            try? NodeSecretStore.delete(account: NodeSecretStore.versionedAccount(keyVersion))
             refresh()
             return false
         }

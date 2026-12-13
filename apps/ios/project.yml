@@ -92,6 +92,8 @@ targets:
       # subscription import and the HTTP delay test, never to run the tunnel.
       - framework: Generated/NetworkCoreRuntime.xcframework
         embed: false
+      - framework: Generated/NetworkCoreMesh.xcframework
+        embed: false
 
   # The entry checks of docs/ui-ux.md (入口不变量), run by CI on a simulator against the demo data.
   NetworkCoreAppUITests:
@@ -326,6 +328,8 @@ targets:
           destination: executables
       # The macOS slice of the runtime, for subscription import and the HTTP delay test; the tunnel runs in the extension.
       - framework: Generated/NetworkCoreRuntime.xcframework
+        embed: false
+      - framework: Generated/NetworkCoreMesh.xcframework
         embed: false
 
   # The packet tunnel for macOS: the same provider sources as iOS, linked with the macOS slice of the runtime, run as

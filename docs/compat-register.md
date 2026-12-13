@@ -28,6 +28,7 @@
 | `crates/client-view/src/mesh.rs`（`network.deviceManaged` 缺失按 `false`）；`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`（`names` 缺失）；`apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs`（旧服务按状态推断可用操作）；`apps/windows-native/src/AnixOps.Net.App/MainWindow.xaml.cs`（旧核心不认识的命令） | 兼容旧内核引擎与旧核心服务：字段缺失时按旧行为处理，命令失败时用文字说明 | 待定；文档记录 `deviceManaged` 缺失对应内核 0.4、0.5 的旧引擎，新内核总是给出 | 待定 | `docs/architecture/mesh-client.md`；各处注释 |
 | `apps/windows-native/src/AnixOps.Net.Presentation/CoreCompat.cs`；`apps/linux-native/src/core_compat.rs`；`apps/windows-native/tests/AnixOps.Net.Presentation.Tests/CoreCompatTests.cs`；`crates/client-cli/src/channel.rs`、`exit.rs`（旧核心不认识命令行角色） | 窗口和核心是分开的程序，可能版本不一致（旧安装的服务或守护进程在窗口更新后仍在运行）；版本不一致时明确提示，而不是让开关无效；命令行工具遇到旧核心时报协议错误 | 待定（这是长期的版本不一致保护，不是一次性迁移；若改为窗口与核心同时升级则可移除） | 长期，待定 | 各文件头注释 |
 | `.github/scripts/windres_compat.rs`、`.github/scripts/rc_compat.rs` 及 `ci.yml` 中的 windres 垫片步骤 | Windows GNU 目标构建需要的 `windres`、`rc` 垫片 | 待定 | 待定 | `ci.yml` 步骤名「windres compatibility shim」；`.github/scripts/classify-changes.test.sh`（列出 `rc_compat.rs`） |
+| `.github/scripts/build-ios-runtime-xcframework.sh`（组网连接决策静态库） | Apple 客户端先引入 `client-view` 的组网连接决策，通过单文件编译沿用现有内核运行时打包流程 | iOS、macOS 的所有打包路径改用共享客户端库提供的组网连接决策 C ABI | 过渡 | `docs/architecture.md`「共享层优先」 |
 
 ## 非代码的兼容约定（供移除时对照）
 

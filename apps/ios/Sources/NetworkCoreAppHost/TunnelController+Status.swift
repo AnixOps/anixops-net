@@ -343,9 +343,12 @@ extension TunnelController {
             hasConfiguration: manager?.protocolConfiguration != nil, isEnabled: manager?.isEnabled == true
         )
         let previous = connection
-        meshOnly = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration?[TunnelProfileKeys.meshOnly] as? Bool == true
+        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
+        meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true
         vpnConnection = manager?.connection.status ?? .invalid
+        if vpnRemovalToken != nil {
+            VPNConfigurationRemoval.observeConnection(in: configuration, status: vpnConnection)
+        }
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
         if isConnected, let notice, !notice.origin.applies(whileConnected: true) {
@@ -399,7 +402,6 @@ extension TunnelController {
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
             showLastDisconnectError(wasUp: previous == .connected || previous == .reasserting)
         }
-        let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         let previousNode = nodeName
         nodeName = configuration?[TunnelProfileKeys.nodeName] as? String
         runsDirectProfile = (configuration?[TunnelProfileKeys.runtimeConfig] as? Data)
@@ -440,7 +442,7 @@ extension TunnelController {
 
     /// The Home Screen widget and the Control Center switch read the VPN configuration themselves;
     /// this only tells them it changed.
-    private static func reloadWidgets() {
+    static func reloadWidgets() {
         #if os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
@@ -508,31 +510,6 @@ extension TunnelController {
             }
         }
     }
-
-    /// The home screen's sentence for a stop: the tunnel stopped, or it stopped reconnecting by itself.
-    private static func stopNoticeText(_ stopped: AutoReconnect.Outcome?) -> String {
-        switch stopped {
-        case .stopped(fatal: true):
-            return String(localized: "连接失败：重试无法解决，已停止自动重连。请查看下方原因或更换节点。")
-        case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。可以重试，或换一个节点。")
-        case .retry, nil:
-            return String(localized: "连接已断开：节点无响应、被干扰，或网络已切换。请重试或更换节点。")
-        }
-    }
-
-    #if os(macOS)
-    private static func stopNotificationBody(_ stopped: AutoReconnect.Outcome?) -> String {
-        switch stopped {
-        case .stopped(fatal: true):
-            return String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
-        case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
-        case .retry, nil:
-            return String(localized: "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。")
-        }
-    }
-    #endif
 
     /// Turns On Demand off after the extension stopped reconnecting, in case it could not do so itself (the macOS
     /// System Extension cannot): the system would otherwise keep starting a tunnel the extension refuses. The user's
@@ -603,60 +580,7 @@ extension TunnelController {
         return lines.joined(separator: "\n")
     }
 
-    /// The app cannot load the runtime itself: this build ships it inside the extension, which re-checks
-    /// the live handshake on every start.
-    static func platformStatus(saved: Bool) -> IosPlatformStatus {
-        IosPlatformFactsProbe.currentStatus(
-            vpnConfiguration: saved ? .savedAndAuthorized : .notSaved,
-            embeddedRuntime: .available
-        )
-    }
-
     static let profileID = NodeSecretStore.tunnelProfileAccount
-
-    static func tunnelBundleIdentifier() -> String? {
-        if let identifier = systemExtensionIdentifier() {
-            return identifier
-        }
-        guard let plugins = Bundle.main.builtInPlugInsURL,
-              let urls = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil)
-        else {
-            return nil
-        }
-        for url in urls where url.pathExtension == "appex" {
-            guard let bundle = Bundle(url: url),
-                  let info = bundle.object(forInfoDictionaryKey: "NSExtension") as? [String: Any],
-                  info["NSExtensionPointIdentifier"] as? String == "com.apple.networkextension.packet-tunnel"
-            else {
-                continue
-            }
-            return bundle.bundleIdentifier
-        }
-        return nil
-    }
-
-    /// The packet tunnel System Extension in `Contents/Library/SystemExtensions` of a Developer ID build, or nil.
-    static func systemExtensionIdentifier() -> String? {
-        #if os(macOS)
-        let folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions", isDirectory: true)
-        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
-            return nil
-        }
-        for url in urls where url.pathExtension == "systemextension" {
-            guard let bundle = Bundle(url: url),
-                  let info = bundle.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any],
-                  let providers = info["NEProviderClasses"] as? [String: Any],
-                  providers["com.apple.networkextension.packet-tunnel"] != nil
-            else {
-                continue
-            }
-            return bundle.bundleIdentifier
-        }
-        return nil
-        #else
-        return nil
-        #endif
-    }
 
     /// Shown when a change to the subscription groups waits for them to be read: the Keychain cannot be read before
     /// the device is first unlocked after a restart.

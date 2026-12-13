@@ -63,8 +63,14 @@ extension TunnelController {
                 // A single node runs on its own; the subscription groups stay for switching back.
                 groups.activeID = nil
             }
-            guard await save(imported.profile, routed: groups.activeLibrary()?.routesByRules == true) else {
-                return false
+            let singleNode = imported.report == nil
+            // A single node lives only in the profile, so an explicit re-import may save it before Connect.
+            if canSaveProfile(singleNode ? .singleNodeImport : .subscriptionImport) {
+                guard await save(
+                    imported.profile, routed: groups.activeLibrary()?.routesByRules == true, importingSingleNode: singleNode
+                ) else {
+                    return false
+                }
             }
             store(groups)
             // The extension reads the node and its library only at start: a running tunnel reconnects on what was
@@ -529,16 +535,17 @@ extension TunnelController {
     /// Makes a node of any group the tunnel's node; its group becomes active. A running tunnel restarts on it
     /// unless that group's rules pick the nodes. Another tap on the same node while its save waits or runs waits for
     /// that save instead of saving again (`SerialAsyncQueue.run(unlessRepeating:_:)`).
-    func selectNode(_ nodeID: String, inGroup groupID: String) async {
+    func selectNode(_ nodeID: String, inGroup groupID: String, automatic: Bool = false) async {
         await profileWrites.run(unlessRepeating: Self.latencyKey(group: groupID, node: nodeID)) {
-            await selectNodeNow(nodeID, inGroup: groupID)
+            await selectNodeNow(nodeID, inGroup: groupID, automatic: automatic)
         }
     }
 
     /// `selectNode` in `profileWrites`, on the configuration as saved when its turn comes.
-    private func selectNodeNow(_ nodeID: String, inGroup groupID: String) async {
+    private func selectNodeNow(_ nodeID: String, inGroup groupID: String, automatic: Bool) async {
         await reloadNow()
-        guard var group = subscriptions.group(id: groupID), group.library.node(id: nodeID) != nil else {
+        guard !automatic || mayRun(.autoNodeSelect),
+              var group = subscriptions.group(id: groupID), group.library.node(id: nodeID) != nil else {
             return
         }
         let sameGroup = subscriptions.activeID == groupID
@@ -873,6 +880,10 @@ extension TunnelController {
         guard let library = groups.activeLibrary(), let selected = library.selected else {
             message = String(localized: "没有可用的节点")
             return false
+        }
+        // Until Connect, changes to saved groups can be kept without installing a system configuration.
+        if !canSaveProfile(.subscriptionRefresh) {
+            return true
         }
         let profile: TunnelProfile
         do {

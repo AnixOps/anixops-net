@@ -154,7 +154,7 @@ final class TunnelController {
 
     /// The VPN configuration as last read from or saved to the system settings. Only `writeProfile` and the reloads
     /// replace it; nothing changes it in place.
-    @ObservationIgnored var manager: NETunnelProviderManager?
+    @ObservationIgnored private(set) var manager: NETunnelProviderManager?
     @ObservationIgnored private var statusObserver: NSObjectProtocol?
     /// `NEVPNConfigurationChange`, and on macOS the app becoming active: both read the configuration again.
     @ObservationIgnored private var reloadObservers: [NSObjectProtocol] = []
@@ -164,6 +164,11 @@ final class TunnelController {
     @ObservationIgnored var keyVersionsInFlight: Set<String> = []
     /// Set while a reload waits in `profileWrites`; the notifications that arrive meanwhile share it.
     @ObservationIgnored private var reloadQueued = false
+    /// Nil during removal. A new value after removal invalidates connection requests already in flight.
+    private(set) var vpnRemovalToken: UUID? = UUID()
+    var requiresExplicitVPNConnect: Bool {
+        vpnRemovalToken == nil || VPNConfigurationRemoval.requiresExplicitConnect()
+    }
     /// Set when `restart()` stopped the tunnel; the tunnel starts again once it is down.
     @ObservationIgnored var restartAfterStop = false
     /// Set while the start after such a stop waits in `profileWrites`, so it starts on the profile the writes before
@@ -418,14 +423,13 @@ final class TunnelController {
 
     /// One read-modify-write of the VPN configuration (`ConfigurationWrite`); runs in `profileWrites`. `change` sets
     /// the fields its write owns on a copy read right before, and returns false when the copy has them already.
-    /// `creating` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
+    /// `create` adds a configuration when there is none, which only an import or a connect does. `manager` becomes
     /// the configuration as saved afterwards, or as saved now when the write failed.
     @discardableResult
     func writeProfile(
-        creating: Bool = false,
+        create: (() -> NETunnelProviderManager)? = nil,
         _ change: (NETunnelProviderManager) throws -> Bool
     ) async throws -> ConfigurationWrite.Outcome<NETunnelProviderManager> {
-        let create: (() -> NETunnelProviderManager)? = creating ? { NETunnelProviderManager() } : nil
         do {
             let outcome = try await ConfigurationWrite.run(
                 load: { try await NETunnelProviderManager.loadAllFromPreferences().first },
@@ -474,7 +478,7 @@ final class TunnelController {
         }
         if runsDirectProfile {
             _ = await saveDirectProfile()
-        } else if subscriptions.activeID != nil, let groups = Self.withSelectedNode(subscriptions),
+        } else if subscriptions.activeID != nil, let groups = subscriptions.withSelectedNode(),
                   await saveActiveProfile(groups) {
             store(groups)
         }
@@ -572,7 +576,7 @@ final class TunnelController {
                     return
                 }
                 saved = await saveDirectProfile()
-            } else if runsDirectProfile, let groups = Self.withSelectedNode(subscriptions) {
+            } else if runsDirectProfile, let groups = subscriptions.withSelectedNode() {
                 saved = await saveActiveProfile(groups)
                 if saved {
                     store(groups)
@@ -626,6 +630,58 @@ final class TunnelController {
 
     func clearMessage() {
         message = nil
+    }
+
+    /// Stops the whole VPN, including any mesh-only tunnel, and verifies removal in system preferences.
+    func removeVPNConfiguration() async -> Bool {
+        #if DEBUG
+        if Self.isDemo {
+            profileState = .missing
+            connection = .invalid
+            vpnConnection = .invalid
+            meshOnly = false
+            connectedSince = nil
+            runtimeStatus = nil
+            nodeName = nil
+            return true
+        }
+        #endif
+        guard vpnRemovalToken != nil else { return false }
+        vpnRemovalToken = nil
+        defer { vpnRemovalToken = UUID() }
+        return await profileWrites.run {
+            var prepared = false
+            do {
+                manager = try await Self.removeSavedVPNConfigurations(report: logRemovalFailure) { hasConfigurations in
+                    prepared = true
+                    restartAfterStop = false
+                    restartStartQueued = false
+                    resumeCapture = false
+                    #if os(macOS)
+                    afterSystemExtensionApproval = nil
+                    #endif
+                    UserDefaults.standard.removeObject(forKey: SubscriptionRefresh.pendingReconnectKey)
+                    if hasConfigurations { await copyLiveCaptureBeforeStop() }
+                }.first
+                if manager == nil {
+                    runtimeStatus = nil
+                    diagnostics = nil
+                    lastDisconnectError = nil
+                    if notice?.origin == .tunnelStopped { notice = nil }
+                }
+                followSavedMode()
+                refresh()
+                Self.reloadWidgets()
+                guard manager == nil else { return false }
+                MeshNetworkLibrary.clearJoinedNetworks()
+                removeCredentialsAfterRemoval()
+                VPNConfigurationRemoval.publishPendingSystemConnect()
+                return true
+            } catch {
+                if prepared { await reloadNow() }
+                return false
+            }
+        }
     }
 
     /// Set once this run of the app has activated the tunnel System Extension.
