@@ -6,6 +6,7 @@
 
 pub mod agent;
 pub mod cli;
+mod mesh_host;
 
 use std::collections::HashMap;
 use std::fs;
@@ -37,7 +38,6 @@ use crate::backend::mesh;
 use crate::backend::mesh_dns;
 #[cfg(windows)]
 use crate::backend::mesh_firewall;
-use crate::backend::mesh_only;
 use crate::backend::session::{LocalSession, UserSession};
 use crate::backend::state::{RoutingMode, Store};
 use crate::backend::system_proxy::Desktop;
@@ -830,92 +830,11 @@ impl Client {
         Err("this platform has no system VPN".to_string())
     }
 
-    /// Reconcile the mesh-only engine with the saved join state after a change.
-    fn mesh_changed(&self, answer: Value) -> Value {
-        match self.platform.mesh_only_host() {
-            MeshOnlyHost::None => answer,
-            MeshOnlyHost::SystemVpn => self.mesh_changed_in_vpn(answer),
-            // The page reports start failures while the adapter retries.
-            MeshOnlyHost::OwnAdapter => {
-                self.settle_mesh(true);
-                answer
-            }
-        }
-    }
-
-    /// Open or close the system VPN with the mesh engine, reporting a failed start.
-    fn mesh_changed_in_vpn(&self, answer: Value) -> Value {
-        let (wants, running) = {
-            let backend = self.backend();
-            (backend.wants_mesh_only(), backend.mesh_only_running())
-        };
-        match mesh_only::step(wants, running) {
-            mesh_only::Step::Idle => answer,
-            mesh_only::Step::Stop => {
-                self.close_tunnel();
-                answer
-            }
-            mesh_only::Step::Start => match self.open_mesh_only() {
-                Ok(()) => answer,
-                Err(error) => {
-                    self.release_system_tunnel();
-                    serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
-                }
-            },
-        }
-    }
-
-    /// Reconcile desktop mesh after a network or proxy change. Force bypasses the retry delay.
-    /// A pending connection takes the adapter and settles it on failure. Shutdown never restarts it.
-    #[cfg(any(target_os = "linux", windows))]
-    fn settle_mesh(&self, force: bool) {
-        if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter
-            || self.mesh_ending.load(Ordering::Acquire)
-            || self.mesh_connecting.load(Ordering::Acquire) > 0
-        {
-            return;
-        }
-        // A start is coming: the rules a crash left go first, with the backend let go (a PowerShell).
-        #[cfg(windows)]
-        {
-            if mesh_dns::leftovers_pending() && self.backend().wants_mesh_only() {
-                self.clear_mesh_leftovers();
-            }
-        }
-        self.backend().settle_mesh_only(force);
-    }
-
-    /// Removes the name resolution rules and the connection suffix a crash left (once; again after a failed removal)
-    /// while no engine runs on the mesh adapter, with the backend let go: a PowerShell is bounded but slow, and what
-    /// waits for the backend meanwhile is every window. Called before any engine on the adapter starts, the proxy's
-    /// in TUN mode included, since the connection suffix kept for the adapter's GUID would pass to its adapter.
-    #[cfg(windows)]
-    fn clear_mesh_leftovers(&self) {
-        if !mesh_dns::leftovers_pending() {
-            return;
-        }
-        let path = {
-            let backend = self.backend();
-            if backend.mesh_adapter_up() {
-                // The engine that runs removes its own rules when it stops.
-                return;
-            }
-            backend.log_path()
-        };
-        mesh_dns::clear_leftovers(&|message| {
-            let _ = app_log::append(
-                &path,
-                app_log::Level::Warn,
-                &format!("mesh only: {message}"),
-            );
-        });
-    }
-
-    #[cfg(not(any(target_os = "linux", windows)))]
-    fn settle_mesh(&self, _force: bool) {}
-
-    /// Every [`MESH_ROUTES_POLL`], reconcile the Windows mesh engine, adapter routes, DNS
-    /// and inbound firewall rules for joined networks on the desktop adapter.
+    /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`]. It settles
+    /// the engine for the mesh alone (start at boot and after a failed one, stop when it was left), puts the engine's
+    /// mesh routes and the name resolution rules for the internal domain names on its adapter, and keeps the
+    /// inbound firewall rules of the joined networks in line with the engines that run them ([`mesh_firewall`]). It
+    /// does nothing where the core does not make its own adapter.
     #[cfg(windows)]
     fn start_mesh_host(self: &Arc<Self>) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
@@ -2530,14 +2449,17 @@ fn handler(name: &str) -> Option<Handler> {
             let DataSourceName { name } = parse(args)?;
             json(client.backend().remove_data_source(&name)?)
         },
+        // 组网 networks (`backend::mesh`): the saved ones without secrets, saving one with its secret, joining,
+        // leaving and removing. They change a running engine at once and the saved profile for the next start.
         "mesh_network_form" => |client, args| {
             let MeshNetworkName { network } = parse(args)?;
             client.backend().mesh_network_form(&network)
         },
         "edit_mesh_network" => |client, args| {
             let answer = client.backend().edit_mesh_network(parse(args)?)?;
+            // 与保存、加入、退出同一步：Android 的系统 VPN 等宿主也要在改动后对齐。
             if answer["ok"] == true && answer["unchanged"] != true {
-                client.settle_mesh(true);
+                return Ok(client.mesh_changed(answer));
             }
             Ok(answer)
         },

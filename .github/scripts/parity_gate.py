@@ -50,7 +50,7 @@ EXCEPTIONS_DOC = "docs/platform-parity.md"
 KINDS = {"button", "switch", "field", "choice", "list", "text", "link", "shortcut", "protocol", "view"}
 STATUSES = {"pass", "fail", "unverified"}
 VERIFY = {"runtime", "static"}
-PAGES = {"overview", "proxies", "rules", "extensions", "activity", "requests", "settings", "first-run", "system"}
+PAGES = {"overview", "proxies", "rules", "extensions", "activity", "requests", "settings", "first-run", "system", "mesh"}
 # Where the placeholder wording may live in source; the catalogue is embedded in every build.
 SOURCE_DIRS = ("apps/windows-native/src", "apps/linux-native/src")
 SOURCE_FILES = ("crates/client-strings/catalogue.json",)
@@ -281,12 +281,40 @@ def source_sites(manifest: dict, root: str) -> set[tuple[str, str]]:
     return found
 
 
+def check_mac_custom_path_sorts(source: str) -> list[str]:
+    """Cell identifiers survive a change to a non-sortable column, so also check the native sort declarations."""
+    table = re.search(
+        r"^(?P<indent>[ \t]*)(?:private[ \t]+)?struct\s+MacMeshCustomPaths\s*:\s*View\s*\{(?P<body>.*?)^(?P=indent)\}",
+        source, re.MULTILINE | re.DOTALL,
+    )
+    if table is None:
+        return ["M1/macos: missing custom path table"]
+    source = table["body"]
+    errors = []
+    binds_order = re.search(r"\bsortOrder\s*:\s*\$sortOrder\b", source)
+    applies_order = re.search(r"\.sorted\(\s*using\s*:\s*sortOrder\s*\)", source)
+    if not binds_order or not applies_order:
+        errors.append("M1/macos: custom path table does not bind and apply its sort order")
+    keys = re.findall(r"\bTableColumn\s*\([^)]*?\bvalue\s*:\s*\\MacMeshPathLine\.(\w+)\s*\)", source)
+    for key in ("target", "route", "status"):
+        if key not in keys:
+            errors.append(f"M1/macos: custom path column {key!r} is not sortable")
+    return errors
+
+
 def check_static(manifest: dict, base: dict | None, catalogue: dict | None, root: str) -> list[str]:
     errors = validate(manifest)
     if errors:
         return errors
     if base is not None:
         errors += guard(manifest, base)
+    if any(feature["id"] == "M1" for feature in manifest["features"]):
+        path = os.path.join(root, "apps/ios/Sources/NetworkCoreMac/MacMeshTables.swift")
+        if not os.path.isfile(path):
+            errors.append("M1/macos: missing custom path table source")
+        else:
+            with open(path, encoding="utf-8") as file:
+                errors += check_mac_custom_path_sorts(file.read())
     known = {(s["file"], s["id"]) for s in manifest.get("known_placeholder_sites", [])}
     for site in sorted(source_sites(manifest, root) - known):
         errors.append(f"new placeholder use {site[1]!r} in {site[0]} (a placeholder page never reaches a release)")
@@ -631,6 +659,26 @@ def self_test() -> None:
     searched["features"][0]["ios"]["entries"][0]["search"] = "system"
     searched["features"][0]["android"]["entries"][0]["search"] = "system"
     assert validate(searched)
+
+    mac_table = r"""
+private struct MacMeshCustomPaths : View
+{
+    let shown = all.sorted(using: sortOrder)
+    Table(of: MacMeshPathLine.self, sortOrder: $sortOrder) {
+        TableColumn("Target", value: \MacMeshPathLine.target)
+        TableColumn("Path",
+                    value: \MacMeshPathLine.route)
+        TableColumn("Status", value: \MacMeshPathLine.status)
+    }
+}
+"""
+    assert not check_mac_custom_path_sorts(mac_table), check_mac_custom_path_sorts(mac_table)
+    assert check_mac_custom_path_sorts(mac_table.replace(r", value: \MacMeshPathLine.status", "")) == [
+        "M1/macos: custom path column 'status' is not sortable"
+    ]
+    assert check_mac_custom_path_sorts(mac_table.replace(", sortOrder: $sortOrder", "")) == [
+        "M1/macos: custom path table does not bind and apply its sort order"
+    ]
 
     ok = {"results": [{"feature": "A", "locator": "A.One", "result": "pass"}]}
     passed, _ = evaluate(manifest, "windows", "pr", ok, None, manifest, None)

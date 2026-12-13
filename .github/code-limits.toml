@@ -114,7 +114,7 @@ dirs = ["apps/windows-native", "apps/windows-service"]
 
 [[oversize]]
 path = "crates/client-core/src/client.rs"
-baseline = 5142
+baseline = 5064
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -126,19 +126,19 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/mesh_page.rs"
-baseline = 3677
+baseline = 3672
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/mesh.rs"
-baseline = 3203
+baseline = 3212
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
 path = ".github/scripts/linux-native-a11y.py"
-baseline = 2773
+baseline = 2769
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -150,13 +150,13 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/linux-native/src/mesh_own.rs"
-baseline = 2271
+baseline = 2276
 owner = "kalijerry"
 deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
+baseline = 2257
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -198,7 +198,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
+baseline = 1956
 owner = "kalijerry"
 deadline = "1.4.0"
 

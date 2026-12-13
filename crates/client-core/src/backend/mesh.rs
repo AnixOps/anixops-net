@@ -279,7 +279,8 @@ pub fn save_network(
     save_network_gated(dir, config, ENABLED, request)
 }
 
-/// Check the release gate before touching the file or engine.
+/// [`save_network`] with the release gate as a value, so that a test sees what a closed gate does: it refuses
+/// before it saves anything or asks the engine.
 fn save_network_gated(
     dir: &Path,
     config: Value,
@@ -1307,7 +1308,11 @@ pub fn strip_v04(status: &mut Value) {
     }
 }
 
-/// Marks local ownership and editability only after a successful read.
+/// Adds `network.savedHere` to a `mesh_status` answer: whether the network the snapshot names is one of the saved
+/// networks under `dir`. A network that runs but is not saved here came from the user's own profile (a
+/// `{"type":"mesh"}` outbound); its configuration is the profile's, so a window shows its path settings read-only
+/// (`view.mesh_paths`, `notSaved`). The saved file is left unmarked when it cannot be read: a window then offers the
+/// edit and the write reports why it failed. The network's `canEdit` and `deviceManaged` are set with it ([`edit::mark`]).
 pub fn mark_saved(dir: &Path, status: &mut Value) {
     let Some(id) = status["network"]["id"].as_str() else {
         return;
@@ -1444,9 +1449,13 @@ pub fn refusal_code(answer: &Value) -> Option<String> {
     }
 }
 
-/// Merge the current network's refusal, or show the first refused saved network if absent.
-/// A running network clears a stale refusal. Ownership conflicts take precedence over missing
-/// addresses and prohibit edits even when the engine reports another failure.
+/// Puts the refusals in `refused` into a live `mesh_status` answer, so a network the engine refused stays `failed`
+/// with its reason: the engine reports it as absent, `not_joined` or `joining`. A saved network without an address
+/// says `address_missing`. The engine's own failure, and a network it runs (`joined`, `partial`), are kept; the
+/// latter also ends the refusal. A status without a network shows the first failing saved one. As the Apple
+/// clients' `TunnelMeshOutcome.merged`.
+/// A refusal for an ownership conflict ([`edit::OWNER_CONFLICT`]) outranks a missing address, keeps the network
+/// shown as device-managed and is not cleared by a same-name instance that runs.
 pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mut Refused) {
     if refused.is_empty() || !status.is_object() || status.get("ok") == Some(&Value::Bool(false)) {
         return;

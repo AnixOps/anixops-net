@@ -23,9 +23,8 @@ removes one that a server of this script's own hands out, notices when the daemo
 With a directory given too, the connected window, the proxies page and the list of subscriptions are drawn
 into it.
 
-The mesh page is then checked in demo mode against a daemon of its own: its segments of the subnets and the
-paths, the names of the columns that sort, the details of a member, opened and closed, the segment of this
-device with its two switches, and the forms the page opens (network settings, 添加网络, 移除网络).
+The mesh demo checks the subnets and paths, custom path sort order, member details, this device's
+two switches and the forms the page opens (network settings, 添加网络, 移除网络).
 
 Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi.
 """
@@ -48,7 +47,7 @@ import gi
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
-from linux_native_mesh_dialogs import check_edit_network  # noqa: E402
+from linux_native_mesh_dialogs import check_edit_networks, check_remove_question  # noqa: E402
 
 LANGUAGES = ("zh", "zh-Hant", "en")
 # (id, title wording id, the wording id of a sentence only that page shows), in sidebar order. Settings is not a
@@ -2262,7 +2261,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
 
 
 def check_mesh(binary: str, daemon: str, wording: dict) -> None:
-    """Exercise the demo mesh page against a real daemon, including the editor in each language."""
+    """Check the mesh demo against the daemon's shared `view.mesh_*` commands, including the editor in each language."""
     language = "zh"
     text = lambda key: wording[key][language]  # noqa: E731
 
@@ -2278,7 +2277,7 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             else:
                 fail("the daemon did not come up for the mesh page")
 
-            def start(*extra: str):
+            def start(*extra: str, language: str = language):
                 window = subprocess.Popen(
                     [binary, "--language", language, "--theme", "light", "--page", "mesh", "--demo-mesh",
                      "--socket", endpoint, *extra]
@@ -2310,7 +2309,6 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the name of the column {text(column)!r}", lambda: showing(app, text(column), buttons))
             press(app, text("mesh.column.advertiser"), buttons)
             until("the subnets after they were sorted", lambda: showing(app, "192.168.20.0/24"))
-            # The paths: the three sections, each under its heading.
             press(app, text("mesh.view.paths"), buttons)
             for heading in ("mesh.paths.default", "mesh.paths.links", "mesh.paths.custom"):
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
@@ -2322,22 +2320,33 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             until("the links after they were sorted", lambda: showing(app, text("mesh.column.latency"), buttons))
             stop(windows.pop())
 
-            # A present but empty list must allow the first path, not just editing existing rows.
-            app = start("--mesh-view", "paths", "--mesh-variant", "paths-empty")
-            add_path = until("the supported Add Path button", lambda: next(
-                (node for node, _ in walk(app) if role(node) in buttons and node.get_name() == text("mesh.path.add")),
-                None,
-            ))
-            action = add_path.get_action_iface()
-            if action is None or not action.do_action(0):
-                fail("the supported path editor could not be opened")
+            # First change the order by target, since the demo arrives in ascending via order.
+            app = start("--mesh-view", "paths", "--mesh-variant", "paths", "--size", "1080x1400")
+
+            def path_order() -> list[str]:
+                card = showing(app, text("mesh.paths.custom"), ("list",))
+                rows = children(card) if card is not None else []
+                return [row.get_name() for row in rows if role(row) == "list item"]
+
+            targets = ["192.0.2.0/24", "lon-host", "198.51.100.0/24", "203.0.113.0/24"]
+            for key, indices in (
+                ("mesh.column.target", (0, 2, 3, 1)),
+                ("column.path", (0, 1, 2, 3)),
+                ("column.path", (3, 2, 1, 0)),
+            ):
+                expected = [targets[index] for index in indices]
+                press(app, text(key), ("push button", "button"))  # Excludes the Paths segment toggle.
+                until(f"custom paths sorted by {text(key)!r} as {expected}", lambda: path_order() == expected)
+            stop(windows.pop())
+
+            # A supported empty list still allows adding the first path.
+            app = start("--mesh-view", "paths", "--mesh-variant", "paths-empty", "--size", "1080x1400")
+            press(app, text("mesh.path.add"), buttons)
             until("the path editor", lambda: showing(app, text("mesh.path.waypoint_add"), buttons))
             stop(windows.pop())
 
-            # The details of a member at the side, closed with their button.
             app = start("--mesh-select", "ams-gw")
             until("the details of the member", lambda: showing(app, text("mesh.detail.member")))
-            until("the button that closes them", lambda: showing(app, text("mesh.detail.close"), buttons))
             press(app, text("mesh.detail.close"), buttons)
             until("the details to be closed", lambda: showing(app, text("mesh.detail.member")) is None)
             stop(windows.pop())
@@ -2350,12 +2359,12 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
             stop(windows.pop())
 
+            # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络
+            # (its button stays off until the name is typed); 编辑网络 is checked above, in each language.
             app = start("--mesh-dialog", "settings")
             until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
             until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
-            # The dialog has no button of its own at the foot: it is closed by the close button of its title bar,
-            # named by the library in the system's language ("Close" here). Find it from the dialog's title up,
-            # so that the close button of the window itself is not taken for it.
+            # Find the dialog's title-bar Close button from its title, accepting the system's or app's language.
             close_names = {text("action.close"), "Close"}
 
             def settings_close():
@@ -2370,8 +2379,6 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 return None
 
             close = until("the button that closes the settings", settings_close)
-            if not close.get_name():
-                fail("the button that closes the settings has no accessible name")
             action = close.get_action_iface()
             if action is None or not action.do_action(0):
                 fail("the button that closes the settings could not be pressed through the accessibility interface")
@@ -2380,25 +2387,14 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
 
             app = start("--mesh-dialog", "add")
             until("the form that adds a network", lambda: showing(app, text("mesh.add.peers")))
-            until("its cancel button", lambda: showing(app, text("action.cancel"), buttons))
             until("its button that joins", lambda: showing(app, text("mesh.join"), buttons))
             # Nothing was typed: cancelling closes it at once, without the question about discarding.
             press(app, text("action.cancel"), buttons)
             until("the form to be closed", lambda: showing(app, text("mesh.add.peers")) is None)
             stop(windows.pop())
 
-            app = start("--mesh-dialog", "remove")
-            removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
-            # The question names the network; nothing has to be typed before the answer is available.
-            if not removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                fail("the button that removes the network is off; the question asks for nothing to be typed")
-            until("the cancel button", lambda: showing(app, text("action.cancel"), buttons))
-            press(app, text("action.cancel"), buttons)
-            until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
-            stop(windows.pop())
-            for language in LANGUAGES:
-                check_edit_network(start, showing, press, walk, until, text, buttons)
-                stop(windows.pop())
+            check_remove_question(start, showing, press, until, text, buttons, fail)
+            check_edit_networks(LANGUAGES, wording, start, showing, press, walk, until, buttons, lambda: stop(windows.pop()))
             print("[mesh] subnets, paths, details, this device and its forms")
         finally:
             for window in windows:

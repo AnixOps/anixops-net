@@ -1291,6 +1291,8 @@ pub(crate) fn list(value: &Value, name: &str) -> Vec<Value> {
 }
 
 #[cfg(test)]
+mod path_state_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

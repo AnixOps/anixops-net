@@ -23,6 +23,7 @@ pub mod decrypt;
 pub mod groups;
 pub mod logs;
 pub mod mesh;
+pub mod mesh_connection;
 pub mod mesh_form;
 pub mod nodes;
 pub mod overview;

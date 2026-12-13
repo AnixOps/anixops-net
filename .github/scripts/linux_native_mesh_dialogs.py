@@ -3,8 +3,9 @@
 from gi.repository import Atspi, GLib
 
 
-def check_edit_network(start, showing, press, walk, until, text, buttons):
-    app = start("--mesh-variant", "edit", "--size", "1080x800")
+def check_edit_network(start, showing, press, walk, until, text, buttons, language):
+    # The window must run in the language whose wording is expected, not the one the mesh checks started with.
+    app = start("--mesh-variant", "edit", "--size", "1080x800", language=language)
     until("the editable demo network", lambda: showing(app, "ams-gw"))
     menu_label = text("mesh.menu")
 
@@ -77,3 +78,22 @@ def check_edit_network(start, showing, press, walk, until, text, buttons):
     until("the demo refusal to stay in the edit form", lambda: showing(app, text("mesh.failure.demo_change")))
     until("the refused edit to keep the new port", lambda: port(node) == "11011")
     until("Save to become available after the refusal", save_ready)
+
+
+def check_edit_networks(languages, wording, start, showing, press, walk, until, buttons, stop_last):
+    """Close the dialog opened before, then check the editor once in each language."""
+    stop_last()
+    for language in languages:
+        check_edit_network(start, showing, press, walk, until, lambda key: wording[key][language], buttons, language)
+        stop_last()
+
+
+def check_remove_question(start, showing, press, until, text, buttons, fail):
+    """The question that removes a network: its button is on from the start, and cancelling closes it."""
+    app = start("--mesh-dialog", "remove")
+    removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
+    # The question names the network; nothing has to be typed before the answer is available.
+    if not removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
+        fail("the button that removes the network is off; the question asks for nothing to be typed")
+    press(app, text("action.cancel"), buttons)
+    until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)

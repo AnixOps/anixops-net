@@ -175,6 +175,7 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 | `X-ios-root-profile` | platform-limit | iOS 只信任用户通过描述文件安装并在证书信任设置里打开的根证书，导入自有根证书的流程与现有描述文件流程相同，不单独提供。 |
 | `X-ios-root-remove` | platform-limit | iOS 移除信任只能在系统设置里删除描述文件，应用内没有入口。 |
 | `X-ios-store-update` | not-applicable | iOS 只能经 App Store 或 TestFlight 更新，应用内没有安装更新的入口。 |
+| `X-mesh-custom-path-sort-mobile` | not-applicable | iOS 和 Android 在 1.3.1 的自定义路径列表均未提供排序。M1 仅登记在该版本提供目标、路径和状态排序的 Linux 与 macOS。 |
 | `X-no-hotkey-touch` | not-applicable | 触屏平台没有全局快捷键和键盘导航。 |
 | `X-no-cli-mobile` | not-applicable | 手机没有终端，不提供命令行工具 anixops（D1）。 |
 | `X-no-login-item` | not-applicable | 没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。 |
@@ -198,6 +199,7 @@ Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1–D3 
 | `P-ios-system-entries` | ios | iOS 小组件、控制中心开关、实时活动、快捷指令、后台刷新 | product-decision | 这些是系统入口，各平台各用自己的；Windows 和 Linux 对应的入口是托盘。 |
 | `P-android-system-entries` | android | Android 快捷设置磁贴、始终开启的 VPN | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
 | `P-macos-menu-bar` | macos | macOS 菜单栏图标 | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
+| `P-apple-vpn-profile-removal` | ios、macos | 移除 VPN 配置（`settings.remove_vpn_configuration`） | platform-limit | 从设置中确认移除本应用保存的系统 VPN 配置。Windows、Linux、Android 不使用这种系统配置，均为 N/A（不适用）。 |
 | `P-qr-scan-phones` | ios、android | 扫码导入订阅和节点 | platform-limit | 只在有相机的手机上提供，桌面不需要。 |
 | `P-cellular-radio` | ios | CELLULAR-RADIO 规则 | platform-limit | 只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。 |
 

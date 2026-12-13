@@ -601,7 +601,10 @@ pub enum FormProblem {
     Port,
 }
 
-/// 添加与编辑共用的表单。编辑时密钥始终从空值开始。
+/// What the form of 添加网络 and of 编辑网络 holds: name, secret, peers, virtual address, listening port and
+/// encryption. The region is assigned by the network. The configuration it makes is the core's `config_version: 1`
+/// structure, with the secret, which is what `save_mesh_network` takes. The secret of an edit starts empty: an empty
+/// secret keeps the saved one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetworkForm {
     pub name: String,
@@ -618,7 +621,7 @@ pub struct NetworkForm {
 }
 
 impl NetworkForm {
-    /// 组网对端的默认端口。
+    /// The default listening port of mesh members.
     pub const DEFAULT_PORT: u16 = client_view::mesh_form::DEFAULT_PORT;
     /// The most characters a name has.
     pub const MAX_NAME: usize = 64;
@@ -689,7 +692,10 @@ impl NetworkForm {
         }
     }
 
-    /// 新建时由内核补全本机角色和默认端口，虚拟地址由用户指定。
+    /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
+    /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies
+    /// (a full node; an access node is refused a listening port), and the core adds the default listening port when
+    /// the network is saved. The address is always written, as the kernel assigns none to a network of one's own.
     pub fn config(&self) -> Option<Value> {
         let review = self.review(None);
         if self.problem_with_review(false, &review).is_some() {
@@ -1089,7 +1095,8 @@ pub enum Change {
 }
 
 impl Change {
-    /// 构造请求，不能提交时返回拒绝码。
+    /// The command that makes the change, or the code of why it cannot be made (`path_address`: a member of a
+    /// path has no virtual address).
     pub fn request(&self, forms: &Forms) -> Result<Request, &'static str> {
         let network = || json!(forms.network_id);
         Ok(match self {
@@ -1974,13 +1981,13 @@ mod tests {
     fn the_paths_of_the_snapshot_are_drafts_by_member_id() {
         let status = demo(Some("paths"));
         let slots = current_paths(&status);
-        assert_eq!(slots.len(), 2);
+        assert_eq!(slots.len(), 4);
         assert_eq!(slots[0].id, "p-1");
         assert_eq!(
             slots[0].draft,
             PathDraft {
                 is_member: false,
-                target: "192.168.20.0/24".into(),
+                target: "192.0.2.0/24".into(),
                 via: vec!["m-1".into()]
             }
         );
@@ -2094,36 +2101,34 @@ mod tests {
 
     #[test]
     fn the_whole_list_of_paths_goes_by_virtual_address() {
-        let status = demo(Some("paths"));
+        let mut status = demo(Some("paths"));
+        let [a, b, c] = ["192.0.2.1", "192.0.2.2", "192.0.2.3"];
+        for (index, ip) in [a, b, c].iter().enumerate() {
+            status["members"][index]["address"] = json!(format!("{ip}/24"));
+        }
         let kept = routing(&status, None, None).unwrap();
+        assert_eq!(kept.len(), 4);
+        assert_eq!(kept[0], json!({"to_subnet": "192.0.2.0/24", "via": [a]}));
+        assert_eq!(kept[1], json!({"to_peer": c, "via": [a]}));
         assert_eq!(
-            kept,
-            vec![
-                json!({"to_subnet": "192.168.20.0/24", "via": ["10.144.144.1"]}),
-                json!({"to_peer": "10.144.144.3", "via": ["10.144.144.1"]}),
-            ]
+            kept[2],
+            json!({"to_subnet": "198.51.100.0/24", "via": [a, c]})
         );
-        // Removing one leaves the other.
+        assert_eq!(kept[3], json!({"to_subnet": "203.0.113.0/24", "via": [c]}));
         let rest = routing(&status, Some("p-1"), None).unwrap();
-        assert_eq!(rest.len(), 1);
-        assert_eq!(rest[0]["to_peer"], "10.144.144.3");
+        assert_eq!(rest, kept[1..]);
         // A path to the same target is replaced, not repeated.
-        let replaced = routing(
-            &status,
-            None,
-            Some(&PathDraft {
-                is_member: true,
-                target: "m-3".into(),
-                via: vec!["m-2".into()],
-            }),
-        )
-        .unwrap();
-        assert_eq!(replaced.len(), 2);
-        assert_eq!(replaced[1]["via"], json!(["10.144.144.2"]));
+        let draft = PathDraft {
+            is_member: true,
+            target: "m-3".into(),
+            via: vec!["m-2".into()],
+        };
+        let replaced = routing(&status, None, Some(&draft)).unwrap();
+        assert_eq!(replaced.len(), 4);
+        assert_eq!(replaced[3], json!({"to_peer": c, "via": [b]}));
         // The last one removed leaves an empty list, which the core takes.
-        let mut only = status.clone();
-        only["paths"].as_array_mut().unwrap().truncate(1);
-        assert_eq!(routing(&only, Some("p-1"), None), Some(Vec::new()));
+        status["paths"].as_array_mut().unwrap().truncate(1);
+        assert_eq!(routing(&status, Some("p-1"), None), Some(Vec::new()));
     }
 
     #[test]
@@ -2249,7 +2254,7 @@ mod tests {
         assert_eq!(forms.targets.len(), 2);
         assert_eq!(forms.path_subnets.len(), 1);
         assert_eq!(forms.path_subnets[0].advertiser.as_deref(), Some("ams-gw"));
-        assert_eq!(forms.paths.len(), 2);
+        assert_eq!(forms.paths.len(), 4);
         assert_eq!(
             forms.settings.as_ref().unwrap().policy.as_deref(),
             Some("latency")
