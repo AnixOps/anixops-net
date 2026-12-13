@@ -9,10 +9,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -498,6 +502,8 @@ class ParityGateTest {
     private fun openNodeDialog() {
         val more = hasContentDescription(target.getString(R.string.proxies_more, FIRST_NAME))
         val edit = text(R.string.proxies_edit)
+        val editMenuItem = hasText(edit) and hasClickAction() and hasAnyAncestor(isPopup())
+        val editItem = compose.onNode(editMenuItem)
         val field = text(R.string.node_name)
         fun step(name: String, facts: () -> String = { "" }, wanted: () -> Boolean) {
             try {
@@ -511,12 +517,14 @@ class ParityGateTest {
         }
         step("the more button of '$FIRST_NAME'") { present(more) }
         press(more)
-        step("the menu item '$edit'") { compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty() }
-        // Facts to tell a lost touch (the menu item is still there, or the menu closed with nothing after it) from a
-        // refused or hung form load (a snackbar text appears, or the core's answer to the form read says so).
+        step("the menu item '$edit'") { editItem.isDisplayed() }
         val before = visibleTextList().toSet()
-        press(hasText(edit))
-        val menuStillShown = compose.onAllNodes(hasText(edit)).fetchSemanticsNodes().isNotEmpty()
+        // A touch can dismiss the popup if its window moves between locating the item and injecting the touch.
+        editItem.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick) { activate ->
+            check(activate()) { "the menu item '$edit' did not handle activation" }
+        }
+        compose.waitForIdle()
+        val menuStillShown = editItem.isDisplayed()
         val appeared = LinkedHashSet<String>()
         step(
             "the field '$field'",

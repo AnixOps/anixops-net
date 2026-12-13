@@ -15,6 +15,10 @@ jobs_json() { # <conclusion of the iOS UI tests job> [omit the macOS screenshots
             {name: "macOS UI tests and accessibility audit (shard 1)", conclusion: "success"},
             {name: "macOS UI tests and accessibility audit (shard 2)", conclusion: "success"},
             {name: "macOS UI tests and accessibility audit (shard 3)", conclusion: "success"},
+            {name: "macOS sidebar geometry (en, light)", conclusion: "success"},
+            {name: "macOS sidebar geometry (en, dark)", conclusion: "success"},
+            {name: "macOS sidebar geometry (zh-Hans, light)", conclusion: "success"},
+            {name: "macOS sidebar geometry (zh-Hans, dark)", conclusion: "success"},
             {name: "macOS screenshots and comparison with main", conclusion: "success"},
             {name: "iOS screenshots (part 1)", conclusion: "success"},
             {name: "iOS screenshots (part 2)", conclusion: "success"},
@@ -38,6 +42,11 @@ if bash "${here}/require-post-merge.sh" check-jobs "${tmp}/skipped.json" > /dev/
 jobs_json success omit > "${tmp}/missing.json"
 if out="$(bash "${here}/require-post-merge.sh" check-jobs "${tmp}/missing.json")"; then fail "a missing job was accepted"; fi
 grep -q 'no job matching' <<< "${out}" || fail "the missing job is not reported: ${out}"
+
+jq 'del(.jobs[] | select(.name == "macOS sidebar geometry (en, dark)"))' "${tmp}/ok.json" > "${tmp}/partial.json"
+if bash "${here}/require-post-merge.sh" check-jobs "${tmp}/partial.json" > /dev/null; then
+    fail "an incomplete sidebar matrix was accepted"
+fi
 
 echo '{"jobs": []}' > "${tmp}/empty.json"
 if bash "${here}/require-post-merge.sh" check-jobs "${tmp}/empty.json" > /dev/null; then fail "a run without jobs was accepted"; fi
