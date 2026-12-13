@@ -2277,7 +2277,7 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             else:
                 fail("the daemon did not come up for the mesh page")
 
-            def start(*extra: str):
+            def start(*extra: str, language: str = language):
                 window = subprocess.Popen(
                     [binary, "--language", language, "--theme", "light", "--page", "mesh", "--demo-mesh",
                      "--socket", endpoint, *extra]

@@ -3,8 +3,9 @@
 from gi.repository import Atspi, GLib
 
 
-def check_edit_network(start, showing, press, walk, until, text, buttons):
-    app = start("--mesh-variant", "edit", "--size", "1080x800")
+def check_edit_network(start, showing, press, walk, until, text, buttons, language):
+    # The window must run in the language whose wording is expected, not the one the mesh checks started with.
+    app = start("--mesh-variant", "edit", "--size", "1080x800", language=language)
     until("the editable demo network", lambda: showing(app, "ams-gw"))
     menu_label = text("mesh.menu")
 
@@ -83,7 +84,7 @@ def check_edit_networks(languages, wording, start, showing, press, walk, until, 
     """Close the dialog opened before, then check the editor once in each language."""
     stop_last()
     for language in languages:
-        check_edit_network(start, showing, press, walk, until, lambda key: wording[key][language], buttons)
+        check_edit_network(start, showing, press, walk, until, lambda key: wording[key][language], buttons, language)
         stop_last()
 
 
