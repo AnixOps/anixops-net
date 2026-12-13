@@ -38,7 +38,7 @@ extension TunnelController {
     /// from the window's launch task, so a background launch of the app (a refresh the system asked for) never
     /// connects. Nothing happens without a saved node, or when the tunnel is up already (On Demand got there first).
     func connectOnLaunchIfWanted() {
-        guard autoConnect, loaded, !launchConnectDone else {
+        guard autoConnect, loaded, !launchConnectDone, mayRun(.launchAutoConnect) else {
             return
         }
         launchConnectDone = true
@@ -51,7 +51,7 @@ extension TunnelController {
             return
         }
         logApp(String(localized: "启动后自动连接"))
-        connect()
+        connect(automatic: true)
     }
 
     /// 内核意外退出时自动恢复 (清单 S6, macOS): the tunnel went from up to stopped with an error nobody asked for, so
@@ -62,7 +62,7 @@ extension TunnelController {
         if let upSince, Date().timeIntervalSince(upSince) >= AutomationSettings.stableSeconds {
             recoveryAttempts = 0
         }
-        guard autoRecover, !stoppedOnPurpose, connection == .disconnected,
+        guard autoRecover, !stoppedOnPurpose, mayRun(.crashRecovery), connection == .disconnected,
               recoveryAttempts < AutomationSettings.maxRecoveries
         else {
             return
@@ -72,6 +72,6 @@ extension TunnelController {
             String(localized: "内核意外退出，正在自动恢复（第 \(recoveryAttempts) 次）"),
             level: .warning
         )
-        connect()
+        connect(automatic: true)
     }
 }

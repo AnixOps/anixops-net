@@ -138,7 +138,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = ".github/scripts/linux-native-a11y.py"
-baseline = 2773
+baseline = 2769
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -156,7 +156,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "apps/windows-native/src/AnixOps.Net.App/Pages/MeshPage.xaml.cs"
-baseline = 2285
+baseline = 2257
 owner = "kalijerry"
 deadline = "1.4.0"
 
@@ -198,7 +198,7 @@ deadline = "1.4.0"
 
 [[oversize]]
 path = "crates/client-core/src/backend/engine.rs"
-baseline = 1960
+baseline = 1956
 owner = "kalijerry"
 deadline = "1.4.0"
 

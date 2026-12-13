@@ -79,6 +79,8 @@ expect crates/client-core/README.md "${shared_rust}"
 expect crates/client-view/fixtures/cases.json "android_native apple linux_native rust windows windows_native"
 expect crates/client-mcp/policy.json "android_native apple linux_native rust windows windows_native"
 expect crates/client-view/src/mesh.rs "${shared_rust}"
+expect crates/client-view/src/mesh_connection.rs all
+expect crates/client-view/include/mesh_connection.h all
 expect apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift apple
 expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native

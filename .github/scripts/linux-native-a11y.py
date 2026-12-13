@@ -47,7 +47,7 @@ import gi
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
-from linux_native_mesh_dialogs import check_edit_network  # noqa: E402
+from linux_native_mesh_dialogs import check_edit_networks, check_remove_question  # noqa: E402
 
 LANGUAGES = ("zh", "zh-Hant", "en")
 # (id, title wording id, the wording id of a sentence only that page shows), in sidebar order. Settings is not a
@@ -2364,9 +2364,7 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             app = start("--mesh-dialog", "settings")
             until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
             until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
-            # The dialog has no button of its own at the foot: it is closed by the close button of its title bar,
-            # named by the library in the system's language ("Close" here). Find it from the dialog's title up,
-            # so that the close button of the window itself is not taken for it.
+            # Find the dialog's title-bar Close button from its title, accepting the system's or app's language.
             close_names = {text("action.close"), "Close"}
 
             def settings_close():
@@ -2395,17 +2393,8 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             until("the form to be closed", lambda: showing(app, text("mesh.add.peers")) is None)
             stop(windows.pop())
 
-            app = start("--mesh-dialog", "remove")
-            removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
-            # The question names the network; nothing has to be typed before the answer is available.
-            if not removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                fail("the button that removes the network is off; the question asks for nothing to be typed")
-            press(app, text("action.cancel"), buttons)
-            until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
-            stop(windows.pop())
-            for language in LANGUAGES:
-                check_edit_network(start, showing, press, walk, until, text, buttons)
-                stop(windows.pop())
+            check_remove_question(start, showing, press, until, text, buttons, fail)
+            check_edit_networks(LANGUAGES, wording, start, showing, press, walk, until, buttons, lambda: stop(windows.pop()))
             print("[mesh] subnets, paths, details, this device and its forms")
         finally:
             for window in windows:

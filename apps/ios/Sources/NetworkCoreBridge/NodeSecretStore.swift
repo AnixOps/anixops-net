@@ -45,6 +45,32 @@ public enum NodeSecretStore {
         }
     }
 
+    /// Removes the fixed and versioned key copies after all tunnel profiles have been removed.
+    public static func removeTunnelProfileCredentials() throws {
+        try removeTunnelProfileCredentials(listAccounts: accounts, deleteAccount: delete(account:))
+    }
+
+    static func removeTunnelProfileCredentials(
+        listAccounts: () throws -> [String],
+        deleteAccount: (String) throws -> Void
+    ) throws {
+        var profileAccounts = [tunnelProfileAccount]
+        var failure: Error?
+        do {
+            profileAccounts += staleNodeKeyAccounts(try listAccounts(), keeping: [])
+        } catch {
+            failure = error
+        }
+        for account in profileAccounts {
+            do {
+                try deleteAccount(account)
+            } catch {
+                if failure == nil { failure = error }
+            }
+        }
+        if let failure { throw failure }
+    }
+
     /// The versioned node key accounts among `accounts` that `versions` does not name: what `removeNodeKeys` removes.
     /// The fixed account and the store's other values (subscription groups, node library, license, HTTPS decryption
     /// chunks) are no key versions and always stay.
