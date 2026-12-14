@@ -38,7 +38,11 @@ final class MeshViewTests: XCTestCase {
             let capabilityData = args["capabilities"].flatMap {
                 try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed])
             }
-            return MeshView.region(status: status, capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData))
+            return MeshView.region(
+                status: status,
+                capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData),
+                platform: args["platform"] as? String
+            )
         case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]), unreachable: args["unreachable"] as? Bool ?? false)
         case "view.mesh_peer_lines": return peerLines(args["peers"]) as Any? ?? NSNull()
         case "view.mesh_form": return meshForm(args)

@@ -256,8 +256,8 @@
     （`tun_windows::mesh_only_settings`：路由列表为空而非捕获路由，不向系统登记 DNS，不拦截外部 DNS，不要求有物理默认路由，
     因为服务在开机时网络可能尚未就绪）。引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；
     网络变化与唤醒时与代理引擎一样发 `reset_network`。
-  - 代理连上：`Backend::start` 先停掉只开组网的引擎（TUN 模式下代理引擎自己带已加入的网络并接手同一 GUID 的网卡；本地代理模式不带组网，
-    此时 `mesh_status` 对已加入的网络答「已暂停」（`paused_local_proxy`），其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
+  - 代理连上：Windows 上 `Backend::start` 先停掉只开组网的引擎（TUN 模式下代理引擎自己带已加入的网络并接手同一 GUID 的网卡；本地代理模式不带组网，
+    此时 `mesh_status` 对已加入的网络答「已暂停」（`paused_local_proxy`），其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。Linux 见下文「Linux 共存」。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
     再放下防火墙守卫并最多等 10 秒。服务崩溃时网卡随进程移除，名称解析规则与防火墙规则的残留由下次启动前的 `clear_leftovers`、
     `recover_mesh_host` 清理，卸载（`--purge`）同样清理。
   - 启动失败或引擎自行退出：停掉残留，按 5、10、20、40 秒、之后每 60 秒重试（`mesh_only::StartRetry`）。启动成功**不**清零：引擎崩溃循环
@@ -325,12 +325,34 @@
   CI（`MeshCoexistTests`）用第二张 Wintun 网卡模拟 Tailscale（`Tailscale`，`100.76.1.2/32`，路由 `100.64.0.0/10`），同时加入一个网段空闲的网络和一个网段在
   `100.64.0.0/10` 内的网络，核对空闲网段只以精确前缀装在组网网卡上、重叠的不装且日志点名，加入与退出之后模拟网卡的地址、路由与默认路由都不变。
   尚未覆盖：成员通告的重叠子网（需要一个真实对端通告子网，CI 里没有）与 `overlapSource` 的端到端显示，由内核的单元测试与共享层的用例分别覆盖。
-  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
+  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒、Linux 没有分域名解析）：
   服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
   同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）。
   本地代理（非 TUN）模式下组网随代理连接而暂停，组网页现在说明原因：已加入网络的 `mesh_status` 答占位快照（`engineRunning: false`、`state` 仍为 `joining`，加入开关保持开启），
   `failure.code` 为 `paused_local_proxy`（`mesh_only::paused_status`；字符串 `mesh.failure.paused_local_proxy`：本地代理模式下组网已暂停，改用 TUN 模式可同时使用代理和组网）。
-  没有已加入的网络时仍答 `unsupported`。代理与组网在本地代理模式下并存计划在 1.4.0 提供；1.3.x 以此提示为准，发布说明须写明。
+  没有已加入的网络时仍答 `unsupported`。代理与组网在本地代理模式下并存：Linux 已提供（见下文「Linux 共存」），Windows 待其宿主（WFP）完成后接入，在此之前仍以此提示为准。
+- Linux 共存（1.4，`docs/architecture/mesh-module.md#三种模式的切换`）：守护进程用内核的 `AdapterController` 驱动 `LinuxAdapterHost`（`mesh_adapter_linux`、`mesh_block`），
+  `mesh_adapter_drive::Drive` 是守护进程对它的用法。
+  - 模式：本地代理已连接且已加入网络时为 `Mode::LocalProxyMesh`（只开组网的引擎与代理引擎并存，代理流量不受影响；`mesh_*` 请求与 `mesh_status` 转给组网引擎，
+    `Backend::mesh_beside_proxy`）；没有代理时为 `Mode::MeshOnly`；代理在 TUN 模式时只开组网的引擎停下，适配器切到 `Mode::Tun`，TUN 引擎起来后调用 `tun_took_over`。
+    代理连上或断开只改模式，设备与引擎不动。
+  - 启动顺序：控制器同步完成 open（宿主建 `anxmesh*` 设备）、防火墙、路由、名称；引擎在宿主已开好的设备上启动（`TunEngine::start_on_device`，`take_device` 交出描述符）。
+    引擎的路由与名称（每两秒读一次 `mesh_status`）变化时交给 `controller.update`，不再由轮询线程直接写；`ip`、`resolvectl`、`nft` 在放开后端锁后执行。相同方案不重复写；
+    本机已有同网段路由而被留出的路由每 30 秒再试一次；已在设备上的路由也每 30 秒（`RECHECK`）对照本机路由表一次（`LinuxAdapterHost::check_shadowed`，不改动适配器、不经控制器）：本机之后出现了与某条相等或落在其内的路由（如稍后连上的 VPN）时，该条保留，并与被留出的路由一起报 `route_overlap`；比它更宽的本机路由不报。写入失败只记一次日志，按 5、10、20、40、60 秒重试。没有名称可移除时不调用 `resolvectl`。
+  - 失败：任何一步失败，控制器先对内部网段加阻断表（`inet anixops_net_mesh_block`，对所有接口 reject，不随设备移除），再关设备；引擎随即重启，成功后才撤销阻断。
+    控制器把候选变更撤回并保持 `Ready` 时（例如新路由写入失败），`Drive` 自己对候选范围加阻断，直到下一次变更成功。这是客户端一侧的保护：内核的回滚回到上一个已确认的方案，首个方案失败时就是空方案，它不路由候选的范围，而控制器此时不加阻断，流向这些范围的流量会走默认路由；内核日后阻断回滚后未被覆盖的候选范围时，删除这段保护（`docs/compat-register.md`，测试 `a_change_the_controller_took_back_blocks_its_ranges_until_one_works`）。阻断不依赖设备，所以失败期间流向内部网段的流量被拒绝，不会走默认路由。
+  - 停止：组网关闭、最后一个网络退出、守护进程退出调用 `shutdown`（撤销阻断）；引擎自行结束或适配器失败只停引擎并保留阻断。守护进程启动时若发现遗留的阻断表，
+    用 `with_existing_block` 接管（第一轮计划先按表里的范围写路由，写成功才撤销）；组网已关闭则直接 `shutdown`。表里的范围读不出来时，以当前已保存且已加入的网络的范围（各网络 `node.address` 的网段，`mesh_adapter_drive::saved_scope`）接管；没有保存任何网络时范围为空，此时组网等于关闭，同样 `shutdown` 并删除该表。
+  - 状态：`mesh_status` 的 `network.failure.code` 带控制器的固定故障码（`block_failed`、`route_failed`、`dns_failed`、`firewall_failed`、`permission_denied`、`adapter_unavailable`），
+    字符串 `mesh.failure.<code>` 在 `client-strings`；能力 `mesh_local_proxy` 写入 `capabilities.mesh_features`，仅 Linux 守护进程声明。
+    本地代理模式不再答 `paused_local_proxy`（Windows 仍答，待其宿主完成）。
+  - 没有 systemd-resolved：机器没有 `resolvectl`，或 systemd-resolved 的运行目录不存在时，没有可用的分域名解析，这是机器的能力而不是故障：`set_dns` 成功返回、不安装任何东西，控制器照常继续（不加阻断），
+    `network.local_dns` 带 `split_dns_unavailable`（字符串 `mesh.notice.split_dns_unavailable`：本机没有可用的分域名解析，内部域名无法解析；内部网段的访问不受影响），不影响 `network.failure`。
+    `resolvectl` 存在而写入失败仍是 `dns_failed`，属于故障，按上文处理。
+  - 限制：nftables 不能匹配域名，内部域名后缀不被阻断（阻断期间内部 DNS 服务器在被阻断的范围内，解析自然失败）。
+  - e2e（`linux-mesh-only-e2e.py`）：本地代理已连接时设备、路由、守卫不变且监听口应答；路由写入失败（同前缀同 metric 已经由 `anxtun*` 命名的设备路由，内核拒绝重复路由）时
+    阻断表出现、到内部网段的 TCP 被 reset 且计数增加、移除冲突后阻断撤销；阻断存在时 `kill -9`，表留存，下次启动接管并在应用成功后撤销；组网关闭时遗留阻断在启动时被清除。
+    CI 没有真实对端，成员 ping、TCP 与内部域名解析未覆盖。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
   没有写 `node.listen` 的网络，内核的 `listen` 为空，引擎不监听，因此没有端口可放行，也不添加规则；桌面保存或加入网络时由 `mesh::default_listen` 补默认监听，见「默认监听」），并拦截经组网网卡
@@ -385,7 +407,7 @@
     系统返回 `ERROR_ACCESS_DENIED` 为 `permission_denied`，其余失败为 `block_failed`。与 Linux 一样不按 DNS 后缀阻断。本 PR 只含宿主与阻断，驱动器接线（`Drive`）与引擎在适配器上启动另行提交。
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
-  - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_status` 对已加入的网络答「已暂停」`paused_local_proxy`，其余 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
+  - 代理连上：本地代理模式下组网不再暂停，见下文「Linux 共存」；TUN 模式下 `Backend::start` 先停掉只开组网的引擎，由代理的 TUN 设备接手。TUN 代理的
     设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。守护进程（root）创建 `anxtun*` 设备时，在设备出现之前用同一套规则建表 `inet anixops_net_tun`：从 `anxtun*` 进来的包，除本机发出请求的回应外一律丢弃；经设备转发进来的包同样丢弃，但转发连接的回应（`ct state established,related`）放行，网关模式因此不受影响。守卫随设备存在，设备关闭（`tun_helper::release`）时删表，守护进程启动时若没有 `anxtun*` 设备则删除崩溃遗留的表。没有 `nft` 或建表失败时不阻止代理，写日志，组网页提示入站保护未生效（`inbound_unprotected`）。非 root 的 `pkexec` 助手路径不建守卫。代理引擎自行退出后，接手前先 `release_dead_tunnel`。
   - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
     遗留的表由下次启动清理。
@@ -441,16 +463,37 @@
 |---|---|---|
 | `canEditPaths` | `mesh_set_paths` | 自定义路径只读列出：没有「添加自定义路径」、编辑、移除、撤销 |
 | `canSetPolicy` | `mesh_set_policy` | 「默认选路」只读显示当前值；Windows 的网络设置里不提供该项 |
-| `canSetRelay` | `mesh_set_relay` | 不显示「为其他成员中转」开关 |
+| `canSetRelay` | `mesh_set_relay`；窗口带 `platform` 时还要求桌面、网络已加入、完整节点（见「为其他成员转发」） | 不显示「为其他成员转发」开关 |
 | `canSetHostMode` | `mesh_set_host_mode` | 不显示「宿主模式」开关 |
 | `canAdvertise` | `mesh_advertise` 与 `mesh_withdraw` | 已通告的网段只读列出，不显示「通告」「停止通告」，也不列建议网段 |
 
 没有能力回答（引擎没有回答，或回答 `ok: false`、`mesh: false`）时，标志全为假。演示数据与截图按内核 0.5 的形态列出全部命令，以保留控件。
 
+## 为其他成员转发
+
+每个已加入的网络在桌面（Windows、Linux、macOS）的「本机」页有一个开关「为其他成员转发」，默认关闭；手机（iOS、Android）没有这个开关。
+副行写「开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。」（`mesh.role.relay`、`mesh.role.relay_note`）。
+接入点默认为他人中转，普通设备默认不中转，由用户按网络打开。内核侧见 core `docs/protocols/intranet-mesh.md` §14.2、§12.3。
+
+- 命令：`mesh_set_relay`（`network`、`enabled`），内核 1.4 起由嵌入式引擎运行并列入 `mesh_commands`。仅完整节点；开启不改变 `node.waypoint_relay`；
+  `node.waypoint_relay` 为 `true` 时关闭被拒绝（`invalid_argument`，`detail` 含 `waypoint_relay`）；取值即时生效；内核不保存，引擎停止、网络删除或
+  配置的 `node.relay` 变化后回到配置值。
+- 显示规则（`client-view` 的 `mesh_relay::narrow_region`）：窗口在 `view.mesh_region` 的参数里写 `platform: "desktop"`（手机写 `"mobile"`）时，
+  `canSetRelay` 还要求桌面、`network.state` 为 `joined` 或 `partial`、`self.role` 存在且不是 `client`（接入端）。不写 `platform` 时只看能力。
+  Apple 在 `MeshRelay` 里写同一规则，`fixtures/cases.json` 的样例两端共用。因此 Mac 上新添加的网络（完整节点，见「默认监听」）显示开关；macOS 在本次之前保存的 `role: access` 网络与 iOS 的网络不显示。
+- 保存：选择存进已保存网络的 `node.relay`（`client-core` 的 `mesh::save_relay`，Apple 为 `MeshNetworkLibrary.setRelay`），与自定义路径存进 `routing` 的方式相同；
+  没有该键的桌面完整节点按关闭（`default_listen`）。先问引擎，被拒绝则不保存；引擎接受而文件写不进去时，把旧值发回引擎并答 `relay_not_saved`，
+  旧值也发不回时答 `relay_not_restored`。没有引擎运行时只改文件。不是本机保存的网络（用户自己的配置里的网络）答 `mesh.not_found`。
+- 加入不重发：`mesh_join` 所用的网络配置（`save_network` 经 `mesh_save_network` 发出、引擎启动时由已保存的网络生成）带着已保存的 `node.relay`，
+  内核按它启动网络（core §14.2 第 5 条：运行时取值只在运行中的网络上生效，配置重新下发且 `node.relay` 变化时回到配置值），所以加入后不再发 `mesh_set_relay`。
+  开关的保存路径（`save_relay`）先改引擎、再改文件，两者因此始终一致。
+- 拒绝的用词：`invalid_argument` 的 `detail` 含 `waypoint_relay` 时答 `relay_waypoint_on`（`mesh.failure.relay_waypoint_on`：网络配置已开启途经点中转，须先在网络配置中关闭），
+  含 `do not relay` 时答 `relay_not_full`；配置开启 `node.waypoint_relay` 时关闭在询问引擎之前就以 `relay_waypoint_on` 拒绝。其余码照旧。
+
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
-（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`60ef50c5`，含共存 C2、C3a 的 `mesh_coexist`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
+（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`bf76a63f`，含共存 C2、C3a 的 `mesh_coexist` 与 core#723 的运行时 `mesh_set_relay`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
 （Rust 的 `gate_for`、`refuse_outbounds(false, …)`、`prepared_start(…, false)`、`mesh_command_gated(…, false, …)`，Swift 的
 `available(enabled:)`、`gatedProfileValue(_:enabled:)` 等）。组网入口是否显示由引擎回答（`capabilities.mesh`），不是由闸门决定：
 
@@ -486,7 +529,7 @@
   内核自己的 `MESH_NOT_ALLOWED` 拒绝映射为同一条 `error.mesh_gated` 文案（`map_kernel_refusal`）；Apple 不映射：C ABI 的
   `networkcore_ios_runtime_init` 只返回 `CONFIG_REJECTED` 而不带消息，漏过客户端门的配置在 Apple 上显示为通用的「配置被拒绝」。
   只做校验的 `from_json`（保存 DNS、规则、数据列表、设备名、重定向，Windows 的「检查配置」）经 `mesh::check_envelope`，同样写入 `allow_mesh`。
-  Windows 的本地代理模式与 client-core 的本地代理不带组网（`capabilities.mesh` 恒为 `false`）：运行的引擎是本地代理时，`mesh_*` 答
+  Windows 的本地代理模式与 client-core 的本地代理不带组网（`capabilities.mesh` 恒为 `false`；Linux 守护进程把组网放在并存的引擎上，不走这条捷径，见「Linux 共存」）：运行的引擎是本地代理时，`mesh_*` 答
   `unsupported`（`Backend::runtime_control` 的捷径，引擎自己也这样答），唯一的例外是已加入网络的 `mesh_status`：答占位快照并带 `failure.code = paused_local_proxy`（`mesh_only::paused_status`）；`Backend::mesh_supported` 只在没有引擎运行时被问到，那时等于 `mesh::supported()`。
   `mesh-release-gate.sh` 断言各启动文件里这些调用都在预期的函数内（不计注释行），锁定两处写入点的取值（`set_allow_mesh(config, ENABLED)`、
   Swift 的 `settingAllowMesh(MeshSupport.enabled)`），并在非测试源码里拦截把 `allow_mesh` 写成 `true` 的字面写法（同一行出现 `allow_mesh`、`allowMesh` 或 `AllowMesh` 与单词 `true`，含带参数的助手、
@@ -541,11 +584,13 @@ macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧�
 
 ## 默认监听
 
-桌面（Windows、Linux）是完整节点，必须监听才能被其他成员直连；不监听时所有流量只能经中转。手机（iOS、Android）是接入端，内核拒绝接入节点监听（`mesh access nodes do not listen`），永不加监听。
+桌面（Windows、Linux、macOS）是完整节点，必须监听才能被其他成员直连；不监听时所有流量只能经中转。手机（iOS、Android）是接入端，内核拒绝接入节点监听（`mesh access nodes do not listen`），永不加监听。
 
 - 添加网络的表单（Windows `MeshNetworkForm`、Linux `NetworkForm`）不再写 `node.role: "access"`，由内核按平台缺省（桌面为 `full`）；此前显式写 `access` 的配置带监听端口会被内核整份拒绝，所以 Linux 的监听端口字段也从未生效。
 - `client-core` 的 `mesh::default_listen`（经 `save_network`、`set_joined`、`with_listen_defaults` 调用）：平台不是 Android、iOS（`LISTENS_BY_DEFAULT`），配置没有 `node.listen` 键，且 `node.role` 缺省或为 `full` 时，写入 `[{transport: tcp, port: P}, {transport: udp, port: P}]`。P 从 11010 起递增，跳过其他已加入网络已占用的端口，并用 TCP、UDP 各试绑定一次，跳过已被本机其他程序占用的端口；选定后写回保存的网络文件，之后不再改变。显式的 `listen: []` 表示不监听，原样保留；同处对没有 `node.relay` 键的完整节点写入 `relay: false`（桌面默认不替他人中转，显式值保留）；`role: access` 且没有 `listen` 的旧配置（旧版表单写入，不是用户的选择）删除 `role`、补 `relay: false` 与默认监听并写回，重复执行不再改动；`access` 带 `listen` 键的配置与其他角色不动，手机平台不迁移。
 - 已保存的旧网络：没有 `listen` 键、也没有显式角色的，在下次加入（`set_joined`）或引擎启动时（`with_listen_defaults`）补上。此前由表单保存、显式写了 `role: access` 的网络不会被改写：显式角色无法与用户的选择区分，需要重新添加网络才会监听。
 - 端口之后又被其他程序占用：内核以 `port_in_use`（`network.failure`，`detail` 为端口）拒绝启动，页面显示现有的提示条。选择端口时的试绑定已经避开了当时已占用的端口；没有在失败后自动换端口重试，因为失败只在引擎的状态里异步给出，且无法与用户手写的端口区分。
 - Windows 防火墙：不在安装器里加规则。服务在组网运行期间经内核的 `mesh_host` 添加「只放行监听端口」的入站规则和「拦截组网网卡入站」的规则（见上文「Windows 防火墙」），一条整程序的静态放行规则会把代理监听与控制端口一并向局域网开放。
-- macOS：本次不改。Apple 的表单（`MeshNetworks.swift`）与 iOS 共用，写 `role: access`，组网在系统扩展里运行，扩展沙盒能否监听入站、macOS 应用防火墙的放行都未核实，列入后续。
+- macOS：Mac 是桌面完整节点，在「添加网络」中新添加的网络默认监听（1.4 T12a）。Apple 不使用 `client-core`（见 `apple-client-view.md` 1.2），规则在 `NetworkCoreBridge/MeshListen.swift` 里按 `default_listen` 写了一份，取值相同：`MeshNetworkDraft.network()` 在 Mac 上写 `node.role: "full"`（显式写出，不依赖内核对 Apple 构建的平台缺省）、`relay: false` 与 TCP、UDP 各一条同一端口；端口从 11010 起，跳过其他已保存网络（手机一次只加入一个，但已保存的网络可以再加入）已占用的端口，并用 TCP、UDP 各试绑定一次跳过本机已被占用的端口；没有可用端口时写完整节点但不写 `listen`。iOS 的网络仍写 `role: access`，不监听、不写 `relay`。
+  - 已保存的网络不迁移：此前保存、写了 `role: access` 的网络保持原样（接入端，不监听，不显示转发开关），删除后重新添加即成为完整节点。与桌面其他平台不同，Apple 没有保存和加入时补写配置的路径；不迁移是因为这一改动会让用户的 Mac 在局域网上开放新的监听端口，应由用户在重新添加网络时做出，而不是升级后静默发生。Apple 没有导入网络配置的路径（用户自己的配置里的 `"type": "mesh"` 出站不是保存的网络，不被改写）。
+  - 可行性：组网引擎在 macOS 系统扩展（`NetworkCoreMacTunnel`）里运行，其权限文件 `Entitlements/NetworkCoreMacTunnel.entitlements` 与应用的 `NetworkCoreMac.entitlements` 已有 `com.apple.security.network.server` 与 `network.client`，不需要新增；iOS 的 `NetworkCorePacketTunnel.entitlements` 没有也不加。监听端口与代理的出站在同一进程，扩展经应用组共享配置，不需要新的应用组。macOS 应用防火墙对系统扩展监听入站连接的处理（是否弹出放行提示、被阻止时的表现）只能在真机上确认，列入 `docs/manual-intervention.md`。

@@ -17,7 +17,17 @@ and checks what Windows' MeshOnlyTests check on its adapter, on the Linux device
   network namespace, the rule's counter),
 - the daemon stopped with SIGTERM while joined leaves no device and no table,
 - a daemon that is killed leaves no device (the descriptor closes with the process), the one that starts next brings the
-  joined network up again on a new device, and one that starts with a guard left behind and nothing joined removes it.
+  joined network up again on a new device, and one that starts with a guard left behind and nothing joined removes it,
+- with the local proxy connected and the network joined the mesh keeps running beside the proxy (same device, routes,
+  guard; the proxy listener answers; the page does not say the mesh is paused),
+- when the route step fails (a real system condition: the same prefix and metric already routed through a device the
+  daemon does not count as the machine's own) traffic to the mesh's range is rejected by the block table and its counter
+  counts it, and the block goes once the route can be put on,
+- a daemon killed while the block stands leaves the table, the next one adopts it and lifts it after a successful apply,
+  and one that starts with a block left behind and nothing joined removes it.
+
+The test network's range is 10.144.144.0/24: the mesh carries private ranges only, so the documentation ranges would be
+left out of the routes. Nothing leaves the machine: the peer is 192.0.2.1 (documentation range), which does not answer.
 """
 
 import json
@@ -32,8 +42,23 @@ import tempfile
 import time
 
 NETWORK = "ci-mesh-only"
+# The mesh's range. Private 10.x is right here: the mesh only carries private ranges (anything else is left out of the
+# routes), so a documentation range cannot stand in for it. Nothing leaves the machine; the only other address the test
+# configures is the peer, 192.0.2.1 (documentation range), which does not answer.
 SUBNET = "10.144.144.0/24"
+# The longest the daemon waits before it tries a failed start again (mesh_dns::retry_wait: 5 s doubling up to 60 s).
+MAX_RETRY_WAIT = 60
+# How long the block may stand after its cause is gone, if the daemon is not nudged: one full retry wait for a try that
+# is already running its wait out, one more for a try that fails once more while the cause is being removed, and a margin
+# for the start itself.
+LIFT_WAIT = 2 * MAX_RETRY_WAIT + 30
 TABLE = "anixops_net_mesh"
+BLOCK_TABLE = "anixops_net_mesh_block"
+# The local proxy's default listening port.
+PROXY_PORT = 7890
+# A device named like the proxy's TUN devices: the daemon leaves the routes through it out of its overlap check (they are
+# its own kind), while the kernel still refuses a second route with the same prefix and metric.
+FAKE_TUN = "anxtunx0"
 # A legacy network: a managed one without the member list waits for it, builds no links and contributes no routes, and
 # this test needs the subnet's route.
 CONFIG = {
@@ -158,6 +183,45 @@ def guard_present() -> bool:
     return sh("nft", "list", "table", "inet", TABLE).returncode == 0
 
 
+def block_present() -> bool:
+    return sh("nft", "list", "table", "inet", BLOCK_TABLE).returncode == 0
+
+
+def block_rejects() -> int:
+    """How many TCP packets to the mesh's range the block table's reject rule has counted."""
+    rules = sh("nft", "list", "table", "inet", BLOCK_TABLE).stdout
+    found = re.search(r"tcp counter packets (\d+) bytes \d+ reject with tcp reset", rules)
+    if not found:
+        raise Failure(f"the block has no counting reject rule:\n{rules}")
+    return int(found.group(1))
+
+
+def routes_to(name: str) -> bool:
+    return SUBNET in sh("ip", "route", "show", "dev", name).stdout
+
+
+def proxy_answers() -> bool:
+    """The local proxy's listener answers a SOCKS5 greeting."""
+    try:
+        with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=3) as channel:
+            channel.sendall(b"\x05\x01\x00")
+            return channel.recv(2) == b"\x05\x00"
+    except OSError:
+        return False
+
+
+def fake_tun_route() -> None:
+    """Routes the network's subnet through a device the daemon does not count as the machine's own."""
+    for command in (
+        ("ip", "link", "add", FAKE_TUN, "type", "dummy"),
+        ("ip", "link", "set", FAKE_TUN, "up"),
+        ("ip", "route", "add", SUBNET, "dev", FAKE_TUN, "metric", "2000"),
+    ):
+        done = sh(*command)
+        if done.returncode != 0:
+            raise Failure(f"could not run {' '.join(command)}: {done.stderr.strip()}")
+
+
 def issue_codes(daemon: "Daemon") -> list:
     return [issue.get("code") for issue in (daemon.status().get("network") or {}).get("local_dns", [])]
 
@@ -194,6 +258,8 @@ def run(daemon: Daemon) -> None:
         raise Failure(f"a mesh device is there before the test: {devices()}")
     if guard_present():
         raise Failure("the guard's table is there before the test")
+    if block_present():
+        raise Failure("the block's table is there before the test")
     before = default_routes()
     if not before.strip():
         raise Failure("the machine has no default route to leave alone")
@@ -330,12 +396,124 @@ def run(daemon: Daemon) -> None:
     daemon.start()
     poll(lambda: not guard_present(), lambda: daemon.failure("a leftover guard was not removed at the start"), 30)
 
+    local_proxy_beside_the_mesh(daemon)
+    failed_routes_are_blocked(daemon)
+    block_survives_a_crash(daemon)
+    block_left_with_nothing_joined(daemon)
+
     daemon.ask("remove_mesh_network", {"network": NETWORK})
     daemon.stop()
-    if devices() or guard_present():
-        raise Failure(f"something is left after the daemon stopped: {devices()} {guard_present()}")
+    if devices() or guard_present() or block_present():
+        raise Failure(
+            f"something is left after the daemon stopped: {devices()} {guard_present()} {block_present()}"
+        )
     if default_routes() != before:
         raise Failure("the machine's default route changed")
+
+
+def local_proxy_beside_the_mesh(daemon: Daemon) -> None:
+    """The local proxy connected with the network joined: the mesh is not paused and the proxy is not touched."""
+    daemon.ask("set_direct_egress", {"enabled": True})
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
+    name = poll(devices, lambda: daemon.failure("no mesh device came up"), 60)[0]
+    poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name}"), 30)
+    daemon.ask("connect", {})
+    poll(proxy_answers, lambda: daemon.failure("the local proxy's listener does not answer"), 30)
+    if devices() != [name]:
+        raise daemon.failure(f"the proxy changed the mesh device: {devices()} instead of {[name]}")
+    if not routes_to(name):
+        raise daemon.failure(f"{SUBNET} is not routed to {name} while the proxy runs")
+    if name not in sh("ip", "route", "get", "10.144.144.9").stdout:
+        raise daemon.failure("traffic to the mesh's range does not leave through the mesh device beside the proxy")
+    if not guard_present():
+        raise daemon.failure("the inbound guard is gone while the proxy runs")
+    if block_present():
+        raise daemon.failure("a block stands although the adapter is healthy")
+    if daemon.tunnel() is None:
+        raise daemon.failure("no engine answers for the mesh beside the proxy")
+    failure = (daemon.status().get("network") or {}).get("failure") or {}
+    if failure.get("code") == "paused_local_proxy":
+        raise daemon.failure("the page says the mesh is paused by the local proxy")
+    answer = daemon.ask("mesh_status_with_capabilities", {})
+    features = ((answer.get("capabilities") or {}).get("capabilities") or {}).get("mesh_features")
+    if answer.get("capabilities") and "mesh_local_proxy" not in (features or []):
+        raise daemon.failure(f"the capability mesh_local_proxy is not declared: {features}")
+    daemon.ask("disconnect", {})
+    poll(lambda: not proxy_answers(), lambda: daemon.failure("the proxy still answers after disconnecting"), 20)
+    if devices() != [name] or not routes_to(name):
+        raise daemon.failure("disconnecting the proxy took the mesh's device or routes")
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
+    poll(lambda: not devices() and not guard_present(), lambda: daemon.failure("the device is still there after leaving"), 30)
+
+
+def failed_routes_are_blocked(daemon: Daemon) -> None:
+    """A route that cannot be put on: the mesh's range is rejected, not sent over the default route; then it recovers."""
+    fake_tun_route()
+    try:
+        daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
+        poll(block_present, lambda: daemon.failure("the mesh's range is not blocked although its route failed"), 90)
+        rules = sh("nft", "list", "table", "inet", BLOCK_TABLE).stdout
+        if SUBNET not in rules:
+            raise daemon.failure(f"the block does not name {SUBNET}:\n{rules}")
+        rejected = block_rejects()
+        try:
+            socket.create_connection(("10.144.144.9", 80), timeout=5).close()
+            raise daemon.failure("a connection to the mesh's range was made while it is blocked")
+        except ConnectionRefusedError:
+            pass
+        except OSError as error:
+            raise daemon.failure(f"traffic to the mesh's range was not rejected by the block: {error}")
+        poll(
+            lambda: block_rejects() > rejected,
+            lambda: daemon.failure("the block's counter did not count the rejected traffic"),
+            15,
+        )
+        poll(
+            lambda: ((daemon.status().get("network") or {}).get("failure") or {}).get("code") == "route_failed",
+            lambda: daemon.failure("the page does not report the route fault"),
+            30,
+        )
+    finally:
+        sh("ip", "link", "del", FAKE_TUN)
+    # The route can be put on now. Joining again is the user's action that makes the daemon try a start at once, instead of
+    # after the retry wait; the block is lifted after that apply. LIFT_WAIT covers a nudge that is missed.
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
+    poll(lambda: not block_present(), lambda: daemon.failure("the block was not lifted after the route went on"), LIFT_WAIT)
+    name = poll(devices, lambda: daemon.failure("no mesh device after the route went on"), 60)[0]
+    poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name} after recovering"), 30)
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
+    poll(lambda: not devices() and not block_present(), lambda: daemon.failure("something is left after leaving"), 30)
+
+
+def block_survives_a_crash(daemon: Daemon) -> None:
+    """A daemon that dies with the block in place leaves the table; the next one adopts it and lifts it after applying."""
+    fake_tun_route()
+    try:
+        daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
+        poll(block_present, lambda: daemon.failure("the mesh's range is not blocked although its route failed"), 90)
+        daemon.stop(signal.SIGKILL)
+        if not block_present():
+            raise Failure("the block did not outlast the daemon")
+    finally:
+        sh("ip", "link", "del", FAKE_TUN)
+    daemon.start()
+    log = tail(os.path.join(daemon.data, "logs", "app.log"), 400)
+    if "a block on the mesh's ranges from an earlier run stands" not in log:
+        raise daemon.failure("the daemon did not adopt the block an earlier run left")
+    poll(lambda: not block_present(), lambda: daemon.failure("the adopted block was not lifted after applying"), 90)
+    name = poll(devices, lambda: daemon.failure("no mesh device after adopting the block"), 60)[0]
+    poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name} after adopting"), 30)
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
+    poll(lambda: not devices() and not block_present(), lambda: daemon.failure("something is left after leaving"), 30)
+
+
+def block_left_with_nothing_joined(daemon: Daemon) -> None:
+    """A block a crash left, with the mesh off: lifted when the daemon starts."""
+    daemon.stop()
+    if sh("nft", "add", "table", "inet", BLOCK_TABLE).returncode != 0:
+        raise Failure("could not make the leftover block table")
+    daemon.start()
+    poll(lambda: not block_present(), lambda: daemon.failure("a leftover block was not lifted at the start"), 30)
 
 
 def main() -> None:
@@ -353,6 +531,8 @@ def main() -> None:
         daemon.stop(signal.SIGKILL)
         # Whatever failed, the machine is left as it was found.
         sh("nft", "delete", "table", "inet", TABLE)
+        sh("nft", "delete", "table", "inet", BLOCK_TABLE)
+        sh("ip", "link", "del", FAKE_TUN)
         sh("ip", "link", "del", "anxlan0")
         sh("ip", "link", "del", "anxmeshv0")
         sh("ip", "netns", "del", "anxpeer")

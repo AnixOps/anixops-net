@@ -6,7 +6,7 @@ import sys
 
 COMPILE = {"swift", "apple-ios-runtime", "ios-xcode-build", "apple-release-compile"}
 POST = {
-    "apple-mac-ui-tests", "apple-mac-screenshots", "apple-ios-screenshots-shoot",
+    "apple-mac-ui-tests", "apple-mac-sidebar", "apple-mac-screenshots", "apple-ios-screenshots-shoot",
     "apple-ios-screenshots", "apple-ios-tests", "apple-ios-parity", "apple-mac-parity",
 }
 PLATFORMS = {

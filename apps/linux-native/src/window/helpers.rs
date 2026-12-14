@@ -91,7 +91,7 @@ pub(super) fn ask_mesh(
         .map(|answer| mesh::Members::read(&answer));
     let region = ask(
         MeshRegion::COMMAND,
-        json!({ "status": &status.raw, "capabilities": &capabilities }),
+        MeshRegion::args(&status.raw, &capabilities),
     )
     .ok()
     .map(|answer| {

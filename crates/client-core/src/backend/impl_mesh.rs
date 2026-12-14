@@ -399,7 +399,12 @@ impl Backend {
         }
         let mut issues = self.mesh_only.dns_issues();
         issues.extend(self.mesh_only.device_issues());
-        mesh_only::with_local_issues(status, issues)
+        // Why the adapter does not carry the mesh, when it does not (the controller's fixed fault code).
+        let fault = self.mesh_only.adapter_snapshot().fault;
+        mesh_only::with_adapter_fault(
+            mesh_only::with_local_issues(status, issues),
+            fault.map(|fault| fault.as_str()),
+        )
     }
 
     /// Stops the engine for the mesh alone; on Android the descriptor stays. Answers whether it ran.

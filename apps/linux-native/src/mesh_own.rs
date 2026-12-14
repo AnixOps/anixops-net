@@ -72,6 +72,12 @@ impl Region {
     /// The shared question for a status and its live capability reply.
     pub const COMMAND: &'static str = "view.mesh_region";
 
+    /// The question: the status, the engine's capability reply, and that this window is a desktop one, which is
+    /// what decides whether the relay switch is offered (`mesh_relay` of the shared layer).
+    pub fn args(status: &Value, capabilities: &Value) -> Value {
+        json!({ "status": status, "capabilities": capabilities, "platform": "desktop" })
+    }
+
     /// Reads the answer.
     pub fn read(answer: &Value) -> Self {
         let request = member(answer, "request")

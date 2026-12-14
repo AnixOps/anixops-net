@@ -39,8 +39,11 @@ public sealed record MeshRegion(
     /// <summary>The shared question for a status and its live capability reply.</summary>
     public const string Command = "view.mesh_region";
 
+    /// <summary>The platform this window names: the shared layer offers the relay switch only to a desktop's full node.</summary>
+    public const string Platform = "desktop";
+
     public static JsonElement Args(JsonElement status, JsonElement? capabilities) =>
-        JsonSerializer.SerializeToElement(new { status, capabilities });
+        JsonSerializer.SerializeToElement(new { status, capabilities, platform = Platform });
 
     /// <summary>Reads the answer.</summary>
     public static MeshRegion Read(JsonElement answer)

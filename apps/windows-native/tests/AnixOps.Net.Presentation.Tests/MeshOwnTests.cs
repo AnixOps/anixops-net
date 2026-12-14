@@ -165,6 +165,16 @@ public sealed class MeshOwnTests
     }
 
     [Fact]
+    public void TheRegionQuestionSaysThisIsADesktopWindow()
+    {
+        // The shared layer offers the relay switch only to a desktop's full node, so the window must say what it is.
+        var args = MeshRegion.Args(Parse("""{"network": {"state": "joined"}, "self": {"role": "server"}}"""), Parse("""{"capabilities": {"mesh": true}}"""));
+        Assert.Equal("desktop", args.GetProperty("platform").GetString());
+        Assert.Equal("joined", args.GetProperty("status").GetProperty("network").GetProperty("state").GetString());
+        Assert.True(args.GetProperty("capabilities").GetProperty("capabilities").GetProperty("mesh").GetBoolean());
+    }
+
+    [Fact]
     public void TheRuntimeEditControlsAreDrawnOnlyForTheCommandsTheEngineRuns()
     {
         // Kernel 0.4 answers no mesh_commands: every flag is false, and so is a reply that is not there.
@@ -574,9 +584,10 @@ public sealed class MeshOwnTests
             "mesh.menu", "mesh.action.network_settings", "mesh.network.add", "mesh.network.remove", "mesh.network.remove_body",
             "mesh.own.identity", "mesh.own.roles", "mesh.own.advertised", "mesh.own.running", "mesh.own.none",
             "mesh.region.request", "mesh.region.withdraw", "mesh.region.submit", "mesh.region.warning", "mesh.region.no_targets",
-            "mesh.role.relay", "mesh.role.host_mode", "mesh.advertise.start", "mesh.advertise.stop",
+            "mesh.role.relay", "mesh.role.relay_note", "mesh.role.host_mode", "mesh.advertise.start", "mesh.advertise.stop",
             "mesh.path.add", "mesh.path.edit", "mesh.path.remove", "mesh.path.undo", "mesh.settings.dns_enabled", "mesh.settings.suffix",
             "mesh.failure.demo_change", "mesh.entry.attention",
+            "mesh.failure.relay_waypoint_on", "mesh.failure.relay_not_full", "mesh.failure.relay_not_saved", "mesh.failure.relay_not_restored",
         };
         foreach (var strings in Languages)
         {
@@ -586,5 +597,6 @@ public sealed class MeshOwnTests
             }
         }
         Assert.Equal("有提示", Chinese["mesh.entry.attention"]);
+        Assert.Equal("为其他成员转发", Chinese["mesh.role.relay"]);
     }
 }

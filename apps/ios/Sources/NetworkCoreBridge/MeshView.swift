@@ -716,8 +716,13 @@ public enum MeshView {
         return ["rows": rows, "refused": refused]
     }
 
-    /// The region panel. See `mesh::region`.
-    public static func region(status: Any?, capabilities: TunnelMeshStatus.Capabilities? = nil) -> [String: Any] {
+    /// The region panel. See `mesh::region`. `platform` is the window's (`MeshRelay.platform`): named, it narrows
+    /// `canSetRelay` to a desktop's full node (`mesh_relay::narrow_region`).
+    public static func region(
+        status: Any?,
+        capabilities: TunnelMeshStatus.Capabilities? = nil,
+        platform: String? = nil
+    ) -> [String: Any] {
         let own = (status as? [String: Any])?["self"]
         let network = (status as? [String: Any])?["network"]
         let local = localRegion(status)
@@ -783,7 +788,7 @@ public enum MeshView {
             "canRequest": canRequest,
             "canEditPaths": capabilities?.canEditPaths == true,
             "canSetPolicy": capabilities?.canSetPolicy == true,
-            "canSetRelay": capabilities?.canSetRelay == true,
+            "canSetRelay": MeshRelay.canSet(listed: capabilities?.canSetRelay == true, status: status, platform: platform),
             "canSetHostMode": capabilities?.canSetHostMode == true,
             "canAdvertise": capabilities?.canAdvertise == true,
             "backbone": backbone,
