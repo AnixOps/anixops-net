@@ -80,6 +80,36 @@
   "answer": "tcp://192.0.2.10:11010\nudp://[2001:db8::1]:443\nudp://[2001:db8::2%0003]:11010"
  },
  {
+  "command": "view.mesh_adapter",
+  "args": { "status": {} },
+  "answer": null
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "idle" } } },
+  "answer": { "state": "starting", "reason": null, "canRetry": false, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "failed", "errorCode": "policy_override" } } },
+  "answer": { "state": "failed", "reason": "policy_override", "canRetry": true, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "ready" } } },
+  "answer": { "state": "ready", "reason": null, "canRetry": false, "canCancel": false }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "starting", "errorCode": "route_failed" } } },
+  "answer": { "state": "starting", "reason": null, "canRetry": false, "canCancel": true }
+ },
+ {
+  "command": "view.mesh_adapter",
+  "args": { "status": { "meshAdapter": { "state": "failed", "errorCode": "unknown" } } },
+  "answer": { "state": "failed", "reason": "other", "canRetry": true, "canCancel": true }
+ },
+ {
   "command": "view.parse_app_link",
   "args": {
    "link": "anixops://connect"
@@ -14324,6 +14354,522 @@
    ],
    "total": 2,
    "matched": 2
+  }
+ },
+ {
+  "command": "view.mesh_members",
+  "args": {
+   "status": {
+    "members": [
+     {
+      "id": "nas",
+      "name": "nas",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "address": "10.144.144.2/24",
+      "transport": "udp",
+      "latencyMs": 10
+     },
+     {
+      "id": "d1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "address": "10.144.144.8/24",
+      "transport": "udp",
+      "latencyMs": 30
+     },
+     {
+      "id": "d2",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "transport": "udp",
+      "latencyMs": 40
+     },
+     {
+      "id": "v1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "address": "10.144.144.9/24",
+      "transport": "tcp"
+     },
+     {
+      "id": "h1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp"
+     },
+     {
+      "id": "h2",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp"
+     }
+    ]
+   },
+   "groupBy": "none",
+   "sort": "latency"
+  },
+  "answer": {
+   "groupBy": "none",
+   "total": 4,
+   "matched": 4,
+   "groups": [
+    {
+     "key": null,
+     "count": 4,
+     "matched": 4,
+     "open": true,
+     "worst": null,
+     "link": null,
+     "summary": null,
+     "rows": [
+      {
+       "id": "nas",
+       "name": "nas",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.2/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 10,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "d1",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.8/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 30,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "d2",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": null,
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 40,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "v1",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.9/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "relay",
+       "hops": 1,
+       "transport": "tcp",
+       "latencyMs": null,
+       "tone": "none",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      }
+     ]
+    }
+   ],
+   "monitors": {
+    "count": 2,
+    "matched": 2,
+    "open": false,
+    "rows": [
+     {
+      "id": "h1",
+      "name": "HealthCheckNode",
+      "self": false,
+      "role": null,
+      "region": null,
+      "state": "online",
+      "address": null,
+      "domain": null,
+      "regionDomain": null,
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp",
+      "latencyMs": null,
+      "tone": "none",
+      "contains": null,
+      "children": [],
+      "visibleChildren": 0,
+      "open": false,
+      "marks": []
+     },
+     {
+      "id": "h2",
+      "name": "HealthCheckNode",
+      "self": false,
+      "role": null,
+      "region": null,
+      "state": "online",
+      "address": null,
+      "domain": null,
+      "regionDomain": null,
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp",
+      "latencyMs": null,
+      "tone": "none",
+      "contains": null,
+      "children": [],
+      "visibleChildren": 0,
+      "open": false,
+      "marks": []
+     }
+    ]
+   }
+  }
+ },
+ {
+  "command": "view.mesh_members",
+  "args": {
+   "status": {
+    "members": [
+     {
+      "id": "nas",
+      "name": "nas",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "address": "10.144.144.2/24",
+      "transport": "udp",
+      "latencyMs": 10
+     },
+     {
+      "id": "d1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "address": "10.144.144.8/24",
+      "transport": "udp",
+      "latencyMs": 30
+     },
+     {
+      "id": "d2",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "transport": "udp",
+      "latencyMs": 40
+     },
+     {
+      "id": "v1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "address": "10.144.144.9/24",
+      "transport": "tcp"
+     }
+    ]
+   },
+   "groupBy": "none",
+   "sort": "latency"
+  },
+  "answer": {
+   "groupBy": "none",
+   "total": 4,
+   "matched": 4,
+   "groups": [
+    {
+     "key": null,
+     "count": 4,
+     "matched": 4,
+     "open": true,
+     "worst": null,
+     "link": null,
+     "summary": null,
+     "rows": [
+      {
+       "id": "nas",
+       "name": "nas",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.2/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 10,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "d1",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.8/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 30,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "d2",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": null,
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 40,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      },
+      {
+       "id": "v1",
+       "name": "HealthCheckNode",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.9/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "relay",
+       "hops": 1,
+       "transport": "tcp",
+       "latencyMs": null,
+       "tone": "none",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "view.mesh_members",
+  "args": {
+   "status": {
+    "members": [
+     {
+      "id": "nas",
+      "name": "nas",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "address": "10.144.144.2/24",
+      "transport": "udp",
+      "latencyMs": 10
+     },
+     {
+      "id": "h1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp"
+     }
+    ]
+   },
+   "groupBy": "none",
+   "filter": "online"
+  },
+  "answer": {
+   "groupBy": "none",
+   "total": 1,
+   "matched": 1,
+   "groups": [
+    {
+     "key": null,
+     "count": 1,
+     "matched": 1,
+     "open": true,
+     "worst": null,
+     "link": null,
+     "summary": null,
+     "rows": [
+      {
+       "id": "nas",
+       "name": "nas",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.144.144.2/24",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "direct",
+       "hops": 0,
+       "transport": "udp",
+       "latencyMs": 10,
+       "tone": "fast",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": []
+      }
+     ]
+    }
+   ],
+   "monitors": {
+    "count": 1,
+    "matched": 1,
+    "open": true,
+    "rows": [
+     {
+      "id": "h1",
+      "name": "HealthCheckNode",
+      "self": false,
+      "role": null,
+      "region": null,
+      "state": "online",
+      "address": null,
+      "domain": null,
+      "regionDomain": null,
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp",
+      "latencyMs": null,
+      "tone": "none",
+      "contains": null,
+      "children": [],
+      "visibleChildren": 0,
+      "open": false,
+      "marks": []
+     }
+    ]
+   }
+  }
+ },
+ {
+  "command": "view.mesh_entry",
+  "args": {
+   "status": {
+    "network": {
+     "id": "legacy",
+     "state": "joined",
+     "kind": "legacy"
+    },
+    "members": [
+     {
+      "id": "retained",
+      "role": "gateway",
+      "state": "online"
+     },
+     {
+      "id": "h1",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp"
+     },
+     {
+      "id": "h2",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "relay",
+      "hops": 1,
+      "transport": "tcp"
+     },
+     {
+      "id": "d2",
+      "name": "HealthCheckNode",
+      "state": "online",
+      "connection": "direct",
+      "hops": 0,
+      "transport": "udp",
+      "latencyMs": 40
+     }
+    ]
+   }
+  },
+  "answer": {
+   "available": true,
+   "network": "legacy",
+   "state": "joined",
+   "security": null,
+   "online": 2,
+   "total": 2,
+   "attention": false
   }
  }
 ]

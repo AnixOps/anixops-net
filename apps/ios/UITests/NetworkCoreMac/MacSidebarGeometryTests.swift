@@ -88,12 +88,19 @@ final class MacSidebarGeometryTests: XCTestCase {
         if !detail.exists {
             let row = sidebar.descendants(matching: .any)[page.sidebarID].firstMatch
             if row.waitForExistence(timeout: 5) {
+                scrollRowIntoView(row, in: sidebar, name: name)
                 row.click()
             } else {
                 XCTFail("\(name): no sidebar row \(page.sidebarID)")
             }
         }
-        XCTAssertTrue(detail.waitForExistence(timeout: 5), "\(name): expected page is missing")
+        if !detail.waitForExistence(timeout: 5) {
+            XCTFail("\(name): expected page is missing; \(sidebarDiagnostics(sidebar, page: page, window: window))")
+            let dump = XCTAttachment(string: window.debugDescription)
+            dump.name = "\(name)-ax-tree"
+            dump.lifetime = .keepAlways
+            add(dump)
+        }
         for state in SidebarState.allCases {
             let stateName = "\(name)-\(state.rawValue)"
             if state != .initial && !toggleSidebar(in: window, name: stateName) { return }
@@ -107,6 +114,35 @@ final class MacSidebarGeometryTests: XCTestCase {
                 assertGeometry(window: window, detail: detail, sidebar: sidebar, width: width, state: state, name: stateName)
             }
         }
+    }
+
+    /// The sidebar list scrolls, and a row below its clip rect still has an AX frame (screen y beyond the scroll view's
+    /// bottom edge). Clicking that frame hits whatever is under the clip, not the row, so the page never changes
+    /// (seen: "Activity" at y 729 under a sidebar scroll view ending at y 697). Scroll until the row is inside it.
+    private func scrollRowIntoView(_ row: XCUIElement, in sidebar: XCUIElement, name: String) {
+        let scroller = sidebar.scrollViews.firstMatch
+        guard scroller.exists else { return }
+        let viewport = scroller.frame
+        var step: CGFloat = -60
+        for _ in 0..<12 {
+            let frame = row.frame
+            if frame.minY >= viewport.minY && frame.maxY <= viewport.maxY { return }
+            let below = frame.maxY > viewport.maxY
+            let before = frame.minY
+            scroller.scroll(byDeltaX: 0, deltaY: below ? step : -step)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            // The delta sign differs between input devices; if the row moved away from the viewport, flip it.
+            if below == (row.frame.minY > before) { step = -step }
+        }
+        XCTFail("\(name): sidebar row never scrolled into view, row \(row.frame), sidebar scroll view \(viewport)")
+    }
+
+    private func sidebarDiagnostics(_ sidebar: XCUIElement, page: Page, window: XCUIElement) -> String {
+        let row = sidebar.descendants(matching: .any)[page.sidebarID].firstMatch
+        let selected = sidebar.descendants(matching: .any).matching(NSPredicate(format: "isSelected == true")).allElementsBoundByIndex
+        return "row \(page.sidebarID) exists \(row.exists) frame \(row.exists ? "\(row.frame)" : "-") hittable \(row.exists && row.isHittable); "
+            + "sidebar scroll view \(sidebar.scrollViews.firstMatch.exists ? "\(sidebar.scrollViews.firstMatch.frame)" : "-"); "
+            + "window \(window.frame); selected \(selected.map { "\($0.identifier)@\($0.frame)" })"
     }
 
     private func waitForReady(_ ready: URL, width: Int, appearance: String, name: String) {
