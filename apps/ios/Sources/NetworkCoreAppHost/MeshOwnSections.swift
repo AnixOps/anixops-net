@@ -122,7 +122,6 @@ struct MeshOwnSections: View {
             }
             Spacer(minLength: 8)
             Toggle("", isOn: isOn)
-                .labelsHidden()
                 .toggleStyle(.switch)
                 .accessibilityLabel("为其他成员转发")
                 .accessibilityIdentifier("mesh-relay")
@@ -159,7 +158,6 @@ struct MeshOwnSections: View {
                 .uiGeometry(role: .text, name: "key", style: .body)
             Spacer(minLength: 8)
             Toggle("", isOn: isOn)
-                .labelsHidden()
                 .toggleStyle(.switch)
                 .accessibilityLabel("宿主模式")
                 .accessibilityIdentifier("mesh-host-mode")
