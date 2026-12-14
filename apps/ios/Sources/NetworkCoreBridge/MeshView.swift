@@ -57,6 +57,33 @@ public enum MeshView {
         value ?? NSNull()
     }
 
+    /// 按 Rust 共享层的规则投影网卡状态，只传递固定原因码。
+    public static func adapter(status: Any?) -> [String: Any]? {
+        let adapter = (status as? [String: Any])?["meshAdapter"]
+        let state: String
+        switch text(adapter, "state") {
+        case "idle", "starting": state = "starting"
+        case "ready": state = "ready"
+        case "failed": state = "failed"
+        default: return nil
+        }
+        return [
+            "state": state,
+            "reason": orNull(state == "failed" ? adapterReason(text(adapter, "errorCode")) : nil),
+            "canRetry": state == "failed",
+            "canCancel": state != "ready",
+        ]
+    }
+
+    private static func adapterReason(_ code: String) -> String {
+        switch code {
+        case "permission_denied", "adapter_unavailable", "firewall_failed", "route_failed", "dns_failed", "policy_override":
+            return code
+        default:
+            return "other"
+        }
+    }
+
     /// Text in the list's order: without regard to case, then as written.
     static func compareText(_ a: String, _ b: String) -> ComparisonResult {
         let (la, lb) = (a.lowercased(), b.lowercased())
@@ -166,15 +193,18 @@ public enum MeshView {
             own["connection"] = "self"
             members.append(own)
         }
-        members.append(contentsOf: list(status, "members").map { ($0 as? [String: Any]) ?? [:] })
-        // Members whose name other networks answer too carry the display names of those networks (R28).
-        return members.map { member in
-            let networks = duplicateNetworks(status, member)
-            guard !networks.isEmpty else { return member }
-            var marked = member
-            marked["duplicateNetworks"] = networks
-            return marked
-        }
+        // Monitor instances are listed apart (`monitorGroup`) and counted nowhere.
+        members.append(contentsOf: list(status, "members").map { ($0 as? [String: Any]) ?? [:] }.filter { !isMonitor($0) })
+        return members.map { annotated(status, $0) }
+    }
+
+    /// Members whose name other networks answer too carry the display names of those networks (R28).
+    static func annotated(_ status: Any?, _ member: [String: Any]) -> [String: Any] {
+        let networks = duplicateNetworks(status, member)
+        guard !networks.isEmpty else { return member }
+        var marked = member
+        marked["duplicateNetworks"] = networks
+        return marked
     }
 
     /// The other networks whose records the tunnel merges into the answer for this member's name: the
@@ -697,7 +727,12 @@ public enum MeshView {
                 "rows": rows,
             ])
         }
-        return ["groupBy": groupBy, "groups": groups, "total": everyone.count, "matched": matchedTotal]
+        var answer: [String: Any] = ["groupBy": groupBy, "groups": groups, "total": everyone.count, "matched": matchedTotal]
+        let monitors = monitorGroup(status: status, filter: filter, sort: sort, narrowed: narrowed) { member in
+            memberRow(member, devices: devices, query: query, address: address, managedNetwork: managedNetwork)
+        }
+        if let monitors { answer["monitors"] = monitors }
+        return answer
     }
 
     /// The subnet list. See `mesh::subnets`.
@@ -1066,7 +1101,7 @@ public enum MeshView {
         guard let network = object["network"] as? [String: Any] else {
             return ["available": true, "network": NSNull(), "state": "not_joined"]
         }
-        let others = list(status, "members")
+        let others = list(status, "members").filter { !isMonitor($0) }
         let online = others.filter { text($0, "state") == "online" }.count
         return [
             "available": true,
