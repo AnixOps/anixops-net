@@ -82,45 +82,88 @@ struct MeshOwnSections: View {
         if relay != nil || host != nil {
             Section("角色") {
                 if let relay {
-                    Toggle(
-                        isOn: Binding(
-                            get: { relay },
-                            set: { value in
-                                Task {
-                                    await model.setRelay(value, tunnel: tunnel)
-                                }
-                            }
-                        )
-                    ) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("为其他成员转发")
-                            Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
-                                .font(.meshSecondary(.subheadline))
-                                .foregroundStyle(brand.text2)
-                        }
-                    }
-                    .disabled(model.busy)
-                    .listRowBackground(brand.surface)
-                    .accessibilityIdentifier("mesh-relay")
+                    relayToggle(relay)
+                        .disabled(model.busy)
+                        .listRowBackground(brand.surface)
                 }
                 if let host {
-                    Toggle(
-                        "宿主模式",
-                        isOn: Binding(
-                            get: { host },
-                            set: { value in
-                                Task {
-                                    await model.setHostMode(value, tunnel: tunnel)
-                                }
-                            }
-                        )
-                    )
-                    .disabled(model.busy)
-                    .listRowBackground(brand.surface)
-                    .accessibilityIdentifier("mesh-host-mode")
+                    hostModeToggle(host)
+                        .disabled(model.busy)
+                        .listRowBackground(brand.surface)
                 }
             }
         }
+    }
+
+    /// The relay switch. On the Mac one row of the grouped form with the text block (title and hint, both marked) and
+    /// the switch centred on the row's middle; the phone's native toggle with its label.
+    @ViewBuilder
+    private func relayToggle(_ relay: Bool) -> some View {
+        let isOn = Binding(
+            get: { relay },
+            set: { (value: Bool) in
+                Task {
+                    await model.setRelay(value, tunnel: tunnel)
+                }
+            }
+        )
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("为其他成员转发")
+                    .fontWeight(.regular)
+                    .uiGeometry(role: .text, name: "key", style: .body)
+                Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
+                    .font(.meshSecondary(.subheadline))
+                    .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .accessibilityLabel("为其他成员转发")
+                .accessibilityIdentifier("mesh-relay")
+        }
+        #else
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("为其他成员转发")
+                Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
+                    .font(.meshSecondary(.subheadline))
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .accessibilityIdentifier("mesh-relay")
+        #endif
+    }
+
+    /// The host-mode switch: on the Mac a row of the grouped form with the label (the marked text) and the switch
+    /// both centred on the row's middle; the phone's native labelled switch.
+    @ViewBuilder
+    private func hostModeToggle(_ host: Bool) -> some View {
+        let isOn = Binding(
+            get: { host },
+            set: { (value: Bool) in
+                Task {
+                    await model.setHostMode(value, tunnel: tunnel)
+                }
+            }
+        )
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 8) {
+            Text("宿主模式")
+                .fontWeight(.regular)
+                .uiGeometry(role: .text, name: "key", style: .body)
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .accessibilityLabel("宿主模式")
+                .accessibilityIdentifier("mesh-host-mode")
+        }
+        #else
+        Toggle("宿主模式", isOn: isOn)
+            .accessibilityIdentifier("mesh-host-mode")
+        #endif
     }
 
     // MARK: Advertised subnets

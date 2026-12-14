@@ -23,6 +23,7 @@ pub mod decrypt;
 pub mod groups;
 pub mod logs;
 pub mod mesh;
+pub mod mesh_adapter;
 pub mod mesh_connection;
 pub mod mesh_relay;
 pub mod nodes;
@@ -175,6 +176,7 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         ),
         "decrypt_setup" => decrypt::decrypt_setup(args),
         "checkup" => checkup::checkup(args.get("answer").unwrap_or(&Value::Null)),
+        "mesh_adapter" => mesh_adapter::display(&args["status"]),
         "mesh_entry" => mesh::entry(args.get("status").unwrap_or(&Value::Null)),
         "mesh_members" => mesh::members(
             args.get("status").unwrap_or(&Value::Null),
@@ -258,6 +260,7 @@ mod tests {
             "decrypt_hosts",
             "decrypt_setup",
             "checkup",
+            "mesh_adapter",
             "mesh_entry",
             "mesh_members",
             "mesh_subnets",

@@ -16,6 +16,7 @@ use serde_json::{json, Map, Value};
 
 use crate::capture::compare_text;
 
+pub mod monitor;
 mod notice_list;
 #[cfg(test)]
 mod tests;
@@ -155,7 +156,13 @@ fn all_members(status: &Value) -> Vec<Value> {
         }
         members.push(own);
     }
-    members.extend(list(status, "members").iter().cloned());
+    // Monitor instances are listed apart (`monitor::group`) and counted nowhere.
+    members.extend(
+        list(status, "members")
+            .iter()
+            .filter(|member| !monitor::is_monitor(member))
+            .cloned(),
+    );
     for member in &mut members {
         project_member_name(status, member);
     }
@@ -856,7 +863,7 @@ fn region_summaries(status: &Value, members: &[Value]) -> Vec<(String, Value)> {
 /// - `devices`: the subnet devices named on this device.
 ///
 /// Answer: `{ groupBy, groups: [{ key, count, matched, open, worst, link, summary, rows }], total,
-/// matched }`, with optional `ownDomain` when the own record supplies a domain missing from the snapshot's `self`.
+/// matched, monitors? }`, with optional `ownDomain` when the own record supplies a domain missing from the snapshot's `self`.
 /// `key` is a region code, a role, or `null` for the single group of `none`. `link` is the
 /// cross-region link from the local region, for the folded summary. `summary` (region groups of other
 /// regions only, else `null`) is `region_summary`: other regions are listed from their link and summary
@@ -991,6 +998,12 @@ pub fn members(
         "total": everyone.len(),
         "matched": matched_total,
     });
+    let monitors = monitor::group(status, filter, sort, narrowed, |member| {
+        member_row(member, devices, &query, address, managed_network)
+    });
+    if !monitors.is_null() {
+        answer["monitors"] = monitors;
+    }
     if opt_text(&status["self"], "domain").is_none() {
         if let Some(domain) = everyone
             .first()
@@ -1281,7 +1294,10 @@ pub fn entry(status: &Value) -> Value {
     if !network.is_object() {
         return json!({ "available": true, "network": null, "state": "not_joined" });
     }
-    let others = list(status, "members");
+    let others: Vec<&Value> = list(status, "members")
+        .iter()
+        .filter(|member| !monitor::is_monitor(member))
+        .collect();
     let online = others
         .iter()
         .filter(|member| text(member, "state") == "online")
