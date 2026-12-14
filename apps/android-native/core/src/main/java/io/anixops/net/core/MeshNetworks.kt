@@ -51,7 +51,7 @@ data class MeshNetworkDraft(
     /** One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front. */
     val peers: String = "",
     /**
-     * The IPv4 virtual address with its prefix, such as `10.144.144.5/24`. Required: the kernel gives none to a network
+     * The IPv4 virtual address with its prefix, such as `192.0.2.5/24`. Required: the kernel gives none to a network
      * the device joins on its own (only a panel allocates addresses, to the networks it manages).
      */
     val address: String = "",

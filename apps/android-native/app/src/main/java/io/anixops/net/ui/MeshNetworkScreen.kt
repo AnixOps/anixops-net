@@ -228,7 +228,7 @@ private fun MeshNetworkFields(
 }
 
 private const val PEER_EXAMPLE = "203.0.113.10:11010"
-private const val ADDRESS_EXAMPLE = "10.144.144.5/24"
+private const val ADDRESS_EXAMPLE = "192.0.2.5/24"
 
 @Composable
 private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (problem) {
