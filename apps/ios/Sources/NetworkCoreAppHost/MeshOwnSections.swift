@@ -95,8 +95,6 @@ struct MeshOwnSections: View {
         }
     }
 
-    private static let relayHint = "开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。"
-
     /// The relay switch. On the Mac one row of the grouped form with the text block (title and hint, both marked) and
     /// the switch centred on the row's middle; the phone's native toggle with its label.
     @ViewBuilder
@@ -115,7 +113,7 @@ struct MeshOwnSections: View {
                 Text("为其他成员转发")
                     .fontWeight(.regular)
                     .uiGeometry(role: .text, name: "key", style: .body)
-                Text(Self.relayHint)
+                Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
                     .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text2)
                     .uiGeometry(role: .text, name: "hint", style: .subheadline)
@@ -130,7 +128,7 @@ struct MeshOwnSections: View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("为其他成员转发")
-                Text(Self.relayHint)
+                Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
                     .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text2)
             }
