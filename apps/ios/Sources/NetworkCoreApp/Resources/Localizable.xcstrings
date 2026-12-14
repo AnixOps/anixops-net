@@ -27411,18 +27411,98 @@
         }
       }
     },
-    "为其他成员中转": {
+    "为其他成员转发": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Relay for other members"
+            "value": "Forward for other members"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "為其他成員中轉"
+            "value": "為其他成員轉發"
+          }
+        }
+      }
+    },
+    "开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, this device can carry traffic for members of the same network that cannot connect directly. It uses this device's bandwidth."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟後，本機可為同一組網中無法直連的成員中轉流量，會佔用本機頻寬。"
+          }
+        }
+      }
+    },
+    "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot turn off: the network configuration enables waypoint relaying, so this device must keep forwarding for other members. Turn that off in the network configuration first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法關閉：網路設定已開啟途經點中轉，本機須繼續為其他成員轉發。請先在網路設定中關閉途經點中轉。"
+          }
+        }
+      }
+    },
+    "操作未完成：本机是接入端，不能为其他成员转发。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation not completed: this device is an endpoint and cannot forward for other members."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作未完成：本機是接入端，不能為其他成員轉發。"
+          }
+        }
+      }
+    },
+    "转发设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The forwarding setting could not be saved, and the previous one could not be restored. The saved setting applies after the network is joined again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轉發設定未能儲存，也未能還原原設定；重新加入網路後將使用已儲存的設定。"
+          }
+        }
+      }
+    },
+    "转发设置未能保存，已恢复原设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The forwarding setting could not be saved. The previous setting was restored."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轉發設定未能儲存，已還原原設定。"
           }
         }
       }

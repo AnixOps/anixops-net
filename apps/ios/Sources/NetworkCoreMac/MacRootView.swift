@@ -47,25 +47,10 @@ struct MacRootView: View {
                 NavigationSplitView {
                     sidebar
                 } detail: {
-                    NavigationStack {
-                        page
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            // A labelled container, so the accessibility audit finds no anonymous group.
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("内容")
-                            .navigationTitle(windowTitle)
-                    }
-                    // The overview shows notices in its own place; every other page, and all of debug mode, which
-                    // has no overview, shows them above the page, so a failure is told where it happened (the
-                    // network extension waiting for approval, a node or a setting that could not be saved).
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if currentSection != .home, let message = tunnel.message {
-                            MacNotice(text: message, tunnel: tunnel)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 10)
-                        }
-                    }
+                    detail
                 }
+                // Let the split view resize its detail when the sidebar is shown.
+                .navigationSplitViewStyle(.balanced)
                 // Never smaller than the window's minimum (X10); the inspector gives way first, then the columns.
                 .frame(minWidth: 900, minHeight: 560)
                 .overlay {
@@ -107,6 +92,48 @@ struct MacRootView: View {
     /// The page on screen: the chosen section, or the mode's first one before a choice.
     private var currentSection: MacSection {
         state.section ?? MacSection.sections(for: tunnel.appMode)[0]
+    }
+
+    private var detail: some View {
+        // The stack hosts each page's toolbar and the pushed pages that capture lists and tables open (the saved
+        // sessions, `activity.sessions`); without it those entries disappear, and the extension tables lose the
+        // title bar inset they scroll under (the screenshot never came to rest at the top).
+        // The width is taken outside the stack: accept the column width even when a page's minimum content width
+        // exceeds it, and align leading so wide content cannot extend back into the sidebar.
+        NavigationStack {
+            page
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // A labelled container, so the accessibility audit finds no anonymous group.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("内容")
+                .accessibilityIdentifier("detail-page-\(detailPageName)")
+                .navigationTitle(windowTitle)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The overview shows notices in its own place; every other page, and all of debug mode, which has no
+        // overview, shows them above the page, so a failure is told where it happened.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if currentSection != .home, let message = tunnel.message {
+                MacNotice(text: message, tunnel: tunnel)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private var detailPageName: String {
+        switch currentSection {
+        case .proxies where state.proxiesItem == .policyGroups:
+            return "proxies-groups"
+        case .mesh:
+            return "mesh-\(state.meshSection.rawValue)"
+        case .rules:
+            return "rules-\(state.rulesItem.rawValue)"
+        case .extensions:
+            return "extensions-\(state.extensionsItem.rawValue)"
+        default:
+            return currentSection.rawValue
+        }
     }
 
     /// A row of the sidebar: a section, or a child of 代理, 组网 or 规则.
@@ -300,9 +327,11 @@ struct MacRootView: View {
                 rulesChildren
             } label: {
                 sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-\(section.rawValue)")
             }
         default:
             sidebarLabel(section)
+                .accessibilityIdentifier("sidebar-\(section.rawValue)")
         }
     }
 
@@ -321,6 +350,7 @@ struct MacRootView: View {
                 Section {
                     ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
                         sidebarLabel(section)
+                            .accessibilityIdentifier("sidebar-\(section.rawValue)")
                     }
                 } header: {
                     // One labelled element for the heading, not an anonymous container around its text.
@@ -369,6 +399,7 @@ struct MacRootView: View {
         // The column's root: the page list and the connection status in one labelled container.
         .accessibilityElement(children: .contain)
         .accessibilityLabel("侧边栏")
+        .accessibilityIdentifier("sidebar-column")
     }
 
     @ViewBuilder

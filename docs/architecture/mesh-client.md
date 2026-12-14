@@ -461,16 +461,37 @@
 |---|---|---|
 | `canEditPaths` | `mesh_set_paths` | 自定义路径只读列出：没有「添加自定义路径」、编辑、移除、撤销 |
 | `canSetPolicy` | `mesh_set_policy` | 「默认选路」只读显示当前值；Windows 的网络设置里不提供该项 |
-| `canSetRelay` | `mesh_set_relay` | 不显示「为其他成员中转」开关 |
+| `canSetRelay` | `mesh_set_relay`；窗口带 `platform` 时还要求桌面、网络已加入、完整节点（见「为其他成员转发」） | 不显示「为其他成员转发」开关 |
 | `canSetHostMode` | `mesh_set_host_mode` | 不显示「宿主模式」开关 |
 | `canAdvertise` | `mesh_advertise` 与 `mesh_withdraw` | 已通告的网段只读列出，不显示「通告」「停止通告」，也不列建议网段 |
 
 没有能力回答（引擎没有回答，或回答 `ok: false`、`mesh: false`）时，标志全为假。演示数据与截图按内核 0.5 的形态列出全部命令，以保留控件。
 
+## 为其他成员转发
+
+每个已加入的网络在桌面（Windows、Linux、macOS）的「本机」页有一个开关「为其他成员转发」，默认关闭；手机（iOS、Android）没有这个开关。
+副行写「开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。」（`mesh.role.relay`、`mesh.role.relay_note`）。
+接入点默认为他人中转，普通设备默认不中转，由用户按网络打开。内核侧见 core `docs/protocols/intranet-mesh.md` §14.2、§12.3。
+
+- 命令：`mesh_set_relay`（`network`、`enabled`），内核 1.4 起由嵌入式引擎运行并列入 `mesh_commands`。仅完整节点；开启不改变 `node.waypoint_relay`；
+  `node.waypoint_relay` 为 `true` 时关闭被拒绝（`invalid_argument`，`detail` 含 `waypoint_relay`）；取值即时生效；内核不保存，引擎停止、网络删除或
+  配置的 `node.relay` 变化后回到配置值。
+- 显示规则（`client-view` 的 `mesh_relay::narrow_region`）：窗口在 `view.mesh_region` 的参数里写 `platform: "desktop"`（手机写 `"mobile"`）时，
+  `canSetRelay` 还要求桌面、`network.state` 为 `joined` 或 `partial`、`self.role` 存在且不是 `client`（接入端）。不写 `platform` 时只看能力。
+  Apple 在 `MeshRelay` 里写同一规则，`fixtures/cases.json` 的样例两端共用。因此 Mac 上新添加的网络（完整节点，见「默认监听」）显示开关；macOS 在本次之前保存的 `role: access` 网络与 iOS 的网络不显示。
+- 保存：选择存进已保存网络的 `node.relay`（`client-core` 的 `mesh::save_relay`，Apple 为 `MeshNetworkLibrary.setRelay`），与自定义路径存进 `routing` 的方式相同；
+  没有该键的桌面完整节点按关闭（`default_listen`）。先问引擎，被拒绝则不保存；引擎接受而文件写不进去时，把旧值发回引擎并答 `relay_not_saved`，
+  旧值也发不回时答 `relay_not_restored`。没有引擎运行时只改文件。不是本机保存的网络（用户自己的配置里的网络）答 `mesh.not_found`。
+- 加入不重发：`mesh_join` 所用的网络配置（`save_network` 经 `mesh_save_network` 发出、引擎启动时由已保存的网络生成）带着已保存的 `node.relay`，
+  内核按它启动网络（core §14.2 第 5 条：运行时取值只在运行中的网络上生效，配置重新下发且 `node.relay` 变化时回到配置值），所以加入后不再发 `mesh_set_relay`。
+  开关的保存路径（`save_relay`）先改引擎、再改文件，两者因此始终一致。
+- 拒绝的用词：`invalid_argument` 的 `detail` 含 `waypoint_relay` 时答 `relay_waypoint_on`（`mesh.failure.relay_waypoint_on`：网络配置已开启途经点中转，须先在网络配置中关闭），
+  含 `do not relay` 时答 `relay_not_full`；配置开启 `node.waypoint_relay` 时关闭在询问引擎之前就以 `relay_waypoint_on` 拒绝。其余码照旧。
+
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
-（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`60ef50c5`，含共存 C2、C3a 的 `mesh_coexist`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
+（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`bf76a63f`，含共存 C2、C3a 的 `mesh_coexist` 与 core#723 的运行时 `mesh_set_relay`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
 （Rust 的 `gate_for`、`refuse_outbounds(false, …)`、`prepared_start(…, false)`、`mesh_command_gated(…, false, …)`，Swift 的
 `available(enabled:)`、`gatedProfileValue(_:enabled:)` 等）。组网入口是否显示由引擎回答（`capabilities.mesh`），不是由闸门决定：
 

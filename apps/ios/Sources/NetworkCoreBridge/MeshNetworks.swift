@@ -7,7 +7,7 @@ import Security
 /// the configuration is handed to the engine (`runtimeConfig(secret:privateKey:instanceID:)`). The network's static
 /// private key (`node.private_key`) and the device instance id (`node.instance_id`) are made and kept by the network
 /// extension alone (`MeshKeyStore`); the app never holds them. Phones are access nodes: no listening port,
-/// no relay, no advertised subnets.
+/// no relay, no advertised subnets. A Mac is a full node that listens (`MeshListen`).
 public struct MeshNetwork: Codable, Equatable, Identifiable {
     /// `network.name`: the network's id in the status snapshot and the mesh outbound's tag.
     public var name: String

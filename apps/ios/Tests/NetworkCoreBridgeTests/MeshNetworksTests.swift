@@ -198,7 +198,7 @@ final class MeshNetworksTests: XCTestCase {
     }
 
     func testRuntimeConfigAddsThePrivateKeyOnlyWhenGiven() throws {
-        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
+        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network(desktop: false))
         let key = try MeshNetworkLibrary.newPrivateKey()
         let with = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s", privateKey: key)))
         let node = try XCTUnwrap(with["node"] as? [String: Any])
@@ -403,7 +403,7 @@ final class MeshNetworksTests: XCTestCase {
         defer {
             defaults.removePersistentDomain(forName: "MeshNetworksRouting")
         }
-        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
+        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network(desktop: false))
         MeshNetworkLibrary.store([network, MeshNetwork(name: "b", config: "{}", joined: false)], defaults)
         // A configuration with no routing section: no paths and the default policy.
         let before = try XCTUnwrap(network.routing)
