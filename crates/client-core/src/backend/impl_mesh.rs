@@ -559,14 +559,26 @@ impl Backend {
 
     pub(crate) fn edit_mesh_network(&mut self, edit: mesh::edit::Edit) -> Result<Value, String> {
         let status = self.runtime_control(&serde_json::json!({"cmd": "mesh_status"}))?;
+        let adapter = self.mesh_proxy_capabilities();
+        self.edit_mesh_network_with_adapter(edit, &status, adapter.as_ref())
+    }
+
+    pub(super) fn edit_mesh_network_with_adapter(
+        &mut self,
+        edit: mesh::edit::Edit,
+        status: &Value,
+        adapter: Option<&mesh_proxy::Capabilities>,
+    ) -> Result<Value, String> {
         let name = edit.network.clone();
-        // 与保存网络相同：本地代理承载组网时按能力表分派，未声明 mesh_save_network 则统一拒绝。
-        let caps = self.mesh_proxy_capabilities();
-        let caps = caps.as_ref().filter(|_| self.local_mesh_proxy());
-        let answer = mesh::edit::save(self.store.dir(), &status, edit, |request| {
-            self.mesh_request(request, caps, Engine::request)
+        // 与保存网络相同：本地代理承载组网时按能力表分派或暂存，未声明 mesh_save_network 则统一拒绝。
+        let adapter = adapter.filter(|_| self.local_mesh_proxy());
+        let unsent = self.new_proxy_target(&name)?;
+        let mut leaving = BTreeSet::new();
+        let answer = mesh::edit::save(self.store.dir(), status, edit, |request| {
+            self.stage_mesh_request(request, adapter, &mut leaving)
         })?;
         if answer["ok"] == true && answer["unchanged"] != true {
+            self.select_saved_mesh(&name, leaving, unsent);
             self.mesh_refusals().remove(&name);
             self.mesh_networks_changed();
         } else if answer["error"]["code"] == mesh::edit::OWNER_CONFLICT {
@@ -574,6 +586,15 @@ impl Backend {
                 .insert(name, mesh::edit::OWNER_CONFLICT.into());
         }
         Ok(answer)
+    }
+
+    /// 保存成功后记录组合模式的暂存意图，保存与编辑共用。
+    fn select_saved_mesh(&mut self, name: &str, leaving: BTreeSet<String>, unsent: bool) {
+        let stage = self.local_mesh_proxy();
+        self.engine.mesh_proxy.select(name, stage, leaving);
+        if unsent {
+            self.engine.mesh_proxy.mark_join_unsent(name);
+        }
     }
 
     /// 保存即加入。组合模式就绪前仅更新持久化意图。
@@ -609,11 +630,7 @@ impl Backend {
         if let Some(name) = name {
             // save_network 在请求引擎前已写盘，即使引擎拒绝，旧候选也已失效。
             if answer.is_ok() {
-                let stage = self.local_mesh_proxy();
-                self.engine.mesh_proxy.select(&name, stage, leaving);
-                if unsent {
-                    self.engine.mesh_proxy.mark_join_unsent(&name);
-                }
+                self.select_saved_mesh(&name, leaving, unsent);
             }
             self.note_mesh_answer(&name, &answer);
         }
