@@ -88,7 +88,7 @@ internal const val MESH_JOIN_TAG = "mesh-join"
 internal const val MESH_ADD_TAG = "mesh-add"
 internal const val MESH_REMOVE_TAG = "mesh-remove"
 internal const val MESH_MORE_TAG = "mesh-more"
-internal const val MESH_EDIT_TAG = "mesh-edit"
+internal const val MESH_EDIT_TAG = "mesh.edit"
 internal const val MESH_ADD_PATH_TAG = "mesh-add-path"
 
 private val Dot = 8.dp

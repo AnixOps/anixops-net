@@ -10923,7 +10923,7 @@
     "since": "1.4.0",
     "entries": [
      {
-      "locator": "mesh-edit",
+      "locator": "mesh.edit",
       "kind": "button",
       "page": "mesh",
       "verify": "static",
