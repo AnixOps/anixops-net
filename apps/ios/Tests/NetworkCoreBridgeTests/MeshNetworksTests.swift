@@ -198,7 +198,7 @@ final class MeshNetworksTests: XCTestCase {
     }
 
     func testRuntimeConfigAddsThePrivateKeyOnlyWhenGiven() throws {
-        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network(desktop: false))
+        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
         let key = try MeshNetworkLibrary.newPrivateKey()
         let with = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s", privateKey: key)))
         let node = try XCTUnwrap(with["node"] as? [String: Any])
