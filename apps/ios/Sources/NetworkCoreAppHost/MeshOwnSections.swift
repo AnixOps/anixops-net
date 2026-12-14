@@ -94,9 +94,11 @@ struct MeshOwnSections: View {
                     ) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("为其他成员转发")
+                                .uiGeometry(role: .text, name: "key", style: .body)
                             Text("开启后，本机可为同一组网中无法直连的成员中转流量，会占用本机带宽。")
                                 .font(.meshSecondary(.subheadline))
                                 .foregroundStyle(brand.text2)
+                                .uiGeometry(role: .text, name: "hint", style: .subheadline)
                         }
                     }
                     .disabled(model.busy)
@@ -104,23 +106,36 @@ struct MeshOwnSections: View {
                     .accessibilityIdentifier("mesh-relay")
                 }
                 if let host {
-                    Toggle(
-                        "宿主模式",
-                        isOn: Binding(
-                            get: { host },
-                            set: { value in
-                                Task {
-                                    await model.setHostMode(value, tunnel: tunnel)
-                                }
-                            }
-                        )
-                    )
+                    hostModeToggle(host)
                     .disabled(model.busy)
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("mesh-host-mode")
                 }
             }
         }
+    }
+
+    /// The host-mode switch: on the Mac a labelled row of the grouped form (the label is the row's marked text, the
+    /// switch its control), as the route switch of the routes table; the phone's native labelled switch.
+    @ViewBuilder
+    private func hostModeToggle(_ host: Bool) -> some View {
+        let isOn = Binding(
+            get: { host },
+            set: { (value: Bool) in
+                Task {
+                    await model.setHostMode(value, tunnel: tunnel)
+                }
+            }
+        )
+        #if os(macOS)
+        GeoLabeledContent("宿主模式") {
+            Toggle("", isOn: isOn)
+                .accessibilityLabel("宿主模式")
+                .toggleStyle(.switch)
+        }
+        #else
+        Toggle("宿主模式", isOn: isOn)
+        #endif
     }
 
     // MARK: Advertised subnets
