@@ -49,8 +49,9 @@ pub(super) fn taken_ports(networks: &[SavedNetwork], name: &str) -> Vec<u16> {
 /// `config` with the defaults of a full node when this device is one (`enabled`, [`LISTENS_BY_DEFAULT`]):
 ///
 /// - Migration: the earlier add-network form wrote `node.role: "access"` and never let the user choose a role, so an
-///   `access` role with no `node.listen` is not a choice: the role is removed (the kernel's default is a full node
-///   here) and the rest applies. An `access` role next to a `node.listen` (even an empty one) is left alone.
+///   `access` role with no `node.listen` is not a choice: the role becomes `full`
+///   and the rest applies. An `access` role next to a `node.listen` (even an empty one) is left alone.
+/// - `node.role: "full"` written out when there is none, so that the kernel's platform default never decides.
 /// - `node.relay: false` when there is no `relay` key: a desktop does not carry other members' traffic by default;
 ///   direct paths come from listening and hole punching. An explicit `relay` (true or false) stays.
 /// - A default `node.listen` (TCP and UDP on one port) when the configuration says nothing about listening, so that
@@ -85,6 +86,7 @@ pub(super) fn default_listen(
     if node.get("role").is_some_and(|role| role != "full") {
         return config;
     }
+    node.insert("role".to_string(), Value::String("full".to_string()));
     node.entry("relay").or_insert(Value::Bool(false));
     if node.contains_key("listen") {
         return config;

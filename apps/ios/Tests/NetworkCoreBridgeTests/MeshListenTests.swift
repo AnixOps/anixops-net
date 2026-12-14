@@ -52,7 +52,7 @@ final class MeshListenTests: XCTestCase {
         XCTAssertEqual(MeshListen.ports(try config(result[0])), [11012])
         XCTAssertEqual(result[2], inactive)
         let exhausted = MeshListen.defaults([old], enabled: true) { _ in false }
-        XCTAssertEqual(try config(exhausted[0])["node"], .object(["relay": .bool(false)]))
+        XCTAssertEqual(try config(exhausted[0])["node"], .object(["role": .string("full"), "relay": .bool(false)]))
     }
 
     #if os(macOS)
@@ -155,7 +155,7 @@ final class MeshListenTests: XCTestCase {
             XCTAssertEqual(network.routing?.policy, "hops")
             let object = try config(network)
             guard case let .object(node)? = object["node"] else { return XCTFail() }
-            XCTAssertNil(node["role"])
+            XCTAssertEqual(node["role"], .string("full"))
             XCTAssertNil(node["waypoint_relay"])
             XCTAssertNil(node["address"])
             XCTAssertEqual(node["relay"], .bool(false))

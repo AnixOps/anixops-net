@@ -152,7 +152,7 @@ final class MeshNetworksTests: XCTestCase {
         let network = try XCTUnwrap(form.network())
         let config = try object(network.config)
         let node = try XCTUnwrap(config["node"] as? [String: Any])
-        XCTAssertNil(node["role"])
+        XCTAssertEqual(node["role"] as? String, "full")
         XCTAssertNil(node["waypoint_relay"])
         XCTAssertEqual(node["relay"] as? Bool, false)
         XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
@@ -204,7 +204,7 @@ final class MeshNetworksTests: XCTestCase {
         let node = try XCTUnwrap(with["node"] as? [String: Any])
         XCTAssertEqual(node["private_key"] as? String, key)
         #if os(macOS)
-        XCTAssertNil(node["role"])
+        XCTAssertEqual(node["role"] as? String, "full")
         XCTAssertEqual(node["relay"] as? Bool, false)
         XCTAssertEqual((node["listen"] as? [[String: Any]])?.count, 2)
         #else

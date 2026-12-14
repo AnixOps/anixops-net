@@ -22,6 +22,7 @@ enum MeshListen {
             node.removeValue(forKey: "role")
         }
         guard node["role"] == nil || node["role"] == .string("full") else { return config }
+        node["role"] = .string("full")  // 写明角色，不让内核的平台缺省值决定。
         if node["relay"] == nil { node["relay"] = .bool(false) }
         if node["listen"] == nil,
            let port = preferred ?? (MeshNetworkDraft.defaultPort...UInt16.max).first(where: { !taken.contains($0) && free($0) })
