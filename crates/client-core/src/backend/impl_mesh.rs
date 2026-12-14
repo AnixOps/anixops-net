@@ -560,8 +560,11 @@ impl Backend {
     pub(crate) fn edit_mesh_network(&mut self, edit: mesh::edit::Edit) -> Result<Value, String> {
         let status = self.runtime_control(&serde_json::json!({"cmd": "mesh_status"}))?;
         let name = edit.network.clone();
+        // 与保存网络相同：本地代理承载组网时按能力表分派，未声明 mesh_save_network 则统一拒绝。
+        let caps = self.mesh_proxy_capabilities();
+        let caps = caps.as_ref().filter(|_| self.local_mesh_proxy());
         let answer = mesh::edit::save(self.store.dir(), &status, edit, |request| {
-            self.mesh_request(request)
+            self.mesh_request(request, caps, Engine::request)
         })?;
         if answer["ok"] == true && answer["unchanged"] != true {
             self.mesh_refusals().remove(&name);
