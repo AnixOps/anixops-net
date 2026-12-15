@@ -71,7 +71,11 @@ extension View {
 /// An invisible, zero-size view behind a `Table` that finds the `NSTableView` around it, sets its autoresizing style
 /// and keeps every column but the first at its pinned width.
 private struct MacTableAutoresizingProbe: NSViewRepresentable {
-    func makeNSView(context: Context) -> ProbeView { ProbeView() }
+    func makeNSView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.log("created")
+        return view
+    }
     func updateNSView(_ view: ProbeView, context: Context) { view.schedule() }
 
     final class ProbeView: NSView {
@@ -91,9 +95,15 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         private var tick = 0
         private var lastNotInitLog = ""
 
-        private func log(_ text: String) {
+        private var tableLabel: String {
+            guard let table else { return "unattached" }
+            return "macTableProbe-\(probeID)[\(table.tableColumns.map { $0.identifier.rawValue }.joined(separator: ","))]"
+        }
+
+        func log(_ text: String) {
             tick += 1
             events.append("#\(tick) \(text)")
+            NSLog("TABLEPROBE %@ %@", tableLabel, "#\(tick) \(text)")
             if events.count > 40 { events.removeFirst(events.count - 40) }
         }
         private func ws(_ columns: [NSTableColumn]) -> String {
