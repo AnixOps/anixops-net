@@ -117,6 +117,7 @@ shoot() {
         import) show_import=YES ;;
         # The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`): the empty state, no subscription.
         home-empty) demo_variant=unconfigured ;;
+        mesh-sync-failed|mesh-write-failed) demo_variant="${overlay}" ;;
     esac
     if [ -n "${7:-}" ]; then
         file="${file%.png}-${shot_language}.png"
@@ -528,6 +529,10 @@ shoot home light proxy palette
 # subscription.
 shoot home light proxy home-empty
 shoot home dark proxy home-empty
+shoot home light proxy mesh-sync-failed
+shoot home dark proxy mesh-sync-failed
+shoot home light proxy mesh-write-failed
+shoot home dark proxy mesh-write-failed
 # The import sheet over the overview: in dark mode a sheet must stand apart from the black window behind it.
 shoot home light proxy import
 shoot home dark proxy import

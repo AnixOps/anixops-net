@@ -119,7 +119,7 @@ final class MeshNetworksTests: XCTestCase {
         }
         XCTAssertNil(MeshNetworkDraft.peer("[2001:db8::1%3]:+443"))
         let form = draft(peers: "udp://[2001:db8::1%0003]:443", address: "192.0.2.5/24")
-        let config = try object(try XCTUnwrap(form.network(fullNode: false)).config)
+        let config = try object(try XCTUnwrap(form.network(desktop: false)).config)
         let peers = try XCTUnwrap(config["peers"] as? [[String: Any]])
         XCTAssertEqual(peers.first?["server"] as? String, "2001:db8::1%0003")
     }
@@ -127,7 +127,7 @@ final class MeshNetworksTests: XCTestCase {
     func testPhoneNetworkIsAnAccessNodeWithoutTheSecret() throws {
         var form = draft(name: " office ", peers: "203.0.113.10\n\nudp://[2001:db8::1]:11011", address: "192.0.2.5/24")
         form.security = .standard
-        let network = try XCTUnwrap(form.network(fullNode: false))
+        let network = try XCTUnwrap(form.network(desktop: false))
         XCTAssertEqual(network.name, "office")
         XCTAssertTrue(network.joined)
         XCTAssertFalse(network.config.contains("s3cret"))
@@ -143,6 +143,12 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(node["role"] as? String, "access")
         XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
         XCTAssertNil(node["listen_port"])
+        XCTAssertNil(node["listen"])
+        XCTAssertNil(node["relay"])
+        XCTAssertEqual(MeshListen.defaults([network], enabled: false), [network])
+        #if os(iOS)
+        XCTAssertEqual(form.network(), network)
+        #endif
         let peers = try XCTUnwrap(config["peers"] as? [[String: Any]])
         XCTAssertEqual(peers.count, 2)
         XCTAssertEqual(peers[0]["server"] as? String, "203.0.113.10")
@@ -220,6 +226,24 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(network.editDraft)
     }
 
+    #if os(macOS)
+    func testMacStandardNetworkListensByDefault() throws {
+        let form = draft(address: "192.0.2.5/24", security: .standard)
+        let network = try XCTUnwrap(form.network())
+        let config = try object(network.config)
+        let node = try XCTUnwrap(config["node"] as? [String: Any])
+        XCTAssertEqual(node["role"] as? String, "full")
+        XCTAssertNil(node["waypoint_relay"])
+        XCTAssertEqual(node["relay"] as? Bool, false)
+        XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
+        let listeners = try XCTUnwrap(node["listen"] as? [[String: Any]])
+        XCTAssertEqual(listeners.compactMap { $0["transport"] as? String }, ["tcp", "udp"])
+        let port = try XCTUnwrap(listeners.first?["port"] as? Int)
+        XCTAssertGreaterThanOrEqual(port, 11010)
+        XCTAssertEqual(listeners.last?["port"] as? Int, port)
+    }
+    #endif
+
     func testRuntimeConfigAddsTheSecret() throws {
         let network = try XCTUnwrap(draft().network())
         let config = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s3cret")))
@@ -254,12 +278,19 @@ final class MeshNetworksTests: XCTestCase {
     }
 
     func testRuntimeConfigAddsThePrivateKeyOnlyWhenGiven() throws {
-        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network(fullNode: false))
+        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network())
         let key = try MeshNetworkLibrary.newPrivateKey()
         let with = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s", privateKey: key)))
         let node = try XCTUnwrap(with["node"] as? [String: Any])
         XCTAssertEqual(node["private_key"] as? String, key)
+        #if os(macOS)
+        XCTAssertEqual(node["role"] as? String, "full")
+        XCTAssertEqual(node["relay"] as? Bool, false)
+        XCTAssertEqual((node["listen"] as? [[String: Any]])?.count, 2)
+        #else
         XCTAssertEqual(node["role"] as? String, "access")
+        XCTAssertNil(node["listen"])
+        #endif
         XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
         XCTAssertEqual((with["network"] as? [String: Any])?["secret"] as? String, "s")
 
@@ -452,7 +483,7 @@ final class MeshNetworksTests: XCTestCase {
         defer {
             defaults.removePersistentDomain(forName: "MeshNetworksRouting")
         }
-        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network(fullNode: false))
+        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network(desktop: false))
         MeshNetworkLibrary.store([network, MeshNetwork(name: "b", config: "{}", joined: false)], defaults)
         // A configuration with no routing section: no paths and the default policy.
         let before = try XCTUnwrap(network.routing)

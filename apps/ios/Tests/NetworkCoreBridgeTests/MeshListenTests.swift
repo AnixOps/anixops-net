@@ -1,90 +1,202 @@
-import XCTest
 @testable import NetworkCoreBridge
+import XCTest
 
-/// The default listening port of a Mac (docs/architecture/mesh-client.md, 默认监听): a new network is a full node that
-/// listens, a phone's is an access node, and a network saved before stays as it is.
 final class MeshListenTests: XCTestCase {
-    private func draft(name: String = "office") -> MeshNetworkDraft {
-        var form = MeshNetworkDraft()
-        form.name = name
-        form.secret = "s3cret"
-        form.peers = "203.0.113.10"
-        form.address = "10.144.144.5/24"
-        form.security = .forwardSecrecy
-        return form
+    private struct ListenCase: Decodable {
+        let enabled: Bool
+        let taken: Set<UInt16>
+        let busy: Set<UInt16>
+        let input: MeshListen.Config
+        let expected: MeshListen.Config
     }
 
-    private func node(_ network: MeshNetwork?) throws -> [String: Any] {
-        let text = try XCTUnwrap(network).config
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-        return try XCTUnwrap(object["node"] as? [String: Any])
+    func testSharedDesktopAndPhoneDefaults() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let data = try Data(contentsOf: root.appendingPathComponent("crates/client-core/fixtures/mesh-listen.json"))
+        let cases = try JSONDecoder().decode([ListenCase].self, from: data)
+        XCTAssertFalse(cases.isEmpty)
+        for sample in cases {
+            let actual = MeshListen.applying(to: sample.input, enabled: sample.enabled, taken: sample.taken) {
+                !sample.busy.contains($0)
+            }
+            XCTAssertEqual(actual, sample.expected)
+            XCTAssertEqual(MeshListen.applying(to: actual, enabled: sample.enabled, taken: []) { _ in
+                XCTFail("重复加载不应重新选择端口")
+                return true
+            }, actual)
+        }
     }
 
-    func testMacNetworkIsAFullNodeListeningOnTcpAndUdp() throws {
-        let node = try node(draft().network(fullNode: true, portFree: { _ in true }))
-        XCTAssertEqual(node["role"] as? String, "full")
-        XCTAssertEqual(node["relay"] as? Bool, false)
-        XCTAssertEqual(node["address"] as? String, "10.144.144.5/24")
-        let listen = try XCTUnwrap(node["listen"] as? [[String: Any]])
-        XCTAssertEqual(listen.map { $0["transport"] as? String }, ["tcp", "udp"])
-        XCTAssertEqual(listen.map { $0["port"] as? Int }, [11010, 11010])
+    private let old = MeshNetwork(
+        name: "orchard",
+        config: #"{"network":{"kind":"legacy","name":"orchard"},"node":{"role":"access"},"routing":{"policy":"hops"}}"#,
+        joined: true
+    )
+
+    private func config(_ network: MeshNetwork) throws -> MeshListen.Config {
+        try JSONDecoder().decode(MeshListen.Config.self, from: Data(network.config.utf8))
     }
 
-    func testPortSkipsTakenAndOccupiedPorts() throws {
-        let taken = try node(draft().network(fullNode: true, takenPorts: [11010, 11011], portFree: { $0 != 11012 }))
-        XCTAssertEqual(MeshListen.ports(in: try json(taken)), [11013, 11013])
-        XCTAssertNil(MeshListen.choosePort(taken: [], free: { _ in false }))
-        let none = try node(draft().network(fullNode: true, portFree: { _ in false }))
-        XCTAssertNil(none["listen"])
-        XCTAssertEqual(none["role"] as? String, "full")
+    func testJoinedPortsAndExhaustion() throws {
+        let reserved = MeshNetwork(
+            name: "garden",
+            config: #"{"network":{"kind":"legacy"},"node":{"listen":[{"transport":"tcp"}]}}"#,
+            joined: true
+        )
+        var inactive = reserved
+        inactive.name = "meadow"
+        inactive.joined = false
+        inactive.config = #"{"network":{"kind":"legacy"},"node":{"listen":[{"port":11012}]}}"#
+        let result = MeshListen.defaults([old, reserved, inactive], enabled: true) { $0 != 11011 }
+        XCTAssertEqual(MeshListen.ports(try config(result[0])), [11012])
+        XCTAssertEqual(result[2], inactive)
+        let exhausted = MeshListen.defaults([old], enabled: true) { _ in false }
+        XCTAssertEqual(try config(exhausted[0])["node"], .object(["role": .string("full"), "relay": .bool(false)]))
     }
 
-    func testPhoneNetworkStaysAnAccessNodeWithoutListening() throws {
-        let node = try node(draft().network(fullNode: false, takenPorts: [], portFree: { _ in true }))
-        XCTAssertEqual(node["role"] as? String, "access")
-        XCTAssertNil(node["listen"])
-        XCTAssertNil(node["relay"])
+    #if os(macOS)
+    func testTunnelKeepsOrReplacesStoredAutomaticPort() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = MeshListen.defaults([old], enabled: true) { $0 == 11012 }
+        XCTAssertEqual(original.first?.automaticPort, 11012)
+        var probes = [UInt16]()
+        let available = MeshListen.starting(original, defaults: defaults) {
+            probes.append($0)
+            return true
+        }
+        XCTAssertEqual(probes, [11012])
+        XCTAssertEqual(available, original)
+
+        let replaced = MeshListen.starting(original, defaults: defaults) { $0 == 11011 }
+        let replacement = try XCTUnwrap(replaced.first)
+        XCTAssertEqual(replacement.automaticPort, 11011)
+        XCTAssertEqual(MeshListen.ports(try config(replacement)), [11011])
+        probes.removeAll()
+        let restarted = MeshListen.starting(original, defaults: defaults) {
+            probes.append($0)
+            return true
+        }
+        XCTAssertEqual(probes, [11011])
+        XCTAssertEqual(restarted, replaced)
+
+        var explicit = old
+        explicit.config = #"{"network":{"kind":"legacy","name":"orchard"},"node":{"role":"full","relay":true,"listen":[{"transport":"tcp","port":12000}]}}"#
+        XCTAssertEqual(MeshListen.starting([explicit], defaults: defaults) { _ in
+            XCTFail("显式监听端口不应触发探测")
+            return false
+        }, [explicit])
     }
 
-    func testOnlyTheMacListensByDefault() {
-        #if os(macOS)
-        XCTAssertTrue(MeshListen.byDefault)
-        #else
-        XCTAssertFalse(MeshListen.byDefault)
-        #endif
+    func testTunnelRemembersPortForOldProfile() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let started = MeshListen.starting([old], defaults: defaults) { $0 == 11012 }
+        let network = try XCTUnwrap(started.first)
+        XCTAssertEqual(network.automaticPort, 11012)
+        XCTAssertEqual(MeshListen.ports(try config(network)), [11012])
+        var probes = [UInt16]()
+        XCTAssertEqual(MeshListen.starting([old], defaults: defaults) {
+            probes.append($0)
+            return true
+        }, started)
+        XCTAssertEqual(probes, [11012])
     }
 
-    func testSavedNetworksAreNotChanged() throws {
-        let old = #"{"config_version":1,"network":{"name":"office"},"node":{"role":"access","address":"10.144.144.5/24"}}"#
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MeshListenTests-\(UUID().uuidString)"))
-        MeshNetworkLibrary.store([MeshNetwork(name: "office", config: old, joined: true)], defaults)
+    func testProfileSyncBeforeStartAndAfterPortChange() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let migrated = MeshListen.defaults([old]) { $0 == 11012 }
+        MeshNetworkLibrary.store(migrated, defaults)
+        let key = TunnelProfileKeys.meshNetworks
+        var profile: [String: Any] = [key: try JSONEncoder().encode([old]), TunnelProfileKeys.meshOnly: true]
+        XCTAssertTrue(MeshNetworkLibrary.syncProfile(&profile, defaults: defaults))
+        XCTAssertEqual(profile[key] as? Data, MeshNetworkLibrary.profileValue(migrated))
+        XCTAssertFalse(MeshNetworkLibrary.syncProfile(&profile, defaults: defaults))
+        XCTAssertTrue(MeshNetworkLibrary.syncProfile(&profile, ports: [old.name: 11014], defaults: defaults))
+        let saved = MeshNetworkLibrary.load(defaults)
+        XCTAssertEqual(saved.first?.automaticPort, 11014)
+        XCTAssertEqual(profile[key] as? Data, MeshNetworkLibrary.profileValue(saved))
+        XCTAssertEqual(profile[TunnelProfileKeys.meshOnly] as? Bool, true)
+    }
+
+    func testMacAppAndTunnelPermitPortProbesAndListeners() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { root.deleteLastPathComponent() }
+        for target in ["NetworkCoreMac", "NetworkCoreMacTunnel"] {
+            let url = root.appendingPathComponent("Entitlements/\(target).entitlements")
+            let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+            let keys = try XCTUnwrap(plist as? [String: Any])
+            for key in ["app-sandbox", "network.client", "network.server"] {
+                XCTAssertEqual(keys["com.apple.security.\(key)"] as? Bool, true, target)
+            }
+        }
+    }
+
+    func testMacLoadSaveAndOldProfile() throws {
+        let suite = "MeshListenTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = try JSONEncoder().encode([old])
+        defaults.set(data, forKey: MeshNetworkLibrary.defaultsKey)
         let loaded = MeshNetworkLibrary.load(defaults)
-        XCTAssertEqual(loaded.first?.config, old)
-        XCTAssertEqual(MeshListen.ports(in: old), [])
-        // Joining it again hands the engine the same configuration: no role, no relay and no port is added.
-        MeshNetworkLibrary.setJoined("office", true, defaults)
-        let rejoined = try XCTUnwrap(MeshNetworkLibrary.load(defaults).first)
-        XCTAssertEqual(rejoined.config, old)
-        XCTAssertEqual(MeshNetworkLibrary.profileValue([rejoined]).flatMap { MeshNetworkLibrary.fromProfileValue($0).first?.config }, old)
+        let saved = try XCTUnwrap(defaults.data(forKey: MeshNetworkLibrary.defaultsKey))
+        XCTAssertEqual(try JSONDecoder().decode([MeshNetwork].self, from: saved), loaded)
+        XCTAssertEqual(MeshNetworkLibrary.load(defaults), loaded)
+        MeshNetworkLibrary.store([old], defaults)
+        let stored = try XCTUnwrap(defaults.data(forKey: MeshNetworkLibrary.defaultsKey))
+        let written = try JSONDecoder().decode([MeshNetwork].self, from: stored)
+        for networks in [loaded, written, MeshNetworkLibrary.fromProfileValue(data)] {
+            let network = try XCTUnwrap(networks.first)
+            XCTAssertEqual(network.routing?.policy, "hops")
+            let object = try config(network)
+            guard case let .object(node)? = object["node"] else { return XCTFail() }
+            XCTAssertEqual(node["role"], .string("full"))
+            XCTAssertNil(node["waypoint_relay"])
+            XCTAssertNil(node["address"])
+            XCTAssertEqual(node["relay"], .bool(false))
+            let port = try XCTUnwrap(MeshListen.ports(object).first)
+            XCTAssertGreaterThanOrEqual(port, 11010)
+            XCTAssertEqual(node["listen"], .array([
+                .object(["transport": .string("tcp"), "port": .int(Int64(port))]),
+                .object(["transport": .string("udp"), "port": .int(Int64(port))]),
+            ]))
+        }
     }
 
-    func testTakenPortsComeFromTheOtherSavedNetworks() throws {
-        let a = try XCTUnwrap(draft(name: "a").network(fullNode: true, portFree: { _ in true }))
-        let b = try XCTUnwrap(draft(name: "b").network(fullNode: true, takenPorts: MeshListen.takenPorts([a], except: "b"), portFree: { _ in true }))
-        XCTAssertEqual(MeshListen.ports(in: a.config), [11010, 11010])
-        XCTAssertEqual(MeshListen.ports(in: b.config), [11011, 11011])
-        XCTAssertEqual(MeshListen.takenPorts([a, b], except: "a"), [11011, 11011])
-        XCTAssertEqual(MeshListen.ports(in: "[]"), [])
+    func testVirtualIngressAtStartAndLiveSave() {
+        let guardPorts = MeshIngress()
+        guardPorts.protect(["node": .object(["listen": .array([.object([:])])])])
+        let save = #"{"cmd":"mesh_save_network","config":{"node":{"listen":[{"port":11011}]}}}"#
+        guardPorts.protectSave(Data(save.utf8))
+        XCTAssertEqual(guardPorts.ports, [11010, 11011])
+        func blocked(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer { MeshIngress.blocks($0, ports: guardPorts.ports) }
+        }
+        var tcp = [UInt8](repeating: 0, count: 44)
+        tcp[0] = 0x46
+        tcp[9] = 6
+        tcp[26] = 0x2B
+        tcp[27] = 0x02
+        XCTAssertTrue(blocked(tcp))
+        tcp[27] = 0x04
+        XCTAssertFalse(blocked(tcp))
+        var udp = [UInt8](repeating: 0, count: 64)
+        udp[0] = 0x60
+        udp[6] = 60
+        udp[40] = 44
+        udp[48] = 17
+        udp[58] = 0x2B
+        udp[59] = 0x03
+        XCTAssertTrue(blocked(udp))
+        XCTAssertTrue(blocked(Array(udp.prefix(59))))
+        udp[59] = 0x04
+        XCTAssertFalse(blocked(udp))
+        XCTAssertTrue(blocked([0x45]))
     }
-
-    func testRelaySwitchIsOfferedOnAMacFullNode() {
-        let status: [String: Any] = ["network": ["state": "joined"], "self": ["role": "server"]]
-        XCTAssertTrue(MeshRelay.offered(status: status, platform: MeshRelay.desktop))
-        XCTAssertFalse(MeshRelay.offered(status: status, platform: "mobile"))
-    }
-
-    private func json(_ node: [String: Any]) throws -> String {
-        let data = try JSONSerialization.data(withJSONObject: ["node": node])
-        return String(decoding: data, as: UTF8.self)
-    }
+    #endif
 }
