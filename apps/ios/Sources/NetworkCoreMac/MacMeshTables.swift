@@ -523,6 +523,7 @@ struct MacMeshMembers: View {
                 }
             }
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .overlay {
             if lines.isEmpty {
@@ -790,6 +791,7 @@ struct MacMeshSubnets: View {
                 }
             }
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .overlay {
             if lines.isEmpty {
@@ -1134,6 +1136,7 @@ struct MacMeshLinks: View {
                 TableRow(line)
             }
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollDisabled(true)
         .scrollContentBackground(.hidden)
@@ -1235,6 +1238,7 @@ struct MacMeshCustomPaths: View {
                 TableRow(line)
             }
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollDisabled(true)
         .scrollContentBackground(.hidden)

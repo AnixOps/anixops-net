@@ -232,6 +232,8 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 macOS 的节点表是系统 `Table`（`MacSubscriptionPages.swift`），不再画卡片：列为名称（当前节点打勾，最小 120 pt）、类型、地址（最小 160 pt）、延迟（固定约 76 pt），名称不会被地址挤成“…”，悬停显示全名（N9、N12），延迟右对齐、等宽数字、单位写在表头（N10）；没测过留空，测不通显示“超时”“失败”这样的词而不是红色数字（N13、N14）；延迟旁的色点按 `LatencyGrade` 的阈值（120 ms、250 ms）着色。表头点击排序（`KeyPathComparator`），列宽、顺序、显示可调（`columnCustomization`，表头右键菜单，名称列不能隐藏），按表记在 `UserDefaults`（`mac.table.<name>.columns.v2`；改默认列宽时升版本号，旧的存档不再恢复），页面的“更多”菜单、菜单栏和表格空白处右键都有“恢复默认列”（N17），可多选，`⌘A` 全选；选中节点的属性和就地编辑在右侧检查器，检查器里只有“设为当前”一个操作，测试延迟、编辑、体检、复制分享链接和删除在行右键菜单和工具栏“更多”菜单，删除另可用 Delete 键（都先确认）。
 
+Mac 的表格：窗口宽度变化时只有第一列伸缩，其余列保持宽度，仍可拖动调整（`macFirstColumnStretches()`，`NSTableView` 的 `.firstColumnOnlyAutoresizingStyle`；默认的均摊方式会让列宽取决于缩放历史）。
+
 ### 快捷键（K3、K9）
 
 macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShortcut.swift`。菜单从这张表绑定，

@@ -425,6 +425,7 @@ private struct MacSubscriptionPage: View {
             .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
             if ids.isEmpty {
@@ -1104,6 +1105,7 @@ private struct MacPolicyGroupsPage: View {
             .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
             if ids.isEmpty {

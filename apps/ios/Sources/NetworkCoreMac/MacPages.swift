@@ -534,6 +534,7 @@ struct MacHomePage: View {
                 .width(min: 70, ideal: 84)
                 .customizationID("delay")
             }
+            .macFirstColumnStretches()
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .contextMenu(forSelectionType: String.self) { ids in
                 if ids.isEmpty {
@@ -608,6 +609,7 @@ struct MacHomePage: View {
                 }
                 .width(min: 70, ideal: 84)
             }
+            .macFirstColumnStretches()
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .overlay {
                 if !tunnel.isConnected {
@@ -643,6 +645,7 @@ struct MacHomePage: View {
                 }
                 .width(min: 60, ideal: 80)
             }
+            .macFirstColumnStretches()
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .overlay {
                 if rows.isEmpty {
@@ -697,6 +700,7 @@ struct MacHomePage: View {
                 .customizationID("event")
                 .disabledCustomizationBehavior(.visibility)
             }
+            .macFirstColumnStretches()
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if ids.isEmpty {
@@ -1214,6 +1218,7 @@ struct MacAgentAccessLogView: View {
                         }
                     }
                 }
+                .macFirstColumnStretches()
             }
             HStack {
                 Text("仅保存在本机，最多 200 条。")

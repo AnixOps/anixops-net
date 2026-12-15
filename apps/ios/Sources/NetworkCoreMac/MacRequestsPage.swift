@@ -445,6 +445,7 @@ struct MacRequestsPage: View {
             .customizationID("timeline")
             .disabledCustomizationBehavior(.resize)
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UInt64.self) { ids in
             if ids.isEmpty {
