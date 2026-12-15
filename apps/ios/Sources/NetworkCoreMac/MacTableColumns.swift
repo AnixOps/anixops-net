@@ -55,22 +55,34 @@ struct MacResetColumnsButton: View {
 ///
 /// A SwiftUI `Table` is an `NSTableView` whose default `columnAutoresizingStyle` spreads every width change over all
 /// resizable columns, so the widths a window ends up with depend on the resize history: after the sidebar collapsed and
-/// came back, the columns did not return to where they started, and middle-truncated texts changed with them. With
-/// `.firstColumnOnlyAutoresizingStyle` the first column stretches and the others keep their width; dragging a column
-/// edge and the stored `columnCustomization` work as before. Apply it to every `Table` on the Mac.
+/// came back, the columns did not return to where they started, and middle-truncated texts changed with them.
+/// Setting `.firstColumnOnlyAutoresizingStyle` alone is not enough, because SwiftUI may reset the style during its own
+/// updates. So once the default style has fitted the columns to the real width, the probe records the width of every
+/// visible column but the first ("pinned widths"); whenever the table's width changes it puts those widths back and
+/// gives the first column the remainder. A width a user drags (header resize in progress) replaces the pinned one, and
+/// columns shown or hidden through the stored `columnCustomization` are pinned or dropped as they appear. Apply it to
+/// every `Table` on the Mac.
 extension View {
     func macFirstColumnStretches() -> some View {
         background(MacTableAutoresizingProbe().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
 
-/// An invisible, zero-size view behind a `Table` that finds the `NSTableView` around it and sets its autoresizing style.
+/// An invisible, zero-size view behind a `Table` that finds the `NSTableView` around it, sets its autoresizing style
+/// and keeps every column but the first at its pinned width.
 private struct MacTableAutoresizingProbe: NSViewRepresentable {
     func makeNSView(context: Context) -> ProbeView { ProbeView() }
     func updateNSView(_ view: ProbeView, context: Context) { view.schedule() }
 
     final class ProbeView: NSView {
         private weak var table: NSTableView?
+        /// Widths of the visible columns but the first, recorded after the initial fit.
+        private var pinned: [NSUserInterfaceItemIdentifier: CGFloat] = [:]
+        private var initialized = false
+        /// Setting a width posts `columnDidResize`; those posts are ours.
+        private var restoring = false
+        private var lastVisible: CGFloat = 0
+        private var lastTableWidth: CGFloat = 0
 
         override func isAccessibilityElement() -> Bool { false }
         override func isAccessibilityHidden() -> Bool { true }
@@ -80,6 +92,8 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
             table = nil
+            pinned = [:]
+            initialized = false
             schedule()
         }
 
@@ -94,34 +108,124 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.apply() }
         }
 
-        /// Idempotent and cheap once the table is known: one comparison per call.
+        /// Idempotent and cheap once the table is known.
         private func apply() {
             guard window != nil else { return }
-            if table == nil, let found = findTable() {
-                table = found
-                // The table reaches its real width after this view is attached; look again whenever it changes.
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(tableResized), name: NSTableView.columnDidResizeNotification, object: found
-                )
-                if let scroll = found.enclosingScrollView {
-                    scroll.postsFrameChangedNotifications = true
-                    NotificationCenter.default.addObserver(
-                        self, selector: #selector(tableResized), name: NSView.frameDidChangeNotification, object: scroll
-                    )
+            attachIfNeeded()
+            guard let table else { return }
+            if !initialized {
+                // Only once the default style has fitted the columns to the table's real width: pinning earlier, while
+                // the table is still zero-wide, would pin every column at its minimum.
+                guard isFitted(table) else { return }
+                initialized = true
+                pinned = [:]
+                for column in table.tableColumns.dropFirst() where !column.isHidden {
+                    pinned[column.identifier] = column.width
                 }
+                recordSize(table)
             }
-            guard let table, table.columnAutoresizingStyle != .firstColumnOnlyAutoresizingStyle else { return }
-            // Only once the default style has fitted the columns to the table's real width: switching earlier, while the
-            // table is still zero-wide, would leave every column but the first at its minimum.
-            let visible = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
-            let columns = table.tableColumns.filter { !$0.isHidden }
-            let used = columns.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(columns.count)
-            guard visible > 0, !columns.isEmpty, used >= visible - 2 else { return }
-            table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            if table.columnAutoresizingStyle != .firstColumnOnlyAutoresizingStyle {
+                table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            }
+            if reconcileColumns(table) || sizeChanged(table) {
+                restore(table)
+            }
         }
 
-        @objc private func tableResized(_ note: Notification) {
+        private func attachIfNeeded() {
+            guard table == nil, let found = findTable() else { return }
+            table = found
+            // The table reaches its real width after this view is attached; look again whenever it changes.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(columnResized), name: NSTableView.columnDidResizeNotification, object: found
+            )
+            if let scroll = found.enclosingScrollView {
+                scroll.postsFrameChangedNotifications = true
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(frameChanged), name: NSView.frameDidChangeNotification, object: scroll
+                )
+            }
+        }
+
+        private func visibleWidth(_ table: NSTableView) -> CGFloat {
+            table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+        }
+
+        private func isFitted(_ table: NSTableView) -> Bool {
+            let visible = visibleWidth(table)
+            let columns = table.tableColumns.filter { !$0.isHidden }
+            let used = columns.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(columns.count)
+            return visible > 0 && !columns.isEmpty && used >= visible - 2
+        }
+
+        private func sizeChanged(_ table: NSTableView) -> Bool {
+            abs(visibleWidth(table) - lastVisible) > 0.5 || abs(table.frame.width - lastTableWidth) > 0.5
+        }
+
+        private func recordSize(_ table: NSTableView) {
+            lastVisible = visibleWidth(table)
+            lastTableWidth = table.frame.width
+        }
+
+        /// Pins columns that appeared (at their current width) and forgets those that are hidden or gone.
+        /// Returns whether the set of pinned columns changed.
+        private func reconcileColumns(_ table: NSTableView) -> Bool {
+            let others = table.tableColumns.dropFirst().filter { !$0.isHidden }
+            let ids = Set(others.map(\.identifier))
+            var changed = false
+            for column in others where pinned[column.identifier] == nil {
+                pinned[column.identifier] = column.width
+                changed = true
+            }
+            for id in pinned.keys where !ids.contains(id) {
+                pinned[id] = nil
+                changed = true
+            }
+            return changed
+        }
+
+        /// Puts every column but the first back at its pinned width; the first takes what is left.
+        private func restore(_ table: NSTableView) {
+            guard !restoring, initialized else { return }
+            restoring = true
+            defer {
+                restoring = false
+                recordSize(table)
+            }
+            let columns = table.tableColumns.filter { !$0.isHidden }
+            guard let first = columns.first else { return }
+            var rest: CGFloat = 0
+            for column in columns.dropFirst() {
+                let width = min(max(pinned[column.identifier] ?? column.width, column.minWidth), column.maxWidth)
+                if abs(column.width - width) > 0.01 { column.width = width }
+                rest += width
+            }
+            let spacing = table.intercellSpacing.width * CGFloat(columns.count)
+            let remainder = visibleWidth(table) - rest - spacing
+            let target = min(max(remainder, first.minWidth), first.maxWidth)
+            if abs(first.width - target) > 0.01 { first.width = target }
+        }
+
+        @objc private func frameChanged(_ note: Notification) {
             apply()
+        }
+
+        @objc private func columnResized(_ note: Notification) {
+            guard !restoring else { return }
+            guard initialized, let table else {
+                apply()
+                return
+            }
+            let column = note.userInfo?["NSTableColumn"] as? NSTableColumn
+            let resizing = (table.headerView?.resizedColumn ?? -1) >= 0
+            // A window being dragged by its edge holds the button too, so the button counts only at an unchanged width.
+            let dragging = resizing || (NSEvent.pressedMouseButtons & 1 != 0 && !sizeChanged(table))
+            if dragging, let column, column !== table.tableColumns.first(where: { !$0.isHidden }) {
+                pinned[column.identifier] = column.width
+                return
+            }
+            if dragging { return }
+            restore(table)
         }
 
         deinit {
