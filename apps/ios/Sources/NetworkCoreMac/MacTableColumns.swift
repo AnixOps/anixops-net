@@ -72,10 +72,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
     final class ProbeView: NSView {
         private weak var table: NSTableView?
 
-        override var isAccessibilityElement: Bool {
-            get { false }
-            set {}
-        }
+        override func isAccessibilityElement() -> Bool { false }
         override func isAccessibilityHidden() -> Bool { true }
         override func accessibilityChildren() -> [Any]? { [] }
 
