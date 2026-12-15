@@ -78,6 +78,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
             table = nil
             schedule()
         }
@@ -96,12 +97,35 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         /// Idempotent and cheap once the table is known: one comparison per call.
         private func apply() {
             guard window != nil else { return }
-            if table == nil {
-                table = findTable()
+            if table == nil, let found = findTable() {
+                table = found
+                // The table reaches its real width after this view is attached; look again whenever it changes.
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(tableResized), name: NSTableView.columnDidResizeNotification, object: found
+                )
+                if let scroll = found.enclosingScrollView {
+                    scroll.postsFrameChangedNotifications = true
+                    NotificationCenter.default.addObserver(
+                        self, selector: #selector(tableResized), name: NSView.frameDidChangeNotification, object: scroll
+                    )
+                }
             }
-            if let table, table.columnAutoresizingStyle != .firstColumnOnlyAutoresizingStyle {
-                table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-            }
+            guard let table, table.columnAutoresizingStyle != .firstColumnOnlyAutoresizingStyle else { return }
+            // Only once the default style has fitted the columns to the table's real width: switching earlier, while the
+            // table is still zero-wide, would leave every column but the first at its minimum.
+            let visible = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            let columns = table.tableColumns.filter { !$0.isHidden }
+            let used = columns.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(columns.count)
+            guard visible > 0, !columns.isEmpty, used >= visible - 2 else { return }
+            table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        }
+
+        @objc private func tableResized(_ note: Notification) {
+            apply()
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
         }
 
         /// The smallest table, under the nearest ancestor that has one, whose frame contains this view's centre.
