@@ -183,15 +183,24 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
             }
         }
 
+        /// The width available to the columns: the clip view's width minus its content insets (the scroll view may
+        /// extend under the sidebar) and minus a legacy vertical scroller.
         private func visibleWidth(_ table: NSTableView) -> CGFloat {
-            table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            guard let scroll = table.enclosingScrollView else { return table.bounds.width }
+            let clip = scroll.contentView
+            var width = clip.bounds.width - clip.contentInsets.left - clip.contentInsets.right
+            if scroll.scrollerStyle == .legacy, scroll.hasVerticalScroller, !(scroll.verticalScroller?.isHidden ?? true) {
+                width -= NSScroller.scrollerWidth(
+                    for: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: .legacy)
+            }
+            return width
         }
 
         private func isFitted(_ table: NSTableView) -> Bool {
             let visible = visibleWidth(table)
             let columns = table.tableColumns.filter { !$0.isHidden }
             let used = columns.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(columns.count)
-            return visible > 0 && !columns.isEmpty && used >= visible - 2
+            return visible > 0 && !columns.isEmpty && abs(used - visible) <= 2
         }
 
         private func sizeChanged(_ table: NSTableView) -> Bool {
