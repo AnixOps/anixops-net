@@ -120,6 +120,8 @@ final class MeshViewTests: XCTestCase {
             "listen": listen as Any? ?? NSNull(),
             "peers": entered.values.isEmpty ? NSNull() as Any : entered.values,
             "invalidPeer": entered.invalid as Any? ?? NSNull(),
+            "invalidAddress": !MeshNetworkDraft.validAddress(trimmed(current, "address")),
+            "invalidListen": !rawPort.isEmpty && next == nil,
         ]
     }
 

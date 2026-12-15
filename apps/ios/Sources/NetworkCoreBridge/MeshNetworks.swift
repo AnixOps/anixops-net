@@ -322,7 +322,8 @@ public struct MeshNetworkDraft: Equatable {
     static func validAddress(_ text: String) -> Bool {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, IPAddressText.isIPv4(String(parts[0])),
-              let prefix = Int(parts[1]), (8...30).contains(prefix)
+              parts[1].utf8.allSatisfy({ (48...57).contains($0) }),
+              let prefix = UInt8(parts[1]), (8...30).contains(prefix)
         else {
             return false
         }

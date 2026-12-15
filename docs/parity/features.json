@@ -10927,7 +10927,14 @@
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
+     },
+     {
+      "locator": "mesh-edit-save",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "pass"
      }
     ]
    }
