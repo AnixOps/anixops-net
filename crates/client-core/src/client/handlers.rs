@@ -346,6 +346,18 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
         },
         // 组网 networks (`backend::mesh`): the saved ones without secrets, saving one with its secret, joining,
         // leaving and removing. They change a running engine at once and the saved profile for the next start.
+        "mesh_network_form" => |client, args| {
+            let MeshNetworkName { network } = parse(args)?;
+            client.backend().mesh_network_form(&network)
+        },
+        "edit_mesh_network" => |client, args| {
+            let answer = client.backend().edit_mesh_network(parse(args)?)?;
+            // 与保存、加入、退出同一步：Android 的系统 VPN 等宿主也要在改动后对齐。
+            if answer["ok"] == true && answer["unchanged"] != true {
+                return Ok(client.mesh_changed(answer));
+            }
+            Ok(answer)
+        },
         "mesh_networks" => |client, _| json(client.backend().mesh_networks()?),
         "save_mesh_network" => |client, args| {
             let MeshConfig { config } = parse(args)?;

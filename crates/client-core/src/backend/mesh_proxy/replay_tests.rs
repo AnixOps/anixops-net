@@ -396,3 +396,34 @@ fn a_departure_survives_rollback_of_a_replacement_for_that_name() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn edit_while_the_proxy_starts_is_staged_and_replayed_once_ready() {
+    let (mut backend, dir) = proxy("proxy-edit-staged");
+    saved_mesh_network(&backend, "orchard");
+    confirm(&mut backend, "orchard");
+    let now = Instant::now();
+    backend.apply_staged_join(&ready(), now, |_, _| Ok(json!({"ok":true})));
+    let starting = Capabilities::parse(&reply("starting")).unwrap();
+    let status =
+        json!({"network":{"id":"orchard","kind":"managed","savedHere":true,"canEdit":true}});
+    let edit = serde_json::from_value(json!({"network":"orchard","address":"192.0.2.8/24"}));
+    let answer = backend.edit_mesh_network_with_adapter(edit.unwrap(), &status, Some(&starting));
+    assert_eq!(answer.unwrap()["ok"], true);
+    let saved = mesh::load(backend.store.dir()).unwrap().remove(0);
+    assert_eq!(saved.config["node"]["address"], "192.0.2.8/24");
+    assert_eq!(
+        backend.load_staged_join().unwrap().unwrap().config["node"]["address"],
+        "192.0.2.8/24"
+    );
+    confirm(&mut backend, "orchard");
+    let mut calls = Vec::new();
+    backend.apply_staged_join(&ready(), now, |_, request| {
+        calls.push(request.clone());
+        Ok(json!({"ok":true}))
+    });
+    assert_eq!(calls[0]["cmd"], "mesh_save_network");
+    assert_eq!(calls[0]["config"]["node"]["address"], "192.0.2.8/24");
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}

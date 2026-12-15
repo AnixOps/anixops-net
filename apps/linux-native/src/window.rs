@@ -495,7 +495,7 @@ impl SimpleComponent for Shell {
                 let sender = sender.clone();
                 move |asked| sender.input(Show::MeshAsk(asked))
             },
-            mesh_sender(Arc::clone(&model.link), launch.demo_mesh, sender.clone()),
+            mesh_sender(Arc::clone(&model.link), &model.mesh, sender.clone()),
         );
         // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
         if launch.screenshot.is_none() {

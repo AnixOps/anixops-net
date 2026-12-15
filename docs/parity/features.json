@@ -10863,6 +10863,74 @@
      }
     ]
    }
+  },
+  {
+   "id": "M2",
+   "title": "组网编辑网络：沿用添加表单并预填，密钥留空保留，托管网络只读",
+   "core_commands": [
+    "mesh_network_form",
+    "edit_mesh_network"
+   ],
+   "windows": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "Mesh.More.Edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.network.edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh-edit-network",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh-edit-save",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.edit",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   }
   }
  ],
  "platform_exceptions": [

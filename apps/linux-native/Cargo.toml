@@ -16,6 +16,7 @@ gui = ["dep:adw", "dep:client-session", "dep:client-window", "dep:gtk", "dep:rel
 
 [dependencies]
 client-strings = { path = "../../crates/client-strings" }
+client-view = { path = "../../crates/client-view" }
 serde_json = "1"
 
 # GTK 4.14 and libadwaita 1.5 are the oldest the window runs on (Ubuntu 24.04, Debian 13, Fedora 40).
