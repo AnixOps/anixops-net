@@ -346,13 +346,25 @@ extension TunnelController {
         let previous = connection
         let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         meshOnly = configuration?[TunnelProfileKeys.meshOnly] as? Bool == true
+        #if os(macOS)
+        if vpnConnection != .connected, manager?.connection.status == .connected, MeshSupport.enabled {
+            Task {
+                guard let date = manager?.connection.connectedDate,
+                      let ports = await meshStatusWithCapabilities()?.automaticPorts, !ports.isEmpty else { return }
+                await profileWrites.run {
+                    guard manager?.connection.connectedDate == date else { return }
+                    _ = await syncMeshNetworks(ports)
+                }
+            }
+        }
+        #endif
         vpnConnection = manager?.connection.status ?? .invalid
         if vpnRemovalToken != nil {
             VPNConfigurationRemoval.observeConnection(in: configuration, status: vpnConnection)
         }
         connection = meshOnly ? Self.proxyStatus(whileMeshOnly: vpnConnection) : vpnConnection
         connectedSince = connection == .connected ? manager?.connection.connectedDate : nil
-        if isConnected, let notice, !notice.origin.applies(whileConnected: true) {
+        if let notice, !notice.origin.applies(whileConnected: isConnected || (notice.retryMeshStart && vpnConnection == .connected)) {
             // The tunnel is back (On Demand, the widget, Control Center): the stop card and its Retry are out of date.
             self.notice = nil
         }
@@ -397,7 +409,7 @@ extension TunnelController {
             restartStartQueued = true
             Task {
                 await profileWrites.run {
-                    startAfterRestart()
+                    await startAfterRestart()
                 }
             }
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
@@ -418,11 +430,14 @@ extension TunnelController {
     /// The start that ends a restart; runs in `profileWrites`, so `manager` is the profile the writes before it saved.
     /// Nothing starts when the user disconnected meanwhile (`disconnectNow()`), or when On Demand has started the
     /// tunnel already.
-    private func startAfterRestart() {
+    private func startAfterRestart() async {
         guard restartStartQueued else {
             return
         }
         restartStartQueued = false
+        #if os(macOS)
+        guard await syncMeshNetworks(beforeStart: true) else { resumeCapture = false; return }
+        #endif
         guard let manager else {
             // The configuration was removed meanwhile.
             resumeCapture = false
@@ -537,13 +552,14 @@ extension TunnelController {
     #if os(macOS)
     /// A start failed because the System Extension's copy of the start secrets belongs to an older profile: starts
     /// the tunnel again with options (`startAfterStaleCopy`); when it already did for this profile, asks the user
-    /// to connect from the app instead of blaming the node.
+    /// to connect from the app instead of blaming the node. Nothing more is posted when the mesh sync failure card
+    /// is already showing.
     private func recoverStaleCopy(_ text: String) async {
         let started = await writing {
-            startAfterStaleCopy(failure: text, requiresOnDemand: false)
+            await startAfterStaleCopy(failure: text, requiresOnDemand: false)
         }
         lastDisconnectError = text
-        guard !started else {
+        guard !started, notice?.retryMeshStart != true else {
             return
         }
         if AppNotifications.settings.connection {

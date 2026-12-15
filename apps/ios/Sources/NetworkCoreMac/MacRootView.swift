@@ -114,9 +114,7 @@ struct MacRootView: View {
         // overview, shows them above the page, so a failure is told where it happened.
         .safeAreaInset(edge: .top, spacing: 0) {
             if currentSection != .home, let message = tunnel.message {
-                MacNotice(text: message) {
-                    tunnel.clearMessage()
-                }
+                MacNotice(text: message, tunnel: tunnel)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }

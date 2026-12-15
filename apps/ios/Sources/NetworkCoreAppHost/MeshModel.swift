@@ -279,7 +279,9 @@ final class MeshModel {
         }
         saved = MeshNetworkLibrary.load()
         // Once saved, keep the configuration even if removal interrupts the join.
-        if tunnel.vpnConnection == .connected, let config = added.runtimeConfigJSON(secret: secret) {
+        if tunnel.vpnConnection == .connected,
+           let config = saved.first(where: { $0.name == added.name })?.runtimeConfigJSON(secret: secret)
+        {
             if let current = network, let id = current.string("id"), id != added.name,
                ["joined", "joining", "partial"].contains(current.string("state") ?? "")
             {

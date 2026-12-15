@@ -197,8 +197,7 @@ struct MeshNetworkSheet: View {
             error = Self.text(problem)
             return
         }
-        let name = draft.name.trimmingCharacters(in: .whitespaces)
-        guard let network = draft.network(takenPorts: MeshListen.takenPorts(MeshNetworkLibrary.load(), except: name)) else {
+        guard let network = draft.network() else {
             error = String(localized: "无法生成网络配置")
             return
         }

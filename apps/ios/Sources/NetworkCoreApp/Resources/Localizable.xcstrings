@@ -25731,6 +25731,38 @@
         }
       }
     },
+    "组网设置未能写入 VPN 配置。请在下次连接前检查 VPN 配置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesh settings could not be saved to the VPN configuration. Check the configuration before reconnecting."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "組網設定無法寫入 VPN 設定。請在下次連線前檢查 VPN 設定。"
+          }
+        }
+      }
+    },
+    "组网设置同步失败，连接未启动。请检查 VPN 配置后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesh sync failed and the connection did not start. Check the VPN configuration and try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "組網設定同步失敗，連線未啟動。請檢查 VPN 設定後重試。"
+          }
+        }
+      }
+    },
     "保存组网网络到 VPN 配置失败": {
       "localizations": {
         "en": {
