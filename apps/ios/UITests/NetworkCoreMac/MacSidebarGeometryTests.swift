@@ -106,6 +106,7 @@ final class MacSidebarGeometryTests: XCTestCase {
             if state != .initial && !toggleSidebar(in: window, name: stateName) { return }
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -4)).hover()
             waitForSidebar(sidebar, in: window, shown: state.shown, name: stateName)
+            waitForDetailSettled(detail, name: stateName)
             XCTContext.runActivity(named: stateName) { activity in
                 let screenshot = XCTAttachment(data: window.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
                 screenshot.name = stateName
@@ -119,22 +120,64 @@ final class MacSidebarGeometryTests: XCTestCase {
     /// The sidebar list scrolls, and a row below its clip rect still has an AX frame (screen y beyond the scroll view's
     /// bottom edge). Clicking that frame hits whatever is under the clip, not the row, so the page never changes
     /// (seen: "Activity" at y 729 under a sidebar scroll view ending at y 697). Scroll until the row is inside it.
+    /// The scroll clamps to the very end (row below) or the very top (row above) instead of stepping by a fixed
+    /// distance: the wheel distance per event varies, which made the final offset, and so the screenshots, nondeterministic.
     private func scrollRowIntoView(_ row: XCUIElement, in sidebar: XCUIElement, name: String) {
         let scroller = sidebar.scrollViews.firstMatch
         guard scroller.exists else { return }
         let viewport = scroller.frame
-        var step: CGFloat = -60
-        for _ in 0..<12 {
+        var delta: CGFloat = -10000
+        for _ in 0..<4 {
             let frame = row.frame
             if frame.minY >= viewport.minY && frame.maxY <= viewport.maxY { return }
             let below = frame.maxY > viewport.maxY
-            let before = frame.minY
-            scroller.scroll(byDeltaX: 0, deltaY: below ? step : -step)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            scroller.scroll(byDeltaX: 0, deltaY: below ? delta : -delta)
+            let moved = waitForStableFrame(of: row).minY - frame.minY
             // The delta sign differs between input devices; if the row moved away from the viewport, flip it.
-            if below == (row.frame.minY > before) { step = -step }
+            if moved != 0 && below == (moved > 0) { delta = -delta }
         }
         XCTFail("\(name): sidebar row never scrolled into view, row \(row.frame), sidebar scroll view \(viewport)")
+    }
+
+    /// Returns the row frame once two consecutive samples (0.1 s apart) agree, or the last sample after 3 s.
+    private func waitForStableFrame(of element: XCUIElement) -> CGRect {
+        let deadline = Date().addingTimeInterval(3)
+        var previous = element.frame
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let current = element.frame
+            if current == previous { return current }
+            previous = current
+        }
+        return previous
+    }
+
+    /// One snapshot per sample: the detail root, its tables and their columns. A Table re-lays out its columns after the
+    /// sidebar width changes, and a screenshot taken meanwhile truncates cells differently from run to run.
+    private func detailLayout(_ detail: XCUIElement) -> [CGRect]? {
+        guard detail.exists, let snapshot = try? detail.snapshot() else { return nil }
+        var frames = [snapshot.frame]
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .table || node.elementType == .tableColumn { frames.append(node.frame) }
+            node.children.forEach(visit)
+        }
+        snapshot.children.forEach(visit)
+        return frames
+    }
+
+    /// Waits until two consecutive layouts (0.15 s apart) are identical. On timeout it only records a note; the
+    /// geometry assertions still run.
+    private func waitForDetailSettled(_ detail: XCUIElement, name: String) {
+        let deadline = Date().addingTimeInterval(5)
+        var previous = detailLayout(detail)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            let current = detailLayout(detail)
+            if current != nil && current == previous { return }
+            previous = current
+        }
+        XCTContext.runActivity(named: "\(name): detail layout did not settle within 5 s") { _ in }
+        print("\(name): detail layout did not settle within 5 s")
     }
 
     private func sidebarDiagnostics(_ sidebar: XCUIElement, page: Page, window: XCUIElement) -> String {
