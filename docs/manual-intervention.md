@@ -33,6 +33,11 @@
 - [ ] 本分支用到内核新增的 `engine_embedded::mesh_host`（`claim_own_interface`、`route_conflicts`）与 `subnets[].overlapSource`：内核 PR 合并进内核 `main` 后，把根 `Cargo.toml`（6 处）与 `Cargo.lock`（31 处）里的 `rev` 升到合并提交，CI 才能编译本分支；升级时按 `docs/architecture/mesh-client.md` 的说明对照 `tun.rs` 核对网卡 GUID。
 - [ ] 真机用 Tailscale 实测一次：登录后加入一个网段落在 `100.64.0.0/10` 内的网络，组网页显示「与网卡 Tailscale 的路由 … 重叠，保留本地，未经组网转发」，Tailscale 的连通不受影响，退出网络后其路由与地址不变。
 
+## 组网「编辑网络」真机验收
+
+- [ ] Windows 用 Narrator、Linux 用 Orca 各走一遍「更多」菜单的「编辑网络」：对话框标题念出网络名称，名称只读，密钥栏念出「留空保留原密钥」，保存按钮在没有改动时念作不可用，保存被拒后错误条被念出且输入保留。CI 只有 UI Automation 和 AT-SPI 用例，不含读屏器朗读。
+- [ ] 真机上编辑一个已加入的网络（改虚拟地址或对端），确认保存后网络按提示重新连接；在 Android 的系统 VPN 宿主上同样确认（见 #690）。
+
 ## 桌面功能对等闸门（docs/release-gate-parity.md）
 
 闸门本身由 GitHub Actions 运行，以下是 CI 做不到、需要维护者决定或确认的事项：

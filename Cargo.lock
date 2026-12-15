@@ -89,6 +89,7 @@ version = "1.3.1"
 dependencies = [
  "client-session",
  "client-strings",
+ "client-view",
  "client-window",
  "gtk4",
  "libadwaita",

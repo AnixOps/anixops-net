@@ -12,7 +12,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 
 ## 清单
 
-[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据。清单包含 1.0.4 盘点的 91 项（H1…G5）、1.2.0 起要求的 D1–D4（命令行工具、MCP、网关模式、应用内更新）及 1.3.1 的 M1（组网自定义路径排序），共 96 项。
+[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据。清单包含 1.0.4 盘点的 91 项（H1…G5）、1.2.0 起要求的 D1–D4（命令行工具、MCP、网关模式、应用内更新）、1.3.1 的 M1（组网自定义路径排序）及 1.4.0 的 M2（组网编辑网络），共 97 项。
 
 | 字段 | 含义 |
 | --- | --- |

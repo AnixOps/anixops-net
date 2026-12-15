@@ -50,6 +50,208 @@ public sealed class MeshTests
     private static MeshShown Network(Strings strings, MeshAnswers answers, MeshQuery? query = null) =>
         MeshShown.Show(strings, MeshLink.Connected, demo: false, answers, unavailable: false, query ?? new MeshQuery(), refusal: null);
 
+    private static JsonElement ReviewAnswer(JsonElement args) =>
+        Assert.Single(Cases("view.mesh_form"), sample => JsonElement.DeepEquals(sample.GetProperty("args"), args))
+            .GetProperty("answer");
+
+    private static MeshNetworkForm Reviewed(MeshNetworkForm form) =>
+        form with { Review = MeshFormReview.Read(ReviewAnswer(MeshControl.Review(MeshNetworkForm.Prefill(MeshDemo.EditForm), form))) };
+
+    [Fact]
+    public void EditingRequiresExplicitFieldEditSupportAndPreservesRefusals()
+    {
+        Assert.Null(MeshNetworkForm.EditRefusal(MeshDemo.EditForm));
+        var answer = JsonNode.Parse(MeshDemo.EditForm.GetRawText())!.AsObject();
+        answer.Remove("fieldEdits");
+        var code = MeshNetworkForm.EditRefusal(MeshControl.Element(answer));
+        Assert.Equal("edit_requires_update", code);
+        Assert.Equal(Chinese["mesh.failure.edit_requires_update"], MeshText.Failure(Chinese, code));
+        foreach (var flag in new[] { "false", "null", "1", "\"true\"" })
+        {
+            answer["fieldEdits"] = JsonNode.Parse(flag);
+            Assert.Equal(code, MeshNetworkForm.EditRefusal(MeshControl.Element(answer)));
+        }
+        var refused = JsonSerializer.SerializeToElement(new { ok = false, error = new { code = "not_allowed" } });
+        Assert.Equal("not_allowed", MeshNetworkForm.EditRefusal(refused));
+    }
+
+    [Fact]
+    public void EditingKeepsTheOriginalTargetAndSendsOnlyTheFormFields()
+    {
+        var lines = Assert.Single(Cases("view.mesh_peer_lines")).GetProperty("answer").GetString()!;
+        var form = Reviewed(MeshNetworkForm.Prefill(MeshDemo.EditForm) with { Peers = lines });
+        Assert.Empty(form.Secret);
+        Assert.False(MeshNetworkForm.ValidAddress("192.0.2.010/24"));
+        Assert.Null(form.Validate(out _, keepSecret: true));
+        Assert.Equal(MeshFormProblem.Secret, form.Problem);
+        var args = MeshControl.Edit("orchard", form);
+        Assert.Equal("orchard", args.GetProperty("network").GetString());
+        Assert.Equal(lines, args.GetProperty("peers").GetString());
+        Assert.False(args.TryGetProperty("secret", out _));
+        Assert.False(args.TryGetProperty("standard", out _));
+        Assert.False(args.TryGetProperty("address", out _));
+        Assert.False(args.TryGetProperty("listen", out _));
+        Assert.False(args.TryGetProperty("config", out _));
+    }
+
+    [Fact]
+    public async Task UnchangedEditNeverReachesTheSaveCommand()
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var submission = new MeshNetworkSubmission(initial);
+        var result = await submission.SendAsync(initial, args => Task.FromResult(ReviewAnswer(args)),
+            _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
+        Assert.Equal("invalid_argument", result);
+        Assert.False(submission.Pending);
+    }
+
+    [Fact]
+    public void EditRequiresAnEffectiveChangeAndPreservesHiddenOrClearedPorts()
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var submission = new MeshNetworkSubmission(initial);
+        Assert.Equal("11010", initial.Listen);
+        Assert.False(submission.CanSubmit(Reviewed(initial)));
+        foreach (var port in new[] { "", "  ", " 011010 " })
+        {
+            var form = Reviewed(initial with { Listen = port, Peers = " UDP://192.0.2.10 ", Address = "192.0.2.5/24 " });
+            Assert.False(form.Review!.Changed);
+            Assert.False(submission.CanSubmit(form));
+        }
+        foreach (var port in new[] { "+1", "0", "65536", "1 2" })
+        {
+            var invalid = initial with { Listen = port };
+            Assert.Equal(MeshFormProblem.Listen, invalid.Validate(out _, keepSecret: true));
+            Assert.False(submission.CanSubmit(invalid));
+        }
+        var changed = Reviewed(initial with { Listen = " 65535 " });
+        Assert.True(submission.CanSubmit(changed));
+        var portOnly = MeshControl.Edit(initial.Name, changed);
+        Assert.Equal("65535", portOnly.GetProperty("listen").GetString());
+        Assert.Equal(new[] { "network", "listen" }, portOnly.EnumerateObject().Select(item => item.Name));
+        var modeOnly = MeshControl.Edit(initial.Name, Reviewed(initial with { Standard = true }));
+        Assert.True(modeOnly.GetProperty("standard").GetBoolean());
+        Assert.Equal(new[] { "network", "standard" }, modeOnly.EnumerateObject().Select(item => item.Name));
+        foreach (var port in new[] { "", initial.Listen })
+        {
+            var moved = Reviewed(initial with { Address = "192.0.2.6/24", Listen = port });
+            Assert.True(submission.CanSubmit(moved));
+            var addressOnly = MeshControl.Edit(initial.Name, moved);
+            Assert.Equal(moved.Address, addressOnly.GetProperty("address").GetString());
+            Assert.Equal(new[] { "network", "address" }, addressOnly.EnumerateObject().Select(item => item.Name));
+        }
+        foreach (var json in new[] { "{}", """{"listen":null}""" })
+        {
+            var hidden = MeshNetworkForm.Prefill(JsonSerializer.Deserialize<JsonElement>(json));
+            Assert.Null(hidden.Listen);
+            Assert.False(MeshControl.Edit(initial.Name, hidden).TryGetProperty("listen", out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("+3")]
+    [InlineData("eth0")]
+    [InlineData("4294967296")]
+    [InlineData("3%4")]
+    public void InvalidPeerScopesAreRejectedInBothForms(string scope)
+    {
+        var peer = $"udp://[2001:db8::1%{scope}]:11010";
+        var form = MeshNetworkForm.Prefill(MeshDemo.EditForm) with { Peers = peer };
+        Assert.Null(MeshNetworkForm.ReadPeer(peer));
+        var answer = ReviewAnswer(MeshControl.Review(null, form));
+        form = form with { Review = MeshFormReview.Read(answer) };
+        Assert.Equal(MeshFormProblem.Peer, form.Validate(out var line, keepSecret: true));
+        Assert.Equal(peer, line);
+    }
+
+    [Fact]
+    public async Task ScopedPeersAreCheckedWithoutTheSecretAndRefusalUnlocksTheEditor()
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var submission = new MeshNetworkSubmission(initial);
+        var sample = Assert.Single(Cases("view.mesh_peer_lines"));
+        var form = initial with { Peers = sample.GetProperty("answer").GetString()! };
+        var answer = ReviewAnswer(MeshControl.Review(initial, form));
+        form = form with { Review = MeshFormReview.Read(answer) };
+        var checkedPeers = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saving = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sent = new TaskCompletionSource<MeshNetworkForm>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var busy = new List<bool>();
+        var pending = submission.SendAsync(form, args =>
+        {
+            Assert.True(JsonElement.DeepEquals(answer, ReviewAnswer(args)));
+            Assert.Equal("2001:db8::2%0003", answer.GetProperty("peers")[2].GetProperty("server").GetString());
+            return checkedPeers.Task;
+        }, value =>
+        {
+            sent.SetResult(value);
+            return saving.Task;
+        }, busy.Add);
+        Assert.True(submission.Pending);
+        Assert.False(submission.CanSubmit(form));
+        checkedPeers.SetResult(answer);
+        Assert.Equal(form, await sent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(submission.Pending);
+        Assert.False(submission.CanSubmit(form));
+        saving.SetResult("not_allowed");
+        Assert.Equal("not_allowed", await pending);
+        Assert.False(submission.ReviewFailed);
+        Assert.False(submission.Pending);
+        Assert.True(submission.CanSubmit(form));
+        Assert.Equal(new[] { true, false }, busy);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("false")]
+    public async Task SharedPeerRefusalNeverReachesSave(string? response)
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var form = initial with { Peers = "udp://[2001:db8::1%3]:11010" };
+        var submission = new MeshNetworkSubmission(initial);
+        Task<JsonElement> Check(JsonElement _) =>
+            Task.FromResult(response is null ? default : JsonSerializer.Deserialize<JsonElement>(response));
+        var error = await Assert.ThrowsAsync<JsonException>(() => submission.CheckAsync(form, Check));
+        Assert.True(CoreCompat.Incompatible(error));
+        Assert.True(submission.IsDirty(form));
+        Assert.False(submission.IsDirty(initial));
+        Assert.False(submission.CanSubmit(form));
+        var result = await submission.SendAsync(form, Check,
+            _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
+        Assert.Equal("unsupported", result);
+        Assert.True(submission.ReviewFailed);
+        Assert.False(submission.Pending);
+    }
+
+    [Fact]
+    public async Task MissingReviewServiceKeepsTheAddressEditForRetry()
+    {
+        var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
+        var form = initial with { Address = "192.0.2.6/24" };
+        var submission = new MeshNetworkSubmission(initial);
+        var result = await submission.SendAsync(form,
+            _ => Task.FromException<JsonElement>(new IOException()),
+            _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
+        Assert.Equal("other", result);
+        Assert.True(submission.IsDirty(form));
+        Assert.True(submission.ReviewFailed);
+        Assert.False(submission.Pending);
+
+        Task<JsonElement> Check(JsonElement args) => Task.FromResult(ReviewAnswer(args));
+        var reviewed = await submission.CheckAsync(form, Check);
+        Assert.True(submission.CanSubmit(reviewed));
+        Assert.Null(await submission.SendAsync(form, Check, value =>
+        {
+            Assert.Equal(form.Address, value.Address);
+            Assert.Empty(value.Secret);
+            return Task.FromResult<string?>(null);
+        }, _ => { }));
+        Assert.False(submission.ReviewFailed);
+    }
+
     [Fact]
     public void TheEntrySitsRightAfterTheProxies()
     {
@@ -501,6 +703,22 @@ public sealed class MeshTests
         MeshEntry.Read(JsonDocument.Parse("""{"available": true}""").RootElement),
         MeshMembers.Read(JsonDocument.Parse("{}").RootElement),
         []);
+
+    [Fact]
+    public void UnencryptedNetworksShowTheReasonEditingIsUnavailable()
+    {
+        using var snapshot = JsonDocument.Parse("""
+            {"network":{"id":"orchard","state":"joined","security":"none","canEdit":false,"editRefusal":"edit_unencrypted"}}
+            """);
+        var answers = Offline() with { Status = MeshStatus.Read(snapshot.RootElement) };
+        Assert.False(answers.Status.Network!.CanEdit);
+        foreach (var strings in new[] { English, Chinese, Traditional })
+        {
+            var shown = Network(strings, answers);
+            Assert.Equal(strings["mesh.security.none"], shown.Header!.Security);
+            Assert.Equal(strings["mesh.failure.edit_unencrypted"], Assert.Single(shown.Notices).Text);
+        }
+    }
 
     [Fact]
     public void APausedLocalProxyShowsItsOwnNoticeAndNotTheOfflineOne()

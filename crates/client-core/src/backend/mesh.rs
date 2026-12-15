@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+pub(crate) mod edit;
 mod relay;
 mod status;
 #[cfg(test)]

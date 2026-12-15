@@ -1,7 +1,7 @@
 use super::*;
 
 impl Client {
-    /// After a network was saved, joined, left or removed: where the platform runs the engine for the mesh alone
+    /// After a network was saved, edited, joined, left or removed: where the platform runs the engine for the mesh alone
     /// ([`Platform::mesh_only_host`]), it starts when the proxy is off and a network is now joined, and stops when
     /// none is.
     pub(super) fn mesh_changed(&self, answer: Value) -> Value {
@@ -42,10 +42,10 @@ impl Client {
 
     /// Brings the engine for the mesh alone in line with the rest where the core makes its adapter itself
     /// ([`MeshOnlyHost::OwnAdapter`], Windows and the Linux daemon): it runs while the proxy is off and a network is
-    /// joined, and stops otherwise; `force` (a network was saved, joined, left or removed, or the proxy went off) tries a
-    /// start at once instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]). Nothing while a
-    /// connect is in flight, which takes the adapter, and then settles by itself when it fails, nor once the service is
-    /// stopping.
+    /// joined, and stops otherwise; `force` (a network was saved, edited, joined, left or removed, or the proxy went off)
+    /// tries a start at once instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]).
+    /// Nothing while a connect is in flight, which takes the adapter, and then settles by itself when it fails, nor
+    /// once the service is stopping.
     #[cfg(any(target_os = "linux", windows))]
     pub(super) fn settle_mesh(&self, force: bool) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter

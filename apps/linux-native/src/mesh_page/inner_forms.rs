@@ -4,7 +4,7 @@ use super::*;
 
 impl Inner {
     /// What the forms work from, as of the last drawing.
-    fn forms(&self) -> Option<Forms> {
+    pub(super) fn forms(&self) -> Option<Forms> {
         self.state
             .borrow()
             .shown
@@ -19,13 +19,13 @@ impl Inner {
     }
 
     /// Says the refusal with this code.
-    fn say_refusal(&self, code: &str) {
+    pub(super) fn say_refusal(&self, code: &str) {
         let words = Words(self.language);
         self.say(Some(mesh::failure(&words, Some(code)).as_str()));
     }
 
     /// What the forms call to send a change.
-    fn submit(self: &Rc<Self>) -> Submit {
+    pub(super) fn submit(self: &Rc<Self>) -> Submit {
         let page = Rc::downgrade(self);
         Rc::new(move |change: Change, done: Done| match page.upgrade() {
             Some(page) => page.send_change(change, done),
@@ -43,7 +43,7 @@ impl Inner {
     }
 
     /// Shows a form over the page, one at a time.
-    fn present(self: &Rc<Self>, dialog: &impl IsA<adw::Dialog>) {
+    pub(super) fn present(self: &Rc<Self>, dialog: &impl IsA<adw::Dialog>) {
         if self.dialog_open.replace(true) {
             return;
         }
@@ -97,22 +97,6 @@ impl Inner {
         self.present(&dialog);
     }
 
-    /// The names of the networks that are saved are asked for first, so that the form can say a name is taken.
-    fn open_add(self: &Rc<Self>) {
-        self.say(None);
-        let page = Rc::downgrade(self);
-        (self.send)(
-            networks_request(),
-            Box::new(move |outcome| {
-                if let Some(page) = page.upgrade() {
-                    let taken = saved_names(&outcome.answer);
-                    let dialog = mesh_dialogs::add(page.language, taken, page.submit());
-                    page.present(&dialog);
-                }
-            }),
-        );
-    }
-
     fn open_path(self: &Rc<Self>, id: Option<&str>) {
         let Some(forms) = self.forms().filter(Forms::custom_paths_supported) else {
             return;
@@ -126,7 +110,7 @@ impl Inner {
         self.present(&dialog);
     }
 
-    fn open_remove(self: &Rc<Self>) {
+    pub(super) fn open_remove(self: &Rc<Self>) {
         let Some(name) = self.forms().map(|forms| forms.network_name) else {
             return;
         };
@@ -249,51 +233,6 @@ impl Inner {
         self.banner_generation
             .set(self.banner_generation.get().wrapping_add(1));
         self.banner.set_revealed(false);
-    }
-
-    /// The menu of the network, and the button that adds one where there is none.
-    pub(super) fn connect_network_menu(self: &Rc<Self>) {
-        let words = Words(self.language);
-        let page = Rc::downgrade(self);
-        let item = |label: String, destructive: bool, separated: bool, press: fn(&Rc<Inner>)| {
-            let page = page.clone();
-            MenuItem {
-                label,
-                destructive,
-                separated,
-                press: Rc::new(move || {
-                    if let Some(page) = page.upgrade() {
-                        press(&page);
-                    }
-                }),
-            }
-        };
-        fill_menu(
-            &self.more,
-            vec![
-                item(
-                    words.get("mesh.action.network_settings"),
-                    false,
-                    false,
-                    Inner::open_settings,
-                ),
-                item(words.get("mesh.network.add"), false, false, Inner::open_add),
-                item(
-                    words.get("mesh.network.remove"),
-                    true,
-                    true,
-                    Inner::open_remove,
-                ),
-            ],
-        );
-        self.add_button.connect_clicked({
-            let page = page.clone();
-            move |_| {
-                if let Some(page) = page.upgrade() {
-                    page.open_add();
-                }
-            }
-        });
     }
 
     /// While the segment of this device shows, the domain, the address and the region are its identity and its
@@ -502,6 +441,7 @@ impl Inner {
         };
         let ready = match wanted {
             "settings" => forms.settings.is_some(),
+            "edit" => forms.can_edit(),
             "region" => !forms.targets.is_empty(),
             "path-edit" => !forms.paths.is_empty(),
             _ => true,
@@ -519,6 +459,7 @@ impl Inner {
             match wanted {
                 "settings" => page.open_settings(),
                 "add" => page.open_add(),
+                "edit" => page.open_edit(),
                 "region" => page.open_region(),
                 "remove" => page.open_remove(),
                 _ => {
