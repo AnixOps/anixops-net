@@ -7,7 +7,7 @@
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
 | 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 应用和功能对等清单的改动在 PR 上也要通过编译与单测，其余 Apple 输入可推迟到合并队列）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；涉及 Apple 的 PR 加 `ci:apple` 标签时提前预览 | main 上必须全部通过，PR 的 `CI summary` 不等待预览 | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots”、iOS 与 macOS 功能对等检查 |
+| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；涉及 Apple 的 PR 加 `ci:apple` 标签时提前预览 | main 上必须全部通过，PR 的 `CI summary` 不等待预览 | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵（“macOS sidebar geometry”四个分片）、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots”、iOS 与 macOS 功能对等检查 |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：

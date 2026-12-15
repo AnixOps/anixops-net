@@ -170,7 +170,7 @@ final class MeshModel {
     /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
     /// targets, whether a request can be made or withdrawn, and the backbone. Empty while there is no snapshot.
     var region: MeshObject {
-        MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities))
+        MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities, platform: MeshRelay.platform))
     }
 
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
@@ -544,12 +544,41 @@ final class MeshModel {
         }
     }
 
-    /// Relaying for other members on or off (full nodes, kernel 0.4).
+    /// Relaying for other members on or off (a Mac's full node; `canSetRelay` is false elsewhere). The engine goes
+    /// first and its refusal stays in `refusal` (the two reasons the user can act on get words of their own); then the
+    /// choice is saved in the network, which every start hands to the engine, and the profile is applied. When the
+    /// saved copy or the profile cannot take it, the old value is sent back and the failure shows in `refusal`.
     func setRelay(_ enabled: Bool, tunnel: TunnelController) async {
-        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+        guard MeshSupport.v04Enabled, region.bool("canSetRelay"), let id = network?.string("id"),
+              let before = MeshNetworkLibrary.load().first(where: { $0.name == id })
+        else {
+            return
+        }
+        if !enabled, before.waypointRelay {
+            refusal = RuntimeControl.Refusal(code: "relay_waypoint_on", detail: nil)
             return
         }
         await send(.meshSetRelay(network: id, enabled: enabled), tunnel: tunnel)
+        if let failed = refusal {
+            refusal = RuntimeControl.Refusal(
+                code: MeshRelay.refusalCode(failed.code, detail: failed.detail),
+                detail: failed.detail
+            )
+            return
+        }
+        let saves = MeshNetworkLibrary.setRelay(id, enabled)
+        saved = MeshNetworkLibrary.load()
+        if saves, await tunnel.applyMeshNetworks() {
+            return
+        }
+        if saves {
+            MeshNetworkLibrary.setRelay(id, before.relay)
+            saved = MeshNetworkLibrary.load()
+        }
+        await send(.meshSetRelay(network: id, enabled: before.relay), tunnel: tunnel)
+        refusal = refusal == nil
+            ? RuntimeControl.Refusal(code: "relay_not_saved", detail: nil)
+            : RuntimeControl.Refusal(code: "relay_not_restored", detail: nil)
     }
 
     func setHostMode(_ enabled: Bool, tunnel: TunnelController) async {
@@ -1065,6 +1094,14 @@ enum MeshText {
             return String(localized: "选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。")
         case "routing_not_saved":
             return String(localized: "选路设置未能保存，已恢复原设置。")
+        case "relay_waypoint_on":
+            return String(localized: "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。")
+        case "relay_not_full":
+            return String(localized: "操作未完成：本机是接入端，不能为其他成员转发。")
+        case "relay_not_restored":
+            return String(localized: "转发设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。")
+        case "relay_not_saved":
+            return String(localized: "转发设置未能保存，已恢复原设置。")
         case "instance_id_changed":
             return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
         case "engine_unavailable":

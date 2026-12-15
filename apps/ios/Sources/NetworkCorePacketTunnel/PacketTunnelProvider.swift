@@ -33,7 +33,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// The lifecycle queue owns mutations. Other readers may take a synchronized reference.
     private let activeSession = Locked<EmbeddedRuntimeSession?>(nil)
-    private var session: EmbeddedRuntimeSession? {
+    var session: EmbeddedRuntimeSession? {
         get { activeSession.get() }
         set { activeSession.set(newValue) }
     }
@@ -44,14 +44,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         flow.readPackets { packets, _ in reply(packets) }
     }
     /// What the macOS app handed over at start (`TunnelStartSecrets`); nil on iOS, where the Keychain is shared.
-    private var startSecrets: TunnelStartSecrets?
-    private var startedAt: Date?
+    var startSecrets: TunnelStartSecrets?
+    var startedAt: Date?
     /// What the running config was built from before the subscription and local rules went in, and the config the
     /// engine runs, so new local rules can be swapped in place (`reloadLocalRules`).
-    private var reloadBase: ReloadBase?
-    private var runningConfig: EmbeddedRuntimeConfig?
+    var reloadBase: ReloadBase?
+    var runningConfig: EmbeddedRuntimeConfig?
 
-    private struct ReloadBase {
+    struct ReloadBase {
         let config: EmbeddedRuntimeConfig
         let mode: ProxyMode
         let dns: DnsSettings?
@@ -67,15 +67,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         /// later rule edit into a restart.
         let nodeLibrary: Result<String?, Error>
     }
-    private var memoryPressure: DispatchSourceMemoryPressure?
+    var memoryPressure: DispatchSourceMemoryPressure?
     /// Recent events for the app's developer mode. Same rule as the system log: fixed reasons and codes only.
-    private let events = TunnelDiagnosticLog()
+    let events = TunnelDiagnosticLog()
     /// Whether the running engine decrypts HTTPS, set by `makeRuntimeSession` (`TunnelAppMessage.httpsDecryption`).
     private var httpsDecryption = HttpsDecryptionState(status: .unused)
     /// Whether the running engine routes by the rules, set by `makeSession` (`TunnelAppMessage.routing`).
-    private var routingState = RoutingState(status: .unused)
+    var routingState = RoutingState(status: .unused)
     /// The rule sets the last routing section built left out (`NodeLibrary.RoutingBuild.droppedRuleSets`).
-    private var droppedRuleSets: [String] = []
+    var droppedRuleSets: [String] = []
     /// The joined mesh networks' outbounds with their secrets, read at start (`readMeshOutbounds(_:)`). The engine
     /// keeps them across rule swaps, and the app joins, leaves and saves networks in the running engine directly.
     private var meshOutbounds: [String: [String: JSONValue]] = [:]
@@ -89,13 +89,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Hourly traffic by host and policy for the app's statistics page.
     private let trafficStats = TrafficStatsRecorder()
     /// Network changes in, script notifications out.
-    private let scriptEvents = ScriptEventRelay()
+    let scriptEvents = ScriptEventRelay()
     /// Which notifications to post (`NotificationSettings`), from the profile and then from the app's messages.
-    private var notificationSettings = NotificationSettings()
-    private var pathObservation: NSKeyValueObservation?
-    private var lastPath: NWPath?
+    var notificationSettings = NotificationSettings()
+    var pathObservation: NSKeyValueObservation?
+    var lastPath: NWPath?
     /// Rebuilds the engine's connections when the physical network changes (`NetworkRecovery`).
-    private let physicalNetwork = PhysicalNetworkMonitor()
+    let physicalNetwork = PhysicalNetworkMonitor()
     /// When the device went to sleep, to decide on wake whether open connections are still worth keeping.
     private var sleptAt: Date?
     /// All settings writes and their lifecycle callbacks share the main queue with the mesh watcher.
@@ -107,7 +107,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Pins the engine's sockets to the physical interface (see `BoundInterfaceMonitor`).
     private let boundInterface = BoundInterfaceMonitor()
     /// Set when this tunnel turned IPv4 forwarding on for the gateway mode, so stopping turns it back off.
-    private var turnedForwardingOn = false
+    var turnedForwardingOn = false
     #endif
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
@@ -871,144 +871,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    /// Resets the engine's connections whenever the network under the tunnel changes (another Wi-Fi, Wi-Fi to
-    /// cellular, back online), so the next flows dial on the new path instead of stalling on the old one.
-    private func watchPhysicalNetwork(_ session: EmbeddedRuntimeSession) {
-        var recovery = NetworkRecovery()
-        var reported: NetworkFacts??
-        physicalNetwork.start { [weak self, weak session] key, facts in
-            DispatchQueue.main.async { [weak self, weak session] in
-                guard let self, let session, self.session === session else { return }
-                // Report the first path too, before resetting connections so they use the updated network.
-                if reported != .some(facts), facts != nil || reported != nil {
-                    reported = .some(facts)
-                    self.reportNetwork(facts, session: session)
-                }
-                guard let request = recovery.pathChanged(to: key) else { return }
-                self.resetEngine(request, reason: "network change", session: session)
-            }
-        }
-    }
-
-    /// Asks the engine for the process, the source and the decision trace of each new connection, once after the start.
-    /// They only live in memory and leave with a list or inspector request; an engine without the command answers
-    /// `unsupported` and the pages simply show less.
-    private func enableConnectionDetails(_ session: EmbeddedRuntimeSession) {
-        _ = session.control(RuntimeControl.setConnectionDetails(process: true, routeTrace: true).request)
-    }
-
-    /// Tells the engine the network under the tunnel for its `subnet` policy groups. Only the type is logged: the
-    /// router and addresses identify the place.
-    private func reportNetwork(_ facts: NetworkFacts?, session: EmbeddedRuntimeSession) {
-        let answer = RuntimeControl.decode(
-            RuntimeControl.NetworkSet.self, from: session.control(RuntimeControl.setNetwork(facts).request)
-        )
-        if let answer, answer.changed {
-            events.record("network for subnet groups: \(facts?.kind ?? "unknown")")
-        }
-    }
-
-    private func resetEngine(_ request: RuntimeControl, reason: String, session: EmbeddedRuntimeSession) {
-        let began = Date()
-        let answer = RuntimeControl.decode(RuntimeControl.NetworkReset.self, from: session.control(request.request))
-        let millis = Int(Date().timeIntervalSince(began) * 1000)
-        if let answer {
-            events.record("\(reason): reset \(answer.reset) sessions, closed \(answer.closed) connections in \(millis) ms")
-        } else {
-            events.record("\(reason): engine has no network reset")
-        }
-    }
-
-    /// Lets the engine seal saved capture sessions: a folder in this extension's container and a key that never
-    /// leaves this device (`CaptureSessionStorage.key()`: the Keychain on iOS, a root-only file on macOS, where the
-    /// System Extension cannot use the data protection keychain). Without either the tunnel saves nothing on stop; the
-    /// app's own copies of the live capture (`copy_capture`) need no storage here. Only fixed reasons and codes are
-    /// logged, never the key.
-    private func setUpCaptureStorage(_ session: EmbeddedRuntimeSession) {
-        do {
-            if session.control(try CaptureSessionStorage.setupRequest().request) == nil {
-                events.record("capture storage refused")
-            }
-        } catch let failure as NodeSecretStore.Failure {
-            events.record("capture storage unavailable (keychain status \(failure.status))")
-        } catch let failure as CaptureSessionKeyFile.Failure {
-            switch failure {
-            case .unreadable:
-                events.record("capture storage unavailable: key file unreadable")
-            case let .malformed(length):
-                events.record("capture storage unavailable: key file holds \(length) bytes")
-            case let .notWritten(code):
-                events.record("capture storage unavailable: key file not written (errno \(code))")
-            }
-        } catch {
-            events.record("capture storage unavailable")
-        }
-    }
-
-    /// Capture lives in the engine's memory and ends with the tunnel. When it holds something, it is sealed into this
-    /// run's session first (`save_capture` with `run`, 7 days), so disconnecting stops capture without losing what it
-    /// caught. The app keeps copies of the run under the same session id while connected (`copyLiveCapture`); this
-    /// seal is the complete one, and the app copies it at the next connect.
-    private func saveCaptureOnStop(_ session: EmbeddedRuntimeSession) {
-        guard let status = RuntimeControl.decode(PacketCapture.Status.self, from: session.control(RuntimeControl.captureStatus.request)),
-              status.connections > 0
-        else {
-            return
-        }
-        let answer = RuntimeControl.decode(
-            PacketCapture.SavedAnswer.self,
-            from: session.control(RuntimeControl.saveCapture(name: String(localized: "断开时自动保存"), run: true).request)
-        )
-        events.record(answer != nil ? "capture saved on stop, \(status.connections) connections" : "capture not saved on stop")
-    }
-
-    /// Tells the engine when the network under the tunnel changes (Wi-Fi to cellular, another Wi-Fi), for the
-    /// plugins' `network-changed` scripts. The first path seen is the one the tunnel started on.
-    private func watchNetworkPath(_ session: EmbeddedRuntimeSession) {
-        pathObservation?.invalidate()
-        pathObservation = observe(\.defaultPath, options: [.initial, .new]) { [weak self, weak session] provider, _ in
-            guard let path = provider.defaultPath, path.status == .satisfied else {
-                return
-            }
-            DispatchQueue.main.async { [weak self, weak session] in
-                guard let self, let session, self.session === session else { return }
-                defer { self.lastPath = path }
-                guard let last = self.lastPath, !path.isEqual(to: last) else {
-                    return
-                }
-                self.events.record("network changed")
-                self.scriptEvents.networkChanged()
-            }
-        }
-    }
-
-    private func applyNotificationSettings(_ settings: NotificationSettings) {
-        notificationSettings = settings
-        scriptEvents.setPostsNotifications(settings.scripts)
-        events.record("notifications scripts \(settings.scripts) connection \(settings.connection)")
-    }
-
-    /// Tells the user the tunnel stopped on its own (`NotificationSettings.notifiesStop`). Only on iOS: the macOS
-    /// System Extension runs as root and cannot post, so the macOS app posts this from the stop error instead.
-    private func postStopNotification(_ reason: NEProviderStopReason) {
-        #if os(iOS)
-        guard notificationSettings.connection, startedAt != nil,
-              NotificationSettings.notifiesStop(reasonCode: reason.rawValue)
-        else {
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "AnixOps Net 已断开")
-        content.body = String(localized: "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。")
-        content.threadIdentifier = "connection"
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: "connection-stopped", content: content, trigger: nil)
-        )
-        #endif
-    }
-
     /// Only fixed reasons and codes are logged, never the profile or keys.
-    private static let log = Logger(subsystem: "networkcore.packet-tunnel", category: "tunnel")
+    static let log = Logger(subsystem: "networkcore.packet-tunnel", category: "tunnel")
 
     /// Traffic statistics have their own queue. Messages touching the running profile or runtime are ordered
     /// with start, watcher updates, and stop on the lifecycle queue.
@@ -1092,144 +956,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
         )
         return session === current ? reply : nil
-    }
-
-    /// The engine config of a start: the subscription and local rules (`withRouting` already applied by
-    /// `withSubscriptionRules`), then the mode, DNS, destination rewrites, QUIC blocking and the rule set cache.
-    private static func assemble(_ base: ReloadBase, routing config: EmbeddedRuntimeConfig) -> EmbeddedRuntimeConfig {
-        let assembled = config.withMode(base.mode).withDns(base.dns).withRedirects(base.redirects)
-            .withBlockQuic(base.blockQuic).withRuleSetCache(ruleSetCachePath())
-        return base.anxLicense.map { assembled.withAnxLicense($0) } ?? assembled
-    }
-
-    /// Where the engine keeps the remote rule sets' last good downloads between starts: a folder in the
-    /// extension's own Application Support, as for the script store. Only the extension reads it, and on macOS the
-    /// tunnel may run as a root System Extension that has no access to the user's app group container. The lists
-    /// are downloaded again when lost, so the folder is left out of backups. Nil (no cache) when it cannot be made.
-    private static func ruleSetCachePath() -> String? {
-        guard var url = try? FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("rule-sets", isDirectory: true)
-        else {
-            return nil
-        }
-        do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        } catch {
-            return nil
-        }
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
-        return url.path
-    }
-
-    /// Builds the config a start with `value` (new local rules) would run. When only its rule lines differ from the
-    /// running config, swaps them into the engine in place (`reload_rules`, a double-buffered swap that keeps every
-    /// open connection); otherwise, or when the engine refuses them, answers `restart` so the app restarts the
-    /// tunnel as before.
-    private func reloadLocalRules(_ value: Data) -> Data? {
-        func answer(_ reply: RuntimeControl.ReloadAnswer) -> Data? {
-            try? JSONEncoder().encode(reply)
-        }
-        guard let session, let base = reloadBase, let running = runningConfig else {
-            return answer(.init(reloaded: false, restart: true))
-        }
-        // On the node library this start read (`ReloadBase.nodeLibrary`): new nodes or picks saved since are not
-        // what the engine runs, and a pick made since is kept by the engine across the swap.
-        let next = Self.assemble(
-            base,
-            routing: withSubscriptionRules(
-                base.config, localRules: LocalRules.fromProfileValue(value), dns: base.dns, library: base.nodeLibrary
-            )
-        )
-        guard let rules = running.reloadableRules(to: next) else {
-            events.record("local rules changed beyond the rule lines: restart")
-            return answer(.init(reloaded: false, restart: true))
-        }
-        // The same size check as at start: a swap is refused by nothing, so a config the engine could not have
-        // started with restarts instead, and the start says what it left out.
-        if (try? EngineBudget.encoded(next.withoutMitm())) == nil {
-            events.record("local rules over the config budget: restart")
-            return answer(.init(reloaded: false, restart: true))
-        }
-        if rules == running.routing?.rules {
-            runningConfig = next
-            routingState.droppedRuleSets = droppedRuleSets
-            return answer(.init(reloaded: true, rules: rules.count))
-        }
-        let reply = session.control(RuntimeControl.reloadRules(rules, dryRun: false).request)
-        guard let done = RuntimeControl.decode(RuntimeControl.ReloadAnswer.self, from: reply), done.reloaded else {
-            let code = RuntimeControl.decode(RuntimeControl.ReloadAnswer.self, from: reply)?.error?.code ?? "unavailable"
-            events.record("rules reload refused (\(code)): restart")
-            return answer(.init(reloaded: false, error: RuntimeControl.decode(RuntimeControl.ReloadAnswer.self, from: reply)?.error, restart: true))
-        }
-        runningConfig = next
-        routingState.droppedRuleSets = droppedRuleSets
-        events.record("rules reloaded in place, \(rules.count) rules, generation \(done.generation ?? 0)")
-        return reply
-    }
-
-    /// Adds the subscription's rules and groups from `library` (the node library the start read from the Keychain or
-    /// the start secrets), with the user's local rules in front; a node list without subscription rules gets the
-    /// local rules, then everything else through the selected node. They are an extra like HTTPS decryption: without
-    /// a readable library the selected node carries all traffic, and the reason goes to the diagnostics.
-    private func withSubscriptionRules(
-        _ config: EmbeddedRuntimeConfig,
-        localRules: LocalRules,
-        dns: DnsSettings?,
-        library: Result<String?, Error>
-    ) -> EmbeddedRuntimeConfig {
-        droppedRuleSets = []
-        do {
-            guard let value = try library.get(),
-                  let build = try NodeLibrary.fromKeychainValue(value).routingBuild(
-                      localRules: localRules, dnsRuleSets: dns?.ruleSetNames ?? []
-                  )
-            else {
-                events.record("subscription rules off: no node list")
-                return config
-            }
-            let routing = build.routing
-            droppedRuleSets = build.droppedRuleSets
-            events.record("subscription rules on, \(routing.outbounds.count) nodes, \(routing.rules.count) rules, \(routing.groups.count) groups")
-            if !build.droppedRuleSets.isEmpty {
-                events.record("rule sets over the engine's \(NodeLibrary.maxRuleSets): \(build.droppedRuleSets.count) left out")
-            }
-            return config.withRouting(routing)
-        } catch let failure as NodeSecretStore.Failure {
-            events.record("subscription rules off: node list unavailable (keychain status \(failure.status))")
-        } catch {
-            events.record("subscription rules off: node list is malformed")
-        }
-        return config
-    }
-
-    /// Gives each ANX outbound the key and license of its node's subscription origin (anx spec §2.4.1), once some
-    /// subscription offered ANX licensing. Each origin's license goes to its own file in the extension's container,
-    /// which the outbound reads at each connection. Without a license state there is nothing and the config stays
-    /// unchanged; a node without an origin, or whose origin offers no license, gets nothing, never another origin's.
-    private func anxLicenseFields(library snapshot: Result<String?, Error>) -> OutboundLicenses? {
-        guard let value = startSecrets?.anxLicense ?? (try? NodeSecretStore.value(account: AnxLicense.keychainAccount)),
-              let state = try? AnxLicense.fromKeychainValue(value),
-              state.offered,
-              let directory = try? FileManager.default
-                  .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        else {
-            return nil
-        }
-        let licenses = state.writeLicenseFiles(in: directory)
-        if licenses.failures > 0 {
-            events.record("anx license not written")
-        }
-        let fieldsByOrigin = licenses.fieldsByOrigin
-        let written = licenses.written
-        // The single license file of versions before 2026-11-19.
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent("anx-license.cert"))
-        // The same copy of the library the routing is built from.
-        let library = (try? snapshot.get()).flatMap { try? NodeLibrary.fromKeychainValue($0) }
-        events.record("anx licenses \(written) of \(fieldsByOrigin.count) origins")
-        return OutboundLicenses(fieldsByOrigin: fieldsByOrigin, nodes: library?.nodes ?? [])
     }
 
     /// Creates the runtime and returns it with the config it runs. When the config with the subscription's rules is
@@ -1456,285 +1182,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             httpsDecryption = HttpsDecryptionState(status: .unused)
         }
         return try EmbeddedRuntimeSession(config: EngineBudget.encoded(config.withoutMitm()), packetFlow: packetFlow)
-    }
-
-    /// The MITM root: the one the macOS app handed over, else the shared Keychain's.
-    private func mitmAuthority() throws -> MitmCertificateAuthority? {
-        if let stored = startSecrets?.mitmAuthority {
-            return try MitmCertificateStore.authority(fromStoredValue: stored)
-        }
-        return try MitmCertificateStore.load()
-    }
-
-    /// Where the extension keeps the last start secrets, in its own Application Support directory (macOS).
-    private static func startSecretsURL() -> URL? {
-        try? FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent(TunnelStartSecrets.fileName)
-    }
-
-    /// Keeps the start secrets the macOS app handed over after saving the profile again
-    /// (`TunnelAppMessage.startSecrets`), for the next start without options. Only the kept copy changes: the
-    /// running tunnel goes on with what it started with, so its node library still matches its outbound. Answers
-    /// `ok` once the copy is written, else nil. iOS shares the Keychain and keeps no copy.
-    private func keepStartSecrets(_ value: Data) -> Data? {
-        #if os(macOS)
-        guard let secrets = TunnelStartSecrets.decoded(from: value), let url = Self.startSecretsURL() else {
-            events.record("start secrets not kept: unreadable hand-over")
-            return nil
-        }
-        do {
-            try secrets.save(to: url)
-        } catch {
-            events.record("start secrets not kept: could not write them")
-            return nil
-        }
-        events.record("start secrets updated by the app")
-        return TunnelStartSecrets.handOverAnswer
-        #else
-        return nil
-        #endif
-    }
-
-    /// On macOS the tunnel may run as a System Extension, a root process that cannot read the user's Keychain, so
-    /// the app passes the Keychain values in the start options. They are kept in the extension's own container for
-    /// starts without options (on demand, after sleep), and the app replaces that copy whenever it saves the profile
-    /// again while the tunnel runs (`keepStartSecrets`). iOS shares the Keychain and never passes them.
-    private static func resolveStartSecrets(options: [String: NSObject]?, events: TunnelDiagnosticLog) -> TunnelStartSecrets? {
-        #if os(macOS)
-        let url = startSecretsURL()
-        if let handed = TunnelStartSecrets(options: options) {
-            if let url {
-                do {
-                    try handed.save(to: url)
-                } catch {
-                    events.record("start secrets not kept: could not write them")
-                }
-            }
-            events.record("start secrets from the app")
-            return handed
-        }
-        if let url, let kept = TunnelStartSecrets.load(from: url) {
-            events.record("start secrets from the last start")
-            return kept
-        }
-        return nil
-        #else
-        return nil
-        #endif
-    }
-
-    /// Writes the allowed scripts where the runtime reads them (it pins each file by SHA-256 at start).
-    private static func scriptAssets(_ sources: [String: String]) throws -> [String: String] {
-        let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return try MitmScriptLibrary.writeAssets(sources, to: caches.appendingPathComponent("mitm-scripts", isDirectory: true))
-    }
-
-    /// Writes the downloaded `[Map Local]` bodies where the runtime reads them. Without them those lines answer
-    /// nothing, so a failure only costs them.
-    private static func resourceAssets(_ data: [String: Data]) -> [String: String] {
-        guard !data.isEmpty,
-              let caches = try? FileManager.default.url(
-                  for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-              )
-        else {
-            return [:]
-        }
-        return (try? MitmResourceLibrary.writeAssets(
-            data, to: caches.appendingPathComponent("mitm-resources", isDirectory: true)
-        )) ?? [:]
-    }
-
-    /// `$persistentStore`, kept in the extension's own container across connections.
-    private static func scriptStoreURL() throws -> URL {
-        try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("mitm-script-store.json")
-    }
-
-    /// Records system memory pressure, the usual warning before iOS kills an extension over its memory limit.
-    private func watchMemoryPressure() {
-        guard memoryPressure == nil else {
-            return
-        }
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global())
-        source.setEventHandler { [weak self, weak source] in
-            guard let self = self, let source = source else {
-                return
-            }
-            let level = source.data.contains(.critical) ? "critical" : "warning"
-            let footprint = Self.memoryFootprint().map(DeveloperReport.megabytes) ?? "unknown"
-            let available = Self.memoryAvailable().map(DeveloperReport.megabytes) ?? "unknown"
-            Self.log.notice("memory pressure \(level, privacy: .public)")
-            self.events.record("memory pressure \(level), footprint \(footprint), headroom \(available)")
-        }
-        source.resume()
-        memoryPressure = source
-    }
-
-    /// The extension's physical memory footprint, the figure iOS compares against the extension memory limit.
-    static func memoryFootprint() -> UInt64? {
-        vmInfo()?.phys_footprint
-    }
-
-    /// The highest footprint since the extension started: a spike past the limit ends the session even when the
-    /// current footprint looks small.
-    static func peakMemoryFootprint() -> UInt64? {
-        // The ledger field is a signed int64_t, unlike phys_footprint.
-        guard let peak = vmInfo()?.ledger_phys_footprint_peak, peak >= 0 else {
-            return nil
-        }
-        return UInt64(peak)
-    }
-
-    /// How far the extension is from its memory limit (iOS only; nil elsewhere).
-    static func memoryAvailable() -> UInt64? {
-        #if os(iOS) && !targetEnvironment(macCatalyst)
-            return UInt64(os_proc_available_memory())
-        #else
-            return nil
-        #endif
-    }
-
-    private static func vmInfo() -> task_vm_info_data_t? {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? info : nil
-    }
-
-    /// Gateway mode: other devices route through this Mac, which needs IPv4 forwarding. Turned on here when the
-    /// system lets the extension (and off again on stop); otherwise the app shows the user the command to run.
-    private func enableGatewayForwarding() {
-        #if os(macOS)
-        switch IPv4Forwarding.isOn() {
-        case true?:
-            events.record("gateway: ip forwarding already on")
-        default:
-            if IPv4Forwarding.set(true) {
-                turnedForwardingOn = true
-                events.record("gateway: ip forwarding on")
-            } else {
-                events.record("gateway: ip forwarding is off and the extension may not turn it on (errno \(errno))")
-            }
-        }
-        #endif
-    }
-
-    /// Where the system proxy points and what it leaves alone.
-    struct SystemProxyEndpoint {
-        let port: UInt16
-        let exceptions: ProxyExceptions
-    }
-
-    static var isMac: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
-    }
-
-    /// Starts the engine's `127.0.0.1` listener when the takeover mode registers a system proxy. It runs before
-    /// the interface settings, which carry its port, and stops with the session. Nil when the mode has no proxy or
-    /// the engine refused it; the tunnel then runs without one.
-    private func startSystemProxy(
-        _ session: EmbeddedRuntimeSession,
-        takeover: TrafficTakeover,
-        exceptions: ProxyExceptions
-    ) -> SystemProxyEndpoint? {
-        guard takeover.usesSystemProxy else {
-            events.record("takeover \(takeover.rawValue)")
-            return nil
-        }
-        let request = RuntimeControl.startSystemProxy(port: RuntimeControl.systemProxyPort).request
-        guard let answer = RuntimeControl.decode(RuntimeControl.SystemProxy.self, from: session.control(request)),
-              answer.running, let port = answer.port
-        else {
-            events.record("takeover \(takeover.rawValue): system proxy off, the engine refused it")
-            return nil
-        }
-        events.record("takeover \(takeover.rawValue): system proxy on port \(port), \(exceptions.entries.count) exceptions")
-        return SystemProxyEndpoint(port: port, exceptions: exceptions)
-    }
-
-    /// The system HTTP and HTTPS proxy for `proxy`, for every domain (`matchDomains = [""]`), leaving plain host
-    /// names and the exceptions alone.
-    static func proxySettings(_ proxy: SystemProxyEndpoint) -> NEProxySettings {
-        let settings = NEProxySettings()
-        let server = NEProxyServer(address: "127.0.0.1", port: Int(proxy.port))
-        settings.httpEnabled = true
-        settings.httpServer = server
-        settings.httpsEnabled = true
-        settings.httpsServer = server
-        settings.excludeSimpleHostnames = true
-        settings.exceptionList = proxy.exceptions.entries
-        settings.matchDomains = [""]
-        return settings
-    }
-
-    /// Interface settings from the saved profile. The provider's own sockets (to the proxy server or the
-    /// WireGuard endpoint) are never routed into the tunnel by the system. Returns nil for an address or route
-    /// that does not parse.
-    ///
-    /// Without `routesTraffic` (the macOS system proxy mode) the interface takes no routes and no DNS: only the
-    /// system proxy, when there is one, sends traffic to the engine.
-    static func networkSettings(
-        _ interface: TunnelInterface,
-        remoteAddress: String,
-        routesTraffic: Bool = true,
-        proxy: SystemProxyEndpoint? = nil,
-        matchDomains: [String] = [""]
-    ) -> NEPacketTunnelNetworkSettings? {
-        let addresses = interface.addresses.map(CIDR.parse)
-        let routes = interface.includedRoutes.map(CIDR.parse)
-        guard addresses.allSatisfy({ $0 != nil }), routes.allSatisfy({ $0 != nil }) else {
-            return nil
-        }
-        let v4Addresses = addresses.compactMap { $0 }.filter { !$0.isIPv6 }
-        let v6Addresses = addresses.compactMap { $0 }.filter { $0.isIPv6 }
-        let v4Routes = routesTraffic ? routes.compactMap { $0 }.filter { !$0.isIPv6 } : []
-        let v6Routes = routesTraffic ? routes.compactMap { $0 }.filter { $0.isIPv6 } : []
-
-        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: remoteAddress)
-        if !v4Addresses.isEmpty {
-            let ipv4 = NEIPv4Settings(
-                addresses: v4Addresses.map(\.address),
-                subnetMasks: v4Addresses.compactMap(\.ipv4SubnetMask)
-            )
-            ipv4.includedRoutes = v4Routes.map { route in
-                route.isDefaultRoute
-                    ? NEIPv4Route.default()
-                    : NEIPv4Route(destinationAddress: route.address, subnetMask: route.ipv4SubnetMask ?? "255.255.255.255")
-            }
-            settings.ipv4Settings = ipv4
-        }
-        if !v6Addresses.isEmpty {
-            let ipv6 = NEIPv6Settings(
-                addresses: v6Addresses.map(\.address),
-                networkPrefixLengths: v6Addresses.map { NSNumber(value: $0.prefixLength) }
-            )
-            ipv6.includedRoutes = v6Routes.map { route in
-                route.isDefaultRoute
-                    ? NEIPv6Route.default()
-                    : NEIPv6Route(destinationAddress: route.address, networkPrefixLength: NSNumber(value: route.prefixLength))
-            }
-            settings.ipv6Settings = ipv6
-        }
-        if routesTraffic, !interface.dnsServers.isEmpty {
-            let dns = NEDNSSettings(servers: interface.dnsServers)
-            dns.matchDomains = matchDomains
-            settings.dnsSettings = dns
-        }
-        if let proxy {
-            settings.proxySettings = proxySettings(proxy)
-        }
-        settings.mtu = NSNumber(value: interface.mtu)
-        return settings
     }
 }
 

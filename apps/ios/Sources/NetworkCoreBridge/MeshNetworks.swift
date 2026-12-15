@@ -7,7 +7,7 @@ import Security
 /// the configuration is handed to the engine (`runtimeConfig(secret:privateKey:instanceID:)`). The network's static
 /// private key (`node.private_key`) and the device instance id (`node.instance_id`) are made and kept by the network
 /// extension alone (`MeshKeyStore`); the app never holds them. Phones are access nodes: no listening port,
-/// no relay, no advertised subnets.
+/// no relay, no advertised subnets. A Mac is a full node that listens (`MeshListen`).
 public struct MeshNetwork: Codable, Equatable, Identifiable {
     /// `network.name`: the network's id in the status snapshot and the mesh outbound's tag.
     public var name: String
@@ -344,7 +344,15 @@ public struct MeshNetworkDraft: Equatable {
     }
 
     /// The saved network (configuration without the secret); nil while `problem` is not nil.
-    public func network() -> MeshNetwork? {
+    ///
+    /// A full node (`fullNode`, the default on a Mac, see `MeshListen`) is written with `role: full`, `relay: false` and
+    /// a listening port that is not in `takenPorts` and that `portFree` accepts; a phone's network is an access node
+    /// (`role: access`), with no listening port: the kernel refuses one there.
+    public func network(
+        fullNode: Bool = MeshListen.byDefault,
+        takenPorts: [UInt16] = [],
+        portFree: (UInt16) -> Bool = MeshListen.portIsFree
+    ) -> MeshNetwork? {
         guard problem == nil, let security else {
             return nil
         }
@@ -357,7 +365,8 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        let node: [String: Any] = ["role": "access", "address": Self.trim(address)]
+        var node: [String: Any] = fullNode ? MeshListen.fullNode(taken: takenPorts, free: portFree) : ["role": "access"]
+        node["address"] = Self.trim(address)
         let peers = parsedPeers.values.map(\.json)
         let config: [String: Any] = ["config_version": 1, "network": network, "node": node, "peers": peers]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys]),
