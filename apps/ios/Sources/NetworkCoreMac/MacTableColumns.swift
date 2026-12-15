@@ -84,12 +84,31 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         private var lastVisible: CGFloat = 0
         private var lastTableWidth: CGFloat = 0
 
-        override func isAccessibilityElement() -> Bool { false }
-        override func isAccessibilityHidden() -> Bool { true }
+        // PROBE (do not merge): the diagnostic log is exposed as an accessibility element.
+        private static var counter = 0
+        private let probeID: Int = { counter += 1; return counter }()
+        private var events: [String] = []
+        private var tick = 0
+        private var lastNotInitLog = ""
+
+        private func log(_ text: String) {
+            tick += 1
+            events.append("#\(tick) \(text)")
+            if events.count > 40 { events.removeFirst(events.count - 40) }
+        }
+        private func ws(_ columns: [NSTableColumn]) -> String {
+            columns.map { "\($0.identifier.rawValue.prefix(8)):\(String(format: "%.1f", Double($0.width)))" }.joined(separator: ",")
+        }
+        override func isAccessibilityElement() -> Bool { true }
+        override func isAccessibilityHidden() -> Bool { false }
+        override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+        override func accessibilityIdentifier() -> String { "macTableProbe-\(probeID)" }
+        override func accessibilityValue() -> Any? { events.joined(separator: " | ") }
         override func accessibilityChildren() -> [Any]? { [] }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            log("moveToWindow window=\(window == nil ? "nil" : "set") wasInit=\(initialized)")
             NotificationCenter.default.removeObserver(self)
             table = nil
             pinned = [:]
@@ -114,6 +133,11 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
             attachIfNeeded()
             guard let table else { return }
             if !initialized {
+                let vis = visibleWidth(table)
+                let cols = table.tableColumns.filter { !$0.isHidden }
+                let used = cols.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(cols.count)
+                let msg = "apply notInit visible=\(vis) used=\(used) fitted=\(isFitted(table)) w=[\(ws(cols))] min=[\(cols.map { String(format: "%.0f", Double($0.minWidth)) }.joined(separator: ","))]"
+                if msg != lastNotInitLog { lastNotInitLog = msg; log(msg) }
                 // Only once the default style has fitted the columns to the table's real width: pinning earlier, while
                 // the table is still zero-wide, would pin every column at its minimum.
                 guard isFitted(table) else { return }
@@ -123,6 +147,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
                     pinned[column.identifier] = column.width
                 }
                 recordSize(table)
+                log("INIT pinned=[\(pinned.map { "\($0.key.rawValue.prefix(8)):\(String(format: "%.1f", Double($0.value)))" }.sorted().joined(separator: ","))]")
             }
             if table.columnAutoresizingStyle != .firstColumnOnlyAutoresizingStyle {
                 table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
@@ -135,6 +160,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         private func attachIfNeeded() {
             guard table == nil, let found = findTable() else { return }
             table = found
+            log("attach class=\(type(of: found)) frameW=\(found.frame.width) visible=\(visibleWidth(found)) cols=\(found.tableColumns.count) spacing=\(found.intercellSpacing.width) style=\(found.columnAutoresizingStyle.rawValue) scroll=\(found.enclosingScrollView != nil)")
             // The table reaches its real width after this view is attached; look again whenever it changes.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(columnResized), name: NSTableView.columnDidResizeNotification, object: found
@@ -188,7 +214,9 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         private func restore(_ table: NSTableView) {
             guard !restoring, initialized else { return }
             restoring = true
+            let before = ws(table.tableColumns.filter { !$0.isHidden })
             defer {
+                log("restore before=[\(before)] after=[\(ws(table.tableColumns.filter { !$0.isHidden }))]")
                 restoring = false
                 recordSize(table)
             }
@@ -207,10 +235,13 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         }
 
         @objc private func frameChanged(_ note: Notification) {
+            log("frameChanged init=\(initialized) restoring=\(restoring) visible=\(table.map { visibleWidth($0) } ?? -1)")
             apply()
         }
 
         @objc private func columnResized(_ note: Notification) {
+            let col = note.userInfo?["NSTableColumn"] as? NSTableColumn
+            log("columnResized col=\(col?.identifier.rawValue.prefix(8) ?? "?") w=\(col?.width ?? -1) resizing=\((table?.headerView?.resizedColumn ?? -1) >= 0) mouse=\(NSEvent.pressedMouseButtons) sizeChanged=\(table.map { sizeChanged($0) } ?? false) restoring=\(restoring) init=\(initialized)")
             guard !restoring else { return }
             guard initialized, let table else {
                 apply()

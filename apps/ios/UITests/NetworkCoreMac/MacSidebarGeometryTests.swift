@@ -175,6 +175,15 @@ final class MacSidebarGeometryTests: XCTestCase {
         } else {
             lines.append("LAYOUT \(stateName) no detail snapshot")
         }
+        if let root = try? window.snapshot() {
+            func visitProbe(_ node: any XCUIElementSnapshot) {
+                if node.identifier.hasPrefix("macTableProbe") {
+                    lines.append("TABLEPROBE \(stateName) \(node.identifier): \(String(describing: node.value))")
+                }
+                node.children.forEach(visitProbe)
+            }
+            visitProbe(root)
+        }
         lines.forEach { print($0) }
         let attachment = XCTAttachment(string: lines.joined(separator: "\n"))
         attachment.name = "\(stateName)-layout"
