@@ -169,6 +169,8 @@ pub fn review(args: &Value) -> Value {
         "fields": fields,
         "listen": next.filter(|_| write_port).map(|p| p.to_string()),
         "invalidPeer": parsed.as_ref().err(),
+        "invalidAddress": address(super::text(current, "address")).is_none(),
+        "invalidListen": !listen.is_empty() && next.is_none(),
         "peers": parsed.as_ref().ok().and_then(Option::as_ref),
     })
 }
@@ -223,6 +225,19 @@ mod tests {
             assert!(peers(&format!("[{server}]")).is_none());
             assert!(peer_lines(&json!([{"server": server}])).is_none());
         }
+    }
+
+    #[test]
+    fn review_reports_invalid_address_and_listen() {
+        let mut args = json!({"current": {"address": "192.0.2.5/24", "listen": ""}, "initial": {}});
+        assert_eq!(review(&args)["invalidAddress"], false);
+        assert_eq!(review(&args)["invalidListen"], false);
+        args["current"]["address"] = json!("192.0.2.5/31");
+        args["current"]["listen"] = json!("0");
+        assert_eq!(review(&args)["invalidAddress"], true);
+        assert_eq!(review(&args)["invalidListen"], true);
+        args["current"]["address"] = json!("");
+        assert_eq!(review(&args)["invalidAddress"], true);
     }
 
     #[test]

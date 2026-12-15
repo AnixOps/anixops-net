@@ -62,6 +62,9 @@ final class MeshViewTests: XCTestCase {
         }
         var current = draft(args["current"]) ?? MeshNetworkDraft()
         if MeshView.bool(args, "secretEntered") == true { current.secret = "entered" }
+        let rawListen = MeshView.text(args["current"], "listen").trimmingCharacters(in: .whitespacesAndNewlines)
+        let listenDigits = rawListen.utf8.allSatisfy { (48...57).contains($0) }
+        let invalidListen = !rawListen.isEmpty && (!listenDigits || (UInt16(rawListen) ?? 0) == 0)
         let answer = current.review(from: draft(args["initial"]), listen: MeshView.text(args["current"], "listen"),
                                     initialListen: MeshView.text(args["initial"], "listen"))
         return [
@@ -70,6 +73,8 @@ final class MeshViewTests: XCTestCase {
             "listen": answer.listen.map { String($0) } as Any? ?? NSNull(),
             "peers": answer.peers.isEmpty ? NSNull() as Any : answer.peers.map(\.json),
             "invalidPeer": answer.invalidPeer as Any? ?? NSNull(),
+            "invalidAddress": !MeshNetworkDraft.validAddress(current.address.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "invalidListen": invalidListen,
         ]
     }
 
