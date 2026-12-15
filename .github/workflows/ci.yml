@@ -1204,7 +1204,25 @@ jobs:
             "${RUNNER_TEMP}/mac-sidebar-attachments" "${RUNNER_TEMP}/mac-sidebar-screenshots" \
             "${{ matrix.language }}" "${{ matrix.appearance }}"
 
+      # upload-artifact retries a failing finalize call for ~2 min per attempt, which once
+      # (PR 684 job 151391914388) burned the remaining job budget on a
+      # GitHub 5xx. Bound the first attempt and retry once with a fresh upload instead; the
+      # retry is not tolerated, so a persistent failure still fails the job.
       - name: Upload the complete sidebar screenshots
+        id: upload_shots
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-sidebar-shots-${{ github.sha }}-${{ matrix.language }}-${{ matrix.appearance }}
+          path: ${{ runner.temp }}/mac-sidebar-screenshots
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+      - name: Upload the complete sidebar screenshots (retry)
+        if: ${{ steps.upload_shots.outcome != 'success' }}
+        timeout-minutes: 6
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-sidebar-shots-${{ github.sha }}-${{ matrix.language }}-${{ matrix.appearance }}
