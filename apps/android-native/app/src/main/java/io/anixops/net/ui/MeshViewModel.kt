@@ -5,11 +5,15 @@ import androidx.lifecycle.viewModelScope
 import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
 import io.anixops.net.core.MeshNetworkDraft
+import io.anixops.net.core.MeshNetworkReview
 import io.anixops.net.core.MeshPage
 import io.anixops.net.core.MeshRefusal
 import io.anixops.net.core.MeshRouting
 import io.anixops.net.core.MeshSavedNetwork
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +42,28 @@ data class MeshState(
     val saved: List<MeshSavedNetwork> = emptyList(),
     /** The custom paths before the last removal, for 撤销 (T0); null when there is nothing to undo. */
     val removedPaths: JsonArray? = null,
+    val edit: MeshNetworkEdit? = null,
 )
+
+data class MeshNetworkEdit(
+    val network: String,
+    val initial: MeshNetworkDraft? = null,
+    val draft: MeshNetworkDraft? = initial,
+    val review: MeshNetworkReview? = null,
+    val loading: Boolean = true,
+    val saving: Boolean = false,
+    val progress: Boolean = false,
+    val slow: Boolean = false,
+    val refusal: MeshRefusal? = null,
+    val targetRefusal: MeshRefusal? = null,
+    /** Whether the latest page shows this network as editable. */
+    val targetAvailable: Boolean = true,
+) {
+    val pending: Boolean get() = loading || saving
+    val canSave: Boolean
+        get() = !pending && targetAvailable && targetRefusal == null && draft != null &&
+            review?.changed == true && review.problem(draft) == null
+}
 
 /** What the mesh entry and page can ask for. */
 data class MeshActions(
@@ -63,11 +88,16 @@ data class MeshActions(
     /** Asks to change this device's region (kernel 0.4); a refusal comes back as [MeshState.refusal]. */
     val requestRegion: (region: String, reason: String?) -> Unit = { _, _ -> },
     val withdrawRegionRequest: () -> Unit = {},
+    val openNetworkEdit: (String) -> Unit = {},
+    val updateNetworkEdit: (MeshNetworkDraft) -> Unit = {},
+    val saveNetworkEdit: () -> Unit = {},
+    val closeNetworkEdit: () -> Unit = {},
 )
 
 class MeshViewModel(private val core: Core) : ViewModel() {
     private val _state = MutableStateFlow(MeshState())
     val state: StateFlow<MeshState> = _state.asStateFlow()
+    private var reviewJob: Job? = null
 
     /** Reads the status every [POLL_MILLIS] (2 s in the foreground) until cancelled. */
     suspend fun poll() {
@@ -85,6 +115,83 @@ class MeshViewModel(private val core: Core) : ViewModel() {
     fun addNetwork(draft: MeshNetworkDraft) {
         val config = draft.config() ?: return
         perform { core.saveMeshNetwork(config) }
+    }
+
+    fun openNetworkEdit(network: String) {
+        val current = _state.value
+        if (current.busy || current.edit?.draft != null || current.page?.editableNetworkId != network) return
+        _state.update { it.copy(busy = true, edit = MeshNetworkEdit(network)) }
+        viewModelScope.launch {
+            val result = withEditProgress {
+                try {
+                    val initial = core.meshNetworkForm(network)
+                    val loaded = MeshNetworkEdit(network, initial, loading = false)
+                    reviewEdit(loaded, initial, initial)
+                } catch (error: CoreException) {
+                    MeshNetworkEdit(network, loading = false, refusal = MeshRefusal(error.code ?: "edit_load_failed"))
+                }
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    edit = it.edit?.let { pending ->
+                        val refusal = pending.targetRefusal
+                        if (refusal == null) {
+                            result.copy(targetAvailable = pending.targetAvailable)
+                        } else {
+                            MeshNetworkEdit(network, loading = false, refusal = refusal, targetAvailable = pending.targetAvailable)
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun updateNetworkEdit(draft: MeshNetworkDraft) {
+        val edit = _state.value.edit ?: return
+        val initial = edit.initial ?: return
+        if (edit.pending || draft.name != edit.network) return
+        reviewJob?.cancel()
+        updateEdit { it.copy(draft = draft, review = null, refusal = null) }
+        reviewJob = viewModelScope.launch {
+            val checked = reviewEdit(edit, draft, initial)
+            ensureActive()
+            updateEdit { it.copy(review = checked.review, refusal = checked.refusal) }
+        }
+    }
+
+    private suspend fun reviewEdit(edit: MeshNetworkEdit, draft: MeshNetworkDraft, initial: MeshNetworkDraft): MeshNetworkEdit =
+        try {
+            edit.copy(review = core.reviewMeshNetworkDraft(draft, initial), refusal = null)
+        } catch (error: CoreException) {
+            edit.copy(review = null, refusal = MeshRefusal("edit_review_failed"))
+        }
+
+    fun saveNetworkEdit() {
+        val current = _state.value
+        val edit = current.edit ?: return
+        val initial = edit.initial ?: return
+        val draft = edit.draft ?: return
+        if (current.busy || !edit.canSave || current.page?.editableNetworkId != edit.network) return
+        _state.update { it.copy(busy = true, edit = edit.copy(saving = true, refusal = null)) }
+        viewModelScope.launch {
+            val refusal = withEditProgress { core.editMeshNetwork(draft, initial) }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    edit = refusal?.let { reason ->
+                        it.edit?.copy(saving = false, progress = false, slow = false, refusal = reason)
+                    },
+                )
+            }
+            refresh()
+        }
+    }
+
+    fun closeNetworkEdit() {
+        if (_state.value.edit?.pending == true) return
+        reviewJob?.cancel()
+        _state.update { it.copy(edit = null) }
     }
 
     fun removeNetwork() {
@@ -164,7 +271,47 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         } catch (error: CoreException) {
             _state.value.saved
         }
-        _state.update { it.copy(page = page, saved = saved) }
+        _state.update {
+            it.copy(
+                page = page,
+                saved = saved,
+                edit = it.edit?.let { edit ->
+                    edit.copy(
+                        targetAvailable = page?.editableNetworkId == edit.network,
+                        targetRefusal = edit.targetRefusal ?: page?.editTargetRefusal(edit.network),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun MeshPage.editTargetRefusal(network: String): MeshRefusal? = when {
+        head.network?.id != network -> MeshRefusal("edit_switched")
+        editableNetworkId != network -> MeshRefusal(networkEditRefusal ?: "not_allowed")
+        else -> null
+    }
+
+    private fun updateEdit(change: (MeshNetworkEdit) -> MeshNetworkEdit) =
+        _state.update { it.copy(edit = it.edit?.let(change)) }
+
+    private suspend fun <T> withEditProgress(request: suspend () -> T): T = coroutineScope {
+        var shown = false
+        val indicator = launch {
+            delay(300)
+            shown = true
+            updateEdit { it.copy(progress = true) }
+            delay(400)
+        }
+        val explanation = launch {
+            delay(2_000)
+            updateEdit { it.copy(slow = true) }
+        }
+        try {
+            request().also { if (shown) indicator.join() }
+        } finally {
+            indicator.cancel()
+            explanation.cancel()
+        }
     }
 
     private fun networkId(): String? = _state.value.page?.head?.network?.id
