@@ -21,6 +21,7 @@ final class MeshViewTests: XCTestCase {
         let status = args["status"]
         let string = { (name: String) in args[name] as? String ?? "" }
         switch command {
+        case "view.mesh_adapter": return MeshView.orNull(MeshView.adapter(status: status))
         case "view.mesh_entry": return MeshView.entry(status: status)
         case "view.mesh_members":
             return MeshView.members(
@@ -38,7 +39,11 @@ final class MeshViewTests: XCTestCase {
             let capabilityData = args["capabilities"].flatMap {
                 try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed])
             }
-            return MeshView.region(status: status, capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData))
+            return MeshView.region(
+                status: status,
+                capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData),
+                platform: args["platform"] as? String
+            )
         case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]), unreachable: args["unreachable"] as? Bool ?? false)
         case "view.mesh_peer_lines": return peerLines(args["peers"]) as Any? ?? NSNull()
         case "view.mesh_form": return meshForm(args)
@@ -454,5 +459,64 @@ final class MeshViewTests: XCTestCase {
         let legacy = try rows(query: "", includesExternalRoutes: false)
         let legacyChildren = try XCTUnwrap(legacy.first?["children"] as? [[String: Any]])
         XCTAssertEqual(legacyChildren.compactMap { $0["kind"] as? String }, ["subnet", "subnet"])
+    }
+
+    func testMonitorInstancesNeedAllThreeConditionsAndAreCountedNowhere() throws {
+        func member(_ name: String, address: String?, connection: String) -> [String: Any] {
+            var member: [String: Any] = ["id": name, "name": name, "state": "online", "connection": connection]
+            if let address { member["address"] = address }
+            return member
+        }
+        XCTAssertTrue(MeshView.isMonitor(member("HealthCheckNode", address: nil, connection: "relay")))
+        XCTAssertTrue(MeshView.isMonitor(member("HealthCheckNode", address: "", connection: "relay")))
+        for other in [
+            member("HealthCheckNode", address: "10.144.144.9/24", connection: "relay"),
+            member("HealthCheckNode", address: nil, connection: "direct"),
+            member("HealthCheckNode", address: nil, connection: "unreachable"),
+            member("healthchecknode", address: nil, connection: "relay"),
+            member("HealthCheckNode-2", address: nil, connection: "relay"),
+            member("nas", address: nil, connection: "relay"),
+        ] {
+            XCTAssertFalse(MeshView.isMonitor(other))
+        }
+        var own = member("HealthCheckNode", address: nil, connection: "relay")
+        own["self"] = true
+        XCTAssertFalse(MeshView.isMonitor(own))
+        var renamed = member("probe", address: nil, connection: "relay")
+        renamed["hostname"] = "HealthCheckNode"
+        XCTAssertTrue(MeshView.isMonitor(renamed))
+        var laptop = member("HealthCheckNode", address: nil, connection: "relay")
+        laptop["hostname"] = "laptop"
+        XCTAssertFalse(MeshView.isMonitor(laptop))
+
+        let status: [String: Any] = [
+            "network": ["id": "net-1", "name": "home", "state": "joined"],
+            "members": [
+                member("nas", address: "10.144.144.2/24", connection: "direct"),
+                member("HealthCheckNode", address: nil, connection: "relay"),
+                member("HealthCheckNode", address: "10.144.144.9/24", connection: "relay"),
+            ],
+        ]
+        let entry = MeshView.entry(status: status)
+        XCTAssertEqual(entry["online"] as? Int, 2)
+        XCTAssertEqual(entry["total"] as? Int, 2)
+        func list(filter: String = "all", query: String = "") -> [String: Any] {
+            MeshView.members(status: status, groupBy: "none", filter: filter, sort: "name", query: query, devices: [])
+        }
+        let all = list()
+        XCTAssertEqual(all["total"] as? Int, 2)
+        let monitors = try XCTUnwrap(all["monitors"] as? [String: Any])
+        XCTAssertEqual(monitors["count"] as? Int, 1)
+        XCTAssertEqual(monitors["matched"] as? Int, 1)
+        XCTAssertEqual(monitors["open"] as? Bool, false)
+        // A filter or query without a match leaves the group out; with a match it opens.
+        XCTAssertNil(list(filter: "unreachable")["monitors"])
+        XCTAssertNil(list(query: "nas")["monitors"])
+        XCTAssertEqual((list(query: "healthcheck")["monitors"] as? [String: Any])?["open"] as? Bool, true)
+        // Without a monitor instance the key is absent.
+        var plain = status
+        plain["members"] = [member("nas", address: "10.144.144.2/24", connection: "direct")]
+        let none = MeshView.members(status: plain, groupBy: "none", filter: "all", sort: "name", query: "", devices: [])
+        XCTAssertNil(none["monitors"])
     }
 }

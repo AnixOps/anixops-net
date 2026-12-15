@@ -49,7 +49,10 @@ for test in "$@"; do
     case "${test}" in *ParityGateTests*) parity_skip=() ;; esac
 done
 status=0
-TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" xcodebuild test-without-building \
+TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" \
+    TEST_RUNNER_ANIXOPS_SIDEBAR_LANGUAGE="${TEST_RUNNER_ANIXOPS_SIDEBAR_LANGUAGE:-en}" \
+    TEST_RUNNER_ANIXOPS_SIDEBAR_APPEARANCE="${TEST_RUNNER_ANIXOPS_SIDEBAR_APPEARANCE:-light}" \
+    xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
     -destination 'platform=macOS' \
     -resultBundlePath "${result}" \

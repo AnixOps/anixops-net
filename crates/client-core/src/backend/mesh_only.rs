@@ -200,6 +200,47 @@ pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
 /// (`mesh.failure.paused_local_proxy`); it is not a failure of the network.
 pub const PAUSED_LOCAL_PROXY: &str = "paused_local_proxy";
 
+/// The feature the Linux daemon declares in `capabilities.mesh_features`: the engine for the mesh alone runs beside a
+/// local proxy (1.4 coexistence), so the mesh is not paused by it. Windows declares it once its host lands.
+pub const LOCAL_PROXY_FEATURE: &str = "mesh_local_proxy";
+
+/// `reply` (the engine's answer to `capabilities`) with [`LOCAL_PROXY_FEATURE`] listed, when the engine runs the mesh.
+pub fn with_local_proxy_feature(reply: Option<Value>) -> Option<Value> {
+    let mut reply = reply?;
+    if let Some(capabilities) = reply
+        .get_mut("capabilities")
+        .and_then(Value::as_object_mut)
+        .filter(|capabilities| capabilities.get("mesh").and_then(Value::as_bool) == Some(true))
+    {
+        let features = capabilities
+            .entry("mesh_features")
+            .or_insert_with(|| json!([]));
+        if let Some(features) = features.as_array_mut() {
+            if !features
+                .iter()
+                .any(|feature| feature.as_str() == Some(LOCAL_PROXY_FEATURE))
+            {
+                features.push(json!(LOCAL_PROXY_FEATURE));
+            }
+        }
+    }
+    Some(reply)
+}
+
+/// The status with why the adapter does not carry the mesh (`code` is the controller's fixed fault code: `block_failed`,
+/// `route_failed`, `dns_failed`, `firewall_failed`, `permission_denied`, `adapter_unavailable`) as the network's
+/// `failure`: the mesh's traffic does not go through it whatever the engine says of its peers, so it replaces the
+/// engine's own failure.
+pub fn with_adapter_fault(mut status: Value, code: Option<&str>) -> Value {
+    let Some(code) = code else {
+        return status;
+    };
+    if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
+        network.insert("failure".into(), json!({ "code": code, "detail": null }));
+    }
+    status
+}
+
 /// The `mesh_status` answer while the local proxy runs and a saved network is joined: the placeholder snapshot of
 /// [`offline_status`] (`engineRunning: false`, the network still `joining` so the join switch stays on) with
 /// `failure.code` [`PAUSED_LOCAL_PROXY`]. `None` when no network is joined (the answer stays `unsupported`) or the
@@ -1129,5 +1170,57 @@ mod tests {
         assert!(errors.recovered());
         assert!(!errors.recovered());
         assert!(!errors.waiting(later));
+    }
+
+    #[test]
+    fn the_local_proxy_feature_is_listed_once_and_only_for_an_engine_that_runs_the_mesh() {
+        let reply = json!({ "ok": true, "capabilities": { "mesh": true, "mesh_features": ["mesh_region_requests"] } });
+        let listed = with_local_proxy_feature(Some(reply)).unwrap();
+        assert_eq!(
+            listed["capabilities"]["mesh_features"],
+            json!(["mesh_region_requests", "mesh_local_proxy"])
+        );
+        // Asked again, it stays one entry.
+        let again = with_local_proxy_feature(Some(listed.clone())).unwrap();
+        assert_eq!(again, listed);
+        // An engine without the list gets one.
+        let bare =
+            with_local_proxy_feature(Some(json!({ "capabilities": { "mesh": true } }))).unwrap();
+        assert_eq!(
+            bare["capabilities"]["mesh_features"],
+            json!(["mesh_local_proxy"])
+        );
+        // No mesh, no reply, or no capabilities: nothing is added.
+        let off = json!({ "capabilities": { "mesh": false } });
+        assert_eq!(with_local_proxy_feature(Some(off.clone())), Some(off));
+        assert_eq!(with_local_proxy_feature(None), None);
+        let plain = json!({ "ok": false });
+        assert_eq!(with_local_proxy_feature(Some(plain.clone())), Some(plain));
+    }
+
+    #[test]
+    fn an_adapter_fault_is_the_networks_failure_and_replaces_the_engines_own() {
+        let running = json!({ "network": { "state": "joined", "failure": null } });
+        let shown = with_adapter_fault(running.clone(), Some("route_failed"));
+        assert_eq!(
+            shown["network"]["failure"],
+            json!({ "code": "route_failed", "detail": null })
+        );
+        assert_eq!(
+            shown["network"]["state"], "joined",
+            "the state is the engine's"
+        );
+        // The engine's own failure gives way: nothing of the mesh gets through.
+        let own = json!({ "network": { "state": "joined", "failure": { "code": "unreachable_peers", "detail": null } } });
+        assert_eq!(
+            with_adapter_fault(own, Some("dns_failed"))["network"]["failure"]["code"],
+            "dns_failed"
+        );
+        // No fault, or no network: unchanged.
+        assert_eq!(with_adapter_fault(running.clone(), None), running);
+        assert_eq!(
+            with_adapter_fault(json!({}), Some("block_failed")),
+            json!({})
+        );
     }
 }
