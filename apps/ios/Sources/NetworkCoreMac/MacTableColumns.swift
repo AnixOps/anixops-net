@@ -146,7 +146,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
                 let vis = visibleWidth(table)
                 let cols = table.tableColumns.filter { !$0.isHidden }
                 let used = cols.reduce(0) { $0 + $1.width } + table.intercellSpacing.width * CGFloat(cols.count)
-                let msg = "apply notInit visible=\(vis) used=\(used) fitted=\(isFitted(table)) w=[\(ws(cols))] min=[\(cols.map { String(format: "%.0f", Double($0.minWidth)) }.joined(separator: ","))]"
+                let msg = "apply notInit visible=\(vis) used=\(used) fitted=\(isFitted(table)) w=[\(ws(cols))] min=[\(cols.map { String(format: "%.0f", Double($0.minWidth)) }.joined(separator: ","))] \(insetsDescription(table))"
                 if msg != lastNotInitLog { lastNotInitLog = msg; log(msg) }
                 // Only once the default style has fitted the columns to the table's real width: pinning earlier, while
                 // the table is still zero-wide, would pin every column at its minimum.
@@ -170,7 +170,7 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
         private func attachIfNeeded() {
             guard table == nil, let found = findTable() else { return }
             table = found
-            log("attach class=\(type(of: found)) frameW=\(found.frame.width) visible=\(visibleWidth(found)) cols=\(found.tableColumns.count) spacing=\(found.intercellSpacing.width) style=\(found.columnAutoresizingStyle.rawValue) scroll=\(found.enclosingScrollView != nil)")
+            log("attach class=\(type(of: found)) frameW=\(found.frame.width) visible=\(visibleWidth(found)) cols=\(found.tableColumns.count) spacing=\(found.intercellSpacing.width) style=\(found.columnAutoresizingStyle.rawValue) scroll=\(found.enclosingScrollView != nil) \(insetsDescription(found))")
             // The table reaches its real width after this view is attached; look again whenever it changes.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(columnResized), name: NSTableView.columnDidResizeNotification, object: found
@@ -194,6 +194,12 @@ private struct MacTableAutoresizingProbe: NSViewRepresentable {
                     for: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: .legacy)
             }
             return width
+        }
+
+        private func insetsDescription(_ table: NSTableView) -> String {
+            guard let scroll = table.enclosingScrollView else { return "noScroll" }
+            let clip = scroll.contentView
+            return "clipW=\(clip.bounds.width) clipInsets=\(clip.contentInsets.left)/\(clip.contentInsets.right) scrollInsets=\(scroll.contentInsets.left)/\(scroll.contentInsets.right) autoAdj=\(scroll.automaticallyAdjustsContentInsets) scrollerStyle=\(scroll.scrollerStyle.rawValue) hasV=\(scroll.hasVerticalScroller) vHidden=\(scroll.verticalScroller?.isHidden ?? true) avail=\(visibleWidth(table))"
         }
 
         private func isFitted(_ table: NSTableView) -> Bool {
