@@ -107,6 +107,7 @@ final class MacSidebarGeometryTests: XCTestCase {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -4)).hover()
             waitForSidebar(sidebar, in: window, shown: state.shown, name: stateName)
             waitForDetailSettled(detail, name: stateName)
+            recordLayoutProbe(detail, window: window, stateName: stateName)
             XCTContext.runActivity(named: stateName) { activity in
                 let screenshot = XCTAttachment(data: window.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
                 screenshot.name = stateName
@@ -150,6 +151,35 @@ final class MacSidebarGeometryTests: XCTestCase {
             previous = current
         }
         return previous
+    }
+
+    /// Diagnostic probe: full-precision frames of tables, columns, cells and static texts from ONE snapshot.
+    private func recordLayoutProbe(_ detail: XCUIElement, window: XCUIElement, stateName: String) {
+        func f(_ r: CGRect) -> String {
+            "x=\(String(describing: Double(r.origin.x))) y=\(String(describing: Double(r.origin.y))) "
+                + "w=\(String(describing: Double(r.size.width))) h=\(String(describing: Double(r.size.height)))"
+        }
+        var lines = ["LAYOUT \(stateName) window \(f(window.frame))"]
+        if let snapshot = try? detail.snapshot() {
+            func visit(_ node: any XCUIElementSnapshot) {
+                switch node.elementType {
+                case .table, .tableColumn, .cell, .staticText:
+                    var line = "LAYOUT \(stateName) type=\(node.elementType.rawValue) \(f(node.frame))"
+                    if node.elementType == .staticText { line += " label=\(node.label) value=\(String(describing: node.value))" }
+                    lines.append(line)
+                default: break
+                }
+                node.children.forEach(visit)
+            }
+            visit(snapshot)
+        } else {
+            lines.append("LAYOUT \(stateName) no detail snapshot")
+        }
+        lines.forEach { print($0) }
+        let attachment = XCTAttachment(string: lines.joined(separator: "\n"))
+        attachment.name = "\(stateName)-layout"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// One snapshot per sample: the detail root, its tables and their columns. A Table re-lays out its columns after the
