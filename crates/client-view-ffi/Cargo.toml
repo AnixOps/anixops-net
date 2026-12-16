@@ -1,0 +1,17 @@
+[package]
+name = "client-view-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "C interface to client-view for the Apple apps: three functions that answer `view.*` commands as JSON envelopes."
+publish = false
+
+[lib]
+# The Apple build packages the dynamic library as AnixOpsView.framework; `rlib` lets the workspace test it.
+name = "anixops_view_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+client-view = { path = "../client-view" }
+serde_json = "1"
