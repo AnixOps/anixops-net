@@ -26,6 +26,7 @@ pub mod mesh;
 pub mod mesh_adapter;
 pub mod mesh_address;
 pub mod mesh_connection;
+pub mod mesh_direct;
 pub mod mesh_form;
 pub mod mesh_relay;
 pub mod nodes;
@@ -217,6 +218,19 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         )),
+        // 这两条的样例在 `fixtures/mesh_direct.json`（由 `mesh_direct` 的测试读取），不在 `cases.json`。
+        "mesh_direct" => mesh_direct::mesh_direct(
+            args.get("member").unwrap_or(&Value::Null),
+            args.get("status").unwrap_or(&Value::Null),
+        ),
+        "mesh_mark_saved" => mesh_direct::mark_saved(
+            args.get("status").unwrap_or(&Value::Null),
+            &args
+                .get("savedNames")
+                .and_then(Value::as_array)
+                .map(|names| names.iter().filter_map(Value::as_str).collect::<Vec<_>>())
+                .unwrap_or_default(),
+        ),
         _ => return Some(Err(format!("unknown command {command}"))),
     };
     Some(Ok(answer))

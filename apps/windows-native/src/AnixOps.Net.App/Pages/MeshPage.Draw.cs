@@ -442,6 +442,13 @@ public sealed partial class MeshPage
             MemberStack.Children.Add(Hairline());
             MemberStack.Children.Add(BuildGroup(group));
         }
+        // The monitor instances are a group of their own at the end, folded unless a search or filter found one; the count
+        // above leaves them out.
+        if (list.Monitors is { } monitors)
+        {
+            MemberStack.Children.Add(Hairline());
+            MemberStack.Children.Add(BuildGroup(monitors));
+        }
     }
 
     // The hairline between two rows of a card (N15).
@@ -500,7 +507,12 @@ public sealed partial class MeshPage
         }
         if (view == 0)
         {
-            var row = answers.Members.Groups.SelectMany(group => group.Rows).FirstOrDefault(candidate => candidate.Id == selected);
+            var listed = answers.Members.Groups.ToList();
+            if (answers.Members.Monitors is { } monitors)
+            {
+                listed.Add(monitors);
+            }
+            var row = listed.SelectMany(group => group.Rows).FirstOrDefault(candidate => candidate.Id == selected);
             return row is null ? null : MeshDetailShown.ForMember(strings, row, answers.Status);
         }
         if (view == 1)

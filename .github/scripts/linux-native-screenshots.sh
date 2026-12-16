@@ -25,6 +25,9 @@ export GTK_A11Y=none
 # The height of the window of the mesh page with its demo members (the others are 720): tall enough for every group
 # to its last row and the page margin below it (the content ends at 932px, with about 36px margin: 968px, 24px spare).
 MESH_HEIGHT=1000
+# With the monitor group under the members (its heading, and its row when unfolded, and the gap above it) the content
+# is about 80px longer than the members' alone: 1100px keeps the group's last corners and the margin below on the picture.
+MESH_MONITORS_HEIGHT=1100
 # The subnets segment: the same page above the table, and the demo's few subnets (folded) under its names of columns,
 # so the content ends well above the members' (about 900px).
 MESH_SUBNETS_HEIGHT=1000
@@ -47,7 +50,7 @@ MESH_ADD_HEIGHT=900
 ACTIVITY_HEIGHT=1500
 # The rules page with its demo rules: the header, the tabs, the table of seven rules, and the nine busiest rules under it.
 RULES_HEIGHT=1100
-export ACTIVITY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
+export ACTIVITY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_MONITORS_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity requests)
 # Settings is a window of its own with six tabs, not a page: a picture of each tab, as its window (640 wide).
 settings_tabs=(general network appearance notifications privacy advanced)
@@ -101,6 +104,12 @@ if [[ -n "${daemon}" ]]; then
     # Taller than the usual window: the demo's five members, under the header card, the notice and the toolbar, are
     # more than 720 px, and a group that runs on past the picture's bottom has no bottom to measure.
     shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
+  done
+  # The group 「监测节点」 (one monitor instance among the members), folded as it opens and unfolded: `mesh-monitors-<theme>`
+  # and `mesh-monitors-open-<theme>`. The window is a little taller than the members' picture.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-monitors-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant monitors --size "1080x${MESH_MONITORS_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-monitors-open-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant monitors-open --size "1080x${MESH_MONITORS_HEIGHT}" --socket "${core}/run/core.sock"
   done
   # The segments of the subnets and the paths, and the details of a member at the side (a gateway: it has VMs and
   # advertised subnets). The wider window keeps the pane beside the table instead of over it.
@@ -181,7 +190,7 @@ files = sorted(out.glob("*.png"))
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
-        "members", "members-loading", "subnets", "paths", "detail",
+        "members", "members-loading", "monitors", "monitors-open", "subnets", "paths", "detail",
         "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "acquiring", "offline",
         "bidirectional-paths", "bidirectional-own", "bidirectional-empty", "grant",
     )
@@ -196,7 +205,7 @@ if mesh:
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 40) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 44) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [
@@ -239,6 +248,7 @@ MARGIN = 24
 asked = {
     "activity-": (1080, int(os.environ["ACTIVITY_HEIGHT"])),
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
+    "mesh-monitors-": (1080, int(os.environ["MESH_MONITORS_HEIGHT"])),
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
