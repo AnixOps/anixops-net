@@ -320,6 +320,7 @@
   失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
   与 Tailscale 等其他组网软件长期共存（规范 §15.4）：网卡只添加引擎给出的精确前缀，不改默认路由，也不比 `mesh_only::carried_routes` 的私有范围更宽；
   离开网络或停止引擎时只撤销本客户端自己添加的路由（`tun.set_routes` 按自己记录的集合逐条精确删除，不按前缀匹配，网卡随引擎移除时路由一并消失）。
+  - Linux 同样把固定的本机虚拟地址装到只开组网的 `anxmeshN` 上（与 Windows 对等，是用户可见的变化）：整理规则与 Windows 相同（`view.interface_addresses` 的 `host` 模式，/32、/128，仅私有白名单内的地址），集合变化才下发；删除失败的地址继续记在账上，下一轮重试；整组失败后不在每次读状态时重复尝试，隔 10 次读状态再试一次，集合变化时立即重试。仅用于只开组网的模式；代理 TUN 上的地址监视尚未加入。Linux 尚未提供 `mesh_state_dir`（传 `None`），所以自动地址在 Linux 上暂不可用，目前生效的只有固定地址。
   - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，内核给出的带前缀长度的形式只用来取地址）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`，建立在 `view.interface_addresses` 的 `host` 模式上：不论内核给出的前缀多长，一律以主机长度 /32（IPv4）、/128（IPv6）装到网卡上，不产生直连路由；装上的固定地址因此也是 /32、/128，且只收私有地址白名单内的地址，白名单之外的丢弃；内核自动取得的地址（`tunnel.addresses`）与固定地址同属一组，见「隧道网卡上的组网地址」），集合变化才下发；失败只记一条警告，不影响隧道。
   Windows 上在添加之前再核对一次：`engine_embedded::mesh_host::route_conflicts` 读取其他网卡的路由与地址网段（隧道自身网卡由 `claim_own_interface` 登记后排除），
   与之重叠的路由不添加，日志写明网卡与网段（`routes kept off the adapter`），组网页的子网行显示「与网卡 X 的路由 Y 重叠，保留本地，未经组网转发」
@@ -423,6 +424,8 @@
     守护进程启动时**不**清理这张表：`find_leftover` 用 `nft -j list table` 读出上次遗留的范围，交给 `AdapterController::with_existing_block`，只按常规规则撤销（应用成功、`tun_took_over`、用户停止组网）；
     表存在但读不出范围时按「已阻断、范围为空」接管，下一次 `block_scope` 以新范围整表替换。权限不足（`Operation not permitted`）返回 `permission_denied`，其余失败为 `block_failed`。
     设备、守卫、路由、DNS 各步失败分别对应 `adapter_unavailable`（建卡，`permission_denied` 按系统错误码）、`firewall_failed`、`route_failed`、`dns_failed`。
+  - 组网虚拟地址（1.4.0，`backend::mesh_device`、`backend::mesh_adapter_linux`，规则见「隧道网卡上的组网地址」）：只开组网（含本地代理在旁）时，`mesh-host` 线程每轮把引擎的 `tunnel.addresses` 与各已加入网络的 `self.address`、`self.addressV6` 经 `mesh_only::own_addresses`（`host` 模式）整理成期望集合，交给 `LinuxAdapterHost::set_addresses`：与设备现带的差用 `ip addr add` / `ip addr del` 装上或撤下（主机长度 /32、/128，不产生直连路由；已在或已不在不算失败；设备没有 IPv6 时 IPv6 地址不装，不算故障），集合不变不调用 `ip`，失败的集合在变化之前不再试，只记一条警告（`adapter_unavailable`，权限被拒为 `permission_denied`），不影响路由和隧道。应答没有 `tunnel` 或另一个网络的应答读不出时本轮不动地址，一次失败的轮询不会撤掉地址。新设备不带任何地址，换设备后重新装。只有 `mesh_device::host_address` 认可的文本才会到 `ip`：规范写法的私有范围主机地址（`/32`、`/128`），不是设备自己的隧道地址（`198.18.0.1`、`fd00:4e43::1`）；不合格的一律拒绝，不执行。`ip` 在后端锁放开之后运行（`AdapterWork::run_addresses`）。
+  - 代理 TUN（`anxtun*`）的地址命令（`tun_helper::set_addresses`，1.4.0 只提供命令，尚无监视调用它，完整代理隧道不新增地址处理，见「隧道网卡上的组网地址」「范围」）：守护进程（root）直接执行，其余经 `pkexec` 运行同一程序的 `--tun-helper addresses <设备> (add=<地址>|del=<地址>)...`。助手以 root 运行，所以输入逐项严格校验后才执行：设备名只能是 `anxtun` 加一到四位数字且现在存在；每项必须以 `add=` 或 `del=` 开头，地址同样只收 `mesh_device::host_address` 认可的写法；至少一项、至多 32 项；任何一项不合格，整条命令拒绝。应用侧在不合格时不启动助手（不弹出密码框）。
   - Windows 的宿主（共存 C3b，`backend::mesh_adapter_windows`、`backend::mesh_block_windows`）：`WindowsAdapterHost` 同样实现 `AdapterHost`。`open` 建只开组网用的 Wintun 适配器
     （`mesh_only_settings`，登记为本程序自己的接口，路由不会被读成别家软件的），`apply_firewall` 沿用 Windows 防火墙规则（`mesh_firewall`，端口取自已加入的网络），`set_routes` 用 `WindowsTun::set_routes` 差量设置，
     与其他适配器重叠的范围让出（记为「已让出」，不是故障），`set_dns` 写 NRPT 分域规则，组策略覆盖时答 `policy_override`；`close` 先撤 DNS 规则，再删适配器（路由随之消失），再撤防火墙规则，**不**撤销范围阻断。

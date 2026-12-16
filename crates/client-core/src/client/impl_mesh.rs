@@ -304,6 +304,28 @@ impl Client {
                             ),
                         ),
                     }
+                    drop(backend);
+                    // The mesh's own addresses: after the device is open and has its routes, with the backend let go.
+                    if let Some(result) = work.run_addresses() {
+                        let backend = client.backend();
+                        match result {
+                            Ok((0, 0)) => {}
+                            Ok((added, removed)) => backend.log(
+                                app_log::Level::Info,
+                                &format!(
+                                    "mesh only: own addresses on the device: {added} added, {removed} removed"
+                                ),
+                            ),
+                            Err(code) => backend.log(
+                                app_log::Level::Warn,
+                                &format!(
+                                    "mesh only: the mesh addresses could not be put on the device ({}): {}",
+                                    code.as_str(),
+                                    work.adapter.host.last_detail().unwrap_or_default()
+                                ),
+                            ),
+                        }
+                    }
                 }
                 thread::sleep(MESH_ROUTES_POLL);
             });
