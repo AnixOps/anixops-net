@@ -435,7 +435,7 @@ fn how_a_path_was_chosen_is_a_word() {
     assert_eq!(path_state(&words, Some("custom")), "Custom");
     assert_eq!(path_state(&words, Some("active")), "Custom");
     assert_eq!(path_state(&words, Some("fallback")), "Fallen back");
-    assert_eq!(path_state(&words, Some("first_hop_only")), "First hop only");
+    assert_eq!(path_state(&words, Some("first_hop_only")), "First hop only guaranteed");
     assert_eq!(path_state(&zh(), Some("custom")), "自定义");
 }
 

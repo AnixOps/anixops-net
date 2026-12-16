@@ -23305,18 +23305,18 @@
         }
       }
     },
-    "仅首跳生效": {
+    "仅保证第一跳": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "First hop only"
+            "value": "First hop only guaranteed"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "僅首跳生效"
+            "value": "僅保證第一跳"
           }
         }
       }

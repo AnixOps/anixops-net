@@ -876,7 +876,7 @@ struct MeshCustomPathRow: View {
         case "fallback":
             return String(localized: "已回落")
         case "first_hop_only":
-            return String(localized: "仅首跳生效")
+            return String(localized: "仅保证第一跳")
         case "pending":
             return String(localized: "待确认")
         default:

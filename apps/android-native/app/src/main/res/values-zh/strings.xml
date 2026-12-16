@@ -951,7 +951,7 @@
     <string name="mesh_path_active">生效</string>
     <string name="mesh_path_pending">待确认</string>
     <string name="mesh_fallen_back">已回落</string>
-    <string name="mesh_first_hop_only">仅首跳生效</string>
+    <string name="mesh_first_hop_only">仅保证第一跳</string>
     <string name="mesh_latency_ms">%1$s ms</string>
     <string name="mesh_timeout">超时</string>
     <string name="mesh_state_joined">已加入</string>

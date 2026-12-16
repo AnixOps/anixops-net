@@ -634,7 +634,7 @@
   "mesh.mark.duplicate": { "zh": "重名", "zh-Hant": "重名", "en": "Duplicate name" },
   "mesh.mark.external_bridge": { "zh": "外部网络桥接", "zh-Hant": "外部網路橋接", "en": "External network bridge" },
   "mesh.mark.fallback": { "zh": "已回落", "zh-Hant": "已回落", "en": "Fallen back" },
-  "mesh.mark.first_hop_only": { "zh": "仅首跳生效", "zh-Hant": "僅首跳生效", "en": "First hop only" },
+  "mesh.mark.first_hop_only": { "zh": "仅保证第一跳", "zh-Hant": "僅保證第一跳", "en": "First hop only guaranteed" },
   "mesh.mark.foreign_overlap": { "zh": "与其他组网软件重叠", "zh-Hant": "與其他組網軟體重疊", "en": "Overlaps another network app" },
   "mesh.mark.local_overlap": { "zh": "与本机网络重叠", "zh-Hant": "與本機網路重疊", "en": "Overlaps this device's network" },
   "mesh.mark.multi_source": { "zh": "多源", "zh-Hant": "多來源", "en": "Multiple sources" },
