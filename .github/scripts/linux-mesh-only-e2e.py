@@ -13,6 +13,8 @@ and checks what Windows' MeshOnlyTests check on its adapter, on the Linux device
 - leaving the network takes the device and the guard away,
 - a network subnet the machine already routes (a dummy device with the same prefix at metric 600, as NetworkManager
   would have it) is not put on the mesh device: the local route is still the one used, and the page reports `route_overlap`,
+- the node listens on its port over TCP and UDP, with the proxy off and beside the local proxy (a node that does not is
+  shown by its members as "does not accept direct connections"),
 - the guard really drops what arrives on a mesh device unsolicited (a veth pair named `anxmeshv0`, a packet from a
   network namespace, the rule's counter),
 - the daemon stopped with SIGTERM while joined leaves no device and no table,
@@ -433,6 +435,7 @@ def run(daemon: Daemon) -> None:
     issues = issue_codes(daemon)
     if "inbound_unprotected" in issues or "route_overlap" in issues:
         raise daemon.failure(f"the page reports a problem with the device: {issues}")
+    listens(daemon, "with the proxy off")
 
     # The guard drops what arrives on a mesh device unsolicited: a packet from a network namespace over a veth pair
     # named like the mesh devices.
@@ -515,6 +518,26 @@ def run(daemon: Daemon) -> None:
         raise Failure("the machine's default route changed")
 
 
+def listens(daemon: "Daemon", when: str) -> None:
+    """The node accepts direct connections: it listens on its port over TCP and over UDP. A node that does not listen is
+    what a member shows as "does not accept direct connections"; the saved network has the shared default listen port
+    (the test config names none), and the engine must hold it open, with the proxy off and beside the local proxy."""
+    form = daemon.ask("mesh_network_form", {"network": NETWORK})
+    port = form.get("listen")
+    if not isinstance(port, str) or not port.isdigit():
+        raise daemon.failure(f"the node does not listen {when} (the network's listen is not a port): {form}")
+
+    def bound(kind: str) -> bool:
+        return bool(sh("ss", "-H", f"-l{kind}n", "sport", "=", f":{port}").stdout.strip())
+
+    for kind, label in (("t", "TCP"), ("u", "UDP")):
+        poll(
+            lambda kind=kind: bound(kind),
+            lambda label=label: daemon.failure(f"nothing listens on {label} port {port} {when}, so members cannot connect directly"),
+            30,
+        )
+
+
 def local_proxy_beside_the_mesh(daemon: Daemon) -> None:
     """The local proxy connected with the network joined: the mesh is not paused and the proxy is not touched."""
     daemon.ask("set_direct_egress", {"enabled": True})
@@ -537,6 +560,7 @@ def local_proxy_beside_the_mesh(daemon: Daemon) -> None:
         raise daemon.failure("a block stands although the adapter is healthy")
     if daemon.tunnel() is None:
         raise daemon.failure("no engine answers for the mesh beside the proxy")
+    listens(daemon, "beside the local proxy")
     failure = (daemon.status().get("network") or {}).get("failure") or {}
     if failure.get("code") == "paused_local_proxy":
         raise daemon.failure("the page says the mesh is paused by the local proxy")

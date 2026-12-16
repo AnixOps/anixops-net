@@ -115,6 +115,35 @@ public sealed class MeshOnlyTests
         return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
+    /// <summary>
+    /// The alias of the interface the system's routing table sends a packet for <paramref name="address"/> out of
+    /// (<c>Find-NetRoute</c>: the longest prefix, then the lowest metric, as the stack itself decides), or an empty
+    /// string when it answers nothing.
+    /// </summary>
+    internal static async Task<string> BestRouteInterfaceAsync(string address)
+    {
+        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var start = new ProcessStartInfo(powershell)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in new[]
+        {
+            "-NoProfile", "-NonInteractive", "-Command",
+            $"Find-NetRoute -RemoteIPAddress '{address}' -ErrorAction SilentlyContinue | Where-Object {{ $_.DestinationPrefix }} | Select-Object -First 1 | ForEach-Object {{ $_.InterfaceAlias }}",
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("PowerShell did not start");
+        var output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return output.Trim();
+    }
+
     /// <summary>What the service wrote to its log, for the message of a failure.</summary>
     internal static string ReadLog(string directory)
     {

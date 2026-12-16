@@ -642,6 +642,33 @@ jobs:
           cargo test --locked -p client-core --lib -- \
             --ignored --exact backend::mesh_dns::tests::the_rules_are_written_and_removed_on_windows
 
+      # 组网 scope block (1.4 coexistence, audit L3): the real Windows Filtering Platform filters fail a connection to a
+      # blocked documentation range at once with the access error in both address families, the system lists them, a
+      # second reader finds them as an earlier run's, and lifting them lets the connection go out again. Needs the
+      # administrator rights the runner has; the test removes its filters also when it fails.
+      - name: Mesh scope block on Windows
+        shell: pwsh
+        run: |
+          # The hosted runner has no IPv6 route, so a connect into the documentation range fails with "network
+          # unreachable" (10051) at route lookup, before the filtering platform's connect layer is consulted. Give the
+          # test an on-link route for its IPv6 target range on the adapter that carries the default IPv4 route; the
+          # range is a documentation range, nothing else uses it. Both are removed afterwards, also on failure.
+          $ErrorActionPreference = "Stop"
+          $prefix = "2001:db8:ffff::/48"
+          $address = "2001:db8:fffe::2"
+          $default = Get-NetRoute -DestinationPrefix "0.0.0.0/0" | Sort-Object RouteMetric | Select-Object -First 1
+          $index = $default.InterfaceIndex
+          New-NetIPAddress -InterfaceIndex $index -IPAddress $address -PrefixLength 128 -SkipAsSource $true | Out-Null
+          New-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop "::" | Out-Null
+          try {
+            cargo test --locked -p client-core --lib -- `
+              --ignored --exact backend::mesh_block_windows::tests::the_block_rejects_connections_in_both_families_and_lifting_it_restores_them_on_windows
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-NetIPAddress -InterfaceIndex $index -IPAddress $address -Confirm:$false -ErrorAction SilentlyContinue
+          }
+
   swift:
     name: Swift package build, test and manifest validation
     runs-on: macos-26
