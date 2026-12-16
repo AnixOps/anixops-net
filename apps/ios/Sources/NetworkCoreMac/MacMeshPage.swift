@@ -86,23 +86,20 @@ enum MacMeshSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The page CI screenshots open (`-AnixOpsMesh members`, debug builds only); `region` is the members with the
-    /// region request sheet over them, `path-add` the paths with the sheet of a new path, `network` the overview with
-    /// the sheet of a new network. Anything else opens the overview.
+    /// The page CI screenshots open (`-AnixOpsMesh members`, debug builds only). The region request opens over
+    /// members, path creation over paths, and network creation and editing over the overview.
     static var launch: MacMeshSection {
-        #if DEBUG
-        let value = UserDefaults.standard.string(forKey: "AnixOpsMesh") ?? ""
+        let value = MeshPage.Segment.launchDestination ?? ""
         switch value {
         case "region":
             return .members
         case "path-add":
             return .paths
+        case "network", "edit":
+            return .overview
         default:
             return MacMeshSection(rawValue: value) ?? .overview
         }
-        #else
-        .overview
-        #endif
     }
 }
 

@@ -39,6 +39,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         ("own rejected", "own", ["-AnixOpsMeshVariant", "rejected"]),
         ("region sheet", "region", []),
         ("network sheet", "network", []),
+        ("edit sheet", "edit", []),
         ("path-add sheet", "path-add", []),
     ]
 
@@ -63,6 +64,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         "palette": 2, // the focused search field (`textFieldPlainStyleFocused`) and the home page's bar underneath
         "mesh region sheet": 1, // the focused 申请理由 field (`textFieldRoundedFocusedInSheet`)
         "mesh network sheet": 1, // the focused 名称 field (`textFieldRoundedFocusedInSheet`)
+        "mesh edit sheet": 1, // the focused 网络密钥 field (`secureFieldFocused`)
         "proxy rules:tools": 1, // the focused 域名或 IP field (`textFieldPlainStyleFocused`): the page takes focus explicitly
         // (`@FocusState` in RuleTestSection). It used to rely on AppKit's initial first responder, which was not set in
         // job 148816438464 and gave 0
@@ -103,6 +105,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
             // The search field is in the window toolbar on both lists (docs/mesh-ui.md).
             if page == "members" || page == "subnets" {
                 XCTAssertTrue(app.toolbars.searchFields.firstMatch.waitForExistence(timeout: 5), "mesh \(name): no search field in the window toolbar")
+            }
+            if page == "edit", !app.sheets.buttons["mesh-edit-save"].waitForExistence(timeout: 10) {
+                failures.append("mesh \(name): no edit sheet appeared")
+                app.terminate()
+                continue
             }
             audit(app, state: "mesh \(name)", failures: &failures)
             app.terminate()

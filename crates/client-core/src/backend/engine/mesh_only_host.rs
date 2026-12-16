@@ -34,88 +34,7 @@ impl MeshOnly {
         if self.running_tunnel().is_none() {
             return Vec::new();
         }
-        self.overlaps.found.clone()
-    }
-
-    /// `routes` (CIDR text, as the engine named them) without those that overlap a route or an address network of
-    /// another adapter of the machine (Tailscale and the like, a LAN): the adapter for the mesh alone only ever adds
-    /// exact prefixes to itself, and never one that would take traffic from another network (mesh-status.md, 与其他组网软件共存).
-    /// The engine already keeps the subnets members advertise off the list; this also covers the mesh's own ranges and
-    /// a read of the engine that is behind. The other adapters are read at most every [`OVERLAP_RECHECK`] while the
-    /// routes stay the same; a read that fails leaves the routes alone (and the last answer stands). The adapter for the
-    /// mesh alone is registered with the engine ([`TunEngine`]) and never counts. Logged once per change.
-    #[cfg(windows)]
-    pub(super) fn without_overlaps(&mut self, routes: Vec<String>) -> Vec<String> {
-        let now = std::time::Instant::now();
-        let stale = self.overlaps.asked != routes
-            || self
-                .overlaps
-                .at
-                .is_none_or(|at| now.duration_since(at) >= OVERLAP_RECHECK);
-        if stale {
-            let answer = engine_embedded::mesh_host::route_conflicts(&routes);
-            if self.overlaps.asked != routes {
-                // Once per change of the routes asked about: what was asked and whether the other adapters could be
-                // read, so that a range left on (or off) the adapter can be traced in app.log.
-                write_log(
-                    &self.log,
-                    app_log::Level::Info,
-                    &match &answer {
-                        Some(found) => format!(
-                            "other adapters checked for [{}]: {} overlap(s)",
-                            routes.join(", "),
-                            found.len()
-                        ),
-                        None => format!(
-                            "other adapters could not be read for [{}]; the routes are applied unchecked",
-                            routes.join(", ")
-                        ),
-                    },
-                );
-            }
-            if let Some(found) = answer {
-                self.overlaps.found = found
-                    .into_iter()
-                    .map(|conflict| super::super::mesh_only::OverlapNote {
-                        route: conflict.route,
-                        kind: conflict.kind.to_string(),
-                        interface: conflict.interface,
-                        prefix: conflict.prefix,
-                    })
-                    .collect();
-            }
-            self.overlaps.asked = routes.clone();
-            self.overlaps.at = Some(now);
-        }
-        if self.overlaps.found != self.overlaps.logged {
-            if !self.overlaps.found.is_empty() {
-                let list: Vec<String> = self
-                    .overlaps
-                    .found
-                    .iter()
-                    .map(|note| {
-                        format!(
-                            "{} (overlaps {} of {})",
-                            note.route, note.prefix, note.interface
-                        )
-                    })
-                    .collect();
-                write_log(
-                    &self.log,
-                    app_log::Level::Warn,
-                    &format!(
-                        "routes kept off the adapter (another adapter of this machine has the range): {}",
-                        list.join(", ")
-                    ),
-                );
-            }
-            self.overlaps.logged = self.overlaps.found.clone();
-        }
-        let found = &self.overlaps.found;
-        routes
-            .into_iter()
-            .filter(|route| !found.iter().any(|note| note.route == *route))
-            .collect()
+        self.adapter_snapshot().overlap_notes
     }
 
     /// What keeps the internal domain names from resolving while it runs, for the 组网 page
@@ -125,8 +44,9 @@ impl MeshOnly {
             return Vec::new();
         }
         let issues = self.dns.issues();
-        // Linux: a write the adapter's host could not make (no `resolvectl`, systemd-resolved not running).
-        #[cfg(target_os = "linux")]
+        // A write the adapter's host could not make (Linux: no `resolvectl`, systemd-resolved not running; Windows: the
+        // name resolution rules).
+        #[cfg(any(target_os = "linux", windows))]
         let issues = {
             let mut issues = issues;
             let fault = self
@@ -143,29 +63,12 @@ impl MeshOnly {
 
     pub(super) fn remove_name_rules(&mut self) {
         self.left_out_routes.clear();
-        #[cfg(windows)]
-        {
-            self.overlaps = OverlapCheck::default();
-        }
         // A write that runs outside the lock meanwhile is out of date now.
         self.generation = self.generation.wrapping_add(1);
-        let dns = std::mem::take(&mut self.dns);
-        // Linux: the link's settings in systemd-resolved go with the device when the engine stops; nothing is left to
-        // remove.
-        #[cfg(target_os = "linux")]
-        let _ = dns;
-        #[cfg(windows)]
-        {
-            if !dns.in_place() {
-                return;
-            }
-            let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
-            if let Err(error) = super::super::mesh_dns::apply(None, interface) {
-                write_log(&self.log, app_log::Level::Warn, &error);
-                // What stays is a leftover for the next start of an engine on the adapter to remove.
-                super::super::mesh_dns::leftovers_possible();
-            }
-        }
+        // The names go with the adapter: Linux, the link's settings in systemd-resolved go with the device; Windows,
+        // the host takes its name resolution rules away before it removes the adapter, and what a crash leaves is
+        // removed at the next start (`mesh_dns::clear_leftovers`).
+        self.dns = Default::default();
     }
 
     /// Whether the inbound guard may be left (the daemon's start, after a crash): removed, once, before any engine
@@ -368,8 +271,6 @@ impl MeshOnly {
             say("the mesh's DNS servers are IPv6 only and this device reaches none of them");
         }
         self.dns.ipv6_unavailable = ipv6_unavailable;
-        #[cfg(windows)]
-        let routes = self.without_overlaps(routes);
         let (routes, mut left_out) = mesh_routes(&routes, &servers);
         if let Some(tunnel) = &tunnel {
             left_out.extend(tunnel.refused.iter().cloned());
@@ -386,28 +287,16 @@ impl MeshOnly {
             self.left_out_routes = left_out;
         }
         #[cfg(windows)]
-        let applied = {
-            let mut applied = None;
-            if let Some(tun) = self.tunnel.as_mut() {
-                if !super::super::mesh_only::same_routes(&tun.routes(), &routes) {
-                    tun.set_routes(&routes)?;
-                    applied = Some(routes.len());
-                }
-            }
-            applied
-        };
-        #[cfg(windows)]
         self.apply_own_addresses(&status);
-        // Linux: worked out here, done by the caller with the lock let go.
+        // Worked out here, done by the caller with the lock let go: the adapter's controller takes the routes and the
+        // names.
+        let applied = None;
         #[cfg(target_os = "linux")]
-        let (applied, job, desired) = (
-            None,
-            None,
-            Some(super::super::mesh_adapter_drive::desired_of(
-                &routes,
-                dns.as_ref(),
-            )),
-        );
+        let job = None;
+        let desired = Some(super::super::mesh_adapter_drive::desired_of(
+            &routes,
+            dns.as_ref(),
+        ));
         // After the routes: the first lookup finds the way to the servers.
         let now = std::time::Instant::now();
         let dns = self.dns.due(&dns, now).then_some(DnsWork {
@@ -420,7 +309,6 @@ impl MeshOnly {
             dns,
             #[cfg(target_os = "linux")]
             routes: job,
-            #[cfg(target_os = "linux")]
             desired,
         })
     }
@@ -449,10 +337,10 @@ impl MeshOnly {
             }
         }
         let wanted = super::super::mesh_only::own_addresses(&statuses);
-        let Some(tun) = self.tunnel.as_mut() else {
+        let Some(adapter) = self.adapter.clone() else {
             return;
         };
-        if super::super::mesh_only::same_routes(&tun.extra_addresses(), &wanted) {
+        if super::super::mesh_only::same_routes(&adapter.host.extra_addresses(), &wanted) {
             return;
         }
         // A set that failed is not tried again until it changes.
@@ -463,7 +351,7 @@ impl MeshOnly {
         {
             return;
         }
-        match tun.set_extra_addresses(&wanted) {
+        match adapter.host.set_extra_addresses(&wanted) {
             Ok(()) => {
                 let listed: Vec<String> = wanted
                     .iter()
@@ -479,7 +367,12 @@ impl MeshOnly {
                 );
                 self.address_error = None;
             }
-            Err(error) => {
+            Err(code) => {
+                let detail = adapter.host.last_detail().unwrap_or_default();
+                let error = format!(
+                    "the mesh addresses could not be put on the adapter ({}): {detail}",
+                    code.as_str()
+                );
                 write_log(&self.log, app_log::Level::Warn, &error);
                 self.address_error = Some((wanted, error));
             }
@@ -518,9 +411,8 @@ pub struct RouteWork {
     /// ([`super::super::mesh_device::RouteJob::run`]) and records it ([`MeshOnly::finish_routes`]).
     #[cfg(target_os = "linux")]
     pub routes: Option<super::super::mesh_device::RouteJob>,
-    /// What the engine wants of the adapter now (Linux): the adapter's controller takes it
+    /// What the engine wants of the adapter now: the adapter's controller takes it
     /// ([`super::super::mesh_adapter_drive`]); `routes` is no longer made.
-    #[cfg(target_os = "linux")]
     pub desired: Option<super::super::mesh_adapter_drive::Desired>,
 }
 

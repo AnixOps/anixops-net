@@ -168,6 +168,8 @@ struct OwnDevice {
     shadowed: Vec<String>,
     /// When a job last decided what overlaps.
     checked: Option<std::time::Instant>,
+    /// The engine's claim on the socket protector, released with the device.
+    binding: super::mesh_sockets::Binding,
 }
 
 #[cfg(target_os = "linux")]
@@ -328,9 +330,12 @@ impl TunEngine {
     pub fn start_on_device(
         envelope: &str,
         device: super::mesh_device::Device,
+        beside_proxy: bool,
     ) -> Result<Self, TunStartError> {
         let descriptor = Descriptor::new(device.fd);
-        super::mesh_device::protect_sockets();
+        // Beside a local proxy the engine installs no protector ([`super::mesh_sockets`]).
+        let binding =
+            super::mesh_sockets::Binding::new(super::mesh_device::socket_protector(), beside_proxy);
         match Self::run_on(envelope, descriptor.clone()) {
             Ok(mut engine) => {
                 engine.own = Some(OwnDevice {
@@ -342,11 +347,12 @@ impl TunEngine {
                     no_ipv6: Vec::new(),
                     shadowed: Vec::new(),
                     checked: None,
+                    binding,
                 });
                 Ok(engine)
             }
             Err(message) => {
-                super::mesh_device::release_sockets();
+                drop(binding);
                 let _gate = descriptor.write_gate();
                 close(descriptor.fd.load(Ordering::Acquire));
                 Err(TunStartError {
@@ -354,6 +360,15 @@ impl TunEngine {
                     message,
                 })
             }
+        }
+    }
+
+    /// A local proxy came or went beside the running engine: its socket protector goes or comes back
+    /// ([`super::mesh_sockets::Binding::set_beside_proxy`]).
+    #[cfg(target_os = "linux")]
+    pub fn set_beside_proxy(&mut self, beside_proxy: bool) {
+        if let Some(own) = self.own.as_mut() {
+            own.binding.set_beside_proxy(beside_proxy);
         }
     }
 
@@ -424,7 +439,7 @@ impl TunEngine {
         lock(&self.runtime).stop();
         #[cfg(target_os = "linux")]
         if self.own.take().is_some() {
-            super::mesh_device::release_sockets();
+            // Dropping the device's state released the engine's own socket protector, and only that one.
             let _gate = self.descriptor.write_gate();
             close(self.descriptor.fd.load(Ordering::Acquire));
         }
@@ -548,6 +563,11 @@ mod own_device_tests {
             no_ipv6: Vec::new(),
             shadowed: Vec::new(),
             checked: None,
+            // Beside a proxy: installs nothing, so these tests leave the process-wide protector alone.
+            binding: super::super::mesh_sockets::Binding::new(
+                super::super::mesh_device::socket_protector(),
+                true,
+            ),
         }
     }
 

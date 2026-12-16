@@ -105,6 +105,13 @@ public sealed class ServiceProcess : IDisposable
         File.WriteAllText(Path.Combine(directory, "state.json"), "{ \"listen_port\": " + port + " }");
     }
 
+    /// <summary>The local proxy port the service listens on: the one <c>state.json</c> in its folder names (seeded at the start).</summary>
+    public static int ListenPort(string directory)
+    {
+        using var state = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "state.json")));
+        return state.RootElement.GetProperty("listen_port").GetInt32();
+    }
+
     /// <summary>Whether the service has ended, and with what code.</summary>
     public bool HasExited(out int code)
     {

@@ -19,7 +19,11 @@ and checks what Windows' MeshOnlyTests check on its adapter, on the Linux device
 - a daemon that is killed leaves no device (the descriptor closes with the process), the one that starts next brings the
   joined network up again on a new device, and one that starts with a guard left behind and nothing joined removes it,
 - with the local proxy connected and the network joined the mesh keeps running beside the proxy (same device, routes,
-  guard; the proxy listener answers; the page does not say the mesh is paused),
+  guard; the proxy listener answers and relays a connection to a local echo server through a SOCKS5 CONNECT, so its
+  traffic is not touched; the page does not say the mesh is paused),
+- beside the local proxy a SOCKS5 CONNECT to an address inside the mesh's subnet leaves through the mesh device, not
+  through the physical interface (the mesh engine installs no process-wide socket protector, which would pin the proxy's
+  direct connections to the physical card; a loopback target never reaches the protector, so it cannot show this),
 - when the route step fails (a real system condition: the same prefix and metric already routed through a device the
   daemon does not count as the machine's own) traffic to the mesh's range is rejected by the block table and its counter
   counts it, and the block goes once the route can be put on,
@@ -39,6 +43,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 NETWORK = "ci-mesh-only"
@@ -54,6 +59,10 @@ MAX_RETRY_WAIT = 60
 LIFT_WAIT = 2 * MAX_RETRY_WAIT + 30
 TABLE = "anixops_net_mesh"
 BLOCK_TABLE = "anixops_net_mesh_block"
+# An address inside the mesh's range that is not this node's: a proxied connection to it must follow the routing table
+# into the mesh device.
+MEMBER = "10.144.144.9"
+PROBE_TABLE = "anixops_e2e_probe"
 # The local proxy's default listening port.
 PROXY_PORT = 7890
 # A device named like the proxy's TUN devices: the daemon leaves the routes through it out of its overlap check (they are
@@ -208,6 +217,101 @@ def proxy_answers() -> bool:
             return channel.recv(2) == b"\x05\x00"
     except OSError:
         return False
+
+
+def proxy_relays() -> bool:
+    """The local proxy carries a connection: a SOCKS5 CONNECT to a local echo server, and what is sent comes back."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def echo() -> None:
+        try:
+            connection, _ = server.accept()
+            with connection:
+                connection.sendall(connection.recv(64))
+        except OSError:
+            pass
+
+    thread = threading.Thread(target=echo, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=5) as channel:
+            channel.sendall(b"\x05\x01\x00")
+            if channel.recv(2) != b"\x05\x00":
+                return False
+            channel.sendall(b"\x05\x01\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack(">H", port))
+            reply = channel.recv(10)
+            if len(reply) < 2 or reply[1] != 0:
+                return False
+            channel.sendall(b"mesh-beside-proxy")
+            return channel.recv(64) == b"mesh-beside-proxy"
+    except OSError:
+        return False
+    finally:
+        server.close()
+        thread.join(timeout=5)
+
+
+def install_probe(name: str) -> None:
+    """Counts the TCP packets the machine sends to MEMBER:80, by the interface they leave through."""
+    rules = (
+        f"table inet {PROBE_TABLE} {{\n"
+        "  chain out {\n"
+        "    type filter hook output priority 0; policy accept;\n"
+        f'    ip daddr {MEMBER} tcp dport 80 oifname "{name}" counter comment "mesh"\n'
+        f'    ip daddr {MEMBER} tcp dport 80 oifname != "{name}" counter comment "other"\n'
+        "  }\n"
+        "}\n"
+    )
+    done = subprocess.run(["nft", "-f", "-"], input=rules, capture_output=True, text=True, timeout=30)
+    if done.returncode != 0:
+        raise Failure(f"the probe table could not be installed: {done.stderr.strip()}")
+
+
+def probe_counts() -> dict:
+    """Packets to MEMBER:80 that left through the mesh device (`mesh`) and through any other interface (`other`)."""
+    listed = sh("nft", "list", "table", "inet", PROBE_TABLE).stdout
+    counts = {}
+    for label in ("mesh", "other"):
+        found = re.search(rf'counter packets (\d+) bytes \d+ comment "{label}"', listed)
+        if not found:
+            raise Failure(f"the probe table has no counter {label}:\n{listed}")
+        counts[label] = int(found.group(1))
+    return counts
+
+
+def proxy_reaches_the_mesh(daemon: "Daemon", name: str) -> None:
+    """A SOCKS5 CONNECT through the local proxy to a member of the mesh's range is sent into the mesh device and not out
+    of the physical interface. Nobody answers (the peer is a documentation address), so the CONNECT itself fails; what
+    counts is where its first packets go."""
+    install_probe(name)
+    try:
+        with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=5) as channel:
+            channel.sendall(b"\x05\x01\x00")
+            if channel.recv(2) != b"\x05\x00":
+                raise daemon.failure("the local proxy does not answer the SOCKS5 greeting")
+            channel.sendall(b"\x05\x01\x00\x01" + socket.inet_aton(MEMBER) + struct.pack(">H", 80))
+            channel.settimeout(2)
+            try:
+                channel.recv(10)
+            except OSError:
+                pass
+            poll(
+                lambda: probe_counts()["mesh"] > 0 or probe_counts()["other"] > 0,
+                lambda: daemon.failure(f"the CONNECT to {MEMBER} sent nothing: {probe_counts()}"),
+                20,
+            )
+        time.sleep(2)
+        counts = probe_counts()
+        if counts["other"] > 0 or counts["mesh"] == 0:
+            raise daemon.failure(
+                f"a proxied connection to {MEMBER}, inside the mesh's range, does not follow the routing table "
+                f"into {name}: {counts} (the process-wide socket protector pins it to the physical interface)"
+            )
+    finally:
+        sh("nft", "delete", "table", "inet", PROBE_TABLE)
 
 
 def fake_tun_route() -> None:
@@ -419,6 +523,8 @@ def local_proxy_beside_the_mesh(daemon: Daemon) -> None:
     poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name}"), 30)
     daemon.ask("connect", {})
     poll(proxy_answers, lambda: daemon.failure("the local proxy's listener does not answer"), 30)
+    poll(proxy_relays, lambda: daemon.failure("the local proxy does not carry a connection beside the mesh"), 30)
+    proxy_reaches_the_mesh(daemon, name)
     if devices() != [name]:
         raise daemon.failure(f"the proxy changed the mesh device: {devices()} instead of {[name]}")
     if not routes_to(name):
