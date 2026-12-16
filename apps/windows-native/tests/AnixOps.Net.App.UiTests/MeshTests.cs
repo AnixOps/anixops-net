@@ -510,11 +510,8 @@ public sealed class MeshTests
         app.WaitUntilGone("Mesh.Edit.Listen");
         AssertEncryptionSelected(app, strings, "Standard", "mesh.add.standard");
         app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
+        // The dialog scrolls the explanation into view itself; the test does not scroll for it.
         var note = app.Find("Mesh.Edit.StandardNote");
-        if (note.Current.IsOffscreen && note.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
-        {
-            ((ScrollItemPattern)scroll).ScrollIntoView();
-        }
         app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
         var save = app.Find("PrimaryButton");
         Assert.False(save.Current.IsEnabled);
@@ -530,6 +527,28 @@ public sealed class MeshTests
         app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
         Assert.Equal(changedAddress, address.Current.Value);
         app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);
+    }
+
+    [Fact]
+    public void TypingAnInvalidPeerAtTheLeastSizeKeepsThePeersFieldInView()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "light", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        app.ResizeToLeast();
+        var peers = app.Find("Mesh.Edit.Peers");
+        app.WaitUntil(() => !peers.Current.IsOffscreen, "the Peers field is outside the viewport before typing");
+        var value = (ValuePattern)peers.GetCurrentPattern(ValuePattern.Pattern);
+        peers.SetFocus();
+        // An invalid address: the validation message opens in the error bar while the field has the focus.
+        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
+        value.SetValue(invalidPeer);
+        app.WaitForName("Mesh.Edit.Error", strings.Format("mesh.add.problem_peer", invalidPeer));
+        // Give the dialog's deferred scroll time to run; the field being typed in must stay where it was.
+        System.Threading.Thread.Sleep(600);
+        Assert.False(app.Find("Mesh.Edit.Peers").Current.IsOffscreen, "the validation message scrolled the Peers field out of the viewport");
     }
 
     private static void OpenNetworkEditor(AppSession app, Strings strings)

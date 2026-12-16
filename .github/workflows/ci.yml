@@ -2217,7 +2217,7 @@ jobs:
             "narrow-mesh-members-light-zh", "narrow-mesh-members-dark-zh", "narrow-mesh-members-light-en",
             "narrow-mesh-detail-light-zh", "narrow-mesh-subnets-light-zh", "narrow-mesh-paths-light-zh", "narrow-mesh-own-light-zh",
             "narrow-overview-light-zh", "narrow-overview-light-en", "narrow-proxies-light-en",
-            "narrow-rules-mine-light-zh", "narrow-rules-sets-light-zh", "narrow-rules-data-light-zh", "narrow-rules-dns-light-zh",
+            "narrow-rules-mine-light-zh", "narrow-rules-mine-selected-light-zh", "narrow-rules-sets-light-zh", "narrow-rules-data-light-zh", "narrow-rules-dns-light-zh",
             "narrow-requests-light-en", "narrow-activity-light-zh", "narrow-extensions-light-zh")
           $missing = @()
           foreach ($name in $names) {

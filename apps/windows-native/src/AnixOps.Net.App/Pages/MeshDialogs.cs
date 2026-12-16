@@ -350,7 +350,9 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
         Content = scroller;
-        // What a dialog spends outside its content: the title, the buttons, the paddings and the margin to the window.
+        // What a dialog spends outside its content, measured on the default ContentDialog template: the title row (about 64), the
+        // button row with its paddings (about 88), the dialog's own paddings (about 24) and the margin between the dialog and the
+        // window (about 56). An empirical allowance: the scroll area never needs more than the window's height minus this.
         const double chrome = 232;
         void FitToWindow()
         {
@@ -381,17 +383,34 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 }
             });
         }
+        void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
+        XamlRoot? watched = null;
         Opened += (_, _) =>
         {
             FitToWindow();
-            if (XamlRoot is { } root)
+            if (XamlRoot is { } root && !ReferenceEquals(watched, root))
             {
-                root.Changed += (_, _) => FitToWindow();
+                if (watched is not null)
+                {
+                    watched.Changed -= OnRootChanged;
+                }
+                watched = root;
+                root.Changed += OnRootChanged;
             }
             ShowWhatMatters();
         };
+        Closed += (_, _) =>
+        {
+            if (watched is not null)
+            {
+                watched.Changed -= OnRootChanged;
+                watched = null;
+            }
+        };
+        // Not on the height of the form (column.SizeChanged): the error bar also carries the live validation, so it opens, closes
+        // and wraps while the user types, and every such change would scroll the field being typed in out of the viewport.
+        // The scroll happens when the dialog opens, when the viewport changes, when the encryption is chosen and when a refusal is shown.
         scroller.SizeChanged += (_, _) => ShowWhatMatters();
-        column.SizeChanged += (_, _) => ShowWhatMatters();
         security.SelectionChanged += (_, _) => ShowWhatMatters();
         RevealRefusal = ShowWhatMatters;
 

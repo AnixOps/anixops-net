@@ -172,6 +172,25 @@ public sealed class NarrowWindowTests
     }
 
     [Fact]
+    public void ARuleChosenAtTheLeastSizeShowsItsInspectorBelowTheTable()
+    {
+        using var app = AppSession.Start(
+            "--language", "zh", "--theme", "light", "--page", Sections.Rules, "--demo-rules", "--rules-tab", "mine", "--pipe", Idle());
+        app.WaitForName("Page.Title", Strings.For("zh")["nav.rules"]);
+        app.ResizeToLeast();
+        var list = app.Find("Rules.List");
+        app.WaitUntil(() => list.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)) is not null, "the table has no row");
+        var row = list.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))!;
+        Assert.True(row.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), "a rule row cannot be chosen");
+        ((SelectionItemPattern)selection).Select();
+        // Narrower than the width where the inspector sits at the right, a chosen rule puts it below the table.
+        var inspector = app.Find("Rules.Inspector");
+        app.WaitUntil(() => !inspector.Current.IsOffscreen && !inspector.Current.BoundingRectangle.IsEmpty, "the inspector is not on the page");
+        app.Screenshot("narrow-rules-mine-selected-light-zh");
+    }
+
+    [Fact]
     public void TheRequestsArePicturedAtTheLeastSize()
     {
         using var app = AppSession.Start("--language", "en", "--theme", "light", "--page", Sections.Requests, "--demo-rows", "200");
