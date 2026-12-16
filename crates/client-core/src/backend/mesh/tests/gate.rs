@@ -610,7 +610,11 @@ fn the_start_envelope_carries_true_with_the_gate_open() {
 /// key it does not know), only as an absolute readable path, and never from the profile.
 #[test]
 fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
-    let dir = std::path::Path::new("/data/app/mesh-state");
+    // An absolute path on the platform the test runs on (Windows needs a drive).
+    const ROOT: &str = if cfg!(windows) { "C:\\" } else { "/" };
+    const SEP: char = std::path::MAIN_SEPARATOR;
+    let state = format!("{ROOT}data{SEP}app{SEP}mesh-state");
+    let dir = std::path::Path::new(&state);
     let text = only_profile(&outbounds(&saved_one()))
         .expect("a mesh-only profile")
         .to_string();
@@ -619,7 +623,7 @@ fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
     };
     assert_eq!(
         sent(Some(dir), true)["mesh_state_dir"],
-        json!("/data/app/mesh-state")
+        json!(state)
     );
     // The capability absent: no key, so an engine that refuses unknown keys still starts.
     assert!(sent(Some(dir), false).get("mesh_state_dir").is_none());
@@ -628,8 +632,8 @@ fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
     for bad in [
         std::path::PathBuf::from("mesh-state"),
         std::path::PathBuf::from("./mesh-state"),
-        std::path::PathBuf::from(format!("/{}", "a".repeat(4096))),
-        std::path::PathBuf::from("/data/mesh\0state"),
+        std::path::PathBuf::from(format!("{ROOT}{}", "a".repeat(4097 - ROOT.len()))),
+        std::path::PathBuf::from(format!("{ROOT}data{SEP}mesh\0state")),
     ] {
         assert!(
             sent(Some(&bad), true).get("mesh_state_dir").is_none(),
@@ -637,7 +641,8 @@ fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
         );
     }
     // The longest path allowed is written.
-    let longest = std::path::PathBuf::from(format!("/{}", "a".repeat(4095)));
+    let longest = format!("{ROOT}{}", "a".repeat(4096 - ROOT.len()));
+    let longest = std::path::PathBuf::from(longest);
     assert!(sent(Some(&longest), true).get("mesh_state_dir").is_some());
     // A profile cannot name a directory of its own, whatever the capability says.
     let mut forced: Value = serde_json::from_str(&text).unwrap();
