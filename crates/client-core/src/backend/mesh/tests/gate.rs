@@ -608,16 +608,15 @@ fn a_blank_address_is_missing_unless_the_kernel_gives_a_legacy_network_an_automa
         network["network"]["kind"] = json!(kind);
         network
     };
+    // The probe is only a fair question when the kernel takes the same network with an address.
+    assert!(kernel_accepts(Some("192.0.2.5/24")));
+    // The pinned kernel's mesh configuration check still refuses a blank address (the network cannot start without
+    // one). TODO(kalijerry, remove when the pinned kernel accepts blank addresses): this flips to `true`
+    // then; update it with the pin and drop the compat-register entry.
+    assert!(!auto_address_accepted());
+    assert!(address_missing(&blank("legacy")));
     // A forward-secrecy network never gets an automatic address.
     assert!(address_missing(&blank("managed")));
-    // The standard mode does exactly when this build's kernel takes a blank address.
-    assert_eq!(
-        address_missing(&blank("legacy")),
-        !accepts_auto_address(true)
-    );
-    assert_eq!(auto_address_accepted(), accepts_auto_address(true));
-    // A closed gate runs no mesh network at all.
-    assert!(!accepts_auto_address(false));
     assert!(!address_missing(&with_address(
         blank("legacy"),
         "10.0.0.2/24"

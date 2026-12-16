@@ -143,3 +143,84 @@ fn a_refusal_or_an_unknown_network_saves_nothing() {
     assert!(save_dns(&dir, &missing, |_| panic!("no request")).is_err());
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_suffix_the_kernel_refuses_is_refused_with_no_engine_and_saves_nothing() {
+    let dir = test_dir("dns-suffix");
+    save_network(&dir, config("a", "s"), |_| None).unwrap();
+    let before = saved_of(&dir, "a");
+    for bad in [
+        "com",
+        "internal",
+        "home.arpa",
+        "lab.local",
+        "lab.example",
+        "-lab.internal",
+        "lab..internal",
+        "lab_x.internal",
+        "实验.internal",
+    ] {
+        let edit = DnsEdit {
+            network: "a".into(),
+            enabled: true,
+            suffix: Some(bad.into()),
+        };
+        let answer = save_dns(&dir, &edit, |_| panic!("no request for {bad}")).unwrap();
+        assert_eq!(answer["error"]["code"], "invalid_argument", "{bad}");
+        assert!(saved_of(&dir, "a") == before, "{bad}");
+    }
+    // The kernel's own spelling rules: a final dot and capitals are taken; the saved text is what was sent.
+    for good in ["lab.internal", "Lab.Internal.", "a.b.internal"] {
+        let edit = DnsEdit {
+            network: "a".into(),
+            enabled: true,
+            suffix: Some(good.into()),
+        };
+        assert_eq!(save_dns(&dir, &edit, |_| None).unwrap()["ok"], true, "{good}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+#[test]
+fn a_choice_the_file_cannot_hold_is_sent_back_to_the_engine() {
+    let dir = test_dir("dns-rollback");
+    save_network(&dir, config("a", "s"), |_| None).unwrap();
+    let edit = DnsEdit {
+        network: "a".into(),
+        enabled: false,
+        suffix: None,
+    };
+    let mut sent = Vec::new();
+    let answer = save_dns(&dir, &edit, |request| {
+        // The engine takes the value; then the file is gone and a folder is in its place.
+        if sent.is_empty() {
+            fs::remove_file(path(&dir)).unwrap();
+            fs::create_dir(path(&dir)).unwrap();
+        }
+        sent.push(request);
+        Some(json!({ "ok": true }))
+    })
+    .unwrap();
+    assert_eq!(answer["error"]["code"], "dns_not_saved");
+    // The old value goes back as the network's own override.
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["enabled"], json!(true));
+    assert_eq!(sent[1]["network"], "a");
+    fs::remove_dir(path(&dir)).unwrap();
+    save_network(&dir, config("a", "s"), |_| None).unwrap();
+    // An engine that does not take the old value back leaves the two disagreeing.
+    let mut count = 0;
+    let answer = save_dns(&dir, &edit, |_| {
+        count += 1;
+        if count > 1 {
+            return Some(json!({ "ok": false, "error": { "code": "other" } }));
+        }
+        fs::remove_file(path(&dir)).unwrap();
+        fs::create_dir(path(&dir)).unwrap();
+        Some(json!({ "ok": true }))
+    })
+    .unwrap();
+    assert_eq!(answer["error"]["code"], "dns_not_restored");
+    fs::remove_dir_all(&dir).unwrap();
+}
