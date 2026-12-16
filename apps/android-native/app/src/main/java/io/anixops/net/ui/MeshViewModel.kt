@@ -146,10 +146,11 @@ class MeshViewModel(private val core: Core) : ViewModel() {
             val plan = try {
                 core.meshAddressPlan(draft.address, draft.range, standard)
             } catch (error: CoreException) {
-                null
+                // Say why 加入 is disabled; the next change of the fields asks again.
+                MeshAddressPlan(problem = MeshNetworkDraft.Problem.UNREADABLE)
             }
             ensureActive()
-            _state.update { it.copy(addPlan = plan?.let { read -> MeshAddPlan(draft.address, draft.range, standard, read) }) }
+            _state.update { it.copy(addPlan = MeshAddPlan(draft.address, draft.range, standard, plan)) }
         }
     }
 

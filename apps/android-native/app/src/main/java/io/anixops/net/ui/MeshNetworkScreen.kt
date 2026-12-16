@@ -82,11 +82,12 @@ fun MeshNetworkScreen(
             dns = it.dns
             forwardSecrecy = it.forwardSecrecy
         }
-        val typed = draft.problem
+        val typed = draft.problem(read)
         val problem = when {
             typed is MeshNetworkDraft.Problem.Peer -> problemText(typed)
             typed == MeshNetworkDraft.Problem.Name && name.isNotBlank() -> problemText(typed)
             typed == MeshNetworkDraft.Problem.EncryptionMissing -> problemText(typed)
+            typed == MeshNetworkDraft.Problem.AddressUnreadable -> problemText(typed)
             duplicate -> stringResource(R.string.mesh_add_duplicate)
             else -> null
         }
@@ -315,5 +316,6 @@ private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (pro
     MeshNetworkDraft.Problem.RangeWithAddress -> stringResource(R.string.mesh_add_problem_range_with_address)
     MeshNetworkDraft.Problem.AutoNeedsStandard -> stringResource(R.string.mesh_add_problem_auto_needs_standard)
     MeshNetworkDraft.Problem.AddressPending -> null
+    MeshNetworkDraft.Problem.AddressUnreadable -> stringResource(R.string.mesh_add_failed)
     MeshNetworkDraft.Problem.EncryptionMissing -> stringResource(R.string.mesh_add_problem_encryption_missing)
 }

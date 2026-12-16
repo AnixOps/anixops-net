@@ -1094,6 +1094,7 @@
     <string name="mesh_add_problem_range_with_address">已填写虚拟地址时无需填写网段。</string>
     <string name="mesh_add_problem_auto_needs_standard">前向保密网络须填写虚拟地址；自动分配仅适用于标准加密模式。</string>
     <string name="mesh_add_problem_encryption_missing">须选择加密模式。</string>
+    <string name="mesh_add_failed">无法生成网络配置。</string>
     <string name="mesh_remove_network">移除网络</string>
     <string name="mesh_remove_confirm">移除网络“%1$s”？</string>
     <string name="mesh_remove_message">本机退出该网络并删除其密钥。</string>

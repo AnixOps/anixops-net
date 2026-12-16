@@ -1091,6 +1091,7 @@
     <string name="mesh_add_problem_range_with_address">已填寫虛擬位址時無需填寫網段。</string>
     <string name="mesh_add_problem_auto_needs_standard">前向保密網路須填寫虛擬位址；自動分配僅適用於標準加密模式。</string>
     <string name="mesh_add_problem_encryption_missing">須選擇加密模式。</string>
+    <string name="mesh_add_failed">無法產生網路設定。</string>
     <string name="mesh_remove_network">移除網路</string>
     <string name="mesh_remove_confirm">移除網路「%1$s」？</string>
     <string name="mesh_remove_message">本機退出該網路並刪除其金鑰。</string>

@@ -3,6 +3,7 @@ package io.anixops.net.ui
 import io.anixops.net.core.Core
 import io.anixops.net.core.CoreTransport
 import io.anixops.net.core.Envelope
+import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +64,7 @@ class MeshAddStateTest {
         }
     }
 
+    // The ranges below must be private ranges: the shared view rejects a documentation range such as 198.51.100.0/24.
     private fun draft(address: String, range: String = "") = MeshNetworkDraft(
         name = "office", secret = "k", peers = "203.0.113.10", address = address, forwardSecrecy = false, range = range,
     )
@@ -114,5 +116,29 @@ class MeshAddStateTest {
             assertNotNull(id, acquireReason("mesh.acquire.$id"))
         }
         assertNull(acquireReason("mesh.acquire.later"))
+    }
+
+    @Test
+    fun aReadFormWithoutAnEncryptionModeNamesTheMissingMode() {
+        val read = MeshAddressPlan(mode = "fixed", address = "192.0.2.5/24", autoAddress = true)
+        val form = draft(address = "192.0.2.5/24").copy(forwardSecrecy = null)
+        // The add page shows this reason under the form; the property without a plan never reports it.
+        assertEquals(MeshNetworkDraft.Problem.EncryptionMissing, form.problem(read))
+        assertNull(form.problem)
+        assertNull(form.copy(forwardSecrecy = false).problem(read))
+    }
+
+    @Test
+    fun aFailedQuestionIsAnsweredWithAReasonAndTheNextChangeAsksAgain() = runTest(main) {
+        val mesh = MeshViewModel(Core(CoreTransport { _, _ -> """{"error":"unavailable"}""" }, main))
+        val form = draft(address = "192.0.2.5/24")
+        mesh.planAddress(form)
+        advanceUntilIdle()
+        val answer = checkNotNull(mesh.state.value.addPlan)
+        assertTrue(answer.matches(form))
+        assertEquals(MeshNetworkDraft.Problem.AddressUnreadable, form.problem(answer.plan))
+        mesh.addNetwork(form)
+        advanceUntilIdle()
+        assertTrue(saved.isEmpty())
     }
 }

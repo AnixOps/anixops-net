@@ -115,16 +115,22 @@ data class MeshNetworkDraft(
         data object AutoNeedsStandard : Problem
         /** The shared view has not read the address and range yet. */
         data object AddressPending : Problem
+        /** The shared view could not be asked; the form cannot be joined until the next answer. */
+        data object AddressUnreadable : Problem
         /** No encryption mode is chosen. */
         data object EncryptionMissing : Problem
 
         companion object {
             /** The problem a shared plan code (`view.address_plan`) stands for. */
+            /** The plan code of a question the shared view could not answer; it is made here, not by the shared view. */
+            const val UNREADABLE = "unreadable"
+
             fun of(code: String?): Problem = when (code) {
                 "address_missing" -> AddressMissing
                 "range" -> Range
                 "range_with_address" -> RangeWithAddress
                 "auto_needs_standard" -> AutoNeedsStandard
+                UNREADABLE -> AddressUnreadable
                 else -> Address
             }
         }

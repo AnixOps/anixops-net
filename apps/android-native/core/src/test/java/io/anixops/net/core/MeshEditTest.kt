@@ -77,6 +77,7 @@ class MeshEditTest {
         assertNull(review.copy(plan = MeshAddressPlan(address = "192.0.2.5/24")).problem(initial))
     }
 
+    // The ranges in these tests (10.88.0.0/24, 10.99.0.0/24) must be private ranges: the shared view rejects documentation ranges.
     @Test
     fun theFormReadsTheRangeAndWhetherTheKernelAssignsAddresses() = runTest {
         val core = Core(CoreTransport { command, _ ->
