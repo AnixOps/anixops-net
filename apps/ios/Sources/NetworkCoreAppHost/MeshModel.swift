@@ -240,7 +240,10 @@ final class MeshModel {
         }
         #endif
         store((
-            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
+            MeshWaypoint.marking(
+                MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
+                saved: saved
+            ),
             TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
         ))
     }
@@ -464,6 +467,107 @@ final class MeshModel {
         removedPaths = nil
         await sendRouting(network: id, paths: paths, tunnel: tunnel)
         return true
+    }
+
+    // MARK: Bidirectional waypoint (the Mac's 本机)
+
+    /// The grant taken back last, with the place it had, for 撤销 (T0); nil when there is nothing to undo.
+    private(set) var removedGrant: (place: Int, grant: MeshWaypointGrant, name: String)?
+
+    /// The setting as the page shows it (`MeshBidirectional.view`, `waypoint`): nil where it is not offered.
+    var waypoint: MeshObject? {
+        bidirectional.object("waypoint")
+    }
+
+    /// Turns 「作为双向途经点」 on or off; the grants stay as they are.
+    func setWaypoint(enabled: Bool, tunnel: TunnelController) async {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        setting.enabled = enabled
+        removedGrant = nil
+        _ = await saveWaypoint(setting, tunnel: tunnel)
+    }
+
+    /// Adds a grant (the member by its verified key). True when the engine and the saved network took it.
+    func addGrant(_ grant: MeshWaypointGrant, tunnel: TunnelController) async -> Bool {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        if !setting.grants.contains(grant) {
+            setting.grants.append(grant)
+        }
+        removedGrant = nil
+        return await saveWaypoint(setting, tunnel: tunnel)
+    }
+
+    /// Takes the grant at `place` back, which 撤销 puts back; `name` is the member as the page showed it.
+    func removeGrant(at place: Int, name: String, tunnel: TunnelController) async {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        guard setting.grants.indices.contains(place) else {
+            return
+        }
+        let grant = setting.grants.remove(at: place)
+        if await saveWaypoint(setting, tunnel: tunnel) {
+            removedGrant = (place, grant, name)
+        } else {
+            removedGrant = nil
+        }
+    }
+
+    func undoGrantRemoval(tunnel: TunnelController) async {
+        guard let taken = removedGrant else {
+            return
+        }
+        removedGrant = nil
+        _ = await saveWaypoint(MeshWaypointSetting(view: waypoint?.raw).putting(taken.grant, at: taken.place), tunnel: tunnel)
+    }
+
+    func dismissGrantUndo() {
+        removedGrant = nil
+    }
+
+    /// Sends the setting to the engine, then keeps it in the saved network, which every start hands to the engine, and
+    /// applies the profile. The engine goes first and its refusal stays in `refusal`; when the saved copy or the profile
+    /// cannot take it, the old setting is sent back and the failure shows in `refusal` (`waypoint_not_saved`, or
+    /// `waypoint_not_restored` when the engine does not take the old one back). Nothing is sent for a network that is
+    /// not saved here, a device-managed one, or an engine without the command (the page does not offer the controls).
+    private func saveWaypoint(_ wanted: MeshWaypointSetting, tunnel: TunnelController) async -> Bool {
+        guard MeshSupport.v04Enabled, waypoint?.bool("canEdit") == true, let id = network?.string("id"),
+              let before = MeshNetworkLibrary.load().first(where: { $0.name == id })
+        else {
+            return false
+        }
+        let setting: MeshWaypointSetting
+        switch MeshWaypoint.checked(wanted, in: before) {
+        case let .success(checked):
+            setting = checked
+        case let .failure(failure):
+            refusal = RuntimeControl.Refusal(code: failure.rawValue, detail: nil)
+            return false
+        }
+        let old = before.waypointSetting
+        busyDepth += 1
+        busy = true
+        defer {
+            busyDepth -= 1
+            busy = busyDepth > 0
+        }
+        await send(.meshSetBidirectionalWaypoint(network: id, setting: setting), tunnel: tunnel)
+        guard refusal == nil else {
+            return false
+        }
+        let saves = MeshNetworkLibrary.setWaypoint(id, setting)
+        saved = MeshNetworkLibrary.load()
+        if saves, await tunnel.applyMeshNetworks() {
+            await refresh(tunnel)
+            return true
+        }
+        if saves {
+            MeshNetworkLibrary.setWaypoint(id, old)
+            saved = MeshNetworkLibrary.load()
+        }
+        await send(.meshSetBidirectionalWaypoint(network: id, setting: old), tunnel: tunnel)
+        refusal = refusal == nil
+            ? RuntimeControl.Refusal(code: "waypoint_not_saved", detail: nil)
+            : RuntimeControl.Refusal(code: "waypoint_not_restored", detail: nil)
+        return false
     }
 
     func clearRefusal() {
@@ -921,6 +1025,22 @@ enum MeshText {
             return String(localized: "当前内核不支持双向路径，路径未保存。")
         case "bidirectional_invalid":
             return String(localized: "双向路径无效：须至少有一个途经点。")
+        case "waypoint_invalid":
+            return String(localized: "授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。")
+        case "waypoint_not_full":
+            return String(localized: "仅完整节点可作为双向途经点。")
+        case "waypoint_not_secure":
+            return String(localized: "双向途经点需要网络处于安全模式。")
+        case "waypoint_relay_off":
+            return String(localized: "请先开启「为其他成员转发」。")
+        case "waypoint_forward_off":
+            return String(localized: "请先在网络配置中开启途经点中转。")
+        case "waypoint_unsupported":
+            return String(localized: "当前内核不支持双向途经点，设置未保存。")
+        case "waypoint_not_saved":
+            return String(localized: "双向途经点设置未能保存，已恢复原设置。")
+        case "waypoint_not_restored":
+            return String(localized: "双向途经点设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。")
         case "relay_waypoint_on":
             return String(localized: "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。")
         case "relay_not_full":

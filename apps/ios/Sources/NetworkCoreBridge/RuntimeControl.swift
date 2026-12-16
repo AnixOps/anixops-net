@@ -133,6 +133,8 @@ public enum RuntimeControl {
     case meshWithdrawRegionRequest(network: String)
     /// Relaying for other members on or off (kernel 0.4, full nodes).
     case meshSetRelay(network: String, enabled: Bool)
+    /// The owner's setting 「作为双向途经点」 (kernel 0.6, full nodes in secure mode), replaced as a whole.
+    case meshSetBidirectionalWaypoint(network: String, setting: MeshWaypointSetting)
     /// Host mode on or off (kernel 0.4, full nodes).
     case meshSetHostMode(network: String, enabled: Bool)
     /// Advertises a local subnet to the network, or stops (kernel 0.4, full nodes).
@@ -332,6 +334,8 @@ public enum RuntimeControl {
             object = ["cmd": "mesh_withdraw_region_request", "network": network]
         case let .meshSetRelay(network, enabled):
             object = ["cmd": "mesh_set_relay", "network": network, "enabled": enabled]
+        case let .meshSetBidirectionalWaypoint(network, setting):
+            object = ["cmd": "mesh_set_bidirectional_waypoint", "network": network, "bidirectional_waypoint": setting.json]
         case let .meshSetHostMode(network, enabled):
             object = ["cmd": "mesh_set_host_mode", "network": network, "enabled": enabled]
         case let .meshAdvertise(network, cidr):

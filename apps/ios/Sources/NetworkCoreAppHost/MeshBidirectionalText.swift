@@ -116,3 +116,22 @@ struct MeshBidirectionalLines {
         row.strings("notes").map { MeshText.bidirectional($0) }.joined(separator: " ")
     }
 }
+
+#if os(macOS)
+extension MeshText {
+    /// The sentence under 「作为双向途经点」: why the setting is read-only (`managed`, `not_saved`), what turning it on
+    /// needs (`blocker`: `not_full`, `not_secure`, `relay_off`, `forward_off`), or what the setting does. Catalogue
+    /// `mesh.waypoint.*`.
+    static func waypointSentence(note: String?, blocker: String?, enabled: Bool) -> String {
+        switch (note, blocker) {
+        case ("managed", _): return String(localized: "此网络由设备配置管理，双向途经点设置只能在管理端修改。")
+        case ("not_saved", _): return String(localized: "此网络来自配置文件，双向途经点设置需在配置文件中修改。")
+        case (nil, "not_full") where !enabled: return String(localized: "仅完整节点可作为双向途经点。")
+        case (nil, "not_secure") where !enabled: return String(localized: "需要网络处于安全模式。")
+        case (nil, "relay_off") where !enabled: return String(localized: "需先开启「为其他成员转发」。")
+        case (nil, "forward_off") where !enabled: return String(localized: "需先在网络配置中开启途经点中转。")
+        default: return String(localized: "允许获授权的成员经本机访问对端并接收回包。只转换本网络内已验证身份的成员在授权范围内的流量。")
+        }
+    }
+}
+#endif
