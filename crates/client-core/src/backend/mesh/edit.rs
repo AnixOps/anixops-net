@@ -513,7 +513,11 @@ mod tests {
             edit.auto_address = Some(false);
             edit
         };
-        for edit in [blank("", None), blank("  ", Some("10.9.0.0/24")), blank("", Some(""))] {
+        for edit in [
+            blank("", None),
+            blank("  ", Some("10.9.0.0/24")),
+            blank("", Some("")),
+        ] {
             let result = save(&dir, &status, edit, |_| panic!("unexpected request")).unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
         }
@@ -526,7 +530,10 @@ mod tests {
         // A fixed address is saved as before.
         let fixed = blank("192.0.2.9/24", None);
         assert_eq!(save(&dir, &status, fixed, |_| None).unwrap()["ok"], true);
-        assert_eq!(load(&dir).unwrap()[0].config["node"]["address"], "192.0.2.9/24");
+        assert_eq!(
+            load(&dir).unwrap()[0].config["node"]["address"],
+            "192.0.2.9/24"
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
