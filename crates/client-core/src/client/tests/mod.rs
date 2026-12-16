@@ -66,6 +66,88 @@ fn the_addresses_the_engine_chose_join_the_interface() {
     assert_eq!(TunnelInterface::mesh(None).addresses, proxy.addresses);
 }
 
+/// The shared cases of `view.interface_addresses` (the same file the shared layer and the Android JVM tests replay).
+fn interface_address_cases() -> Vec<Value> {
+    serde_json::from_str(include_str!(
+        "../../../../client-view/fixtures/interface_addresses.json"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn the_vpn_carries_what_the_shared_cases_want() {
+    let proxy = TunnelInterface::proxy();
+    let mut checked = 0;
+    for case in interface_address_cases() {
+        let args = &case["args"];
+        let status = &args["status"];
+        let answer = &case["answer"];
+        let tunnel = mesh::Tunnel::from_status(status);
+        if answer["ready"] != true {
+            // No `tunnel` section: nothing is read, so nothing is applied or taken away.
+            assert!(tunnel.is_none(), "{case}");
+            assert_eq!(impl_mesh::interface_to_apply(tunnel.as_ref(), &proxy), None);
+            continue;
+        }
+        let own = status["self"].as_object();
+        let asked_as_given = matches!(args["mode"].as_str(), None | Some("as_given"));
+        // The cases about fixed addresses and other modes are for the desktop appliers.
+        let has_own = own.is_some_and(|own| !own.is_empty());
+        if !asked_as_given || args.get("fixed").is_some() || has_own {
+            continue;
+        }
+        let tunnel = tunnel.expect("a ready case has a tunnel section");
+        let interface = TunnelInterface::mesh(Some(&tunnel));
+        let wanted: Vec<String> = answer["wanted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|text| text.as_str().unwrap().to_string())
+            .collect();
+        // The proxy's own addresses first, then what the engine chose, with the prefix it gave.
+        assert_eq!(interface.addresses[..2], proxy.addresses[..], "{case}");
+        let mut chosen = interface.addresses[2..].to_vec();
+        let mut expected = wanted.clone();
+        chosen.sort();
+        expected.sort();
+        assert_eq!(chosen, expected, "{case}");
+        checked += 1;
+    }
+    assert!(checked >= 10, "the shared cases were read: {checked}");
+}
+
+#[test]
+fn a_poll_without_a_tunnel_section_leaves_the_vpn_as_it_is() {
+    let chosen = mesh::Tunnel {
+        routes: vec!["10.144.144.0/24".to_string()],
+        routes_version: 4,
+        addresses: vec!["10.144.144.9/24".to_string()],
+        ..mesh::Tunnel::default()
+    };
+    let applied = TunnelInterface::mesh(Some(&chosen));
+    // A failed `mesh_status` (no section) is skipped: neither the routes nor the address are dropped.
+    assert_eq!(impl_mesh::interface_to_apply(None, &applied), None);
+    // The same section again is nothing to apply.
+    assert_eq!(impl_mesh::interface_to_apply(Some(&chosen), &applied), None);
+    // A new address is applied with the routes the engine still names.
+    let moved = mesh::Tunnel {
+        routes_version: 5,
+        addresses: vec!["10.144.144.12/24".to_string()],
+        ..chosen.clone()
+    };
+    let next = impl_mesh::interface_to_apply(Some(&moved), &applied).expect("a changed address");
+    assert!(next.addresses.contains(&"10.144.144.12/24".to_string()));
+    assert_eq!(next.routes, applied.routes);
+    // An answer that holds the section but no address withdraws it (the engine let it go), unlike a failed poll.
+    let withdrawn = mesh::Tunnel {
+        addresses: Vec::new(),
+        ..chosen
+    };
+    let next =
+        impl_mesh::interface_to_apply(Some(&withdrawn), &applied).expect("a withdrawn address");
+    assert_eq!(next.addresses, TunnelInterface::proxy().addresses);
+}
+
 #[test]
 fn the_root_file_is_named_after_its_fingerprint() {
     assert_eq!(
