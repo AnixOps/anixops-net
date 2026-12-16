@@ -433,11 +433,14 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
     }
 
     /// The same config keeping the addresses a mesh network picks for itself in `directory`. The engine refuses the
-    /// whole config for a folder that is not an absolute path, so such a folder (or nil) leaves the key out.
-    public func withMeshStateDir(_ directory: String?) -> EmbeddedRuntimeConfig {
+    /// whole config for a folder that is not an absolute path, so such a folder (or nil) leaves the key out. `listed`
+    /// is whether the engine lists `mesh_auto_address` in its `mesh_features` (`MeshSupport.listsAutoAddress`): an
+    /// engine without it refuses any key it does not know (the config is rejected and nothing starts), so the key is
+    /// left out for it, as client-core's `start_envelope` does.
+    public func withMeshStateDir(_ directory: String?, engineListsAutoAddress listed: Bool) -> EmbeddedRuntimeConfig {
         var copy = self
         copy.meshStateDir = directory.flatMap { path in
-            path.hasPrefix("/") && path.utf8.count <= 4096 && !path.utf8.contains(0) ? path : nil
+            listed && path.hasPrefix("/") && path.utf8.count <= 4096 && !path.utf8.contains(0) ? path : nil
         }
         return copy
     }

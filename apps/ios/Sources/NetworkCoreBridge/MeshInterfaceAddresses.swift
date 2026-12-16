@@ -184,8 +184,10 @@ public enum MeshInterfaceAddresses {
             applied.append(entry)
         }
         var version: Int?
+        // As the shared layer reads it (`Value::as_u64`): a whole, non-negative JSON integer. A fractional number
+        // (2.5, and also 2.0) is no version.
         if let number = tunnel["routesVersion"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-           number.int64Value >= 0 {
+           !CFNumberIsFloatType(number), number.int64Value >= 0 {
             version = number.intValue
         }
         return Plan(

@@ -645,7 +645,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let session: EmbeddedRuntimeSession
         do {
             let config = EmbeddedRuntimeConfig.meshOnly(meshOutbounds, profileID: Self.meshOnlyProfileID)
-                .withMeshStateDir(Self.meshStatePath())
+                .withMeshStateDir(
+                    Self.meshStatePath(),
+                    engineListsAutoAddress: MeshSupport.listsAutoAddress(capabilitiesAnswer: EngineProbe.capabilities())
+                )
             if let reason = EmbeddedRuntimeConfig.meshGateFailure(of: config) {
                 events.record("mesh outbound refused: release gate closed")
                 completionHandler(PacketTunnelFailure(reason: reason, fatal: true))

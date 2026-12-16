@@ -29,6 +29,23 @@ public enum MeshSupport {
         return object["ok"] as? Bool == false ? false : nil
     }
 
+    /// The `mesh_features` entry of an engine that takes `mesh_state_dir` and a network without an address (the same
+    /// as client-core's `AUTO_ADDRESS_FEATURE`).
+    public static let autoAddressFeature = "mesh_auto_address"
+
+    /// Whether the answer to `capabilitiesRequest` lists `autoAddressFeature` in `capabilities.mesh_features`. No
+    /// answer, a refusal or anything else is no.
+    public static func listsAutoAddress(capabilitiesAnswer data: Data?) -> Bool {
+        guard let data,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let capabilities = object["capabilities"] as? [String: Any],
+              let features = capabilities["mesh_features"] as? [String]
+        else {
+            return false
+        }
+        return features.contains(autoAddressFeature)
+    }
+
     private static let probeLock = NSLock()
     private static var probe: (() -> Data?)?
     /// The engine's answer, kept once it was one; a failed probe is not kept.

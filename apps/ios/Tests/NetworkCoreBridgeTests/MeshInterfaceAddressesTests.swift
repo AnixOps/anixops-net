@@ -48,6 +48,22 @@ final class MeshInterfaceAddressesTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(MeshTunnel(status: fixed)).addresses, [])
     }
 
+    /// The shared layer reads the version as a whole JSON integer (`as_u64`): 2.5 and 2.0 are none, and so is a
+    /// negative or a boolean one.
+    func testOnlyAWholeNonNegativeNumberIsARoutesVersion() throws {
+        func version(_ raw: String) throws -> Int? {
+            let tunnel = try XCTUnwrap(JSONSerialization.jsonObject(
+                with: Data(#"{"routes":[],"routesVersion":\#(raw)}"#.utf8)) as? [String: Any])
+            return MeshInterfaceAddresses.plan(args: ["status": ["tunnel": tunnel]]).version
+        }
+        XCTAssertEqual(try version("7"), 7)
+        XCTAssertEqual(try version("0"), 0)
+        XCTAssertNil(try version("2.5"))
+        XCTAssertNil(try version("2.0"))
+        XCTAssertNil(try version("-1"))
+        XCTAssertNil(try version("true"))
+    }
+
     func testAnAddressChangeIsAChangeOfTheTunnel() throws {
         let first = try XCTUnwrap(MeshTunnel(status: status(#"["10.144.0.9/24"]"#, version: 3)))
         let moved = try XCTUnwrap(MeshTunnel(status: status(#"["10.144.0.12/24"]"#, version: 3)))
@@ -85,11 +101,38 @@ final class MeshInterfaceAddressesTests: XCTestCase {
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
             return object["mesh_state_dir"] as? String
         }
+        func with(_ path: String?) -> EmbeddedRuntimeConfig {
+            base.withMeshStateDir(path, engineListsAutoAddress: true)
+        }
         XCTAssertNil(try key(base))
-        XCTAssertEqual(try key(base.withMeshStateDir("/var/mobile/mesh-state")), "/var/mobile/mesh-state")
-        XCTAssertNil(try key(base.withMeshStateDir("mesh-state")))
-        XCTAssertNil(try key(base.withMeshStateDir(nil)))
-        XCTAssertNil(try key(base.withMeshStateDir("/" + String(repeating: "a", count: 4096))))
-        XCTAssertNotNil(try key(base.withMeshStateDir("/" + String(repeating: "a", count: 4095))))
+        XCTAssertEqual(try key(with("/var/mobile/mesh-state")), "/var/mobile/mesh-state")
+        XCTAssertNil(try key(with("mesh-state")))
+        XCTAssertNil(try key(with(nil)))
+        XCTAssertNil(try key(with("/" + String(repeating: "a", count: 4096))))
+        XCTAssertNotNil(try key(with("/" + String(repeating: "a", count: 4095))))
+    }
+
+    /// An engine that does not list `mesh_auto_address` refuses the unknown key and the whole config with it, so the
+    /// key is written only while the capabilities list it (client-core's `engine_lists_auto_address`).
+    func testTheStateFolderIsWrittenOnlyWhileTheEngineListsAutoAddress() throws {
+        func answer(_ features: String) -> Data {
+            Data(#"{"capabilities":{"mesh":true,"mesh_features":\#(features)}}"#.utf8)
+        }
+        let listed = MeshSupport.listsAutoAddress(capabilitiesAnswer: answer(#"["mesh_region_requests","mesh_auto_address"]"#))
+        let unlisted = MeshSupport.listsAutoAddress(capabilitiesAnswer: answer(#"["mesh_region_requests"]"#))
+        XCTAssertTrue(listed)
+        XCTAssertFalse(unlisted)
+        XCTAssertFalse(MeshSupport.listsAutoAddress(capabilitiesAnswer: nil))
+        XCTAssertFalse(MeshSupport.listsAutoAddress(capabilitiesAnswer: Data(#"{"ok":false}"#.utf8)))
+        XCTAssertFalse(MeshSupport.listsAutoAddress(capabilitiesAnswer: Data(#"{"capabilities":{"mesh":true}}"#.utf8)))
+
+        let base = EmbeddedRuntimeConfig.meshOnly(["mesh-office": ["type": .string("mesh")]], profileID: "mesh-only")
+        func key(listed: Bool) throws -> String? {
+            let config = base.withMeshStateDir("/var/mobile/mesh-state", engineListsAutoAddress: listed)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            return object["mesh_state_dir"] as? String
+        }
+        XCTAssertEqual(try key(listed: listed), "/var/mobile/mesh-state")
+        XCTAssertNil(try key(listed: unlisted))
     }
 }
