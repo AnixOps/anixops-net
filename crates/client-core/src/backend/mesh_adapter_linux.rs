@@ -296,7 +296,8 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         // What is on the device now: what was there less what was really taken off, and what was added. An address
         // whose removal failed stays here, so that the next round takes it off again. An IPv6 address on a device
         // without IPv6 is left out, as its routes are, and is not a fault.
-        self.addresses.retain(|address| !outcome.removed.contains(address));
+        self.addresses
+            .retain(|address| !outcome.removed.contains(address));
         self.addresses.extend(outcome.added.iter().cloned());
         self.addresses.sort();
         self.addresses.dedup();
@@ -1225,7 +1226,10 @@ mod tests {
             assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((0, 0)));
         }
         assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((0, 1)));
-        assert_eq!(host.system.address_jobs.last().unwrap().remove, ["10.144.0.9/32"]);
+        assert_eq!(
+            host.system.address_jobs.last().unwrap().remove,
+            ["10.144.0.9/32"]
+        );
         assert_eq!(host.extra_addresses(), ["10.144.0.10/32"]);
     }
 

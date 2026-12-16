@@ -799,7 +799,11 @@ mod tests {
             assert!(refused(&["anxtun0", &format!("del={bad}")]), "del={bad:?}");
         }
         // One bad change refuses the good ones with it.
-        assert!(refused(&["anxtun0", "add=10.144.0.9/32", "add=198.51.100.7/32"]));
+        assert!(refused(&[
+            "anxtun0",
+            "add=10.144.0.9/32",
+            "add=198.51.100.7/32"
+        ]));
         // Too many.
         let many: Vec<String> = std::iter::once("anxtun0".to_string())
             .chain((0..=MAX_ADDRESS_CHANGES).map(|n| format!("add=10.144.1.{n}/32")))
