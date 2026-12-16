@@ -656,17 +656,19 @@ fn default_interface_v6() -> Option<String> {
 /// follows the routing table, which has no default route through the device either. Held by a
 /// [`super::mesh_sockets::Binding`], which installs it only while no local proxy runs beside the engine.
 pub(super) fn socket_protector() -> Arc<dyn SocketProtector> {
-    Arc::new(move |socket: RawSocketHandle, target: std::net::SocketAddr| {
-        let interface = if target.is_ipv6() {
-            default_interface_v6()
-        } else {
-            tun_helper::default_interface()
-        };
-        match interface {
-            Some(interface) => tun_helper::bind_to_device(socket, &interface),
-            None => Ok(()),
-        }
-    })
+    Arc::new(
+        move |socket: RawSocketHandle, target: std::net::SocketAddr| {
+            let interface = if target.is_ipv6() {
+                default_interface_v6()
+            } else {
+                tun_helper::default_interface()
+            };
+            match interface {
+                Some(interface) => tun_helper::bind_to_device(socket, &interface),
+                None => Ok(()),
+            }
+        },
+    )
 }
 
 fn ip(args: &[&str]) -> Result<(), String> {
