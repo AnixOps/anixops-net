@@ -45,6 +45,10 @@ impl MeshOnly {
     /// The proxy connected or disconnected beside the engine: the adapter's mode follows, the adapter stays.
     pub fn set_local_proxy(&mut self, on: bool) {
         self.local_proxy = on;
+        // The engine's socket protector follows: none beside a local proxy ([`super::super::mesh_sockets`]).
+        if let Some(tunnel) = self.tunnel.as_mut() {
+            tunnel.set_beside_proxy(on);
+        }
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
@@ -99,7 +103,7 @@ impl MeshOnly {
                 self.failure = Some("other");
                 return Err("the adapter has no device".to_string());
             };
-            TunEngine::start_on_device(envelope, device).map_err(|error| {
+            TunEngine::start_on_device(envelope, device, self.local_proxy).map_err(|error| {
                 let _ = adapter.drive().release();
                 // A start that failed for no system reason while the engine refuses the configuration itself: the page
                 // words it as a rejected configuration, not as a join that has not finished.
@@ -109,7 +113,7 @@ impl MeshOnly {
         }
         #[cfg(windows)]
         {
-            match adapter.host.start_engine(envelope) {
+            match adapter.host.start_engine(envelope, self.local_proxy) {
                 None => {
                     let _ = adapter.drive().release();
                     self.failure = Some("other");
