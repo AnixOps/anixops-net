@@ -151,8 +151,6 @@ pub struct HostReport {
     pub detail: Option<String>,
     /// What the page says of the routes left out (Windows: the other adapter and the range that overlaps).
     pub overlap_notes: Vec<OverlapNote>,
-    /// The drive's change stamp when this was published ([`Drive::stamp`]).
-    pub stamp: u64,
 }
 
 /// An [`AdapterHost`] that [`Drive`] can also hand a search domain to and ask for its report; both work through a
@@ -185,6 +183,8 @@ pub struct Snapshot {
     pub split_dns_unavailable: bool,
     /// The routes left out, as the page words them (Windows).
     pub overlap_notes: Vec<OverlapNote>,
+    /// The drive's change stamp when this was published ([`Drive::stamp`]).
+    pub stamp: u64,
 }
 
 pub type SharedSnapshot = Arc<Mutex<Snapshot>>;
@@ -1196,7 +1196,10 @@ mod tests {
         let stamp = planned(&snapshot);
         drive.begin_tun().unwrap();
         let before = fake.calls();
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
         assert_eq!(fake.calls(), before, "no device, rules, routes or names");
         assert_eq!(drive.mode(), Mode::Tun);
         assert_eq!(read(&snapshot).mode, Some(Mode::Tun));
@@ -1212,7 +1215,10 @@ mod tests {
         let wanted = desired(&["192.0.2.0/24"], "mesh.example");
         drive.apply(2, &wanted, Instant::now()).unwrap();
         let before = fake.calls();
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
         assert_eq!(fake.calls(), before, "no routes or names emptied");
         // The running engine's updates are still taken: the drive still serves generation 2.
         let again = drive.apply(2, &wanted, Instant::now());
@@ -1228,7 +1234,10 @@ mod tests {
         let stamp = planned(&snapshot);
         drive.shutdown().unwrap();
         let before = fake.calls();
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
         assert_eq!(fake.calls(), before);
         assert!(!fake.calls().contains(&"open".to_string()));
     }
@@ -1239,15 +1248,24 @@ mod tests {
         let (mut drive, snapshot) = drive(&fake, None);
         let stamp = planned(&snapshot);
         // The service is stopping or a connect is in flight: read under the drive's hold.
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || false), Ok(false));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || false),
+            Ok(false)
+        );
         assert!(fake.calls().is_empty());
         // Nothing moved: it opens, and the change is stamped.
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(true));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(true)
+        );
         assert!(fake.calls().contains(&"open".to_string()));
         assert_ne!(planned(&snapshot), stamp);
         // A second opening planned from the same stamp finds it moved; one planned now finds it open already.
         let opened = fake.calls();
-        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
         assert_eq!(
             drive.open_ahead(planned(&snapshot), 1, Mode::MeshOnly, || true),
             Ok(false)

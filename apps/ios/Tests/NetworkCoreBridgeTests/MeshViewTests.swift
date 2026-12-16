@@ -110,6 +110,7 @@ final class MeshViewTests: XCTestCase {
         if initial != nil {
             if entered.values != saved.values || entered.invalid != saved.invalid { fields.append("peers") }
             if trimmed(current, "address") != trimmed(initial, "address") { fields.append("address") }
+            if trimmed(current, "range") != trimmed(initial, "range") { fields.append("range") }
             if MeshView.bool(current, "standard") != MeshView.bool(initial, "standard") { fields.append("standard") }
             if portChanged { fields.append("listen") }
             if MeshView.bool(args, "secretEntered") == true { fields.append("secret") }
@@ -120,7 +121,7 @@ final class MeshViewTests: XCTestCase {
             "listen": listen as Any? ?? NSNull(),
             "peers": entered.values.isEmpty ? NSNull() as Any : entered.values,
             "invalidPeer": entered.invalid as Any? ?? NSNull(),
-            "invalidAddress": !MeshNetworkDraft.validAddress(trimmed(current, "address")),
+            "invalidAddress": !trimmed(current, "address").isEmpty && !MeshNetworkDraft.validAddress(trimmed(current, "address")),
             "invalidListen": !rawPort.isEmpty && next == nil,
         ]
     }

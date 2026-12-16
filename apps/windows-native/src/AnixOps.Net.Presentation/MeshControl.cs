@@ -22,16 +22,43 @@ public static class MeshControl
 
     public const string ReviewCommand = "view.mesh_form";
 
+    /// <summary>The shared question about the address and range fields (<c>view.address_plan</c>).</summary>
+    public const string PlanCommand = "view.address_plan";
+
     public static JsonElement Review(MeshNetworkForm? initial, MeshNetworkForm form)
     {
-        static object? Fields(MeshNetworkForm? value) => value is null ? null : new
+        // A missing range reads as a blank one, so only a written range is sent.
+        static Dictionary<string, object?>? Fields(MeshNetworkForm? value)
         {
-            peers = value.Peers, address = value.Address, standard = value.Standard, listen = value.Listen,
-        };
+            if (value is null)
+            {
+                return null;
+            }
+            var fields = new Dictionary<string, object?>
+            {
+                ["peers"] = value.Peers, ["address"] = value.Address, ["standard"] = value.Standard, ["listen"] = value.Listen,
+            };
+            if (value.Range.Trim().Length != 0)
+            {
+                fields["range"] = value.Range;
+            }
+            return fields;
+        }
         return JsonSerializer.SerializeToElement(new
         {
             initial = Fields(initial), current = Fields(form), secretEntered = form.Secret.Length != 0,
         });
+    }
+
+    /// <summary>The arguments of <see cref="PlanCommand"/>: the two fields, and the encryption mode once it is chosen.</summary>
+    public static JsonElement Plan(MeshNetworkForm form)
+    {
+        var args = new JsonObject { ["address"] = form.Address.Trim(), ["range"] = form.Range.Trim() };
+        if (form.Standard is { } standard)
+        {
+            args["standard"] = standard;
+        }
+        return Element(args);
     }
 
     public static JsonElement Edit(string network, MeshNetworkForm form)
@@ -46,12 +73,20 @@ public static class MeshControl
                 {
                     "peers" => form.Peers,
                     "address" => form.Address,
+                    "range" => form.Range,
                     "standard" => form.Standard,
                     "listen" => review.Listen,
                     "secret" => form.Secret,
                     _ => throw new JsonException(),
                 };
             }
+        }
+        // The address and the range are one plan: the service reads the one that is not sent from the saved file, which may still
+        // hold the old range of an address that is fixed now.
+        if (args.ContainsKey("address") || args.ContainsKey("range"))
+        {
+            args["address"] = form.Address;
+            args["range"] = form.Range;
         }
         return Element(args);
     }
@@ -116,9 +151,9 @@ public static class MeshControl
     public static JsonElement Withdraw(string network, string cidr) =>
         Engine("mesh_withdraw", ("network", network), ("cidr", cidr));
 
-    /// <summary>Internal domain names: whether they resolve, and the suffix. The command names no network.</summary>
-    public static JsonElement SetDns(bool enabled, string suffix) =>
-        Engine("mesh_set_dns", ("enabled", enabled), ("suffix", suffix));
+    /// <summary>Internal domain names of one network: whether they resolve, and the suffix. Naming the network makes the core keep the choice in that network's saved configuration.</summary>
+    public static JsonElement SetDns(string network, bool enabled, string suffix) =>
+        Engine("mesh_set_dns", ("network", network), ("enabled", enabled), ("suffix", suffix));
 
     /// <summary>The default routing: `latency` or `hops`.</summary>
     public static JsonElement SetPolicy(string network, string policy) =>

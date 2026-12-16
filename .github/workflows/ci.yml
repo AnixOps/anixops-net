@@ -8,26 +8,32 @@ on:
       # run the release gate requires (docs/release-strategy.md).
       - "release/**"
   pull_request:
-    # `ci:apple` must be on the pull request before a commit is pushed: a re-run reuses the original event
-    # payload, so a label added later is not seen until the next push.
-  # The merge queue runs the compile and unit-test jobs (layer 1) on the exact commit that will reach main. The Apple
-  # UI tests and screenshot comparisons (layer 2, "post-merge") run after the merge; see docs/release-strategy.md.
+  # The merge queue runs the compile and unit-test jobs of every platform except Apple. No macOS job runs on a pull
+  # request, in the merge queue or on an ordinary push to main; see docs/release-strategy.md.
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
-  # Daily full run on main: refreshes the caches and re-runs the post-merge Apple jobs (UI tests, screenshots).
+  # Nightly full run on main: the only place the Apple compile and post-merge jobs run besides release validation.
   schedule:
     - cron: "17 2 * * *"
 
 permissions:
   contents: read
 
-# Superseded pull request runs are cancelled. Runs on main, in the merge queue and manual dispatch
-# always finish so every merged commit has a complete result; each commit
-# has its own group (merge queue runs are grouped per SHA), so a merge does not wait for the previous merge's run.
+# macOS runners are a shared pool of a few slots and GitHub-hosted macOS must not run during the day, so a run that
+# nobody can use is not started (docs/release-strategy.md).
+#   - Pull requests: a newer push cancels the older run of the same pull request.
+#   - Pushes to main and release/**: one group per branch, never cancelled. At most one push run executes and only the
+#     newest waits; a waiting run is dropped (cancelled) when a newer push arrives. The newest commit's run tests a tree
+#     that contains the dropped commits, and post-merge-issue.sh and screenshot-compare.sh name the pull requests of every
+#     commit since the last green run, so a commit without a run is covered by the next one. If a release candidate's push
+#     run was dropped, dispatch ci.yml on main before tagging (release-tag.yml needs a run for the exact commit).
+#   - Manual dispatch on a branch that is not main or release/**: one group per branch, a new dispatch cancels the old one.
+#   - Everything else (merge queue runs, the daily schedule, dispatch on main or release/**) has a group per SHA, so
+#     every one of them finishes and a merge does not wait for the previous merge's run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && format('dispatch-{0}', github.ref) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/')) }}
 
 # Kernel tests (protocols, engine, MITM, scripts, interop, fuzz) run in AnixOps/networkcore_anixops.
 # This workflow only builds and tests the clients against the kernel commit pinned in Cargo.toml.
@@ -36,12 +42,14 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # GITHUB_TOKEN can read the public branch rules (merge queue probe).
+    # GITHUB_TOKEN can read the public branch rules (merge queue probe) and, for the schedule, earlier runs of this
+    # workflow (ci-schedule-verified.sh).
     permissions:
       contents: read
+      actions: read
     outputs:
       apple_post: ${{ steps.changes.outputs.apple_post }}
-      apple_deferred: ${{ steps.changes.outputs.apple_deferred }}
+      apple_post_verified: ${{ steps.changes.outputs.apple_post_verified }}
       rust: ${{ steps.changes.outputs.rust }}
       windows: ${{ steps.changes.outputs.windows }}
       apple: ${{ steps.changes.outputs.apple }}
@@ -261,20 +269,17 @@ jobs:
       # documentation (root *.md other than TERMS.md and PRIVACY.md, docs/) runs nothing: no build reads those files. Its CI summary then has skipped jobs, which release.yml does not
       # accept, so such a commit is released only after a manual (full) run.
       #
-      # Three layers (docs/release-strategy.md):
-      #   1. Blocking on pull requests and in the merge queue: compile and unit tests on every platform, including the
-      #      Apple compile jobs (`apple`). Apple app and parity changes keep these required on the PR too.
-      #      Other Apple inputs may defer compilation to an active merge queue (apple_deferred).
-      #   2. Post-merge (`apple_post`): the Apple UI tests and the screenshot comparisons. They run on push to main,
-      #      the daily schedule and manual dispatch, where CI summary requires them. A pull request and the merge
-      #      queue skip them (reported as "post-merge", not a failure); the label `ci:apple` runs them on the pull
-      #      request for early feedback, where their result is shown but not required.
-      #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
-      #      .github/scripts/require-post-merge.sh).
-      # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
-      # true on a pull request only with ci:apple. A release-candidate push to main (docs/release-notes/**,
-      # .github/release-platforms.json; the version files already run everything) runs the full matrix like a manual
-      # run (ci-path-rules.sh release-candidate), so that push is the one validation a release needs.
+      # macOS runs only in two places (docs/release-strategy.md): the nightly schedule (full) and release validation
+      # (manual dispatch on main or release/**, a release-candidate push to main, any push to release/**). Everything
+      # else (pull request, merge queue, ordinary push to main, dispatch on a feature branch) selects the other
+      # platforms from its paths and never an Apple job: apple=false and apple_post=false. Layers:
+      #   1. Compile and unit tests of Linux, Windows and Android: blocking on pull requests and in the merge queue.
+      #   2. Apple compile (`apple`) and post-merge Apple UI jobs (`apple_post`): nightly and release runs only, where CI
+      #      summary requires them. A failure is reported next morning by post-merge-issue.
+      #   3. A release tag requires the layer 2 post-merge jobs green on the exact commit (release-tag.yml,
+      #      .github/scripts/require-post-merge.sh); a nightly run does not count.
+      # The nightly sets apple_post=false when an earlier run on the same commit already passed the post-merge jobs
+      # (it still compiles Apple and refreshes the caches).
       - name: Classify changed paths
         id: changes
         shell: bash
@@ -285,16 +290,19 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
           windows_native=false; linux_native=false
-          apple_post=false; apple_deferred=false
+          apple_post=false; apple_post_verified=false
+          # macOS runs only in a nightly or release-validation run; set to true by those events below.
+          apple_run=false
           all() { rust=true; windows=true; apple=true; android_native=true; windows_native=true; linux_native=true; }
           # Documentation no build, test or packaging step reads. TERMS.md and PRIVACY.md are not here: the apps
           # bundle them.
@@ -326,37 +334,48 @@ jobs:
               echo "Release-candidate push to main; running the full matrix:"
               echo "${changed}"
               all
+              apple_run=true
             elif docs_only <<< "${changed}"; then
               echo "Documentation-only push to main; no build reads these files:"
               echo "${changed}"
             else
               all
             fi
-            # Post-merge layer: a push to main runs the Apple UI tests and screenshot comparisons itself. The merge
-            # queue no longer verifies them, so nothing is skipped as "already verified".
-            apple_post="${apple}"
+            # Pushes to release/** are stable-line backports: full validation, Apple included.
+            if [[ "${REF}" == refs/heads/release/* ]]; then apple_run=true; fi
           elif [[ "${EVENT_NAME}" == merge_group ]]; then
-            # Fails closed: a path the script does not name runs every job. The queue runs layer 1 only: the
-            # post-merge Apple jobs (apple_post=false) run on main after the merge.
+            # Fails closed: a path the script does not name runs every job except Apple, which never runs here.
             classified="$(git diff --no-renames --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
+          elif [[ "${EVENT_NAME}" == workflow_dispatch && "${REF}" != refs/heads/main && "${REF}" != refs/heads/release/* ]]; then
+            # A manual run on a feature branch is classified like a pull request, from its diff with main, without
+            # Apple jobs. Without a merge base (or an empty diff) it runs every other platform.
+            if changed="$(bash .github/scripts/ci-path-rules.sh dispatch-paths)" && [[ -n "${changed}" ]]; then
+              eval "$(bash .github/scripts/classify-changes.sh <<< "${changed}")"
+            else
+              all
+            fi
           elif [[ "${EVENT_NAME}" != pull_request ]]; then
-            # Manual and scheduled runs: everything, post-merge jobs included.
+            # Manual runs on main and release/** (release validation) and the nightly run: everything.
             all
-            apple_post="${apple}"
+            apple_run=true
+            # The daily run exists to refresh the caches. A commit that a push or dispatch run on main already
+            # proved (every post-merge job green, as a release tag requires) does not repeat the macOS UI jobs.
+            if [[ "${EVENT_NAME}" == schedule ]] && verified_by="$(bash .github/scripts/ci-schedule-verified.sh "${SHA}")"; then
+              echo "${verified_by}"
+              echo "Skipping the post-merge Apple jobs; the caches are refreshed by the builds."
+              apple_post_verified=true
+            fi
           else
             changed="$(bash .github/scripts/ci-path-rules.sh pr-paths)"
-            classified="$(bash .github/scripts/classify-changes.sh <<< "${changed}")"
-            eval "${classified}"
-            plan="$(bash .github/scripts/ci-apple-pr.sh "${apple}" <<< "${changed}")"
-            case "${plan}" in
-              preview) apple=true; apple_post=true ;;
-              compile) apple=true ;;
-              defer) apple=false; apple_deferred=true ;;
-              none) apple=false ;;
-              *) echo "::error::unknown Apple PR plan"; exit 1 ;;
-            esac
-            echo "Apple PR checks: ${plan}"
+            eval "$(bash .github/scripts/classify-changes.sh <<< "${changed}")"
+          fi
+          if [[ "${apple_run}" == true ]]; then
+            apple_post="${apple}"
+            if [[ "${EVENT_NAME}" == schedule && "${apple_post_verified}" == true ]]; then apple_post=false; fi
+          else
+            apple=false
+            echo "No macOS job runs in a ${EVENT_NAME} run; Apple builds and UI checks run nightly and for releases."
           fi
           {
             echo "rust=${rust}"
@@ -366,7 +385,7 @@ jobs:
             echo "windows_native=${windows_native}"
             echo "linux_native=${linux_native}"
             echo "apple_post=${apple_post}"
-            echo "apple_deferred=${apple_deferred}"
+            echo "apple_post_verified=${apple_post_verified}"
           } | tee -a "$GITHUB_OUTPUT"
 
   # The interface rule registry. A separate job that no other job needs, so a registry problem does not skip the
@@ -447,7 +466,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_deferred == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1347,7 +1366,7 @@ jobs:
           done
           bash .github/scripts/screenshot-complete.sh write "${shots}"
 
-      # A pull request (label ci:apple) is compared under its own number and base. After the merge, the run on main
+      # The run on main (nightly or release validation)
       # compares the commit with its parent and reads the description of the merged pull request, as strictly as a pull
       # request does (post-merge-prs.sh); the baseline walk adds the pull requests of commits that have no baseline.
       - name: Find the pull requests of this run
@@ -1371,7 +1390,7 @@ jobs:
             bash .github/scripts/post-merge-prs.sh "${SHA}" >> "${GITHUB_OUTPUT}"
           fi
 
-      # The pictures are compared with main's, shot by shot (a pull request with ci:apple, or main after the merge,
+      # The pictures are compared with main's, shot by shot (main in a nightly or release run,
       # against the merged pull request's description); a change the description does not
       # acknowledge on a "界面变化：" line fails the job (docs/ui-ux.md). The demo data has a fixed clock, so two
       # runs of the same code give the same pixels.
@@ -1616,7 +1635,7 @@ jobs:
             touch "${out}/.incomplete"
           fi
 
-      # A pull request (label ci:apple) is compared under its own number and base. After the merge, the run on main
+      # The run on main (nightly or release validation)
       # compares the commit with its parent and reads the description of the merged pull request, as strictly as a pull
       # request does (post-merge-prs.sh); the baseline walk adds the pull requests of commits that have no baseline.
       - name: Find the pull requests of this run
@@ -2809,8 +2828,8 @@ jobs:
 
   # The feature-parity gate of iOS and macOS (docs/release-gate-parity.md): XCUITest ParityGateTests walks the entries
   # of docs/parity/features.json for the platform on the demo data and attaches a report; parity_gate.py judges it.
-  # Layer 2 (post-merge) like the other Apple UI tests: it runs on push to main, the nightly schedule and manual runs,
-  # never in the merge queue, and on a pull request only with the label ci:apple. Only a regression fails it.
+  # Layer 2 (post-merge) like the other Apple UI tests: it runs only in the nightly schedule and release
+  # validation (never on a pull request or in the merge queue). Only a regression fails it.
   apple-ios-parity:
     name: iOS feature-parity gate
     runs-on: macos-26
@@ -2974,10 +2993,11 @@ jobs:
         run: python3 -I .github/scripts/ci-summary.py build
 
   ci-summary:
-    name: ${{ github.event_name == 'pull_request' && 'Apple preview report' || 'CI summary' }}
+    name: CI summary
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.apple_post == 'true') }}
+    # On a pull request the build summary is the check named "CI summary"; this job exists for the other events.
+    if: ${{ always() && github.event_name != 'pull_request' }}
     needs:
       - changes
       - build-summary
@@ -3052,8 +3072,9 @@ jobs:
           retention-days: 30
           overwrite: true
 
-  # Layer 2 failures on main: one issue (label post-merge-failure) naming the pull request(s) merged since the last
-  # green run, rule "当天修根因"; a later green run comments and closes it (post-merge-issue.sh).
+  # Nightly and release failures on main (Apple compile and post-merge jobs): one issue (label post-merge-failure)
+  # naming the pull request(s) merged since the last green run, rule "当天修根因"; a later green run comments and
+  # closes it (post-merge-issue.sh).
   post-merge-issue:
     name: Post-merge failure issue
     runs-on: ubuntu-latest
@@ -3061,6 +3082,10 @@ jobs:
     needs:
       - changes
       - ci-summary
+      - swift
+      - apple-ios-runtime
+      - ios-xcode-build
+      - apple-release-compile
       - apple-mac-ui-tests
       - apple-mac-sidebar
       - apple-mac-screenshots
@@ -3069,7 +3094,7 @@ jobs:
       - apple-ios-tests
       - apple-ios-parity
       - apple-mac-parity
-    if: ${{ always() && needs.changes.outputs.apple_post == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.changes.outputs.apple == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
       actions: read
@@ -3088,4 +3113,6 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULTS: ${{ toJSON(needs) }}
+          # A nightly run may skip the post-merge jobs because the commit already passed them; that is not a gap.
+          POST_VERIFIED: ${{ needs.changes.outputs.apple_post_verified }}
         run: bash .github/scripts/post-merge-issue.sh

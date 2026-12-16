@@ -166,7 +166,7 @@ public sealed partial class MeshPage
         await ShowDialogAsync(new MeshSettingsDialog(
             strings,
             settings,
-            (enabled, suffix) => SendAsync("runtime_control", MeshControl.SetDns(enabled, suffix)),
+            (enabled, suffix) => network is null ? Task.FromResult<string?>("other") : SendAsync("runtime_control", MeshControl.SetDns(network.Id, enabled, suffix)),
             policy => network is null ? Task.FromResult<string?>("other") : SendAsync("runtime_control", MeshControl.SetPolicy(network.Id, policy))));
     }
 
@@ -177,12 +177,16 @@ public sealed partial class MeshPage
             return;
         }
         var taken = await TakenAsync();
-        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, ReviewFormAsync, JoinAsync));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, ReviewFormAsync, PlanFormAsync, JoinAsync));
     }
 
     private Task<JsonElement> ReviewFormAsync(JsonElement args) =>
         core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
             : core.AskAsync(MeshControl.ReviewCommand, args, patience: AskPatience);
+
+    private Task<JsonElement> PlanFormAsync(JsonElement args) =>
+        core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
+            : core.AskAsync(MeshControl.PlanCommand, args, patience: AskPatience);
 
     private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
 
@@ -265,7 +269,7 @@ public sealed partial class MeshPage
             return demo && variant == "edit-no-listen" ? Task.FromResult<string?>("edit_not_saved")
                 : SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form));
         }
-        await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), ReviewFormAsync, SubmitAsync, initial));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), ReviewFormAsync, PlanFormAsync, SubmitAsync, initial));
     }
 
     // The names a new network cannot have: the saved ones.
