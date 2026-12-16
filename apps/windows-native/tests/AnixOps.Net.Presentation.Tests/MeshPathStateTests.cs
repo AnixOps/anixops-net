@@ -23,11 +23,11 @@ public sealed class MeshPathStateTests
     public void AFirstHopOnlyPathSaysWhichWaypointDoesNotForward()
     {
         var path = Shown(Chinese, "first_hop_only", "unsupported");
-        Assert.Equal("仅首跳生效", path.State);
+        Assert.Equal("仅保证第一跳", path.State);
         Assert.Equal(MeshTone.Warning, path.StateTone);
         Assert.Equal("sha-host 不支持按此路径转发", path.Problem);
         var relay = Shown(English, "first_hop_only", "not_relay");
-        Assert.Equal("First hop only", relay.State);
+        Assert.Equal("First hop only guaranteed", relay.State);
         Assert.Equal("sha-host does not forward on this path", relay.Problem);
     }
 

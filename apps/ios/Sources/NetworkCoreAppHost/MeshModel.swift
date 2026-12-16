@@ -1053,7 +1053,7 @@ enum MeshText {
         case "fallback":
             return String(localized: "已回落")
         case "first_hop_only":
-            return String(localized: "仅首跳生效")
+            return String(localized: "仅保证第一跳")
         case "multi_source":
             return String(localized: "多源")
         case "overlap":
@@ -1136,7 +1136,7 @@ enum MeshText {
         case "fallback":
             return String(localized: "已回落")
         case "first_hop_only":
-            return String(localized: "仅首跳生效")
+            return String(localized: "仅保证第一跳")
         default:
             return String(localized: "自动")
         }
