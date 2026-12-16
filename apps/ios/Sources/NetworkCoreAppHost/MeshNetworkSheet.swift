@@ -48,6 +48,10 @@ struct MeshNetworkSheet: View {
         .onChange(of: draft) {
             if editing { error = nil }
         }
+        .onChange(of: draft.address) {
+            // The range belongs to the automatic address alone: a fixed address takes it away.
+            if !draft.address.trimmingCharacters(in: .whitespaces).isEmpty, !draft.range.isEmpty { draft.range = "" }
+        }
         .task(id: saving) { await updateProgress() }
     }
 
@@ -93,13 +97,21 @@ struct MeshNetworkSheet: View {
                 }
                 .listRowBackground(brand.surface)
                 Section {
-                    TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
-                        .plainTextEntry(url: true)
-                        .accessibilityIdentifier(editing ? "mesh-edit-address" : "mesh-add-address")
+                    addressFields
                 } footer: {
-                    if let note = editing ? editAddressNote : addressNote { phoneError(note) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(addressHint)
+                        if draft.autoAddress { Text("仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。") }
+                        if let note = editing ? editAddressNote : addressNote { phoneError(note) }
+                    }
                 }
                 .listRowBackground(brand.surface)
+                if !editing {
+                    Section {
+                        internalDomainsSwitch
+                    }
+                    .listRowBackground(brand.surface)
+                }
                 Section {
                     securityPicker
                 } header: {
@@ -175,8 +187,40 @@ struct MeshNetworkSheet: View {
     }
 
     private var editAddressNote: String? {
-        guard let problem, problem == .address || problem == .addressMissing else { return nil }
+        guard let problem, Self.addressProblems.contains(problem) else { return nil }
         return Self.text(problem)
+    }
+
+    private static let addressProblems: [MeshNetworkDraft.Problem] = [
+        .address, .addressMissing, .range, .rangeWithAddress, .autoNeedsStandard,
+    ]
+
+    /// The sentence under the address field: the blank-allowed one once the kernel takes a blank address, else the
+    /// required one (`MeshAddressPlan.hintID`).
+    private var addressHint: String {
+        draft.autoAddress
+            ? String(localized: "留空自动分配，或填写固定地址，如 192.0.2.5/24。")
+            : String(localized: "必填，格式如 192.0.2.5/24。")
+    }
+
+    /// The virtual address, and the range of the automatic address beside it while the kernel takes one.
+    @ViewBuilder
+    private var addressFields: some View {
+        TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
+            .plainTextEntry(url: true)
+            .accessibilityIdentifier(editing ? "mesh-edit-address" : "mesh-add-address")
+        if draft.autoAddress {
+            TextField("网段（可选）", text: $draft.range, prompt: Text(verbatim: "10.88.0.0/24"))
+                .plainTextEntry(url: true)
+                .accessibilityIdentifier(editing ? "mesh.edit.range" : "mesh.add.range")
+        }
+    }
+
+    /// 内网域名: a native switch, on for a network the user adds (docs/mesh-ui.md, 添加网络).
+    private var internalDomainsSwitch: some View {
+        Toggle("内网域名", isOn: $draft.internalDomains)
+            .toggleStyle(.switch)
+            .accessibilityIdentifier("mesh.add.dns")
     }
 
     #if os(iOS)
@@ -228,7 +272,7 @@ struct MeshNetworkSheet: View {
             editSave: editing ? .init(
                 locked: $saving, showsProgress: progressStarted != nil, showsLabel: slowSave, error: error
             ) : nil,
-            height: 560,
+            height: 640,
             onConfirm: { if editing { submitEdit() } else { submit() } }
         ) {
             Section {
@@ -270,15 +314,15 @@ struct MeshNetworkSheet: View {
 
     private var macAddressSection: some View {
         Section {
-            if editing {
-                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
-                    .plainTextEntry(url: true)
-                    .accessibilityIdentifier("mesh-edit-address")
-            } else {
-                TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "192.0.2.5/24"))
-                    .plainTextEntry(url: true)
-                    .accessibilityIdentifier("mesh-add-address")
+            addressFields
+            Text(addressHint)
+                .foregroundStyle(brand.text2)
+                .accessibilityIdentifier(editing ? "row-edit-address-hint" : "row-add-address-hint")
+            if draft.autoAddress {
+                Text("仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。")
+                    .foregroundStyle(brand.text2)
             }
+            if !editing { internalDomainsSwitch }
             securityPicker
             if draft.security == .standard {
                 Text("标准模式未启用前向保密。")
@@ -321,10 +365,11 @@ struct MeshNetworkSheet: View {
         .accessibilityIdentifier(editing ? "mesh-edit-security" : "row-add-security")
     }
 
-    /// The address problem, said under the field while 加入 is off: a typed address that is no address, or an empty one
-    /// once the rest of the form is valid. Nothing for a field that is still to be filled in.
+    /// The address problem, said under the field while 加入 is off: a typed address or range that is no address, or an
+    /// empty one once the rest of the form is valid. Nothing for a field that is still to be filled in.
     private var addressNote: String? {
-        guard let problem = draft.addressProblem, problem == .address || draft.problem == problem else {
+        let typed: [MeshNetworkDraft.Problem] = [.address, .range, .rangeWithAddress, .autoNeedsStandard]
+        guard let problem = draft.addressProblem, typed.contains(problem) || draft.problem == problem else {
             return nil
         }
         return Self.text(problem)
@@ -380,6 +425,12 @@ struct MeshNetworkSheet: View {
             return String(localized: "须填写虚拟地址，格式如 192.0.2.5/24。")
         case .address:
             return String(localized: "虚拟地址无效，格式如 192.0.2.5/24。")
+        case .range:
+            return String(localized: "网段无效，须是私有地址范围内的网段，如 10.88.0.0/24。")
+        case .rangeWithAddress:
+            return String(localized: "已填写虚拟地址时无需填写网段。")
+        case .autoNeedsStandard:
+            return String(localized: "前向保密网络须填写虚拟地址；自动分配仅适用于标准加密模式。")
         case .encryptionMissing:
             return String(localized: "须选择加密模式。")
         }
