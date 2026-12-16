@@ -304,7 +304,11 @@ fn the_tunnel_reads_the_addresses_the_engine_chose() {
         .addresses
     };
     assert_eq!(
-        read(json!(["fd00:4e43:1::7/64", "10.144.0.9/24", "10.144.0.9/24"])),
+        read(json!([
+            "fd00:4e43:1::7/64",
+            "10.144.0.9/24",
+            "10.144.0.9/24"
+        ])),
         ["10.144.0.9/24", "fd00:4e43:1::7/64"]
     );
     // Dropped: a public address, loopback, the placeholder, a length too wide or unreadable, a non-text entry.
@@ -627,7 +631,10 @@ fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
         std::path::PathBuf::from(format!("/{}", "a".repeat(4096))),
         std::path::PathBuf::from("/data/mesh\0state"),
     ] {
-        assert!(sent(Some(&bad), true).get("mesh_state_dir").is_none(), "{bad:?}");
+        assert!(
+            sent(Some(&bad), true).get("mesh_state_dir").is_none(),
+            "{bad:?}"
+        );
     }
     // The longest path allowed is written.
     let longest = std::path::PathBuf::from(format!("/{}", "a".repeat(4095)));

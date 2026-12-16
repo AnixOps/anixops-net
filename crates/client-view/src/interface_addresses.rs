@@ -149,7 +149,11 @@ fn strings(value: Option<&Value>) -> impl Iterator<Item = &str> {
 
 /// `tunnel.addresses` 的条目：内核自动取得的地址。
 pub fn tunnel_sources(status: &Value) -> impl Iterator<Item = &str> {
-    strings(status.get("tunnel").and_then(|tunnel| tunnel.get("addresses")))
+    strings(
+        status
+            .get("tunnel")
+            .and_then(|tunnel| tunnel.get("addresses")),
+    )
 }
 
 /// 一个应答里本机自己的地址（`self.address`、`self.addressV6`），网络未加入时没有。
@@ -227,7 +231,11 @@ mod tests {
         assert!(samples.len() >= 15, "the samples are missing");
         for sample in &samples {
             assert_eq!(sample["command"], "view.interface_addresses");
-            assert_eq!(interface_addresses(&sample["args"]), sample["answer"], "{sample}");
+            assert_eq!(
+                interface_addresses(&sample["args"]),
+                sample["answer"],
+                "{sample}"
+            );
         }
     }
 
@@ -261,16 +269,32 @@ mod tests {
         assert_eq!(accept("10.0.0.1/7", Mode::AsGiven), Err(PREFIX_TOO_WIDE));
         assert_eq!(accept("100.64.0.1/9", Mode::AsGiven), Err(PREFIX_TOO_WIDE));
         assert_eq!(accept("fd00::5/6", Mode::AsGiven), Err(PREFIX_TOO_WIDE));
-        for text in ["", "ten", "10.0.0.1/", "10.0.0.1/33", "10.0.0.1/-1", "fd00::1/129"] {
+        for text in [
+            "",
+            "ten",
+            "10.0.0.1/",
+            "10.0.0.1/33",
+            "10.0.0.1/-1",
+            "fd00::1/129",
+        ] {
             assert_eq!(accept(text, Mode::AsGiven), Err(UNREADABLE), "{text}");
         }
     }
 
     #[test]
     fn one_address_is_one_entry_and_the_given_prefix_wins_over_a_bare_one() {
-        let (found, _) = wanted_of(["10.144.0.9/24", "10.144.0.9", "10.144.0.9/16"], Mode::AsGiven);
-        assert_eq!(found.iter().map(text).collect::<Vec<_>>(), ["10.144.0.9/24"]);
+        let (found, _) = wanted_of(
+            ["10.144.0.9/24", "10.144.0.9", "10.144.0.9/16"],
+            Mode::AsGiven,
+        );
+        assert_eq!(
+            found.iter().map(text).collect::<Vec<_>>(),
+            ["10.144.0.9/24"]
+        );
         let (found, _) = wanted_of(["10.144.0.9/24", "10.144.0.9"], Mode::Host);
-        assert_eq!(found.iter().map(text).collect::<Vec<_>>(), ["10.144.0.9/32"]);
+        assert_eq!(
+            found.iter().map(text).collect::<Vec<_>>(),
+            ["10.144.0.9/32"]
+        );
     }
 }

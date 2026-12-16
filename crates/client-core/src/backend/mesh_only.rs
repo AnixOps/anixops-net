@@ -521,7 +521,12 @@ pub fn other_network_ids(status: &Value) -> Vec<String> {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
     use client_view::interface_addresses::{own_sources, tunnel_sources, wanted_of, Mode};
-    let mut sources: Vec<&str> = statuses.first().map(tunnel_sources).into_iter().flatten().collect();
+    let mut sources: Vec<&str> = statuses
+        .first()
+        .map(tunnel_sources)
+        .into_iter()
+        .flatten()
+        .collect();
     for status in statuses {
         sources.extend(own_sources(status));
     }
