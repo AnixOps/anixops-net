@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.MeshBidirectionalRow
 import io.anixops.net.core.MeshChild
 import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
@@ -210,6 +211,7 @@ fun MeshScreen(
             save = { draft -> actions.addPath(draft).also { saved -> if (saved) addingPath = false } },
             onBack = { addingPath = false },
             modifier = modifier,
+            behindBridge = actions.behindBridge,
         )
         return
     }
@@ -268,6 +270,7 @@ fun MeshScreen(
                 region = true
             }
         }
+        if (network != null) MeshWaypointSection(page, state, actions)
         if (network == null) {
             Button(
                 onClick = { adding = true },
@@ -556,6 +559,7 @@ internal fun MeshEditNotice(
         "edit_review_failed" -> R.string.mesh_edit_review_failed
         "invalid_argument", "config_rejected" -> R.string.mesh_edit_invalid
         "edit_load_failed" -> R.string.mesh_edit_load_failed
+        "edit_waypoint_standard" -> R.string.mesh_edit_waypoint_standard
         else -> fallback
     }
     NoticeCard(stringResource(message), null, dismiss, if (retry != null) stringResource(R.string.mesh_edit_retry) else null) {
@@ -1066,7 +1070,7 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
             if (custom.isEmpty()) Note(stringResource(R.string.mesh_no_custom_paths))
             custom.forEachIndexed { index, path ->
                 if (index > 0) RowDivider()
-                CustomPathRow(path, !state.busy, if (canEditPaths && !paths.readOnly) ({ actions.removePath(path.id) }) else null)
+                CustomPathRow(path, !state.busy, if (canEditPaths && !paths.readOnly) ({ actions.removePath(path.id) }) else null, page.bidirectional?.row(path.id))
             }
             if (canEditPaths && !paths.readOnly && state.removedPaths != null) {
                 RowDivider()
@@ -1128,12 +1132,14 @@ private fun LinkRow(link: MeshLink) {
 }
 
 @Composable
-private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() -> Unit)?) {
+private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() -> Unit)?, both: MeshBidirectionalRow? = null) {
     val palette = LocalBrandPalette.current
     val parts = mutableListOf<String>()
     if (path.via.isNotEmpty()) parts += stringResource(R.string.mesh_via, path.via.joinToString(" → "))
     path.advertiser?.let { parts += stringResource(R.string.mesh_advertised_by, it) }
-    if (path.state == "fallback" || path.state == "first_hop_only") {
+    if (both != null) parts += stringResource(R.string.mesh_path_bidirectional)
+    // A bidirectional path's reasons are the shared layer's (BidirectionalDetail), not the ones of a one-way path.
+    if (both == null && (path.state == "fallback" || path.state == "first_hop_only")) {
         when (path.reason) {
             null -> if (path.state == "fallback") path.unreachable?.let { parts += stringResource(R.string.mesh_member_unreachable, it) }
             "unsupported", "not_relay" -> path.unreachable?.let { parts += stringResource(R.string.mesh_member_no_forward, it) }
@@ -1152,8 +1158,9 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() ->
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
             Text(path.targetLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            val word = both?.let { bidirectionalState(it) }
             Text(
-                stringResource(
+                word?.first ?: stringResource(
                     when (path.state) {
                         "fallback" -> R.string.mesh_fallen_back
                         "first_hop_only" -> R.string.mesh_first_hop_only
@@ -1162,7 +1169,7 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() ->
                     },
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (path.state == "active" || path.state == "pending") palette.text2 else palette.amberText,
+                color = word?.second ?: if (path.state == "active" || path.state == "pending") palette.text2 else palette.amberText,
             )
             if (remove != null) {
                 val removeLabel = stringResource(R.string.mesh_remove_path, path.targetLabel)
@@ -1172,6 +1179,7 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() ->
             }
         }
         Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+        if (both != null) BidirectionalDetail(both)
     }
 }
 
@@ -1380,7 +1388,7 @@ private fun failureText(code: String?): String = stringResource(
         "not_allowed" -> R.string.mesh_failure_not_allowed
         "instance_id_changed" -> R.string.mesh_failure_instance_changed
         "engine_unavailable" -> R.string.mesh_failure_engine_unavailable
-        else -> R.string.mesh_failure_other
+        else -> bidirectionalFailure(code) ?: R.string.mesh_failure_other
     },
 )
 

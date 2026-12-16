@@ -654,7 +654,7 @@
   不按版本号推断。规则写在 `client-view` 的 `mesh::bidirectional::capability`，`client-core` 保存前用同一函数。
 - 保存路径列表（`client-core` 的 `mesh::prepare_paths`，在 `save_routing` 之前）：列表含 `bidirectional: true`，或已保存的网络已有双向路径，而引擎没有该能力时，整份不发送，
   答 `bidirectional_unsupported`，不发送省略该选项的替代列表。`bidirectional` 不是布尔值，或双向条目没有途经点，答 `bidirectional_invalid`。
-  条目省略 `bidirectional` 时沿用已保存的同目标条目的取值（`carry_flags`，过渡做法，见 `docs/compat-register.md`）：不显示该选项的窗口（Apple、Android 在补上之前）重建列表也不会把双向路径改成单向；显示该选项的窗口每次都明确写出 `true` 或 `false`。
+  条目省略 `bidirectional` 时沿用已保存的同目标条目的取值（`carry_flags`，过渡做法，见 `docs/compat-register.md`）：不显示该选项的窗口（Apple 在补上之前）重建列表也不会把双向路径改成单向；显示该选项的窗口每次都明确写出 `true` 或 `false`。
 - 显示：`view.mesh_bidirectional`（参数 `status`、`capabilities`、可选 `target`）给出每条双向路径的状态词、原因和后果（均为字典键，原因附成员名）、按网关汇总的目的结果（`scoped`、`mixed`）、
   能力、`target` 是否位于外部桥接之后，以及途经点设置。每条路径行带 `notes`（来源、桥接（目标在桥接之后时）、回包、MTU 说明的字典键，按此顺序），各窗口在路径详情（提示）里逐条显示；`status` 缺失时该路径显示「状态未知」，不显示为生效。
   按网关汇总的每条问题带 `state`（「双向不可用」）、`key`/`member`（原因；原因没有成员可填时 `key` 为 `null`）和 `consequence`（新流的处理），窗口逐条显示。窗口按路径 `id` 与 `view.mesh_paths` 的行对应。状态词：`active` 为「双向已生效」，`fallback` 为「双向不可用」，`first_hop_only` 沿用
