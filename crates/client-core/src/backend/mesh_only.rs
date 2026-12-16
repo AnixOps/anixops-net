@@ -180,6 +180,29 @@ pub fn settle(retry: &mut StartRetry, now: Instant, situation: Situation) -> Ste
     }
 }
 
+/// What one pass of `Backend::settle_mesh_only` ended with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum Settled {
+    /// The pass did what there was to do.
+    Done,
+    /// A start is due (Windows) but the firewall rules of an engine that stopped may still be removed by the kernel,
+    /// which takes up to 30 s on a loaded machine: nothing was started. The caller waits for the removals with the
+    /// backend let go and then settles again with the wait over.
+    AwaitFirewall,
+}
+
+/// Settles the engine for the mesh alone without holding the backend through the slow wait: `pass(firewall_settled)`
+/// takes the backend, decides and acts; when it asks for the firewall removals to be awaited, `wait` runs with the
+/// backend let go (every window's request waits for the backend) and `pass(true)` decides again from the state it
+/// finds then, so that nothing decided before the wait is trusted after it.
+pub fn settle_outside_lock(pass: impl Fn(bool) -> Settled, wait: impl FnOnce()) {
+    if pass(false) == Settled::AwaitFirewall {
+        wait();
+        let _ = pass(true);
+    }
+}
+
 /// The saved networks' status with why the engine for the mesh alone does not run, on a joined network: `failed`
 /// with that `failure` (`{ code, detail: null }`). Any other status stays as it is.
 pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
@@ -612,7 +635,79 @@ impl JoinedCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
+
+    /// The backend is let go while the firewall removals are awaited: a status request (here: taking the same lock)
+    /// is answered at once during the slow wait, and the second pass decides again with the wait over.
+    #[test]
+    fn the_status_is_answered_while_the_start_awaits_the_firewall_removals() {
+        let backend = Arc::new(Mutex::new(0u32));
+        let waiting = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let passes = Arc::new(Mutex::new(Vec::new()));
+        let worker = {
+            let backend = backend.clone();
+            let waiting = waiting.clone();
+            let release = release.clone();
+            let passes = passes.clone();
+            std::thread::spawn(move || {
+                settle_outside_lock(
+                    |settled| {
+                        let mut guard = backend.lock().unwrap();
+                        *guard += 1;
+                        passes.lock().unwrap().push(settled);
+                        if settled {
+                            Settled::Done
+                        } else {
+                            Settled::AwaitFirewall
+                        }
+                    },
+                    || {
+                        // A slow removal: it ends only when the test says so.
+                        waiting.store(true, Ordering::SeqCst);
+                        let begun = Instant::now();
+                        while !release.load(Ordering::SeqCst) {
+                            assert!(
+                                begun.elapsed() < Duration::from_secs(30),
+                                "the test never released the wait"
+                            );
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                    },
+                )
+            })
+        };
+        while !waiting.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // The status request: it gets the backend now, not after the wait.
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let status = {
+            let backend = backend.clone();
+            std::thread::spawn(move || sender.send(*backend.lock().unwrap()).unwrap())
+        };
+        let answered = receiver.recv_timeout(Duration::from_secs(5));
+        release.store(true, Ordering::SeqCst);
+        worker.join().unwrap();
+        status.join().unwrap();
+        assert_eq!(answered, Ok(1), "the backend was held through the wait");
+        assert_eq!(*passes.lock().unwrap(), vec![false, true]);
+    }
+
+    #[test]
+    fn a_pass_that_needs_no_wait_is_not_repeated() {
+        let calls = Mutex::new(0);
+        settle_outside_lock(
+            |_| {
+                *calls.lock().unwrap() += 1;
+                Settled::Done
+            },
+            || panic!("nothing to wait for"),
+        );
+        assert_eq!(*calls.lock().unwrap(), 1);
+    }
 
     #[test]
     fn the_engine_runs_exactly_while_the_proxy_is_off_and_a_network_is_joined() {
