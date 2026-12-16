@@ -9,7 +9,7 @@
 //!
 //! What to do is decided by [`decide`], which touches nothing: the current value, what the old client recorded,
 //! whether anything listens on the port and whether the engine of this client runs. The file reading, the port
-//! probe and the writing come with the Windows service wiring, in a later change (`machine`).
+//! probe and the writing are in [`machine`] (Windows).
 //!
 //! A proxy that is only a local address with nobody listening may be a program the user has not started yet (a
 //! proxy tool that starts after the service at boot). So when the service starts, a reset without a record waits
@@ -325,6 +325,9 @@ pub fn parse_records(owned: Option<&[u8]>, desktop: Option<&[u8]>) -> Vec<Legacy
     }
     records
 }
+
+#[cfg(windows)]
+pub mod machine;
 
 #[cfg(test)]
 mod tests {
