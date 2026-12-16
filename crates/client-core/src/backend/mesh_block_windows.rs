@@ -398,11 +398,11 @@ fn add_filter(engine: &Engine, n: usize, rule: &Rule) -> Result<(), WfpError> {
     ));
     let mut address = address_of(&rule.net);
     let mut condition = FWPM_FILTER_CONDITION0::default();
-    // The connect layer names the other end `IP_REMOTE_ADDRESS`; the packet and forward layers name it
-    // `IP_DESTINATION_ADDRESS`.
+    // The connect and outbound packet layers name the other end `IP_REMOTE_ADDRESS`; only the forward layer names it
+    // `IP_DESTINATION_ADDRESS` (any other field there is refused with FWP_E_CONDITION_NOT_FOUND, 0x80320002).
     condition.fieldKey = match rule.layer {
-        Layer::Connect => FWPM_CONDITION_IP_REMOTE_ADDRESS,
-        Layer::Packet | Layer::Forward => FWPM_CONDITION_IP_DESTINATION_ADDRESS,
+        Layer::Connect | Layer::Packet => FWPM_CONDITION_IP_REMOTE_ADDRESS,
+        Layer::Forward => FWPM_CONDITION_IP_DESTINATION_ADDRESS,
     };
     condition.matchType = FWP_MATCH_EQUAL;
     match &mut address {
