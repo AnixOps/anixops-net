@@ -42,11 +42,14 @@ mod tests {
     // One test: the source is process-wide, so the cases run in order.
     #[test]
     fn the_directory_is_what_the_source_names_and_only_when_it_is_usable() {
-        set_source(Arc::new(|| Ok("/data/noBackup/mesh-state".to_string())));
-        assert_eq!(
-            current().unwrap(),
-            Some(PathBuf::from("/data/noBackup/mesh-state"))
-        );
+        // Absolute on the host the test runs on (Windows needs a drive letter).
+        const DIR: &str = if cfg!(windows) {
+            "C:\\data\\noBackup\\mesh-state"
+        } else {
+            "/data/noBackup/mesh-state"
+        };
+        set_source(Arc::new(|| Ok(DIR.to_string())));
+        assert_eq!(current().unwrap(), Some(PathBuf::from(DIR)));
         set_source(Arc::new(|| Ok("mesh-state".to_string())));
         assert!(current().unwrap_err().contains("absolute"));
         set_source(Arc::new(|| Err("no storage".to_string())));
