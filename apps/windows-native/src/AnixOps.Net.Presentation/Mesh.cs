@@ -284,7 +284,8 @@ public sealed record MeshGroup(string? Key, long Count, bool Open, MeshWorst? Wo
 /// <param name="GroupBy">What the answer grouped by.</param>
 /// <param name="Groups">The groups.</param>
 /// <param name="OwnDomain">This device's domain, when only the list knows it.</param>
-public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups, string? OwnDomain)
+/// <param name="Monitors">The monitor instances (监测节点): one group of their own, which no count includes; null when there are none.</param>
+public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups, string? OwnDomain, MeshGroup? Monitors = null)
 {
     /// <summary>The shared question; the arguments are those of <see cref="MeshQuery.Args"/>.</summary>
     public const string Command = "view.mesh_members";
@@ -328,8 +329,23 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
                 summary,
                 MeshJson.List(group, "rows").Select(ReadRow).ToList()));
         }
-        return new MeshMembers(MeshJson.Text(answer, "groupBy") ?? "none", groups, MeshJson.Text(answer, "ownDomain"));
+        MeshGroup? monitors = null;
+        if (MeshJson.Member(answer, "monitors") is { ValueKind: JsonValueKind.Object } found)
+        {
+            monitors = new MeshGroup(
+                MonitorsKey,
+                MeshJson.Int(found, "count") ?? 0,
+                MeshJson.Member(found, "open") is { ValueKind: JsonValueKind.True },
+                null,
+                null,
+                null,
+                MeshJson.List(found, "rows").Select(ReadRow).ToList());
+        }
+        return new MeshMembers(MeshJson.Text(answer, "groupBy") ?? "none", groups, MeshJson.Text(answer, "ownDomain"), monitors);
     }
+
+    /// <summary>What the page remembers the monitor group folded or unfolded by (no region code or role has this form).</summary>
+    public const string MonitorsKey = "~monitors";
 
     private static MeshRow ReadRow(JsonElement row)
     {
@@ -448,7 +464,8 @@ public sealed record MeshGroupShown(string Key, string? Title, string? Count, st
 /// <param name="Groups">The groups.</param>
 /// <param name="Empty">Why there is nothing to list, or null.</param>
 /// <param name="Loading">The network is still being joined and nothing is listed yet: the list is loading, not empty (F5).</param>
-public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false);
+/// <param name="Monitors">The group 「监测节点」, drawn after the others and counted nowhere; null when there is none.</param>
+public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false, MeshGroupShown? Monitors = null);
 
 /// <summary>A banner.</summary>
 /// <param name="Key">Identifies it across rounds.</param>
@@ -667,12 +684,23 @@ public sealed record MeshShown(
         {
             groups.Add(Group(strings, members.GroupBy, group));
         }
+        // The monitor instances stand in a group of their own after the others (collapsed unless a search or filter found one).
+        MeshGroupShown? monitors = members.Monitors is { } found
+            ? new MeshGroupShown(
+                MeshMembers.MonitorsKey,
+                strings["mesh.monitors"],
+                strings.Format("mesh.count", found.Count),
+                null,
+                found.Open,
+                null,
+                found.Rows.Select(row => Row(strings, row)).ToList())
+            : null;
         // While the network is being joined and nothing is listed yet, the list is loading and not empty.
-        var loading = joining && groups.Count == 0 && !query.Narrowed;
-        var empty = groups.Count == 0 && !loading
+        var loading = joining && groups.Count == 0 && monitors is null && !query.Narrowed;
+        var empty = groups.Count == 0 && monitors is null && !loading
             ? strings[offline ? "mesh.members.offline" : query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"]
             : null;
-        return new MeshMembersShown(groups, empty, loading);
+        return new MeshMembersShown(groups, empty, loading, monitors);
     }
 
     private static MeshGroupShown Group(Strings strings, string groupBy, MeshGroup group)
@@ -1026,7 +1054,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring", "monitors"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1085,6 +1113,14 @@ public static class MeshDemo
                 network["canEdit"] = true;
                 root["self"] = JsonNode.Parse("""{"addressAcquisition": {"state": "acquiring", "reason": "need_range"}}""");
             }
+            return Parse(root.ToJsonString());
+        }
+        if (variant == "monitors")
+        {
+            // One monitor instance beside the members: no virtual address, reachable only through a relay. The shared
+            // demo file has none, so that the Apple clients' pictures stay as they are.
+            root["members"]!.AsArray().Add(JsonNode.Parse(
+                """{"id":"m-9","name":"HealthCheckNode","hostname":"HealthCheckNode","role":"member","region":"eu","state":"online","connection":"relay","hops":1,"transport":"udp","latencyMs":58,"path":["m-1","m-9"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]}"""));
             return Parse(root.ToJsonString());
         }
         if (variant == "paths")
