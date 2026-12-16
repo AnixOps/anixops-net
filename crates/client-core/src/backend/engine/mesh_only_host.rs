@@ -469,3 +469,75 @@ pub(super) fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level
         let _ = app_log::append(path, level, &format!("mesh only: {message}"));
     }
 }
+
+#[cfg(test)]
+mod fixture_tests {
+    use std::collections::BTreeSet;
+    use std::net::IpAddr;
+
+    use serde_json::Value;
+
+    use super::super::super::mesh_only::own_addresses;
+
+    /// What the adapter carries for each shared `view.interface_addresses` sample (`host` mode): the sample's own
+    /// answer with every length cut to a host length, whatever the sample's mode. A sample that adds the user's
+    /// configured addresses (`fixed`) is the shared function's own; the Windows applier reads the statuses only.
+    #[test]
+    fn the_adapters_addresses_follow_the_shared_samples() {
+        let samples: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../client-view/fixtures/interface_addresses.json"))
+                .unwrap();
+        let mut replayed = 0;
+        for sample in &samples {
+            let args = &sample["args"];
+            if args.get("fixed").is_some() {
+                continue;
+            }
+            let mut statuses = vec![args["status"].clone()];
+            if let Some(others) = args.get("networks").and_then(Value::as_array) {
+                statuses.extend(others.iter().cloned());
+            }
+            let wanted: BTreeSet<(IpAddr, u8)> = sample["answer"]["wanted"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    let ip: IpAddr = entry.as_str().unwrap().split('/').next().unwrap().parse().unwrap();
+                    (ip, if ip.is_ipv4() { 32 } else { 128 })
+                })
+                .collect();
+            let found: BTreeSet<(IpAddr, u8)> = own_addresses(&statuses).into_iter().collect();
+            assert_eq!(found, wanted, "sample {}", args["status"]);
+            replayed += 1;
+        }
+        assert!(replayed >= 20, "the samples were replayed: {replayed}");
+    }
+
+    /// A withdrawn automatic address leaves the adapter's set, and a changed one replaces the old (the applier hands the
+    /// full set each time): the sequence a host sees as the engine installs, re-picks and withdraws.
+    #[test]
+    fn an_automatic_address_appears_changes_and_is_withdrawn() {
+        let status = |address: Option<&str>, version: u32| {
+            serde_json::json!({
+                "network": {"id": "net-a", "state": "joined"},
+                "self": {"address": address.map(|a| a.split('/').next().unwrap()).unwrap_or("")},
+                "tunnel": {
+                    "routes": ["10.144.0.0/24"],
+                    "routesVersion": version,
+                    "addresses": address.into_iter().collect::<Vec<_>>(),
+                },
+            })
+        };
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert!(own_addresses(&[status(None, 1)]).is_empty());
+        assert_eq!(
+            own_addresses(&[status(Some("10.144.0.9/24"), 2)]),
+            vec![(ip("10.144.0.9"), 32)]
+        );
+        assert_eq!(
+            own_addresses(&[status(Some("10.144.0.12/24"), 3)]),
+            vec![(ip("10.144.0.12"), 32)]
+        );
+        assert!(own_addresses(&[status(None, 4)]).is_empty());
+    }
+}

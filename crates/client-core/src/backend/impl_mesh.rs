@@ -224,7 +224,8 @@ impl Backend {
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
-        let started = self.mesh_only.start(&envelope);
+        let state_dir = mesh_state_dir(self.store.dir());
+        let started = self.mesh_only.start(&envelope, state_dir.as_deref());
         if started.is_ok() {
             self.engine.mesh_proxy.mark_join_sent();
             self.rejoin_saved(&networks, "mesh only", |request| {
@@ -815,5 +816,32 @@ impl Backend {
         }
         self.mesh_networks_changed();
         answer
+    }
+}
+
+/// The directory under the data directory where the engine keeps the virtual address it chose for itself (an automatic
+/// address survives a restart there), or `None` where this platform does not give one. Windows: the service's data
+/// directory, which only SYSTEM and Administrators can open (`windows_data::data_dir::secure`), so the folder inherits
+/// that protection. Android and Linux pass none until their own changes land.
+fn mesh_state_dir(data_dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    cfg!(windows).then(|| data_dir.join("mesh-state"))
+}
+
+#[cfg(test)]
+mod mesh_state_dir_tests {
+    use super::mesh_state_dir;
+    use std::path::Path;
+
+    #[test]
+    fn only_windows_names_a_state_directory_under_the_data_directory() {
+        let root = if cfg!(windows) { "C:\\data" } else { "/data" };
+        let found = mesh_state_dir(Path::new(root));
+        if cfg!(windows) {
+            let dir = found.expect("windows names a directory");
+            assert!(dir.is_absolute());
+            assert_eq!(dir, Path::new(root).join("mesh-state"));
+        } else {
+            assert_eq!(found, None);
+        }
     }
 }
