@@ -15,7 +15,8 @@ on:
   workflow_dispatch:
   # Nightly full run on main: the only place the Apple compile and post-merge jobs run besides release validation.
   schedule:
-    - cron: "17 2 * * *"
+    - cron: "0 4 * * *"
+      timezone: "Europe/London"
 
 permissions:
   contents: read
