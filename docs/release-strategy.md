@@ -10,6 +10,16 @@
 | 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；涉及 Apple 的 PR 加 `ci:apple` 标签时提前预览 | main 上必须全部通过，PR 的 `CI summary` 不等待预览 | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵（“macOS sidebar geometry”四个分片）、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots”、iOS 与 macOS 功能对等检查 |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
+### 控制 macOS 分钟
+
+GitHub 托管的 `macos-26` runner 全组织共享约 5 个并发位，第 2 层又占了大部分分钟（每次完整运行约 280 macOS 分钟）。下面几条只减少重复运行，不放宽任何必需检查：main 的每个提交的合并后 Apple 层、合并队列的第 1 层、发布 tag 的要求（`require-post-merge.sh`、`release-tag.yml`）都和以前一样严格。
+
+- **push 合并。** main 和 `release/**` 的 push 运行按分支分组且不取消正在运行的：同一分支同时只执行一个，只有最新的一个排队，被更新的 push 顶掉的排队运行直接取消。没有运行的提交由下一个运行覆盖：它测的树包含这些提交，`post-merge-issue.sh` 和 `screenshot-compare.sh` 按“自上次全绿以来的所有提交”点名 PR、计入 PR 描述里的 `界面变化：` 确认，不要求每个 SHA 都有运行。合并队列、`schedule` 以及 main 和 `release/**` 上的 `workflow_dispatch` 仍按 SHA 分组，必定跑完。PR 的新推送取消旧运行，其他分支上的 `workflow_dispatch` 按分支分组，新的取消旧的。
+- **其他分支的手动运行按 PR 的方式分类。** 在 main 和 `release/**` 之外的分支上 `workflow_dispatch` 不再是 `all`：改动取自与 `origin/main` 的合并基点，经 `classify-changes.sh` 分类，只有 Apple 路径变了才跑第 2 层的 Apple job（`apple_post = apple`）。main 和 `release/**` 上的手动运行仍是 `all` 加 `apple_post`，只有这样的运行才能满足发布闸门。
+- **schedule 不重复验证。** 每天的运行仍然构建所有平台（刷新缓存），但如果当天的提交已经有一个 main 上已完成且成功的 push 或 `workflow_dispatch` 运行，并且 `post-merge-jobs.txt` 列出的 job 都成功（和发布闸门用同一个检查，`ci-schedule-verified.sh` 调 `require-post-merge.sh`），就把 `apple_post` 置为 false，在日志里写出证明它的运行。此时 `CI summary` 不要求第 2 层，也不更新基线和 issue（那次验证的运行已经做过）。找不到这样的运行则照常运行全部。
+- **预览和分支手动运行按平台缩小范围。** 只对 `ci:apple` 的 PR 和其他分支上的手动运行：改动里所有被 `classify-changes.sh` 视为 Apple 相关的路径，如果都只属于 macOS（`apps/ios/Sources/NetworkCoreMac/`、`apps/ios/Sources/NetworkCoreMacTunnel/`、`apps/ios/UITests/NetworkCoreMac/`，对应 `project.yml` 中只编进 `NetworkCoreMac`、`NetworkCoreMacTunnel` 和 `NetworkCoreMacUITests` 的目录），就只跑 macOS 的第 2 层 job（UI 测试、侧栏几何、截图、功能对等）；都只属于 iOS（`apps/ios/UITests/NetworkCoreApp/`、`apps/ios/Sources/NetworkCoreWidget/`）就只跑 iOS 的 job；其他情况（共享 Swift、`UITests/Shared`、Rust crate、脚本、workflow、功能对等清单、未知路径）两个平台都跑。范围由 `.github/scripts/ci-apple-scope.sh` 计算（用例在 `ci-apple-scope.test.sh`），输出 `apple_post_mac` 和 `apple_post_ios`。`Apple preview report` 把被范围排除的 job 记为“skipped by scope”，不是失败。push、schedule、main 和 `release/**` 的手动运行两个输出都等于 `apple_post`。
+- **使用约定。** `ci:apple` 在 PR 的 Apple 代码定稿后再加（它让每次推送都重跑整个 Apple 层）；已经有 PR 在跑同样检查的分支上不要手动触发 `ci.yml`；发布候选的 push 运行如果被更新的 push 顶掉（取消），在 main 上手动触发 `ci.yml`，通过后再打 tag。
+
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
 
 | 事件 | 运行内容 |

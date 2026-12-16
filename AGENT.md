@@ -33,4 +33,5 @@ CI 分三层（详见 [docs/release-strategy.md](docs/release-strategy.md)、[do
   重新运行（re-run）使用原事件载荷，看不到之后才加的标签；加标签本身不会触发 CI。
 - `release.yml`（打包 Windows MSI / Linux 包并在安装后的包上跑功能对等闸门，15–45 分钟）同样分层：PR 上只跑 Release policy（快速）；给 PR 加 `ci:release` 标签（同样要在推送 commit 之前加好，re-run 看不到后加的标签；加标签本身会启动一次运行）才在 PR 上跑打包和闸门。合并后（main 的 push、每天 04:43 UTC 的 `schedule`）运行完整打包和闸门，只验证、不证明、不发布，闸门沿用 PR 的回退模式（已通过的入口不得回退，尚未对等不算失败）；失败自动开标签为 `release-validation-failure` 的 issue，点名自上次全绿以来合入的 PR，全绿的运行会评论并关闭它。tag 和手动触发始终跑完整打包和强制闸门，不放宽。
 - 队列失败的 PR 会被移出队列，修好后重新入队。
-- main 的非纯文档 push 运行全部 Apple job；截图基线只从全绿的 main 运行升级。
+- 控制 macOS 分钟（见 [docs/release-strategy.md](docs/release-strategy.md)「控制 macOS 分钟」）：`ci:apple` 标签在 PR 的 Apple 代码定稿后再加，它会让每次推送都重跑整个 Apple 层；已经有 PR 在跑同样检查的分支上不要对 `ci.yml` 做 `workflow_dispatch`；发布候选的 push 运行如果被更新的 push 顶掉（取消），打 tag 前先在 main 上手动触发 `ci.yml`。
+- main 的非纯文档 push 运行全部 Apple job（同一分支同时只执行一个 push 运行，排队中的旧运行会被新的顶掉）；截图基线只从全绿的 main 运行升级。

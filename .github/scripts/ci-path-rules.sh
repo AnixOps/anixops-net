@@ -13,6 +13,10 @@
 #                       A push to main that touches one runs the full matrix, the post-merge Apple jobs included,
 #                       so the release candidate commit itself satisfies require-post-merge.sh.
 #
+#   dispatch-paths      (no stdin) the paths a manual run on a branch that is not main or release/* changes: the diff from
+#                       its merge base with origin/main to HEAD, so the run is classified like a pull request. Exits 1
+#                       when there is no merge base (the caller then runs everything).
+#
 # .github/scripts/ci-path-rules.test.sh pins the paths and predicates.
 set -euo pipefail
 
@@ -26,12 +30,17 @@ if [[ "${mode}" == pr-paths ]]; then
   printf '%s\n' "${introduced}" "${merged}" | LC_ALL=C sort -u
   exit 0
 fi
+if [[ "${mode}" == dispatch-paths ]]; then
+  base="$(git merge-base refs/remotes/origin/main HEAD)" || exit 1
+  git diff --no-renames --name-only "${base}" HEAD | LC_ALL=C sort -u
+  exit 0
+fi
 while IFS= read -r path; do
   case "${mode}:${path}" in
     apple-ui:apps/ios/* | apple-ui:apps/macos/* | apple-ui:docs/parity/*) exit 0 ;;
     release-candidate:docs/release-notes/* | release-candidate:.github/release-platforms.json) exit 0 ;;
     apple-ui:* | release-candidate:*) ;;
-    *) echo "usage: ci-path-rules.sh apple-ui|release-candidate < paths" >&2; exit 2 ;;
+    *) echo "usage: ci-path-rules.sh apple-ui|release-candidate < paths, pr-paths, dispatch-paths" >&2; exit 2 ;;
   esac
 done
 exit 1

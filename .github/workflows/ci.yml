@@ -22,12 +22,20 @@ on:
 permissions:
   contents: read
 
-# Superseded pull request runs are cancelled. Runs on main, in the merge queue and manual dispatch
-# always finish so every merged commit has a complete result; each commit
-# has its own group (merge queue runs are grouped per SHA), so a merge does not wait for the previous merge's run.
+# A full run is expensive: every post-merge Apple layer costs ~280 macOS minutes, and the macOS runners are a shared pool
+# of a few slots, so runs that nobody can use are not started.
+#   - Pull requests: a newer push cancels the older run of the same pull request.
+#   - Pushes to main and release/**: one group per branch, never cancelled. At most one push run executes and only the
+#     newest waits; a waiting run is dropped (cancelled) when a newer push arrives. The newest commit's run tests a tree
+#     that contains the dropped commits, and post-merge-issue.sh and screenshot-compare.sh name the pull requests of every
+#     commit since the last green run, so a commit without a run is covered by the next one. If a release candidate's push
+#     run was dropped, dispatch ci.yml on main before tagging (release-tag.yml needs a run for the exact commit).
+#   - Manual dispatch on a branch that is not main or release/**: one group per branch, a new dispatch cancels the old one.
+#   - Everything else (merge queue runs, the daily schedule, dispatch on main or release/**) has a group per SHA, so
+#     every one of them finishes and a merge does not wait for the previous merge's run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && format('dispatch-{0}', github.ref) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/')) }}
 
 # Kernel tests (protocols, engine, MITM, scripts, interop, fuzz) run in AnixOps/networkcore_anixops.
 # This workflow only builds and tests the clients against the kernel commit pinned in Cargo.toml.
@@ -36,11 +44,16 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # GITHUB_TOKEN can read the public branch rules (merge queue probe).
+    # GITHUB_TOKEN can read the public branch rules (merge queue probe) and, for the schedule, earlier runs of this
+    # workflow (ci-schedule-verified.sh).
     permissions:
       contents: read
+      actions: read
     outputs:
       apple_post: ${{ steps.changes.outputs.apple_post }}
+      apple_post_mac: ${{ steps.changes.outputs.apple_post_mac }}
+      apple_post_ios: ${{ steps.changes.outputs.apple_post_ios }}
+      apple_post_verified: ${{ steps.changes.outputs.apple_post_verified }}
       apple_deferred: ${{ steps.changes.outputs.apple_deferred }}
       rust: ${{ steps.changes.outputs.rust }}
       windows: ${{ steps.changes.outputs.windows }}
@@ -114,6 +127,7 @@ jobs:
         run: |
           bash .github/scripts/classify-changes.test.sh
           bash .github/scripts/ci-path-rules.test.sh
+          bash .github/scripts/ci-apple-scope.test.sh
 
       # Every module directory (apps/, crates/, third_party/, installer/, examples/) has a row in docs/MAINTAINERS.md.
       - name: Module maintainers table
@@ -272,7 +286,12 @@ jobs:
       #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
       #      .github/scripts/require-post-merge.sh).
       # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
-      # true on a pull request only with ci:apple. A release-candidate push to main (docs/release-notes/**,
+      # true on a pull request only with ci:apple. Three exceptions keep the macOS pool free (docs/release-strategy.md):
+      # a manual run on a branch other than main or release/** is classified from its diff with main like a pull
+      # request (apple_post = apple, so no Apple paths means no macOS jobs); the daily schedule sets apple_post=false when
+      # an earlier run on the same commit already passed the post-merge jobs (it still builds everything to refresh the
+      # caches); and a preview or branch dispatch whose Apple paths belong to one platform (ci-apple-scope.sh) runs only
+      # that platform's post-merge jobs (apple_post_mac, apple_post_ios). On main and release/** both always equal apple_post. A release-candidate push to main (docs/release-notes/**,
       # .github/release-platforms.json; the version files already run everything) runs the full matrix like a manual
       # run (ci-path-rules.sh release-candidate), so that push is the one validation a release needs.
       - name: Classify changed paths
@@ -290,11 +309,15 @@ jobs:
           MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
           windows_native=false; linux_native=false
-          apple_post=false; apple_deferred=false
+          apple_post=false; apple_deferred=false; apple_post_verified=false
+          # Paths that decide the Apple platform scope; stays empty (both platforms) except for previews and branch runs.
+          scope_paths=""
           all() { rust=true; windows=true; apple=true; android_native=true; windows_native=true; linux_native=true; }
           # Documentation no build, test or packaging step reads. TERMS.md and PRIVACY.md are not here: the apps
           # bundle them.
@@ -340,15 +363,35 @@ jobs:
             # post-merge Apple jobs (apple_post=false) run on main after the merge.
             classified="$(git diff --no-renames --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
+          elif [[ "${EVENT_NAME}" == workflow_dispatch && "${REF}" != refs/heads/main && "${REF}" != refs/heads/release/* ]]; then
+            # A manual run on a feature branch is classified like a pull request, from its diff with main, and runs
+            # the post-merge Apple jobs only when Apple paths changed. Without a merge base (or an empty diff) it
+            # runs everything.
+            if scope_paths="$(bash .github/scripts/ci-path-rules.sh dispatch-paths)" && [[ -n "${scope_paths}" ]]; then
+              eval "$(bash .github/scripts/classify-changes.sh <<< "${scope_paths}")"
+            else
+              scope_paths=""
+              all
+            fi
+            apple_post="${apple}"
           elif [[ "${EVENT_NAME}" != pull_request ]]; then
-            # Manual and scheduled runs: everything, post-merge jobs included.
+            # Manual runs on main and release/** and scheduled runs: everything, post-merge jobs included.
             all
             apple_post="${apple}"
+            # The daily run exists to refresh the caches. A commit that a push or dispatch run on main already
+            # proved (every post-merge job green, as a release tag requires) does not repeat the macOS UI jobs.
+            if [[ "${EVENT_NAME}" == schedule ]] && verified_by="$(bash .github/scripts/ci-schedule-verified.sh "${SHA}")"; then
+              echo "${verified_by}"
+              echo "Skipping the post-merge Apple jobs; the caches are refreshed by the builds."
+              apple_post=false
+              apple_post_verified=true
+            fi
           else
             changed="$(bash .github/scripts/ci-path-rules.sh pr-paths)"
             classified="$(bash .github/scripts/classify-changes.sh <<< "${changed}")"
             eval "${classified}"
             plan="$(bash .github/scripts/ci-apple-pr.sh "${apple}" <<< "${changed}")"
+            scope_paths="${changed}"
             case "${plan}" in
               preview) apple=true; apple_post=true ;;
               compile) apple=true ;;
@@ -357,6 +400,19 @@ jobs:
               *) echo "::error::unknown Apple PR plan"; exit 1 ;;
             esac
             echo "Apple PR checks: ${plan}"
+          fi
+          # Platform scope of the post-merge Apple jobs (ci-apple-scope.sh): both platforms unless the run is a preview
+          # or branch dispatch whose Apple paths belong to one of them.
+          apple_post_mac="${apple_post}"; apple_post_ios="${apple_post}"
+          if [[ "${apple_post}" == true && -n "${scope_paths}" ]]; then
+            scope="$(bash .github/scripts/ci-apple-scope.sh <<< "${scope_paths}")"
+            echo "Apple post-merge scope: ${scope}"
+            case "${scope}" in
+              mac) apple_post_ios=false ;;
+              ios) apple_post_mac=false ;;
+              both) ;;
+              *) echo "::error::unknown Apple scope"; exit 1 ;;
+            esac
           fi
           {
             echo "rust=${rust}"
@@ -367,6 +423,9 @@ jobs:
             echo "linux_native=${linux_native}"
             echo "apple_post=${apple_post}"
             echo "apple_deferred=${apple_deferred}"
+            echo "apple_post_mac=${apple_post_mac}"
+            echo "apple_post_ios=${apple_post_ios}"
+            echo "apple_post_verified=${apple_post_verified}"
           } | tee -a "$GITHUB_OUTPUT"
 
   # The interface rule registry. A separate job that no other job needs, so a registry problem does not skip the
@@ -1076,7 +1135,7 @@ jobs:
       contents: read
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_mac == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1162,7 +1221,7 @@ jobs:
     timeout-minutes: 35
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): uses the same selection as the other Apple UI checks.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_mac == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1253,7 +1312,7 @@ jobs:
       pull-requests: read
     needs: [changes, ios-xcode-build, apple-mac-sidebar]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ !cancelled() && needs.changes.outputs.apple_post == 'true' && needs.ios-xcode-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.changes.outputs.apple_post_mac == 'true' && needs.ios-xcode-build.result == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1463,7 +1522,7 @@ jobs:
         part: [1, 2]
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_ios == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1555,7 +1614,7 @@ jobs:
       pull-requests: read
     needs: [changes, apple-ios-screenshots-shoot]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ !cancelled() && needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.apple_post_ios == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1732,7 +1791,7 @@ jobs:
             tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_ios == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2810,7 +2869,7 @@ jobs:
       contents: read
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_ios == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2875,7 +2934,7 @@ jobs:
       contents: read
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
-    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    if: ${{ needs.changes.outputs.apple_post_mac == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

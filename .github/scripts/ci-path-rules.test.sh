@@ -91,6 +91,20 @@ trap 'rm -rf "${tmp}"' EXIT
   git commit -qm move
   git switch -q main
   git merge -q --no-edit change
+  # A manual run on a branch is classified from its merge base with origin/main, not from main's tip.
+  git update-ref refs/remotes/origin/main main^1
+  git switch -q -c feature change
+  paths="$(bash "${here}/ci-path-rules.sh" dispatch-paths)"
+  [[ "${paths}" == $'apps/linux-native/example.rs\ndocs/example.md' ]] || {
+    echo "::error::unexpected dispatch paths: ${paths}"
+    exit 1
+  }
+  git update-ref -d refs/remotes/origin/main
+  if bash "${here}/ci-path-rules.sh" dispatch-paths > /dev/null 2>&1; then
+    echo "::error::dispatch-paths must fail without origin/main"
+    exit 1
+  fi
+  git switch -q main
   paths="$(BASE_SHA=HEAD^1 HEAD_SHA=HEAD^2 bash "${here}/ci-path-rules.sh" pr-paths)"
   [[ "${paths}" == $'apps/linux-native/example.rs\ndocs/example.md' ]] || {
     echo "::error::unexpected PR paths: ${paths}"
