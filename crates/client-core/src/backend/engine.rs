@@ -361,7 +361,7 @@ fn linked(profile: &Value, other: &OtherSource) -> Option<Value> {
 /// sends (the capture session storage and key, saved sessions, `reload_rules`, saving a mesh network) is not here:
 /// it goes through [`Engine::request`]. The
 /// Native desktop callers use the same activity request contract ([`activity_request`]).
-pub const ACTIVITY_COMMANDS: [&str; 33] = [
+pub const ACTIVITY_COMMANDS: [&str; 34] = [
     "traffic",
     "connections",
     "close_connection",
@@ -402,6 +402,8 @@ pub const ACTIVITY_COMMANDS: [&str; 33] = [
     "mesh_withdraw_region_request",
     "mesh_set_policy",
     "mesh_set_paths",
+    // Kernel 0.6: the owner's setting 「作为双向途经点」; only an engine that lists the command takes it.
+    "mesh_set_bidirectional_waypoint",
     // A one-time credential from the panel that joins this computer (个人电脑用入网凭据加入).
     "mesh_join_credential",
 ];

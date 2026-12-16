@@ -53,7 +53,7 @@ on:
       - .github/scripts/parity_gate.py
       - .github/scripts/parity-gate-linux.py
       - docs/parity/**
-  # Nightly full validation of main (ci.yml runs at 02:17 UTC): a regression that no path filter caught shows here.
+  # Nightly full validation of main (ci.yml runs at 04:00 London time): a regression that no path filter caught shows here.
   schedule:
     - cron: "43 4 * * *"
   workflow_dispatch:

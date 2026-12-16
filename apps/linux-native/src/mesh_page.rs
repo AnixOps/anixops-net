@@ -41,7 +41,10 @@ use crate::mesh::{
 };
 use crate::mesh_detail::DetailPane;
 use crate::mesh_dialogs::{self, Done, Submit};
-use crate::mesh_own::{Change, Forms, Outcome, OwnShown, PathDraft, Request};
+use crate::mesh_own::{
+    grants_with, waypoint_setting, Change, Forms, GrantShown, Outcome, OwnShown, PathDraft,
+    Request, WaypointShown,
+};
 use crate::mesh_own_page::{self, Act, Do, TOOL};
 use crate::mesh_paths_page::{self, PathTable, Sort};
 use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
@@ -317,6 +320,10 @@ struct Inner {
     add_button: gtk::Button,
     /// All the custom paths are shown, not the first few.
     custom_all: Cell<bool>,
+    /// All the grants of the waypoint setting are shown, not the first few.
+    grants_all: Cell<bool>,
+    /// The part of the segment of this device that a screenshot scrolls to (`--mesh-scroll`), until the page has it.
+    scroll_wanted: RefCell<Option<String>>,
     /// A form is open; the form `--mesh-dialog` asked for, until it is open.
     dialog_open: Cell<bool>,
     dialog_wanted: Cell<Option<&'static str>>,
@@ -822,6 +829,8 @@ impl MeshPage {
             more,
             add_button,
             custom_all: Cell::new(false),
+            grants_all: Cell::new(false),
+            scroll_wanted: RefCell::new(None),
             dialog_open: Cell::new(false),
             dialog_wanted: Cell::new(None),
             dialog_resting: Cell::new(false),
@@ -882,10 +891,25 @@ impl MeshPage {
         *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
     }
 
+    /// Unfolds the monitor group before the first drawing. For the screenshots (`--mesh-variant monitors-open`).
+    pub fn open_monitors_on_show(&self) {
+        self.inner
+            .state
+            .borrow_mut()
+            .open
+            .insert(format!("g:{}", crate::mesh::MONITORS_KEY), true);
+    }
+
     /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
         self.inner.dialog_wanted.set(Some(name));
+    }
+
+    /// Scrolls the segment of this device to its part with this widget name once the page has drawn it. For the
+    /// screenshots (`--mesh-scroll`), so that a long page is shown at the standard height.
+    pub fn scroll_on_show(&self, name: &str) {
+        *self.inner.scroll_wanted.borrow_mut() = Some(name.to_owned());
     }
 
     /// Puts the focus in the search field whenever the page comes into view (K6): the first field of the page, so
@@ -978,6 +1002,7 @@ impl MeshPage {
             inner.take_focus_later();
         }
         inner.open_requested();
+        inner.scroll_pending();
     }
 
     /// Shows one of the segments, as pressing its button does.

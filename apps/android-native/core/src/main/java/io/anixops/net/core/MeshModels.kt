@@ -357,6 +357,8 @@ data class MeshPage(
     val notices: List<MeshNotice>,
     /** The region panel; null before kernel 0.4 (or when the answer is not there). */
     val region: MeshRegionPanel? = null,
+    /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
+    val bidirectional: MeshBidirectional? = null,
     /** This device's NAT type from `view.mesh_direct`; null where the row is left out. */
     val nat: String? = null,
     /** The 「直连」 state of each member that has one (`view.mesh_direct`), by member id. */

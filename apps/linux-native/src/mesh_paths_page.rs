@@ -545,7 +545,10 @@ fn custom_row(
     let frame = frame_content(&row, separated, CUSTOM_ROW_HEIGHT, None);
     frame.set_focusable(false);
     frame.set_widget_name(&name);
-    let description = format!("{}, {}", path.state, secondary.text());
+    let description = match &path.note {
+        Some(note) => format!("{}, {}. {note}", path.state, secondary.text()),
+        None => format!("{}, {}", path.state, secondary.text()),
+    };
     frame.update_property(&[
         gtk::accessible::Property::Label(path.target.as_str()),
         gtk::accessible::Property::Description(&description),
@@ -579,7 +582,11 @@ fn custom_secondary(path: &CustomShown) -> gtk::Label {
     });
     let secondary = quiet(&text);
     secondary.set_single_line_mode(true);
-    secondary.set_tooltip_text(Some(&text));
+    // The tooltip is the whole detail: the line and, for a bidirectional path, its explanations.
+    match &path.note {
+        Some(note) => secondary.set_tooltip_text(Some(&format!("{text}\n{note}"))),
+        None => secondary.set_tooltip_text(Some(&text)),
+    }
     if let Some(warning) = warning {
         colour_span(&secondary, warning, "warning_color");
     }

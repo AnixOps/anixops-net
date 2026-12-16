@@ -7,7 +7,8 @@ namespace AnixOps.Net.Presentation;
 /// <param name="IsMember">The target is a member, else a subnet.</param>
 /// <param name="Target">The member's id or the subnet.</param>
 /// <param name="Via">The waypoints.</param>
-public sealed record MeshPathDraft(bool IsMember, string Target, IReadOnlyList<string> Via);
+/// <param name="Bidirectional">The path is also used for the replies (「双向」).</param>
+public sealed record MeshPathDraft(bool IsMember, string Target, IReadOnlyList<string> Via, bool Bidirectional = false);
 
 /// <summary>A custom path of the snapshot: its id and its draft.</summary>
 public sealed record MeshPathSlot(string Id, MeshPathDraft Draft);
@@ -32,11 +33,12 @@ public static class MeshPathEditing
             var target = MeshJson.Member(path, "target");
             var via = MeshJson.List(path, "via").Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToList();
             var id = MeshJson.Text(path, "id") ?? "";
+            var both = MeshJson.Member(path, "bidirectional") is { ValueKind: JsonValueKind.True };
             if (target is { } found && MeshJson.Text(found, "peer") is { } peer)
             {
-                return new MeshPathSlot(id, new MeshPathDraft(true, peer, via));
+                return new MeshPathSlot(id, new MeshPathDraft(true, peer, via, both));
             }
-            return new MeshPathSlot(id, new MeshPathDraft(false, target is { } subnet ? MeshJson.Text(subnet, "subnet") ?? "" : "", via));
+            return new MeshPathSlot(id, new MeshPathDraft(false, target is { } subnet ? MeshJson.Text(subnet, "subnet") ?? "" : "", via, both));
         }).ToList();
 
     /// <summary>The members other than this device, by id and name.</summary>
@@ -89,7 +91,8 @@ public static class MeshPathEditing
     public static IReadOnlyList<JsonElement>? Routing(JsonElement status, string? remove = null, MeshPathDraft? add = null)
     {
         var known = Addresses(status);
-        var drafts = Current(status).Where(slot => slot.Id != remove).Select(slot => slot.Draft).ToList();
+        var saved = Current(status);
+        var drafts = saved.Where(slot => slot.Id != remove).Select(slot => slot.Draft).ToList();
         if (add is not null)
         {
             if (add.Target.Length == 0 || add.Via.Count == 0 || add.Via.Count > MaxWaypoints)
@@ -111,18 +114,26 @@ public static class MeshPathEditing
                 }
                 via.Add(address);
             }
+            var entry = new Dictionary<string, object>();
             if (draft.IsMember)
             {
                 if (!known.TryGetValue(draft.Target, out var peer))
                 {
                     return null;
                 }
-                result.Add(JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["to_peer"] = peer, ["via"] = via }));
+                entry["to_peer"] = peer;
             }
             else
             {
-                result.Add(JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["to_subnet"] = draft.Target, ["via"] = via }));
+                entry["to_subnet"] = draft.Target;
             }
+            entry["via"] = via;
+            // The flag is written when it is on, and written off for a path that had it: a list never drops it by saying nothing.
+            if (draft.Bidirectional || saved.Any(slot => slot.Draft.Bidirectional && slot.Draft.IsMember == draft.IsMember && slot.Draft.Target == draft.Target))
+            {
+                entry["bidirectional"] = draft.Bidirectional;
+            }
+            result.Add(JsonSerializer.SerializeToElement(entry));
         }
         return result;
     }
