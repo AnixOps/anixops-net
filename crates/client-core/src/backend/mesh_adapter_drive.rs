@@ -151,6 +151,8 @@ pub struct HostReport {
     pub detail: Option<String>,
     /// What the page says of the routes left out (Windows: the other adapter and the range that overlaps).
     pub overlap_notes: Vec<OverlapNote>,
+    /// The drive's change stamp when this was published ([`Drive::stamp`]).
+    pub stamp: u64,
 }
 
 /// An [`AdapterHost`] that [`Drive`] can also hand a search domain to and ask for its report; both work through a
@@ -211,6 +213,9 @@ pub struct Drive<H: DriveHost> {
     /// A block set by the drive itself after a change failed that the controller took back ([`Self::apply`]): lifted by
     /// the next change that works.
     extra_block: bool,
+    /// Counts every change of the adapter's mode (`start`, `set_mode`, `release`, `shutdown`, `begin_tun`,
+    /// `tun_took_over`): an opening that was planned earlier ([`Self::open_ahead`]) runs only if it did not move.
+    stamp: u64,
     snapshot: SharedSnapshot,
 }
 
@@ -232,6 +237,7 @@ impl<H: DriveHost> Drive<H> {
             backoff: ErrorBackoff::default(),
             last_fault: None,
             extra_block: false,
+            stamp: 0,
             snapshot,
         };
         drive.publish();
@@ -268,6 +274,7 @@ impl<H: DriveHost> Drive<H> {
             overlapping: overlap_report(&report),
             split_dns_unavailable: report.split_dns_unavailable,
             overlap_notes: report.overlap_notes,
+            stamp: self.stamp,
         };
     }
 
@@ -290,6 +297,7 @@ impl<H: DriveHost> Drive<H> {
     /// the plan carries the ranges it states, so that the block goes only once those are routed. On a fault the
     /// controller has blocked the scope and closed the adapter.
     pub fn start(&mut self, engine: u64, mode: Mode) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.engine = engine;
         self.backoff = ErrorBackoff::default();
         self.last_fault = None;
@@ -312,6 +320,34 @@ impl<H: DriveHost> Drive<H> {
         result
     }
 
+    /// The change stamp now (what [`Snapshot::stamp`] publishes).
+    pub fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    /// Opens the adapter that a start planned earlier, with the backend let go: only if nothing changed on the drive
+    /// since the plan (`stamp` is what the snapshot said then) and the adapter is not open in a mesh mode already, and
+    /// `proceed` (read here, under the drive's hold: the service is not stopping, no connect is in flight) still says
+    /// yes. Otherwise nothing happens (`Ok(false)`) and the start under the backend does what is due. So the opening
+    /// never resets the engine or what was applied, never opens beside the proxy's TUN, and never after a stop.
+    pub fn open_ahead(
+        &mut self,
+        stamp: u64,
+        engine: u64,
+        mode: Mode,
+        proceed: impl FnOnce() -> bool,
+    ) -> Result<bool, FaultCode> {
+        let open = !self.failed()
+            && matches!(
+                self.controller.mode(),
+                Mode::MeshOnly | Mode::LocalProxyMesh
+            );
+        if self.stamp != stamp || open || !proceed() {
+            return Ok(false);
+        }
+        self.start(engine, mode).map(|()| true)
+    }
+
     /// Lifts the drive's own block, unless the controller blocks too (its own rules lift that one).
     fn lift_extra_block(&mut self) {
         if self.extra_block
@@ -328,6 +364,7 @@ impl<H: DriveHost> Drive<H> {
         if self.controller.mode() == mode || self.failed() {
             return Ok(());
         }
+        self.stamp += 1;
         let desired = self.applied.clone().unwrap_or_default();
         let result = match self.controller.switch(mode, &desired.plan, &desired.scope) {
             Ok(outcome) => outcome.fault.map_or(Ok(()), Err),
@@ -400,6 +437,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The engine ended or is stopped to be started again: the adapter is closed, a block that stands stays.
     pub fn release(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         let result = self
             .controller
@@ -419,6 +457,7 @@ impl<H: DriveHost> Drive<H> {
     /// The mesh stops for good (mesh off, the last network left, the daemon quits): the adapter goes and so does the
     /// block.
     pub fn shutdown(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         self.last_fault = None;
         self.known = MeshScope::default();
@@ -430,6 +469,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The proxy's TUN device takes the mesh over: this adapter goes (its block stays until [`Self::tun_took_over`]).
     pub fn begin_tun(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         let result = self
             .controller
@@ -444,6 +484,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The TUN has its mesh routes: the block may go.
     pub fn tun_took_over(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         let result = self.controller.tun_took_over();
         if result.is_ok() {
             self.known = MeshScope::default();
@@ -649,13 +690,19 @@ pub struct AdapterOpen {
     pub adapter: Adapter,
     pub engine: u64,
     pub mode: Mode,
+    /// The drive's change stamp when this was planned ([`Drive::open_ahead`]).
+    pub stamp: u64,
 }
 
 #[cfg(windows)]
 impl AdapterOpen {
-    /// Opens it (slow: the kernel's cmdlets, each bounded).
-    pub fn run(&self) -> Result<(), FaultCode> {
-        self.adapter.drive().start(self.engine, self.mode)
+    /// Opens it (slow: the kernel's cmdlets, each bounded) unless the drive changed since the plan or `proceed` says
+    /// no ([`Drive::open_ahead`]). While it runs it holds the drive, so an in-lock path that reaches the drive waits
+    /// for it with the backend held: only in a race, since the normal path reads the snapshot.
+    pub fn run(&self, proceed: impl FnOnce() -> bool) -> Result<bool, FaultCode> {
+        self.adapter
+            .drive()
+            .open_ahead(self.stamp, self.engine, self.mode, proceed)
     }
 }
 
@@ -1135,5 +1182,76 @@ mod tests {
         drive.set_mode(Mode::MeshOnly).unwrap();
         let reopened = fake.calls().iter().filter(|call| *call == "open").count();
         assert_eq!(opened, reopened, "the same adapter serves both");
+    }
+
+    /// The planned opening runs under the drive's hold; `stamp` is what the snapshot said at the plan.
+    fn planned(snapshot: &SharedSnapshot) -> u64 {
+        read(snapshot).stamp
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_tun_takeover_opens_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        drive.begin_tun().unwrap();
+        let before = fake.calls();
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(fake.calls(), before, "no device, rules, routes or names");
+        assert_eq!(drive.mode(), Mode::Tun);
+        assert_eq!(read(&snapshot).mode, Some(Mode::Tun));
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_start_does_not_roll_the_engine_back() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        // Another settle started the engine (generation 2) on the adapter it opened.
+        drive.start(2, Mode::MeshOnly).unwrap();
+        let wanted = desired(&["192.0.2.0/24"], "mesh.example");
+        drive.apply(2, &wanted, Instant::now()).unwrap();
+        let before = fake.calls();
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(fake.calls(), before, "no routes or names emptied");
+        // The running engine's updates are still taken: the drive still serves generation 2.
+        let again = drive.apply(2, &wanted, Instant::now());
+        assert_eq!(again, Ok(false), "the same plan: nothing to do");
+        assert_eq!(drive.engine, 2);
+        assert!(drive.applied.is_some());
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_shutdown_opens_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        drive.shutdown().unwrap();
+        let before = fake.calls();
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(fake.calls(), before);
+        assert!(!fake.calls().contains(&"open".to_string()));
+    }
+
+    #[test]
+    fn an_opening_that_is_not_to_proceed_or_finds_the_adapter_open_does_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        // The service is stopping or a connect is in flight: read under the drive's hold.
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || false), Ok(false));
+        assert!(fake.calls().is_empty());
+        // Nothing moved: it opens, and the change is stamped.
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(true));
+        assert!(fake.calls().contains(&"open".to_string()));
+        assert_ne!(planned(&snapshot), stamp);
+        // A second opening planned from the same stamp finds it moved; one planned now finds it open already.
+        let opened = fake.calls();
+        assert_eq!(drive.open_ahead(stamp, 1, Mode::MeshOnly, || true), Ok(false));
+        assert_eq!(
+            drive.open_ahead(planned(&snapshot), 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(fake.calls(), opened);
     }
 }

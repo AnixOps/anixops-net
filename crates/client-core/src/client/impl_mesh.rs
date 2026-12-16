@@ -91,7 +91,12 @@ impl Client {
                 );
             });
             if let Some(open) = open {
-                if let Err(code) = open.run() {
+                // Read under the drive's hold: a service that stops or a connect that starts meanwhile opens nothing.
+                let proceed = || {
+                    !self.mesh_ending.load(Ordering::Acquire)
+                        && self.mesh_connecting.load(Ordering::Acquire) == 0
+                };
+                if let Err(code) = open.run(proceed) {
                     let _ = app_log::append(
                         &path,
                         app_log::Level::Warn,

@@ -248,8 +248,12 @@ impl Backend {
     /// that failed or an engine that ended is tried again after a growing wait ([`mesh_only::StartRetry`]: a start
     /// that works does not make the wait start over, an engine that ran a minute does); `force` (the user saved,
     /// joined, left or removed a network) tries at once. The decision and the start are made under one hold of the
-    /// backend, so that two callers do not both start it, and the stop of the service is read under it too
-    /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. Saved
+    /// backend (Linux), so that two callers do not both start it, and the stop of the service is read under it too
+    /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. On Windows the
+    /// start is split: the first pass decides and plans the opening of the adapter, the caller waits and opens it with
+    /// the backend let go, and the second pass decides again and starts; the opening is conditional on the drive not
+    /// having changed since the plan ([`mesh_adapter_drive::Drive::open_ahead`]), so a stop or a TUN takeover in
+    /// between opens nothing, and what the second pass decides is the same single-hold decision. Saved
     /// networks that cannot be read now change nothing: what runs keeps running, and the rules stay.
     #[cfg(any(target_os = "linux", windows))]
     pub fn settle_mesh_only(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
