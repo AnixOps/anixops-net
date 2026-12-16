@@ -57,7 +57,7 @@ fn state_words(state: &str) -> (&'static str, &'static str) {
         "active" => ("mesh.path.bidirectional_active", "good"),
         "pending" => ("mesh.path.pending", "neutral"),
         "first_hop_only" => ("mesh.mark.first_hop_only", "warning"),
-        "fallback" => ("mesh.path.bidirectional_fallback", "warning"),
+        "fallback" => (FALLBACK, "warning"),
         "scoped" => ("mesh.path.scoped", "neutral"),
         "mixed" => ("mesh.path.mixed", "neutral"),
         _ => ("mesh.path.state_unknown", "neutral"),
@@ -91,6 +91,9 @@ fn problem(reason: Option<&str>, member: Option<&str>) -> Value {
     )
 }
 
+/// The word for a destination (or path) whose bidirectional conditions are not met: 「双向不可用」.
+const FALLBACK: &str = "mesh.path.bidirectional_fallback";
+
 /// What happens to new connections of a fallen-back path: refused for `bidirectional_capacity` (mappings already made
 /// keep working), else sent on the default path.
 fn consequence(reason: Option<&str>) -> &'static str {
@@ -104,8 +107,11 @@ fn consequence(reason: Option<&str>) -> &'static str {
 /// One gateway group: gateway name, active count, fallback count, problem lines with counts.
 type Group = (Option<String>, u64, u64, Vec<(Value, u64)>);
 
-/// The tracked destinations grouped by gateway: `{ gateway, active, fallback, problems: [{ key, member, count }] }`
-/// in the order the kernel lists them. An entry whose state is neither `active` nor `fallback` is not counted.
+/// The tracked destinations grouped by gateway: `{ gateway, active, fallback, problems: [{ key, member, state,
+/// consequence, count }] }` in the order the kernel lists them. Each problem line is the result of one destination
+/// group: `state` is 「双向不可用」, `key` and `member` its reason (`key` is `null` where the reason has no sentence),
+/// `consequence` what becomes of new connections. An entry whose state is neither `active` nor `fallback` is not
+/// counted.
 fn destinations(members: &[Value], path: &Value) -> Vec<Value> {
     let mut groups: Vec<Group> = Vec::new();
     for item in list(path, "destinationStates") {
@@ -123,12 +129,18 @@ fn destinations(members: &[Value], path: &Value) -> Vec<Value> {
             "fallback" => {
                 groups[slot].2 += count;
                 let member = opt_text(item, "unreachable").map(|id| member_name(members, id));
-                let line = problem(opt_text(item, "reason"), member);
-                if !line.is_null() {
-                    match groups[slot].3.iter_mut().find(|known| known.0 == line) {
-                        Some(known) => known.1 += count,
-                        None => groups[slot].3.push((line, count)),
-                    }
+                let reason = opt_text(item, "reason");
+                let mut line = problem(reason, member);
+                if line.is_null() {
+                    // No sentence for the reason (it needs a member and there is none), but the destination is still
+                    // unavailable and its new connections still have a consequence.
+                    line = json!({ "key": null, "member": null });
+                }
+                line["state"] = json!(FALLBACK);
+                line["consequence"] = json!(consequence(reason));
+                match groups[slot].3.iter_mut().find(|known| known.0 == line) {
+                    Some(known) => known.1 += count,
+                    None => groups[slot].3.push((line, count)),
                 }
             }
             _ => {}
@@ -149,13 +161,16 @@ fn destinations(members: &[Value], path: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// One bidirectional path: `{ id, state, stateKey, tone, problem, consequence, destinations, untracked, locked }`.
+/// One bidirectional path: `{ id, state, stateKey, tone, problem, consequence, destinations, untracked, locked, notes }`.
+/// `notes` are the catalogue keys of the explanations the path's detail shows: the source, the bridge (when the path's
+/// target is behind one), the reply and the MTU, in that order.
 /// `problem` is `{ key, member }` for a fallen-back or first-hop-only path with a reason, `consequence` the key of what
 /// becomes of new connections (fallback only). `scoped` and `mixed` show no reason of their own: `destinations` carries
 /// the results, and `untracked` is the key of 「尚未确认目的」 when there are none. `locked` is the key of
 /// 「当前内核不支持双向路径」 when the engine cannot edit the path: it is kept and shown, never rewritten.
-fn row(members: &[Value], path: &Value, can_edit: bool) -> Value {
-    let state = opt_text(path, "state").unwrap_or("active");
+fn row(status: &Value, members: &[Value], path: &Value, can_edit: bool) -> Value {
+    // A path without a state is not known to be in effect: 「状态未知」, never 「双向已生效」.
+    let state = opt_text(path, "state").unwrap_or("unknown");
     let (state_key, tone) = state_words(state);
     let reason = opt_text(path, "reason");
     let member = opt_text(path, "unreachable").map(|id| member_name(members, id));
@@ -172,7 +187,25 @@ fn row(members: &[Value], path: &Value, can_edit: bool) -> Value {
         "destinations": tracked,
         "untracked": untracked.then_some("mesh.path.untracked"),
         "locked": (!can_edit).then_some("mesh.path.bidirectional_locked"),
+        "notes": notes(behind_bridge_of(status, path)),
     })
+}
+
+/// The keys of the explanations of a bidirectional path, in the order they are shown.
+fn notes(bridge: bool) -> Vec<&'static str> {
+    let mut keys = vec!["mesh.path.bidirectional_source"];
+    if bridge {
+        keys.push("mesh.path.bidirectional_bridge");
+    }
+    keys.extend(["mesh.path.bidirectional_reply", "mesh.path.bidirectional_mtu"]);
+    keys
+}
+
+/// Whether the subnet a path targets is behind a bridge; a path to a member has none.
+fn behind_bridge_of(status: &Value, path: &Value) -> bool {
+    path.get("target")
+        .and_then(|target| opt_text(target, "subnet"))
+        .is_some_and(|subnet| behind_bridge(status, subnet))
 }
 
 /// Whether the target (a subnet in CIDR form) holds or lies inside a network reached through an external bridge, so
@@ -292,7 +325,7 @@ pub fn view(status: &Value, capability_reply: Option<&Value>, target: Option<&st
     let rows: Vec<Value> = list(status, "paths")
         .iter()
         .filter(|path| path.get("bidirectional").and_then(Value::as_bool) == Some(true))
-        .map(|path| row(&members, path, capability.paths))
+        .map(|path| row(status, &members, path, capability.paths))
         .collect();
     json!({
         "canEdit": capability.paths,

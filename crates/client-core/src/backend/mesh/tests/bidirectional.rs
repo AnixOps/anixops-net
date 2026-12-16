@@ -13,6 +13,7 @@ fn with_node(name: &str, node: Value) -> Value {
     config
 }
 
+// 10.144.x.x are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
 fn ready(name: &str) -> Value {
     with_node(
         name,
