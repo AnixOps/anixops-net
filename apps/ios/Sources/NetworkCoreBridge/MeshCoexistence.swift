@@ -110,6 +110,11 @@ public struct MeshAdapterLedger: Equatable {
         return .confirmed
     }
 
+    /// The last network left: the mesh settings are gone and the adapter has nothing to report (`idle`).
+    public mutating func cleared() {
+        self = MeshAdapterLedger()
+    }
+
     /// Putting the confirmed settings back failed too: nothing safe is left, so the adapter fails.
     public mutating func rollbackFailed(_ fault: MeshAdapterFault) {
         confirmed = nil
@@ -192,7 +197,14 @@ public final class MeshInboundGuard {
     static let flowLifetime: TimeInterval = 120
     static let flowLimit = 4096
 
+    /// ICMP the mesh may send in: echo replies and the errors an answer or a path needs (destination unreachable
+    /// with fragmentation needed, time exceeded, parameter problem; IPv6 packet too big). Echo requests, redirects
+    /// and neighbour or router discovery are never let in; the interface has no on-link neighbours.
+    static let icmpv4Allowed: Set<UInt8> = [0, 3, 11, 12]
+    static let icmpv6Allowed: Set<UInt8> = [1, 2, 3, 4, 129]
+
     private let lock = NSLock()
+    private var sealed: [SealedRange] = []
     private let local: Set<[UInt8]>
     private var protected: Set<UInt16>
     private var flows: [Flow: TimeInterval] = [:]
@@ -210,6 +222,28 @@ public final class MeshInboundGuard {
         local = Set(bytes)
         protected = protectedPorts
         self.now = now
+    }
+
+    /// Ranges that failed to be put in place: nothing is let out to them or in from them until they are applied
+    /// (`MeshScope`). An empty list lifts the seal.
+    public func seal(_ ranges: [String]) {
+        let parsed = ranges.compactMap(SealedRange.init)
+        lock.withLock { sealed = parsed }
+    }
+
+    public var sealedRanges: Int {
+        lock.withLock { sealed.count }
+    }
+
+    /// Whether a packet the Mac wrote to the interface may go to the engine: not when it is for a sealed range.
+    public func allowsOutbound(_ packet: Data) -> Bool {
+        packet.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            let ranges = lock.withLock { sealed }
+            guard !ranges.isEmpty else { return true }
+            guard let header = Header(bytes) else { return false }
+            return !ranges.contains { $0.contains(header.destination) }
+        }
     }
 
     public func protect(_ port: UInt16) {
@@ -245,7 +279,9 @@ public final class MeshInboundGuard {
     /// Whether a packet the engine wrote for the interface may reach the Mac.
     public func allowsInbound(_ packet: UnsafeBufferPointer<UInt8>) -> Bool {
         guard let header = Header(packet), local.contains(header.destination) else { return false }
-        // A later fragment has no ports; it cannot be delivered without the first, which is judged on its own.
+        if lock.withLock({ sealed.contains { $0.contains(header.source) } }) { return false }
+        // A later fragment has no ports and is let through on purpose: the system cannot reassemble the packet without
+        // the first fragment, which is judged on its own (a drop there leaves the rest with nothing to join).
         guard header.firstFragment else { return true }
         let l4 = header.l4
         switch header.proto {
@@ -265,9 +301,9 @@ public final class MeshInboundGuard {
                 return now() - seen < Self.flowLifetime
             }
         case 1:
-            return l4 < packet.count && packet[l4] != 8
+            return l4 < packet.count && Self.icmpv4Allowed.contains(packet[l4])
         case 58:
-            return l4 < packet.count && packet[l4] != 128
+            return l4 < packet.count && Self.icmpv6Allowed.contains(packet[l4])
         default:
             return false
         }
@@ -276,6 +312,8 @@ public final class MeshInboundGuard {
     private static func port(_ packet: UnsafeBufferPointer<UInt8>, _ offset: Int) -> UInt16 {
         (UInt16(packet[offset]) << 8) | UInt16(packet[offset + 1])
     }
+
+    static func addressBytes(_ address: String) -> [UInt8]? { bytes(of: address) }
 
     private static func bytes(of address: String) -> [UInt8]? {
         var v4 = in_addr()
@@ -343,5 +381,86 @@ public final class MeshInboundGuard {
                 return nil
             }
         }
+    }
+}
+
+
+/// A CIDR range as bytes, for the guard's seal.
+struct SealedRange: Equatable {
+    let network: [UInt8]
+    let prefix: Int
+
+    init?(_ text: String) {
+        guard let cidr = CIDR.parse(text), let bytes = MeshInboundGuard.addressBytes(cidr.address) else { return nil }
+        network = bytes
+        prefix = cidr.prefixLength
+    }
+
+    func contains(_ address: [UInt8]) -> Bool {
+        guard address.count == network.count else { return false }
+        let whole = prefix / 8
+        guard address[..<whole] == network[..<whole] else { return false }
+        let rest = prefix % 8
+        guard rest > 0 else { return true }
+        let mask = UInt8(truncatingIfNeeded: 0xFF << (8 - rest))
+        return address[whole] & mask == network[whole] & mask
+    }
+}
+
+/// What to do with the settings of the mesh beside the system proxy for each `mesh_status` answer. The scope is
+/// decided on every answer, not once at the start: networks joined or left while the tunnel runs install or remove
+/// the mesh's routes, DNS and guard without restarting the tunnel (the proxy is never touched, R23).
+public enum MeshScope {
+    public enum Snapshot: Equatable {
+        /// No usable answer (a refusal, no answer, or one that does not parse): nothing is decided from it.
+        case unknown
+        /// A status without mesh routes: no network is joined.
+        case empty
+        case scoped(MeshTunnel)
+    }
+
+    public enum Step: Equatable {
+        case none
+        case apply(MeshTunnel)
+        /// Put the proxy-only settings back and forget the mesh.
+        case remove
+    }
+
+    public static func snapshot(status data: Data?) -> Snapshot {
+        guard let data,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object["ok"] as? Bool != false, object["error"] == nil
+        else {
+            return .unknown
+        }
+        if let tunnel = MeshTunnel(status: data), !tunnel.routes.isEmpty {
+            return .scoped(tunnel)
+        }
+        return .empty
+    }
+
+    /// `applied` is the snapshot the system accepted, `rejected` one that cannot be written at all, and `holds`
+    /// whether anything of the mesh is installed or reported (an applied scope, an adapter state, a seal).
+    public static func step(_ snapshot: Snapshot, applied: MeshTunnel?, rejected: MeshTunnel?, holds: Bool) -> Step {
+        switch snapshot {
+        case .unknown:
+            .none
+        case let .scoped(tunnel):
+            tunnel == applied || tunnel == rejected ? .none : .apply(tunnel)
+        case .empty:
+            holds ? .remove : .none
+        }
+    }
+
+    /// The routes of a refused candidate that nothing carries yet: they would go out by the ordinary route, so
+    /// the guard seals them until they are applied.
+    public static func unprotected(candidate: MeshTunnel, confirmed: MeshTunnel?) -> [String] {
+        let held = Set(confirmed?.routes ?? [])
+        return candidate.routes.filter { !held.contains($0) }
+    }
+
+    /// The interface that carries only `routes` (no DNS), used to hold sealed ranges in the tunnel.
+    public static func sealing(routes: [String], base: TunnelInterface) -> TunnelInterface {
+        TunnelInterface(addresses: base.addresses, dnsServers: [], includedRoutes: routes, mtu: base.mtu)
     }
 }

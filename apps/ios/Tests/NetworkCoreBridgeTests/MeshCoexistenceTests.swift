@@ -235,4 +235,117 @@ final class MeshCoexistenceTests: XCTestCase {
         let local4 = try XCTUnwrap(MeshInboundGuard(localAddresses: ["198.18.0.1/24"], protectedPorts: [8890]))
         XCTAssertTrue(allows(local4, ipv4(proto: 6, from: member, to: me, payload: [1, 2, 3, 4], fragment: 0x00B9)))
     }
+
+    func testOnlyEchoRepliesAndErrorsGetInFromTheMesh() throws {
+        let guardian = try XCTUnwrap(MeshInboundGuard(localAddresses: ["198.18.0.1/24", "fd00:4e43::1/64"], protectedPorts: [8890]))
+        for type: UInt8 in [0, 3, 11, 12] {
+            XCTAssertTrue(allows(guardian, ipv4(proto: 1, from: member, to: me, payload: [type, 4, 0, 0, 0, 0, 0, 0])), "type \(type)")
+        }
+        // Echo request, source quench, redirect, timestamp, router advertisement: all dropped.
+        for type: UInt8 in [8, 4, 5, 13, 9] {
+            XCTAssertFalse(allows(guardian, ipv4(proto: 1, from: member, to: me, payload: [type, 0, 0, 0, 0, 0, 0, 0])), "type \(type)")
+        }
+        let mine = [UInt8]([0xfd, 0x00, 0x4e, 0x43]) + [UInt8](repeating: 0, count: 11) + [1]
+        let theirs = [UInt8]([0x20, 0x01, 0x0d, 0xb8]) + [UInt8](repeating: 0, count: 11) + [9]
+        func v6(_ type: UInt8) -> [UInt8] {
+            [0x60, 0, 0, 0, 0, 8, 58, 64] + theirs + mine + [type, 0, 0, 0, 0, 0, 0, 0]
+        }
+        for type: UInt8 in [1, 2, 3, 4, 129] {
+            XCTAssertTrue(allows(guardian, v6(type)), "type \(type)")
+        }
+        // Echo request, router solicitation and advertisement, neighbour solicitation and advertisement, redirect.
+        for type: UInt8 in [128, 133, 134, 135, 136, 137] {
+            XCTAssertFalse(allows(guardian, v6(type)), "type \(type)")
+        }
+    }
+
+    // MARK: Scope follows the engine
+
+    func testTheScopeIsDecidedOnEveryAnswerNotOnlyAtTheStart() throws {
+        func status(_ routes: [String]?) -> Data {
+            var object: [String: Any] = ["networks": []]
+            if let routes {
+                object["tunnel"] = ["routes": routes, "routesVersion": 2, "dns": ["servers": [], "matchDomains": []]]
+            }
+            return try! JSONSerialization.data(withJSONObject: object)
+        }
+        let none = MeshScope.snapshot(status: status(nil))
+        XCTAssertEqual(none, .empty)
+        XCTAssertEqual(MeshScope.snapshot(status: status([])), .empty)
+        let joined = MeshScope.snapshot(status: status(["192.0.2.0/24"]))
+        guard case let .scoped(tunnel) = joined else { return XCTFail("expected a scope") }
+        XCTAssertEqual(tunnel.routes, ["192.0.2.0/24"])
+
+        // Connected with no network: nothing to do. A network joins later: the settings are applied.
+        XCTAssertEqual(MeshScope.step(none, applied: nil, rejected: nil, holds: false), .none)
+        XCTAssertEqual(MeshScope.step(joined, applied: nil, rejected: nil, holds: false), .apply(tunnel))
+        // The same scope again is left alone, also when it cannot be written.
+        XCTAssertEqual(MeshScope.step(joined, applied: tunnel, rejected: nil, holds: true), .none)
+        XCTAssertEqual(MeshScope.step(joined, applied: nil, rejected: tunnel, holds: false), .none)
+        // The last network leaves: the settings and a failed adapter are cleared once.
+        XCTAssertEqual(MeshScope.step(none, applied: tunnel, rejected: nil, holds: true), .remove)
+        XCTAssertEqual(MeshScope.step(none, applied: nil, rejected: nil, holds: true), .remove)
+    }
+
+    func testAnAnswerThatIsNotAStatusChangesNothing() {
+        XCTAssertEqual(MeshScope.snapshot(status: nil), .unknown)
+        XCTAssertEqual(MeshScope.snapshot(status: Data("nope".utf8)), .unknown)
+        XCTAssertEqual(MeshScope.snapshot(status: Data(#"{"ok":false,"error":"x"}"#.utf8)), .unknown)
+        let tunnel = MeshTunnel(routes: ["192.0.2.0/24"], routesVersion: 1)
+        XCTAssertEqual(MeshScope.step(.unknown, applied: tunnel, rejected: nil, holds: true), .none)
+    }
+
+    func testClearingTheLedgerForgetsTheMesh() {
+        var ledger = MeshAdapterLedger()
+        let first = tunnel(["192.0.2.0/24"])
+        ledger.begin(first)
+        _ = ledger.refused(.routeFailed)
+        XCTAssertEqual(ledger.state, .failed(.routeFailed))
+        ledger.cleared()
+        XCTAssertEqual(ledger, MeshAdapterLedger())
+        XCTAssertEqual(ledger.state, .idle)
+    }
+
+    // MARK: Failing closed
+
+    func testOnlyRangesNothingCarriesAreSealed() {
+        let confirmed = tunnel(["192.0.2.0/24"])
+        let candidate = tunnel(["192.0.2.0/24", "198.51.100.0/24"])
+        XCTAssertEqual(MeshScope.unprotected(candidate: candidate, confirmed: confirmed), ["198.51.100.0/24"])
+        XCTAssertEqual(MeshScope.unprotected(candidate: candidate, confirmed: nil), ["192.0.2.0/24", "198.51.100.0/24"])
+        XCTAssertEqual(MeshScope.unprotected(candidate: confirmed, confirmed: confirmed), [])
+        let interface = MeshScope.sealing(routes: ["198.51.100.0/24"], base: .proxy)
+        XCTAssertEqual(interface.includedRoutes, ["198.51.100.0/24"])
+        XCTAssertTrue(interface.dnsServers.isEmpty)
+    }
+
+    func testASealedRangeLetsNothingOutOrIn() throws {
+        let guardian = try XCTUnwrap(MeshInboundGuard(localAddresses: ["198.18.0.1/24"], protectedPorts: [8890]))
+        let toMember = Data(ipv4(proto: 6, from: me, to: member, payload: tcp(from: 50000, to: 22, flags: 0x02)))
+        let toOther = Data(ipv4(proto: 6, from: me, to: [198, 51, 100, 7], payload: tcp(from: 50000, to: 22, flags: 0x02)))
+        let answer = ipv4(proto: 6, from: member, to: me, payload: tcp(from: 22, to: 50000, flags: 0x12))
+        XCTAssertTrue(guardian.allowsOutbound(toMember))
+        guardian.seal(["192.0.2.0/24"])
+        XCTAssertEqual(guardian.sealedRanges, 1)
+        XCTAssertFalse(guardian.allowsOutbound(toMember))
+        XCTAssertTrue(guardian.allowsOutbound(toOther))
+        XCTAssertFalse(guardian.allowsOutbound(Data([0x45, 0])))
+        XCTAssertFalse(allows(guardian, answer))
+        // Applying the scope lifts the seal.
+        guardian.seal([])
+        XCTAssertTrue(guardian.allowsOutbound(toMember))
+        XCTAssertTrue(allows(guardian, answer))
+    }
+
+    func testSealedRangesMatchByPrefixForBothFamilies() throws {
+        let v4 = try XCTUnwrap(SealedRange("192.0.2.128/25"))
+        XCTAssertTrue(v4.contains([192, 0, 2, 200]))
+        XCTAssertFalse(v4.contains([192, 0, 2, 100]))
+        XCTAssertFalse(v4.contains([192, 0, 3, 200]))
+        let v6 = try XCTUnwrap(SealedRange("2001:db8::/32"))
+        XCTAssertTrue(v6.contains([0x20, 0x01, 0x0d, 0xb8] + [UInt8](repeating: 7, count: 12)))
+        XCTAssertFalse(v6.contains([0x20, 0x01, 0x0d, 0xb9] + [UInt8](repeating: 7, count: 12)))
+        XCTAssertFalse(v6.contains([192, 0, 2, 1]))
+        XCTAssertNil(SealedRange("not a range"))
+    }
 }
