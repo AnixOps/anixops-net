@@ -39,13 +39,15 @@ class MeshEditTest {
             calls += command
             when (command) {
                 "view.mesh_form" -> {
-                    val expected = """{"initial":{"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24",
+                    val expected = """{"initial":{"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","range":"",
                         "standard":false,"listen":"11010"},"current":{"peers":"$peers","address":"192.0.2.5/24 ",
-                        "standard":false,"listen":"11010"},"secretEntered":false}"""
+                        "range":"","standard":false,"listen":"11010"},"secretEntered":false}"""
                     assertEquals(json(expected), json(args))
                     """{"ok":{"changed":true,"fields":["peers"],"listen":null,"invalidPeer":null,
                         "peers":[{"server":"2001:db8::2%0003","port":443,"transport":"udp"}]}}"""
                 }
+                "view.address_plan" -> """{"ok":{"mode":"fixed","address":"192.0.2.5/24","range":null,"problem":null,
+                    "hintId":"mesh.add.address_hint_required","autoAddress":false}}"""
                 "edit_mesh_network" -> {
                     assertEquals(json("""{"network":"orchard","peers":"$peers"}"""), json(args))
                     """{"ok":{"ok":true}}"""
@@ -54,7 +56,7 @@ class MeshEditTest {
             }
         }, StandardTestDispatcher(testScheduler))
         assertNull(core.editMeshNetwork(current, initial))
-        assertEquals(listOf("view.mesh_form", "edit_mesh_network"), calls)
+        assertEquals(listOf("view.mesh_form", "view.address_plan", "edit_mesh_network"), calls)
     }
 
     @Test
@@ -64,7 +66,74 @@ class MeshEditTest {
             """{"changed":true,"fields":["address"],"invalidAddress":true,"invalidListen":false,
                 "peers":[{"server":"192.0.2.10","port":11010,"transport":"tcp"}]}""",
         )
-        assertEquals(MeshNetworkDraft.Problem.Address, review.problem(initial.copy(address = "192.0.2.5/31")))
+        val draft = initial.copy(address = "192.0.2.5/31")
+        // Before the plan arrives the review falls back to its own verdict; with it, the plan decides.
+        assertEquals(MeshNetworkDraft.Problem.Address, review.problem(draft))
+        assertEquals(MeshNetworkDraft.Problem.AddressPending, review.copy(invalidAddress = false).problem(draft))
+        assertEquals(
+            MeshNetworkDraft.Problem.Address,
+            review.copy(plan = MeshAddressPlan(problem = "address")).problem(draft),
+        )
+        assertNull(review.copy(plan = MeshAddressPlan(address = "192.0.2.5/24")).problem(initial))
+    }
+
+    @Test
+    fun theFormReadsTheRangeAndWhetherTheKernelAssignsAddresses() = runTest {
+        val core = Core(CoreTransport { command, _ ->
+            assertEquals("mesh_network_form", command)
+            """{"ok":{"name":"orchard","peers":"udp://192.0.2.10:11010","address":"","range":"10.88.0.0/24",
+                "autoAddress":true,"standard":true,"listen":null,"fieldEdits":true}}"""
+        }, StandardTestDispatcher(testScheduler))
+        val form = core.meshNetworkForm("orchard")
+        assertEquals("", form.address)
+        assertEquals("10.88.0.0/24", form.range)
+        assertEquals(true, form.autoAddress)
+    }
+
+    @Test
+    fun anEditedAddressOrRangeIsSavedAsTheTwoTogether() = runTest {
+        val saved = initial.copy(address = "", range = "10.88.0.0/24", forwardSecrecy = false, autoAddress = true)
+        val current = saved.copy(range = "10.99.0.0/24")
+        var sent: String? = null
+        val core = Core(CoreTransport { command, args ->
+            when (command) {
+                "view.mesh_form" -> """{"ok":{"changed":true,"fields":["range"],"invalidPeer":null,
+                    "peers":[{"server":"192.0.2.10","port":11010,"transport":"udp"}]}}"""
+                "view.address_plan" -> {
+                    assertEquals(json("""{"address":"","range":"10.99.0.0/24","standard":true}"""), json(args))
+                    """{"ok":{"mode":"auto","address":null,"range":"10.99.0.0/24","problem":null,
+                        "hintId":"mesh.add.address_hint","autoAddress":true}}"""
+                }
+                "edit_mesh_network" -> {
+                    sent = args
+                    """{"ok":{"ok":true}}"""
+                }
+                else -> error("unexpected $command")
+            }
+        }, StandardTestDispatcher(testScheduler))
+        assertNull(core.editMeshNetwork(current, saved))
+        assertEquals(json("""{"network":"orchard","address":"","range":"10.99.0.0/24"}"""), json(checkNotNull(sent)))
+    }
+
+    @Test
+    fun aBlankAddressTheKernelDoesNotAssignIsRefusedBeforeSaving() = runTest {
+        val blank = initial.copy(address = "")
+        var saves = 0
+        val core = Core(CoreTransport { command, _ ->
+            when (command) {
+                "view.mesh_form" -> """{"ok":{"changed":true,"fields":["address"],"invalidPeer":null,
+                    "peers":[{"server":"192.0.2.10","port":11010,"transport":"udp"}]}}"""
+                "view.address_plan" -> """{"ok":{"mode":"auto","address":null,"range":null,"problem":"address_missing",
+                    "hintId":"mesh.add.address_hint_required","autoAddress":false}}"""
+                "edit_mesh_network" -> {
+                    saves += 1
+                    """{"ok":{"ok":true}}"""
+                }
+                else -> error("unexpected $command")
+            }
+        }, StandardTestDispatcher(testScheduler))
+        assertEquals(MeshRefusal("invalid_argument"), core.editMeshNetwork(blank, initial))
+        assertEquals(0, saves)
     }
 
     private fun json(text: String) = Envelope.json.parseToJsonElement(text).jsonObject

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
+import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
 import io.anixops.net.core.MeshNetworkReview
 import io.anixops.net.core.MeshPage
@@ -43,7 +44,15 @@ data class MeshState(
     /** The custom paths before the last removal, for 撤销 (T0); null when there is nothing to undo. */
     val removedPaths: JsonArray? = null,
     val edit: MeshNetworkEdit? = null,
+    /** What the shared view read out of the 添加网络 form's address and range; null until it answered. */
+    val addPlan: MeshAddPlan? = null,
 )
+
+/** The answer of `view.address_plan` with the fields it was asked about, so a stale answer is never taken for the form. */
+data class MeshAddPlan(val address: String, val range: String, val standard: Boolean?, val plan: MeshAddressPlan) {
+    fun matches(draft: MeshNetworkDraft): Boolean =
+        draft.address == address && draft.range == range && draft.forwardSecrecy?.not() == standard
+}
 
 data class MeshNetworkEdit(
     val network: String,
@@ -76,6 +85,8 @@ data class MeshActions(
     val dismissRefusal: () -> Unit = {},
     /** Saves the 添加网络 form and joins the network; the answer comes back as [MeshState.refusal]. */
     val addNetwork: (MeshNetworkDraft) -> Unit = {},
+    /** Asks the shared view to read the 添加网络 form's address and range; the answer is [MeshState.addPlan]. */
+    val planAddress: (MeshNetworkDraft) -> Unit = {},
     /** Removes the network the page shows, after the name was confirmed. */
     val removeNetwork: () -> Unit = {},
     /** The default path policy: `latency` or `hops`. */
@@ -98,6 +109,7 @@ class MeshViewModel(private val core: Core) : ViewModel() {
     private val _state = MutableStateFlow(MeshState())
     val state: StateFlow<MeshState> = _state.asStateFlow()
     private var reviewJob: Job? = null
+    private var planJob: Job? = null
 
     /** Reads the status every [POLL_MILLIS] (2 s in the foreground) until cancelled. */
     suspend fun poll() {
@@ -112,8 +124,23 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         perform { core.setMeshJoined(network, joined) }
     }
 
+    fun planAddress(draft: MeshNetworkDraft) {
+        planJob?.cancel()
+        planJob = viewModelScope.launch {
+            val standard = draft.forwardSecrecy?.not()
+            val plan = try {
+                core.meshAddressPlan(draft.address, draft.range, standard)
+            } catch (error: CoreException) {
+                null
+            }
+            ensureActive()
+            _state.update { it.copy(addPlan = plan?.let { read -> MeshAddPlan(draft.address, draft.range, standard, read) }) }
+        }
+    }
+
     fun addNetwork(draft: MeshNetworkDraft) {
-        val config = draft.config() ?: return
+        val plan = _state.value.addPlan?.takeIf { it.matches(draft) }?.plan
+        val config = draft.config(plan) ?: return
         perform { core.saveMeshNetwork(config) }
     }
 

@@ -63,6 +63,7 @@ class CoreTest {
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
                 "view.mesh_region" -> {
                     assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
                     """{"ok":{"canRequest":true,"canWithdraw":true,"canEditPaths":true,"canSetPolicy":true,
@@ -631,7 +632,8 @@ class CoreTest {
         val transport = Recording("""{"ok":{"ok":false,"error":{"code":"secret_mismatch","detail":"x"}}}""")
         val core = Core(transport, StandardTestDispatcher(testScheduler))
         val draft = MeshNetworkDraft(name = "office", secret = "k", peers = "203.0.113.10", address = "10.144.144.5/24", forwardSecrecy = true)
-        assertEquals(MeshRefusal("secret_mismatch", "x"), core.saveMeshNetwork(draft.config()!!))
+        val plan = MeshAddressPlan(mode = "fixed", address = "10.144.144.5/24", autoAddress = false)
+        assertEquals(MeshRefusal("secret_mismatch", "x"), core.saveMeshNetwork(draft.config(plan)!!))
         core.setMeshJoined("office", false)
         core.removeMeshNetwork("office")
         assertEquals(

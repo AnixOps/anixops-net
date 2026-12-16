@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -13,9 +14,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,25 +28,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
 import io.anixops.net.ui.theme.BrandSpacing
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 internal const val MESH_ADD_JOIN_TAG = "mesh-add-join"
 internal const val MESH_EDIT_SAVE_TAG = "mesh-edit-save"
+internal const val MESH_ADD_RANGE_TAG = "mesh.add.range"
+internal const val MESH_ADD_DNS_TAG = "mesh.add.dns"
 
 /**
  * 添加网络 (docs/mesh-ui.md): name, secret, peers, virtual address and encryption; the region is assigned by the
  * network. The primary action 加入 spans the width at the end (P3). [taken] are the saved networks' names, which a
- * new network may not reuse.
+ * new network may not reuse. The address and range fields are read by the shared view: [askPlan] asks after every
+ * change and [plan] is its latest answer, and 加入 stays off until the answer fits the fields.
  */
 @Composable
 fun MeshNetworkScreen(
     taken: Set<String>,
+    plan: MeshAddPlan?,
+    askPlan: (MeshNetworkDraft) -> Unit,
     join: (MeshNetworkDraft) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -52,17 +62,24 @@ fun MeshNetworkScreen(
     var secret by rememberSaveable { mutableStateOf("") }
     var peers by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
+    var range by rememberSaveable { mutableStateOf("") }
+    // A network added here starts with internal domain names on.
+    var dns by rememberSaveable { mutableStateOf(true) }
     // Null until the user taps a mode: nothing is preselected.
     var forwardSecrecy by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val draft = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
+    val draft = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy, range = range, dns = dns)
     val duplicate = draft.networkName in taken
+    val read = plan?.takeIf { it.matches(draft) }?.plan
+    LaunchedEffect(address, range, forwardSecrecy) { askPlan(draft) }
     BackTo(onBack)
     Page(stringResource(R.string.mesh_add_network), modifier, onBack = onBack) {
-        MeshNetworkFields(draft, editing = false, enabled = true) {
+        MeshNetworkFields(draft, editing = false, enabled = true, plan = read) {
             name = it.name
             secret = it.secret
             peers = it.peers
             address = it.address
+            range = it.range
+            dns = it.dns
             forwardSecrecy = it.forwardSecrecy
         }
         val typed = draft.problem
@@ -76,7 +93,7 @@ fun MeshNetworkScreen(
         problem?.let { Text(it, color = LocalBrandPalette.current.danger) }
         Button(
             onClick = { join(draft) },
-            enabled = draft.problem == null && !duplicate,
+            enabled = draft.problem(read) == null && !duplicate,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(MESH_ADD_JOIN_TAG),
         ) { Text(stringResource(R.string.mesh_join)) }
     }
@@ -97,11 +114,11 @@ internal fun MeshEditNetworkScreen(state: MeshNetworkEdit, actions: MeshActions,
             draft,
             editing = true,
             enabled = !state.pending,
-            addressInvalid = state.review?.invalidAddress == true,
+            plan = state.review?.plan,
             onChange = actions.updateNetworkEdit,
         )
         val problem = state.review?.problem(draft)
-        if (problem != MeshNetworkDraft.Problem.Address && problem != MeshNetworkDraft.Problem.AddressMissing) {
+        if (problem !in AddressProblems) {
             problemText(problem)?.let { Text(it, color = LocalBrandPalette.current.danger) }
         }
         val refusal = state.targetRefusal ?: state.refusal
@@ -148,7 +165,7 @@ private fun MeshNetworkFields(
     draft: MeshNetworkDraft,
     editing: Boolean,
     enabled: Boolean,
-    addressInvalid: Boolean = false,
+    plan: MeshAddressPlan?,
     onChange: (MeshNetworkDraft) -> Unit,
 ) {
     if (!editing) {
@@ -182,11 +199,11 @@ private fun MeshNetworkFields(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth(),
     )
-    val addressError = if (editing) {
-        draft.address.isBlank() || addressInvalid
-    } else {
-        draft.problem == MeshNetworkDraft.Problem.Address
-    }
+    // The sentence under the address and whether the kernel takes a blank address come from the shared view; before
+    // its first answer (and for a kernel that does not take one) the address is required.
+    val autoAddress = plan?.autoAddress ?: (editing && draft.autoAddress)
+    val problem = plan?.problem
+    val addressError = problem == "address" || problem == "auto_needs_standard" || (editing && problem == "address_missing")
     OutlinedTextField(
         value = draft.address,
         onValueChange = { onChange(draft.copy(address = it)) },
@@ -199,9 +216,11 @@ private fun MeshNetworkFields(
             Text(
                 stringResource(
                     when {
-                        editing && draft.address.isBlank() -> R.string.mesh_add_problem_address_missing
-                        addressError -> R.string.mesh_add_problem_address
-                        else -> R.string.mesh_add_address_hint
+                        problem == "address" -> R.string.mesh_add_problem_address
+                        problem == "auto_needs_standard" -> R.string.mesh_add_problem_auto_needs_standard
+                        editing && problem == "address_missing" -> R.string.mesh_add_problem_address_missing
+                        plan?.hintId == "mesh.add.address_hint" -> R.string.mesh_add_address_hint
+                        else -> R.string.mesh_add_address_hint_required
                     },
                 ),
             )
@@ -209,6 +228,32 @@ private fun MeshNetworkFields(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth(),
     )
+    // The range of an automatic address: only where the kernel assigns addresses.
+    if (autoAddress) {
+        val rangeError = problem == "range" || problem == "range_with_address"
+        OutlinedTextField(
+            value = draft.range,
+            onValueChange = { onChange(draft.copy(range = it)) },
+            enabled = enabled,
+            singleLine = true,
+            label = { Text(stringResource(R.string.mesh_add_range)) },
+            placeholder = { Text(RANGE_EXAMPLE) },
+            isError = rangeError,
+            supportingText = {
+                Text(
+                    stringResource(
+                        when (problem) {
+                            "range" -> R.string.mesh_add_problem_range
+                            "range_with_address" -> R.string.mesh_add_problem_range_with_address
+                            else -> R.string.mesh_add_range_hint
+                        },
+                    ),
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth().testTag(MESH_ADD_RANGE_TAG),
+        )
+    }
     Text(stringResource(R.string.mesh_security))
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         val options = listOf(
@@ -225,10 +270,37 @@ private fun MeshNetworkFields(
         }
     }
     if (draft.forwardSecrecy == false) Note(stringResource(R.string.mesh_add_standard_note))
+    // Instant-effect setting of the new network: a native switch, on unless the user turns it off. The saved
+    // networks' switch is in their settings, not in this form.
+    if (!editing) {
+        val label = stringResource(R.string.mesh_add_dns)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag(MESH_ADD_DNS_TAG)
+                .toggleable(value = draft.dns, enabled = enabled, role = Role.Switch) { onChange(draft.copy(dns = it)) },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label)
+            Switch(checked = draft.dns, onCheckedChange = null, enabled = enabled)
+        }
+    }
 }
+
+private val AddressProblems = setOf(
+    MeshNetworkDraft.Problem.Address,
+    MeshNetworkDraft.Problem.AddressMissing,
+    MeshNetworkDraft.Problem.Range,
+    MeshNetworkDraft.Problem.RangeWithAddress,
+    MeshNetworkDraft.Problem.AutoNeedsStandard,
+    MeshNetworkDraft.Problem.AddressPending,
+)
 
 private const val PEER_EXAMPLE = "203.0.113.10:11010"
 private const val ADDRESS_EXAMPLE = "192.0.2.5/24"
+private const val RANGE_EXAMPLE = "10.88.0.0/24"
 
 @Composable
 private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (problem) {
@@ -239,5 +311,9 @@ private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (pro
     is MeshNetworkDraft.Problem.Peer -> stringResource(R.string.mesh_add_problem_peer, problem.line)
     MeshNetworkDraft.Problem.AddressMissing -> stringResource(R.string.mesh_add_problem_address_missing)
     MeshNetworkDraft.Problem.Address -> stringResource(R.string.mesh_add_problem_address)
+    MeshNetworkDraft.Problem.Range -> stringResource(R.string.mesh_add_problem_range)
+    MeshNetworkDraft.Problem.RangeWithAddress -> stringResource(R.string.mesh_add_problem_range_with_address)
+    MeshNetworkDraft.Problem.AutoNeedsStandard -> stringResource(R.string.mesh_add_problem_auto_needs_standard)
+    MeshNetworkDraft.Problem.AddressPending -> null
     MeshNetworkDraft.Problem.EncryptionMissing -> stringResource(R.string.mesh_add_problem_encryption_missing)
 }

@@ -4,9 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +31,7 @@ import io.anixops.net.core.FilterError
 import io.anixops.net.core.FrameLog
 import io.anixops.net.core.H2Frame
 import io.anixops.net.core.MessageLog
+import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
 import io.anixops.net.core.MeshNetworkReview
 import io.anixops.net.core.MeshRefusal
@@ -653,6 +656,53 @@ class ScreenshotTest {
     fun meshEditRefusedNarrowDarkZh() = captureMeshEdit(
         "mesh-edit-refused-narrow-dark-zh", NARROW_PHONE, "zh-rCN", dark = true, refused = true,
     )
+
+    @Test
+    fun meshAddPhoneLightZh() = captureMeshAdd("mesh-add-phone-light-zh", PHONE, "zh-rCN", dark = false, auto = false)
+
+    @Test
+    fun meshAddPhoneDarkEn() = captureMeshAdd("mesh-add-phone-dark-en", PHONE, "en", dark = true, auto = false)
+
+    @Test
+    fun meshAddAutoPhoneLightZh() = captureMeshAdd("mesh-add-auto-phone-light-zh", PHONE, "zh-rCN", dark = false, auto = true)
+
+    @Test
+    fun meshAddAutoNarrowDarkZh() = captureMeshAdd("mesh-add-auto-narrow-dark-zh", NARROW_PHONE, "zh-rCN", dark = true, auto = true)
+
+    @Test
+    fun meshAcquiringPhoneLightZh() =
+        capture("mesh-acquiring-phone-light-zh", PHONE, "zh-rCN", dark = false, mesh = MeshFixtures.acquiringState, meshTab = MeshTab.Members)
+
+    /**
+     * 添加网络 with the kernel pinned by this build, which takes no blank address ([auto] false: the address is
+     * required and there is no range field), and with one that assigns addresses ([auto]: blank allowed, the range
+     * field shows). 「内网域名」 is a native switch, on.
+     */
+    private fun captureMeshAdd(name: String, device: String, locale: String, dark: Boolean, auto: Boolean) {
+        RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
+        val plan = MeshAddPlan(
+            address = "",
+            range = "",
+            standard = null,
+            plan = MeshAddressPlan(
+                mode = "auto",
+                problem = if (auto) null else "address_missing",
+                hintId = if (auto) "mesh.add.address_hint" else "mesh.add.address_hint_required",
+                autoAddress = auto,
+            ),
+        )
+        shoot(name, locale, dark, form = true, verify = {
+            val hint = if (auto) R.string.mesh_add_address_hint else R.string.mesh_add_address_hint_required
+            compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(hint)).assertIsDisplayed()
+            if (auto) compose.onNodeWithTag(MESH_ADD_RANGE_TAG).assertIsDisplayed() else compose.onNodeWithTag(MESH_ADD_RANGE_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(MESH_ADD_DNS_TAG).assertIsDisplayed().assertIsOn()
+            compose.onNodeWithTag(MESH_ADD_JOIN_TAG).assertIsNotEnabled()
+        }) {
+            AnixTheme {
+                Surface { MeshNetworkScreen(taken = emptySet(), plan = plan, askPlan = {}, join = {}, onBack = {}) }
+            }
+        }
+    }
 
     private fun captureMeshEdit(name: String, device: String, locale: String, dark: Boolean, refused: Boolean = false) {
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
