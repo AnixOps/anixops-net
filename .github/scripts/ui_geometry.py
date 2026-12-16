@@ -135,6 +135,7 @@ if str(HERE) not in sys.path:  # run with -I or loaded by file path, the script 
     sys.path.insert(0, str(HERE))
 from ui_geometry_parts.model import (  # noqa: E402,F401
     CAP_HEIGHT,
+    CORNER_PT,
     COLUMN_KINDS,
     DENSE_SHARE,
     DESCENDERS,
@@ -1042,6 +1043,9 @@ def self_test() -> int:
     expect("chrome section is exempt from G3 and G4", rules(margin=0, radius=0, chrome=True), set())
     expect("a selected sidebar row is where its frame is", rules(margin=0, radius=0, chrome=True, selected=1), set())
     expect("a narrow selected sidebar row with rounded corners", rules(margin=365, radius=0, chrome=True, selected=1, highlight_radius=16), set())
+    expect("a narrow selected sidebar row with square corners", rules(margin=365, radius=0, chrome=True, selected=1), set())
+    expect("a narrow sidebar highlight lower than its frame", rules(margin=365, radius=0, chrome=True, selected=1, highlight_radius=16, dump_dy=8),
+           {"dump-calibration"})
     expect("a layout lower than the picture", rules(dump_dy=8), {"dump-calibration"})
     expect("a sidebar highlight lower than its frame", rules(margin=0, radius=0, chrome=True, selected=1, dump_dy=8),
            {"dump-calibration"})
