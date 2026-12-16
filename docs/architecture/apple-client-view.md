@@ -36,7 +36,7 @@ Windows 与 Linux 是经服务调用，Android 是进程内调用；Apple 没有
 - Apple 不使用 `client-core`：Swift 自己保存状态、生成引擎配置；引擎是内核的静态库
   `NetworkCoreRuntime.xcframework`（`engine-embedded` 与 `node-import`，`.github/scripts/build-ios-runtime-xcframework.sh`）。
   扩展用它跑隧道；应用只用它做订阅导入、延迟测试等，不跑隧道（`project.yml` 注释）。
-- 已有一条窄通路（net #696）：`crates/client-view/src/mesh_connection.rs` 单文件、无依赖，由 `build-ios-runtime-xcframework.sh`
+- 已有一条窄通路（net #696，T9b-1 起并入 `AnixOpsView`，下文为并入前的状况）：`crates/client-view/src/mesh_connection.rs` 单文件、无依赖，由 `build-ios-runtime-xcframework.sh`
   直接用 `rustc` 编成 `libnetworkcore_mesh.a`，以模块 `NetworkCoreMeshC`（头文件 `crates/client-view/include/mesh_connection.h`）
   供两端 App 判断组网时能否连接。它只适用于不依赖其他 crate 的单个函数，`view.*` 需要 serde 与整个 crate，不能照此扩展。
 - CI：`apple-ios-runtime` 作业按 5 个目标（`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`x86_64-apple-ios`、两个 darwin）并行
@@ -243,5 +243,5 @@ void anixops_view_free(char *answer);
 1. 默认动态框架；最终采用动态框架还是静态库，以 T9b-1 的链接试验结果决定，结果写回 §2.3。
 2. `view.mesh_direct` 作为共享层补齐（步骤 0）。Windows、Android 的手写副本在 T7、T8 中迁移并删除，Linux 的副本随 Linux 组网页下一次改动迁移；不得长期保留第二份判断。
 3. 体积门槛 3 MB：实测应用增长超过 3 MB 即回到静态方案再评估，不接受超出。
-4. 已有的 `NetworkCoreMeshC`（§1.2）在 T9b-1 并入新库：`anixops_mesh_connection` 改由 `client-view-ffi` 导出，头文件与 Swift 调用不变，
-   删去构建脚本里单独的 `rustc` 步骤，App 里只保留一份 `client-view`。并入前后由同一组样例核对结果一致。
+4. 已有的 `NetworkCoreMeshC`（§1.2）在 T9b-1 并入新库：`anixops_mesh_connection` 只由 `client-view-ffi` 导出，Swift 经 `ClientView.meshConnection` 调用，
+   删去 `NetworkCoreMesh.xcframework` 与构建脚本里单独的 `rustc` 步骤（避免静态库与动态框架导出同名符号），App 里只保留一份 `client-view`。并入前后由同一组样例核对结果一致。

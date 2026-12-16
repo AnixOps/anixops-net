@@ -798,13 +798,6 @@ jobs:
           NETWORKCORE_MCP_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
         run: bash .github/scripts/build-ios-runtime-xcframework.sh all
 
-      # Packages the per-target libraries of apple-ios-runtime as AnixOpsView.xcframework (three slices).
-      - name: Build the shared-layer XCFramework
-        shell: bash
-        env:
-          ANIXOPS_VIEW_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
-        run: bash .github/scripts/build-client-view-xcframework.sh package all
-
       - name: Install XcodeGen
         shell: bash
         run: brew install xcodegen
@@ -1091,13 +1084,6 @@ jobs:
           NETWORKCORE_RUNTIME_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
           NETWORKCORE_MCP_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
         run: bash .github/scripts/build-ios-runtime-xcframework.sh all
-
-      # Packages the per-target libraries of apple-ios-runtime as AnixOpsView.xcframework (three slices).
-      - name: Build the shared-layer XCFramework
-        shell: bash
-        env:
-          ANIXOPS_VIEW_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
-        run: bash .github/scripts/build-client-view-xcframework.sh package all
 
       - name: Install XcodeGen
         shell: bash

@@ -5,10 +5,12 @@
 # the static engine library the apps also link. Runs only in GitHub Actions on macOS; the output is never committed.
 #
 # Usage: build-client-view-xcframework.sh build-target <triple> <out-dir>
-#        build-client-view-xcframework.sh package [all|host]
+#        build-client-view-xcframework.sh package [all|device|macos|host]
 #   build-target: only cargo-builds the library for one target and copies libanixops_view_ffi.dylib to
 #                 <out-dir>/<triple>/release/. CI runs it in every leg of apple-ios-runtime; it needs no kernel checkout.
 #   package all:  iPhone, simulator and universal macOS slices (the Xcode jobs).
+#   package device|macos: the iPhone slice, or the universal macOS slice (the release workflows, which call this through
+#                 build-ios-runtime-xcframework.sh).
 #   package host: a macOS slice for the runner's own architecture (the Swift package job, which runs `swift test`).
 #
 # ANIXOPS_VIEW_PREBUILT_DIR (optional): package <dir>/<triple>/release/libanixops_view_ffi.dylib instead of building.
@@ -57,7 +59,7 @@ case "${mode}" in
     ;;
   package) ;;
   *)
-    echo "::error::usage: build-client-view-xcframework.sh build-target <triple> <out-dir> | package [all|host]"
+    echo "::error::usage: build-client-view-xcframework.sh build-target <triple> <out-dir> | package [all|device|macos|host]"
     exit 2
     ;;
 esac
@@ -65,6 +67,8 @@ esac
 slices="${2:-all}"
 case "${slices}" in
   all) targets=("${device_target}" "${sim_targets[@]}" "${mac_targets[@]}") ;;
+  device) targets=("${device_target}") ;;
+  macos) targets=("${mac_targets[@]}") ;;
   host)
     case "$(uname -m)" in
       arm64) mac_targets=(aarch64-apple-darwin) ;;
@@ -73,7 +77,7 @@ case "${slices}" in
     targets=("${mac_targets[@]}")
     ;;
   *)
-    echo "::error::package slices must be all or host"
+    echo "::error::package slices must be all, device, macos or host"
     exit 2
     ;;
 esac
@@ -192,14 +196,18 @@ frame() {
 }
 
 args=()
-if [[ "${slices}" == all ]]; then
+if [[ "${slices}" == all || "${slices}" == device ]]; then
   join device "${device_target}"
   frame device ios
+fi
+if [[ "${slices}" == all ]]; then
   join simulator "${sim_targets[@]}"
   frame simulator ios
 fi
-join macos "${mac_targets[@]}"
-frame macos macos
+if [[ "${slices}" != device ]]; then
+  join macos "${mac_targets[@]}"
+  frame macos macos
+fi
 
 xcodebuild -create-xcframework "${args[@]}" -output "${out}"
 echo "Built ${out} (${slices})"

@@ -52,6 +52,15 @@ public enum ClientView {
         return answer.value
     }
 
+    /// The network connection decision of the shared layer (`crates/client-view/include/mesh_connection.h`): 1 for an
+    /// automatic connection, 2 for an explicit one, 0 for no decision. The apps reach it through this library, which is the
+    /// only place that exports `anixops_mesh_connection`.
+    public static func meshConnection(
+        _ requested: UnsafePointer<CChar>?, _ joined: UnsafePointer<UnsafePointer<CChar>?>?, _ count: Int
+    ) -> UInt8 {
+        anixops_mesh_connection(requested, joined, count)
+    }
+
     /// Reads `{"ok": answer}` or `{"error": "reason"}`.
     static func read(_ data: Data, for command: String) throws -> Any {
         guard String(data: data, encoding: .utf8) != nil,
