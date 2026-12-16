@@ -359,6 +359,8 @@ data class MeshPage(
     val region: MeshRegionPanel? = null,
     /** The 「正在取得虚拟地址」 banner; null once the device has an address. */
     val acquiring: MeshAcquiring? = null,
+    /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
+    val bidirectional: MeshBidirectional? = null,
 ) {
     private val networkFields: JsonObject?
         get() = (status as? JsonObject)?.get("network") as? JsonObject

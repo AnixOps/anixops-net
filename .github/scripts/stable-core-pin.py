@@ -24,12 +24,15 @@ CORE_CRATES = {
     "config-core", "control-domain", "engine-embedded",
     "inbound-mixed", "node-import", "platform-windows",
 }
-CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.2"}
+CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.2", "1.4": "0.6.0"}
+# Client lines whose stable Core line has no published stable release yet: their prerelease tags may pin a
+# prerelease of the required Core version itself (client 1.4 release candidates pin Core v0.6.0-rc.N).
+CORE_FIRST_RELEASE_LINES = {"1.4"}
 # Patch releases that moved to a newer stable Core of the same line: (minor, first patch) -> Core version.
 # Client 1.3.0 ships on Core 0.5.2; 1.3.1 and later ship on Core 0.5.3. Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1.
 CORE_PATCH_VERSIONS = {("1.2", 1): "0.4.1", ("1.3", 1): "0.5.3"}
-PAIRED_NET_TAG = re.compile(r"v(1\.[23])\.([0-9]+)(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
-NET_PRERELEASE_TAG = re.compile(r"v1\.[23]\.[0-9]+-(?:alpha|beta|rc)\.[1-9][0-9]*")
+PAIRED_NET_TAG = re.compile(r"v(1\.[234])\.([0-9]+)(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
+NET_PRERELEASE_TAG = re.compile(r"v(1\.[234])\.[0-9]+-(?:alpha|beta|rc)\.[1-9][0-9]*")
 CORE_PRERELEASE = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)-(?:alpha|beta|rc)\.[1-9][0-9]*")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -50,9 +53,11 @@ def core_prerelease_version(net_tag, lock, required):
 
     Only Net prerelease tags qualify. The Core version must be a prerelease of the same
     major.minor line as the required stable Core with a strictly newer base version
-    (X.Y.Z-rc.N < X.Y.Z, so a prerelease of the required version itself does not qualify).
+    (X.Y.Z-rc.N < X.Y.Z, so a prerelease of the required version itself does not qualify), except for
+    lines in CORE_FIRST_RELEASE_LINES, whose release candidates pin a prerelease of the required version.
     """
-    if not NET_PRERELEASE_TAG.fullmatch(net_tag):
+    tag_match = NET_PRERELEASE_TAG.fullmatch(net_tag)
+    if not tag_match:
         return None
     versions = {pkg.get("version") for pkg in lock.get("package", [])
                 if pkg.get("name") in CORE_CRATES and uses_core_repository(pkg.get("source", ""))}
@@ -64,7 +69,9 @@ def core_prerelease_version(net_tag, lock, required):
         return None
     base = tuple(int(part) for part in match.groups())
     need = tuple(int(part) for part in required.split("."))
-    if base[:2] != need[:2] or base <= need:
+    # X.Y.Z-rc.N < X.Y.Z: only a line whose first stable release is still to come may pin its own prerelease.
+    first_release = tag_match[1] in CORE_FIRST_RELEASE_LINES
+    if base[:2] != need[:2] or base < need or (base == need and not first_release):
         return None
     return version
 
@@ -173,7 +180,12 @@ def self_test():
     assert required_core_version("v1.3.1") == "0.5.3"
     assert required_core_version("v1.3.1-rc.2") == "0.5.3"
     assert required_core_version("v1.3.10") == "0.5.3"
-    for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0"):
+    assert required_core_version("v1.4.0") == "0.6.0"
+    assert required_core_version("v1.4.0-rc.1") == "0.6.0"
+    assert required_core_version("v1.4.0-beta.2") == "0.6.0"
+    assert required_core_version("v1.4.1") == "0.6.0"
+    assert required_core_version("v1.4.3-rc.1") == "0.6.0"
+    for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0-rc.0", "v1.5.0", "v1.4", "v2.4.0"):
         assert required_core_version(tag) is None
 
     version = "0.4.0"
@@ -255,6 +267,20 @@ def self_test():
     assert core_prerelease_version("v1.3.0-rc.1", mixed, required) is None
     assert core_prerelease_version("v1.3.0-rc.1", lock_at("0.5.2-rc.1+build"), required) is None
 
+    # Client 1.4: release candidates may pin a Core v0.6.0 prerelease; the final tag needs the stable Core.
+    required = "0.6.0"
+    assert required_core_version("v1.4.0-rc.1") == required
+    assert core_prerelease_version("v1.4.0-rc.1", lock_at("0.6.0-rc.1"), required) == "0.6.0-rc.1"
+    assert core_prerelease_version("v1.4.0-rc.2", lock_at("0.6.0-rc.3"), required) == "0.6.0-rc.3"
+    assert core_prerelease_version("v1.4.1-rc.1", lock_at("0.6.1-rc.1"), required) == "0.6.1-rc.1"
+    # the final tag never uses a Core prerelease; a stable Core takes the stable path
+    assert core_prerelease_version("v1.4.0", lock_at("0.6.0-rc.1"), required) is None
+    assert core_prerelease_version("v1.4.0-rc.1", lock_at("0.6.0"), required) is None
+    # a Core prerelease older than the required line, or on another line, is rejected
+    assert core_prerelease_version("v1.4.0-rc.1", lock_at("0.5.9-rc.1"), required) is None
+    assert core_prerelease_version("v1.4.0-rc.1", lock_at("0.7.0-rc.1"), required) is None
+    # earlier lines keep the strict rule: a prerelease of the required version itself is still rejected
+    assert core_prerelease_version("v1.3.0-rc.1", lock_at("0.5.2-rc.1"), "0.5.2") is None
     pre_version = "0.5.2-rc.1"
     pre_release = "releases/tags/v0.5.2-rc.1"
     pre_ref = "git/ref/tags/v0.5.2-rc.1"
@@ -268,6 +294,13 @@ def self_test():
     }
     assert published_core_commit(pre_version, pre_responses.__getitem__, prerelease=True) == sha
     check_cargo(manifest, lock_at(pre_version), pre_version, sha)
+    # Core v0.6.0 rc: same prerelease checks (published, prerelease flag, tagged commit pinned)
+    rc6 = deepcopy(pre_responses)
+    rc6["releases/tags/v0.6.0-rc.1"] = {**pre_responses[pre_release], "tag_name": "v0.6.0-rc.1"}
+    rc6["git/ref/tags/v0.6.0-rc.1"] = {**pre_responses[pre_ref], "ref": "refs/tags/v0.6.0-rc.1"}
+    assert published_core_commit("0.6.0-rc.1", rc6.__getitem__, prerelease=True) == sha
+    check_cargo(manifest, lock_at("0.6.0-rc.1"), "0.6.0-rc.1", sha)
+    reject(lambda: published_core_commit("0.6.0-rc.1", rc6.__getitem__), "published stable release")
     # a Core prerelease is not accepted by the stable (final tag) rule
     reject(lambda: published_core_commit(pre_version, pre_responses.__getitem__), "published stable release")
     # a stable release is not accepted by the prerelease rule

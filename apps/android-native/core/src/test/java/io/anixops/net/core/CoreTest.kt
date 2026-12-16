@@ -64,6 +64,10 @@ class CoreTest {
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
                 "view.address_acquiring" -> """{"ok":null}"""
+                "view.mesh_bidirectional" -> {
+                    assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
+                    """{"ok":{}}"""
+                }
                 "view.mesh_region" -> {
                     assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
                     """{"ok":{"canRequest":true,"canWithdraw":true,"canEditPaths":true,"canSetPolicy":true,
