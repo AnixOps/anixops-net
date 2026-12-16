@@ -119,6 +119,13 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant edit --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
+    # The bidirectional paths (one in effect, one that fell back: 双向不可用), the setting 「作为双向途经点」 with its two
+    # grants on the page of this device (scrolled to the setting, so that the page keeps the standard height), the same with
+    # no grant (variant `bidirectional-empty`), and the form that adds a grant (demo variant `bidirectional`).
+    shoot "${out}/mesh-bidirectional-paths-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant bidirectional --mesh-view paths --size "1080x${MESH_PATHS_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-bidirectional-own-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant bidirectional --mesh-view own --mesh-scroll mesh-own-waypoint-part --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-bidirectional-empty-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant bidirectional-empty --mesh-view own --mesh-scroll mesh-own-waypoint-part --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-grant-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant bidirectional --mesh-view own --mesh-dialog grant --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
   # 英文标准模式不显示端口，窄窗显示端口错误和保存按钮。
@@ -169,12 +176,14 @@ files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
-# the five forms over the page, and the page while no engine runs.
+# the five forms over the page, and the page while no engine runs, and the bidirectional paths, the waypoint setting and
+# the empty list of grants and the form of a grant (each in two themes).
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "subnets", "paths", "detail",
         "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "acquiring", "offline",
+        "bidirectional-paths", "bidirectional-own", "bidirectional-empty", "grant",
     )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
@@ -187,7 +196,7 @@ if mesh:
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 32) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 40) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [
@@ -233,6 +242,9 @@ asked = {
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
+    "mesh-bidirectional-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
+    "mesh-bidirectional-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
+    "mesh-bidirectional-empty-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-edit-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),

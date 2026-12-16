@@ -35,7 +35,7 @@ pub fn relay_edit(request: &Value) -> Option<RelayEdit> {
 }
 
 /// Whether a saved configuration is a full node: no `node.role`, or `full`. An access node never relays.
-fn is_full_node(config: &Value) -> bool {
+pub(super) fn is_full_node(config: &Value) -> bool {
     config
         .get("node")
         .and_then(|node| node.get("role"))
@@ -52,7 +52,7 @@ pub fn saved_relay(config: &Value) -> bool {
 }
 
 /// Whether the configuration turns `node.waypoint_relay` on: the kernel then keeps relaying on.
-fn waypoint_relay(config: &Value) -> bool {
+pub(super) fn waypoint_relay(config: &Value) -> bool {
     config
         .get("node")
         .and_then(|node| node.get("waypoint_relay"))
@@ -73,7 +73,7 @@ fn with_relay(config: &Value, enabled: bool) -> Value {
     next
 }
 
-fn refusal(code: &str, detail: impl Into<String>) -> Value {
+pub(super) fn refusal(code: &str, detail: impl Into<String>) -> Value {
     json!({ "ok": false, "error": { "code": code, "detail": detail.into() } })
 }
 
