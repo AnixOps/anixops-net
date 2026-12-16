@@ -928,6 +928,7 @@
     <string name="mesh_group_region">By region</string>
     <string name="mesh_group_role">By role</string>
     <string name="mesh_group_none">No grouping</string>
+    <string name="mesh_monitors">Monitor nodes</string>
     <string name="mesh_filter">Filter</string>
     <string name="mesh_filter_all">All</string>
     <string name="mesh_filter_online">Online only</string>
@@ -988,7 +989,7 @@
     <string name="mesh_path_active">Active</string>
     <string name="mesh_path_pending">Pending</string>
     <string name="mesh_fallen_back">Fallen back</string>
-    <string name="mesh_first_hop_only">First hop only</string>
+    <string name="mesh_first_hop_only">First hop only guaranteed</string>
     <string name="mesh_latency_ms">%1$s ms</string>
     <string name="mesh_timeout">Timed out</string>
     <string name="mesh_state_joined">Joined</string>

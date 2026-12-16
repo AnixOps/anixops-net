@@ -345,6 +345,8 @@ struct MeshPage: View {
     @State private var sort = "name"
     /// Groups the user opened or closed, by key; the others follow the answer's `open`.
     @State private var groupOpen: [String: Bool] = [:]
+    /// The 监测节点 group opened or closed by the user; nil follows the answer's `open`.
+    @State private var monitorsOpen: Bool?
     @State private var detail: String?
     @State private var adding = Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
@@ -409,7 +411,7 @@ struct MeshPage: View {
             .toolbar {
                 if model.network != nil, shownSegment == .members {
                     ToolbarItem(placement: .primaryAction) {
-                        memberMenu
+                        MeshMemberMenu(groupBy: $groupBy, filter: $filter, sort: $sort)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -785,7 +787,8 @@ struct MeshPage: View {
     private var memberSections: some View {
         let answer = members
         let groups = answer.objects("groups")
-        if groups.isEmpty {
+        let monitors = answer.object("monitors")
+        if groups.isEmpty, monitors == nil {
             Section {
                 (query.isEmpty && filter == "all" ? Text("暂无成员") : Text("无匹配的成员"))
                     .font(.subheadline)
@@ -831,6 +834,15 @@ struct MeshPage: View {
                 }
             }
         }
+        // The monitor instances (监测节点) come last, folded unless a search or filter matches them.
+        if let monitors {
+            MeshMonitorSection(
+                monitors: monitors,
+                open: monitorsOpen ?? monitors.bool("open"),
+                toggle: { monitorsOpen = !(monitorsOpen ?? monitors.bool("open")) },
+                showDetail: { detail = $0 }
+            )
+        }
     }
 
     private func groupHeader(_ group: MeshObject, key: String, by: String?, open: Bool) -> some View {
@@ -871,36 +883,6 @@ struct MeshPage: View {
             return Text("\(count) 台不可达")
         }
         return Text("\(count) 条路径已回落")
-    }
-
-    private var memberMenu: some View {
-        Menu {
-            Picker("分组", selection: $groupBy) {
-                Text("按地区").tag("region")
-                Text("按角色").tag("role")
-                Text("不分组").tag("none")
-            }
-            Picker("筛选", selection: $filter) {
-                Text("全部").tag("all")
-                Text("仅在线").tag("online")
-                Text("不可达").tag("unreachable")
-                Text("网关").tag("gateway")
-                Text("宿主").tag("host")
-                Text("边界").tag("border")
-                Text("有自定义路径").tag("custom_path")
-            }
-            // The Mac sorts by the table's column headers.
-            #if !os(macOS)
-            Picker("排序", selection: $sort) {
-                Text("名称").tag("name")
-                Text("延迟").tag("latency")
-                Text("虚拟地址").tag("address")
-            }
-            #endif
-        } label: {
-            Label("分组、筛选与排序", systemImage: "line.3.horizontal.decrease.circle")
-        }
-        .labelStyle(.iconOnly)
     }
 
     // MARK: Subnets

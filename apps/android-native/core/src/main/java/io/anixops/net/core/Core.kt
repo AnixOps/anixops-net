@@ -166,7 +166,26 @@ class Core(
             )
         }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        return MeshPage(status, head, entry, members, subnets, paths, notices, region, acquiring, bidirectional)
+        // A core without the command leaves the NAT row and the 「直连」 rows out.
+        val nat = orNull { call("view.mesh_direct", MeshDirectView.serializer(), withStatus) }?.nat
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region, acquiring, bidirectional, nat, meshDirects(status))
+    }
+
+    /**
+     * The shared `view.mesh_direct` answer for each member of the snapshot that has a
+     * `direct` object, by member id; members without one have no 「直连」 rows.
+     */
+    private suspend fun meshDirects(status: JsonElement): Map<String, MeshDirectState> {
+        val members = (status as? JsonObject)?.get("members") as? JsonArray ?: return emptyMap()
+        val found = mutableMapOf<String, MeshDirectState>()
+        for (member in members) {
+            val fields = member as? JsonObject ?: continue
+            val id = (fields["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            if (fields["direct"] !is JsonObject) continue
+            val shown = orNull { call("view.mesh_direct", MeshDirectView.serializer(), args("member" to fields)) }?.direct
+            if (shown != null) found[id] = shown
+        }
+        return found
     }
 
     /** Whether the subnet [target] holds an external network behind a bridge (the shared layer's answer); false when it cannot be asked. */

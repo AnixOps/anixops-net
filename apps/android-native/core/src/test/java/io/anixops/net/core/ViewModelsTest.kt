@@ -148,6 +148,14 @@ class ViewModelsTest {
             view.groups.flatMap { it.rows }.forEach { row -> assertTrue(row.visibleChildren <= row.children.size) }
         }
         assertTrue(members.flatMap { it.groups }.flatMap { it.rows }.any { it.isSelf })
+        // The 监测节点 group: listed apart from the groups (never in `matched`), folded unless a search or filter is on.
+        // A monitor needs all three of: the exact name, no address and a relay connection; a direct one stays a normal member.
+        val monitors = members.mapNotNull { it.monitors }
+        assertTrue("no view.mesh_members sample with monitors", monitors.isNotEmpty())
+        monitors.forEach { assertEquals(it.matched, it.rows.size) }
+        assertTrue(monitors.all { it.count >= it.matched })
+        assertTrue(monitors.any { !it.open } && members.any { it.monitors == null })
+        assertTrue(members.flatMap { it.groups }.flatMap { it.rows }.none { it.name == "HealthCheckNode" && it.address == null && it.connection == "relay" })
         val subnets = answers("view.mesh_subnets").map { Envelope.json.decodeFromJsonElement(MeshSubnets.serializer(), it) }
         assertTrue("no view.mesh_subnets samples", subnets.isNotEmpty())
         assertTrue(subnets.flatMap { it.rows }.all { it.state in setOf("ok", "unreachable", "refused") })

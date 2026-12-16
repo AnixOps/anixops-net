@@ -12,11 +12,21 @@ on:
   # request, in the merge queue or on an ordinary push to main; see docs/release-strategy.md.
   merge_group:
     types: [checks_requested]
-  workflow_dispatch:
   # Nightly full run on main: the only place the Apple compile and post-merge jobs run besides release validation.
-  schedule:
-    - cron: "0 4 * * *"
-      timezone: "Europe/London"
+  # It is a dispatch with nightly=true, triggered every day at 04:00 London time by an external scheduled task. There is
+  # deliberately no `schedule:` trigger: GitHub fired it 11-19 hours late, so macOS ran in the daytime.
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: "Run as the nightly validation (04:00 London, triggered externally): same jobs, caches and failure issues as the former schedule run"
+        type: boolean
+        default: false
+        required: false
+
+# A nightly dispatch on main is named "CI nightly" (every other run keeps its default name, "CI" for a dispatch). The
+# name is the only trace of the input in the runs API (post-merge-issue.sh reads it). The release gates need no name: they
+# accept only runs in which every job succeeded, which a nightly that skipped the post-merge jobs never is.
+run-name: ${{ inputs.nightly && github.ref == 'refs/heads/main' && 'CI nightly' || '' }}
 
 permissions:
   contents: read
@@ -30,7 +40,7 @@ permissions:
 #     commit since the last green run, so a commit without a run is covered by the next one. If a release candidate's push
 #     run was dropped, dispatch ci.yml on main before tagging (release-tag.yml needs a run for the exact commit).
 #   - Manual dispatch on a branch that is not main or release/**: one group per branch, a new dispatch cancels the old one.
-#   - Everything else (merge queue runs, the daily schedule, dispatch on main or release/**) has a group per SHA, so
+#   - Everything else (merge queue runs, the nightly dispatch, dispatch on main or release/**) has a group per SHA, so
 #     every one of them finishes and a merge does not wait for the previous merge's run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && format('dispatch-{0}', github.ref) || github.sha }}
@@ -43,8 +53,8 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # GITHUB_TOKEN can read the public branch rules (merge queue probe) and, for the schedule, earlier runs of this
-    # workflow (ci-schedule-verified.sh).
+    # GITHUB_TOKEN can read the public branch rules (merge queue probe) and, for the nightly run, earlier runs of this
+    # workflow (ci-nightly-verified.sh).
     permissions:
       contents: read
       actions: read
@@ -270,7 +280,7 @@ jobs:
       # documentation (root *.md other than TERMS.md and PRIVACY.md, docs/) runs nothing: no build reads those files. Its CI summary then has skipped jobs, which release.yml does not
       # accept, so such a commit is released only after a manual (full) run.
       #
-      # macOS runs only in two places (docs/release-strategy.md): the nightly schedule (full) and release validation
+      # macOS runs only in two places (docs/release-strategy.md): the nightly dispatch (full) and release validation
       # (manual dispatch on main or release/**, a release-candidate push to main, any push to release/**). Everything
       # else (pull request, merge queue, ordinary push to main, dispatch on a feature branch) selects the other
       # platforms from its paths and never an Apple job: apple=false and apple_post=false. Layers:
@@ -297,6 +307,8 @@ jobs:
           PUSH_AFTER: ${{ github.event.after }}
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
+          # A dispatch with nightly=true on main is the nightly run (what the schedule trigger used to be).
+          NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.nightly && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
@@ -362,7 +374,7 @@ jobs:
             apple_run=true
             # The daily run exists to refresh the caches. A commit that a push or dispatch run on main already
             # proved (every post-merge job green, as a release tag requires) does not repeat the macOS UI jobs.
-            if [[ "${EVENT_NAME}" == schedule ]] && verified_by="$(bash .github/scripts/ci-schedule-verified.sh "${SHA}")"; then
+            if [[ "${NIGHTLY}" == true ]] && verified_by="$(bash .github/scripts/ci-nightly-verified.sh "${SHA}")"; then
               echo "${verified_by}"
               echo "Skipping the post-merge Apple jobs; the caches are refreshed by the builds."
               apple_post_verified=true
@@ -373,7 +385,7 @@ jobs:
           fi
           if [[ "${apple_run}" == true ]]; then
             apple_post="${apple}"
-            if [[ "${EVENT_NAME}" == schedule && "${apple_post_verified}" == true ]]; then apple_post=false; fi
+            if [[ "${NIGHTLY}" == true && "${apple_post_verified}" == true ]]; then apple_post=false; fi
           else
             apple=false
             echo "No macOS job runs in a ${EVENT_NAME} run; Apple builds and UI checks run nightly and for releases."
@@ -511,7 +523,7 @@ jobs:
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Format
         shell: bash
@@ -594,7 +606,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -715,7 +727,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: ios-runtime-${{ matrix.target }}
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       # The macOS legs also build anixops-mcp (build-macos-mcp.sh) for the Xcode jobs.
       - name: Build the embedded runtime library
@@ -758,7 +770,7 @@ jobs:
         with:
           key: ios-runtime
           cache-targets: false
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       # The five runtime libraries come from apple-ios-runtime; the script only packages them.
       - name: Download the embedded runtime libraries
@@ -1826,7 +1838,7 @@ jobs:
           # The Google Play bundle is built too (left unsigned here: the upload key lives in the google-play
           # environment, used only by play-bundle.yml).
           bundle: "true"
-          save-cache: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-cache: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       # Size budget of the APK and the Play bundle built above (.github/artifact-budget.toml): over budget fails, and so
       # does an APK more than 10% larger than the latest release that has one. Not on tags and release branches.
@@ -1965,7 +1977,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu-service-release
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -2373,7 +2385,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: linux-native
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Lint, test and build the window
         shell: bash
@@ -2722,7 +2734,7 @@ jobs:
             . -> target
             ${{ runner.temp }}/core -> target
           key: linux-mesh-paths
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Build the daemon and the mesh node
         shell: bash
@@ -2771,7 +2783,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: android-native-x86_64
-          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 3.5.4 --locked
@@ -2789,7 +2801,7 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: "8.14.3"
-          cache-read-only: ${{ !((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') }}
+          cache-read-only: ${{ !((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && github.ref == 'refs/heads/main') }}
 
       # The feature-parity gate on Android (docs/release-gate-parity.md): the entries of docs/parity/features.json that
       # the instrumented ParityGateTest walks, packed into the assets of the test APK (generated here, never committed).
@@ -2926,7 +2938,7 @@ jobs:
 
   # The feature-parity gate of iOS and macOS (docs/release-gate-parity.md): XCUITest ParityGateTests walks the entries
   # of docs/parity/features.json for the platform on the demo data and attaches a report; parity_gate.py judges it.
-  # Layer 2 (post-merge) like the other Apple UI tests: it runs only in the nightly schedule and release
+  # Layer 2 (post-merge) like the other Apple UI tests: it runs only in the nightly run and release
   # validation (never on a pull request or in the merge queue). Only a regression fails it.
   apple-ios-parity:
     name: iOS feature-parity gate
@@ -3089,6 +3101,7 @@ jobs:
       - name: Check job results
         env:
           RESULTS: ${{ toJSON(needs) }}
+          NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.nightly && github.ref == 'refs/heads/main' }}
         run: python3 -I .github/scripts/ci-summary.py build
 
   ci-summary:
@@ -3117,6 +3130,7 @@ jobs:
       - name: Check job results
         env:
           RESULTS: ${{ toJSON(needs) }}
+          NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.nightly && github.ref == 'refs/heads/main' }}
         run: python3 -I .github/scripts/ci-summary.py post
 
   # Layer 2 baseline: the screenshots of a main commit become the baseline later runs compare with only when the
@@ -3127,7 +3141,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, ci-summary]
-    if: ${{ always() && needs.ci-summary.result == 'success' && needs.changes.outputs.apple_post == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.ci-summary.result == 'success' && needs.changes.outputs.apple_post == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || github.event_name == 'workflow_dispatch') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -3193,7 +3207,7 @@ jobs:
       - apple-ios-tests
       - apple-ios-parity
       - apple-mac-parity
-    if: ${{ always() && needs.changes.outputs.apple == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.changes.outputs.apple == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
       actions: read

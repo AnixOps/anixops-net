@@ -889,6 +889,7 @@
     <string name="mesh_group_region">依地區</string>
     <string name="mesh_group_role">依角色</string>
     <string name="mesh_group_none">不分組</string>
+    <string name="mesh_monitors">監測節點</string>
     <string name="mesh_filter">篩選</string>
     <string name="mesh_filter_all">全部</string>
     <string name="mesh_filter_online">僅在線</string>
@@ -949,7 +950,7 @@
     <string name="mesh_path_active">生效</string>
     <string name="mesh_path_pending">待確認</string>
     <string name="mesh_fallen_back">已回落</string>
-    <string name="mesh_first_hop_only">僅首跳生效</string>
+    <string name="mesh_first_hop_only">僅保證第一跳</string>
     <string name="mesh_latency_ms">%1$s ms</string>
     <string name="mesh_timeout">逾時</string>
     <string name="mesh_state_joined">已加入</string>

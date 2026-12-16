@@ -667,7 +667,7 @@
 - 显示：`view.mesh_bidirectional`（参数 `status`、`capabilities`、可选 `target`）给出每条双向路径的状态词、原因和后果（均为字典键，原因附成员名）、按网关汇总的目的结果（`scoped`、`mixed`）、
   能力、`target` 是否位于外部桥接之后，以及途经点设置。每条路径行带 `notes`（来源、桥接（目标在桥接之后时）、回包、MTU 说明的字典键，按此顺序），各窗口在路径详情（提示）里逐条显示；`status` 缺失时该路径显示「状态未知」，不显示为生效。
   按网关汇总的每条问题带 `state`（「双向不可用」）、`key`/`member`（原因；原因没有成员可填时 `key` 为 `null`）和 `consequence`（新流的处理），窗口逐条显示。窗口按路径 `id` 与 `view.mesh_paths` 的行对应。状态词：`active` 为「双向已生效」，`fallback` 为「双向不可用」，`first_hop_only` 沿用
-  「仅首跳生效」（与 #680 一致，不显示为生效），`scoped`、`mixed` 不显示整段生效，未知状态为「状态未知」且不提示回落。`bidirectional_capacity` 的后果是「新连接被拒，已有映射继续使用」，其余回落为「新连接改用默认路径」。
+  「仅保证第一跳」（与 #680 一致，不显示为生效），`scoped`、`mixed` 不显示整段生效，未知状态为「状态未知」且不提示回落。`bidirectional_capacity` 的后果是「新连接被拒，已有映射继续使用」，其余回落为「新连接改用默认路径」。
   样例在 `crates/client-view/fixtures/mesh_bidirectional.json`（不放进 `cases.json`：Apple 的 `MeshView` 镜像逐条比对该文件的 `view.mesh_*` 样例，本命令只有 Rust 端）。样例里的 `10.144.x.x` 是组网虚拟地址段，不是真实主机地址；`192.0.2.0/24` 等是文档保留网段。
 - 途经点设置：`mesh_set_bidirectional_waypoint`（`network`、`bidirectional_waypoint`：`enabled`、`grants[{ member_key, to_peer | to_subnet }]`，整体替换）。设置存进已保存网络的
   `node.bidirectional_waypoint`（`mesh::save_waypoint`，与 `save_relay` 同样先问引擎、再写文件，写不进去时发回旧设置，答 `waypoint_not_saved`，旧设置也发不回答 `waypoint_not_restored`）。
@@ -681,7 +681,7 @@
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
-（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`bf76a63f`，含共存 C2、C3a 的 `mesh_coexist` 与 core#723 的运行时 `mesh_set_relay`））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
+（1.2 固定在内核 v0.4.0，1.2.1 起为 v0.4.1；1.3.0-rc.1 固定在内核 `release/0.5` 的 v0.5.2-rc.1（`698331a9`），1.3.0 正式版固定稳定内核 v0.5.2（`daaf1b26`）；1.3.1-rc.1 固定 v0.5.3-rc.1（`16cf78ae`），1.3.1-rc.2 固定 v0.5.3-rc.2（`ca1626b2`），1.3.1 正式版固定稳定内核 v0.5.3（`5c34fddd`）；1.3.2-rc.1 固定 `release/0.5` 的 v0.5.4-rc.1（`83d2c070`）；1.4 开发线固定内核 main（0.6 开发，`a74b8ece`，含共存 C2、C3a 的 `mesh_coexist`、core#723 的运行时 `mesh_set_relay`、core#738 的嵌入引擎自动地址接线与 core#745 的 Windows TUN 地址重复设置修复））。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
 （Rust 的 `gate_for`、`refuse_outbounds(false, …)`、`prepared_start(…, false)`、`mesh_command_gated(…, false, …)`，Swift 的
 `available(enabled:)`、`gatedProfileValue(_:enabled:)` 等）。组网入口是否显示由引擎回答（`capabilities.mesh`），不是由闸门决定：
 

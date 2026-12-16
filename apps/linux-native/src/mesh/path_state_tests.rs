@@ -22,11 +22,11 @@ fn shown(language: Language, state: &str, reason: Option<&str>) -> CustomShown {
 #[test]
 fn a_first_hop_only_path_says_which_waypoint_does_not_forward() {
     let path = shown(Language::Chinese, "first_hop_only", Some("unsupported"));
-    assert_eq!(path.state, "仅首跳生效");
+    assert_eq!(path.state, "仅保证第一跳");
     assert_eq!(path.state_tone, Tone::Warning);
     assert_eq!(path.problem.as_deref(), Some("sha-host 不支持按此路径转发"));
     let relay = shown(Language::English, "first_hop_only", Some("not_relay"));
-    assert_eq!(relay.state, "First hop only");
+    assert_eq!(relay.state, "First hop only guaranteed");
     assert_eq!(
         relay.problem.as_deref(),
         Some("sha-host does not forward on this path")

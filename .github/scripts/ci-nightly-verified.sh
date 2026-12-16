@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Is the post-merge Apple layer of this commit already proven by an earlier run? Used by the scheduled run of ci.yml
+# Is the post-merge Apple layer of this commit already proven by an earlier run? Used by the nightly run of ci.yml (workflow_dispatch with nightly=true on main)
 # (the daily run still builds everything to refresh the caches, but the macOS UI, screenshot and parity jobs cost ~280
 # macOS minutes and say nothing new about a commit that already passed them).
 #
-# Usage: ci-schedule-verified.sh <commit>   (needs GH_TOKEN and REPO; the checkout must contain the commit)
+# Usage: ci-nightly-verified.sh <commit>   (needs GH_TOKEN and REPO; the checkout must contain the commit)
 # Exit 0 and one line naming the run when a completed, successful push or workflow_dispatch run of ci.yml on main for
 # this exact commit passed every job in post-merge-jobs.txt; exit 1 otherwise (run the jobs). This is the same check
-# release-tag.yml makes (require-post-merge.sh), so a skipped schedule run never hides a commit a tag would reject:
+# release-tag.yml makes (require-post-merge.sh), so a skipped nightly run never hides a commit a tag would reject:
 # it skips only what a tag would accept. Its error annotations are muted here: "not verified" is the normal case.
 set -euo pipefail
 
