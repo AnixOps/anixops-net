@@ -549,7 +549,7 @@ public sealed partial class RulesPage : Page
     private void DrawInspector()
     {
         var s = S;
-        InspectorColumn.Width = inspectorOpen ? new GridLength(300) : new GridLength(0);
+        PlaceInspector();
         InspectorHint.Text = s["rules.inspector.none"];
         if (selected is not { } index || index >= document.Count)
         {
