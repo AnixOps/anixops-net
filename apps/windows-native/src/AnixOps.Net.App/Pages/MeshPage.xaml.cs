@@ -391,6 +391,7 @@ public sealed partial class MeshPage : Page
             var entry = MeshEntry.Read(await core.AskAsync(MeshEntry.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var members = MeshMembers.Read(await core.AskAsync(MeshMembers.Command, asking.Args(status.Raw), patience: AskPatience));
             var notices = MeshNotice.Read(await core.AskAsync(MeshNotice.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
+            var acquiring = await AskAcquiringAsync(core, status.Raw);
             var subnets = MeshSubnets.Read(await core.AskAsync(MeshSubnets.Command, MeshSubnets.Args(status.Raw, asking.Search), patience: AskPatience));
             var paths = MeshPaths.Read(await core.AskAsync(MeshPaths.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var region = MeshRegion.Read(await core.AskAsync(MeshRegion.Command, MeshRegion.Args(status.Raw, capabilities), patience: AskPatience));
@@ -402,7 +403,7 @@ public sealed partial class MeshPage : Page
             }
             if (mine == asked && from == era && Connected)
             {
-                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, bidirectional);
+                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, bidirectional, acquiring);
                 unavailable = false;
             }
         }
@@ -417,6 +418,19 @@ public sealed partial class MeshPage : Page
         finally
         {
             unanswered--;
+        }
+    }
+
+    // Why the device has no virtual address yet. A service that does not know the question has no banner; the page still draws.
+    private static async Task<MeshAcquiring?> AskAcquiringAsync(CoreLink core, JsonElement status)
+    {
+        try
+        {
+            return MeshAcquiring.Read(await core.AskAsync(MeshAcquiring.Command, MeshEntry.Args(status), patience: AskPatience));
+        }
+        catch (Exception error) when (CoreCompat.Incompatible(error))
+        {
+            return null;
         }
     }
 

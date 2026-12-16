@@ -371,6 +371,7 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 /// <param name="Subnets">The list of subnets, or null when it was not asked for.</param>
 /// <param name="Paths">The paths, or null when they were not asked for.</param>
 /// <param name="Region">The region of this device, or null when it was not asked for.</param>
+/// <param name="Acquiring">Why the device has no virtual address yet (<c>view.address_acquiring</c>), or null while it has one.</param>
 public sealed record MeshAnswers(
     MeshStatus Status,
     MeshEntry Entry,
@@ -379,7 +380,8 @@ public sealed record MeshAnswers(
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
     MeshRegion? Region = null,
-    MeshBidirectional? Bidirectional = null);
+    MeshBidirectional? Bidirectional = null,
+    MeshAcquiring? Acquiring = null);
 
 // What is drawn, every sentence ready.
 
@@ -568,6 +570,11 @@ public sealed record MeshShown(
                 notice.Action == "network_settings" ? notice.Action : null,
                 notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
+        // A device with no virtual address yet says why, and where the range is set when that is what is missing.
+        if (!offline && answers.Acquiring is { } acquiring)
+        {
+            notices.Add(acquiring.Shown(strings));
+        }
         if (MeshJson.Member(status.Raw, "network") is { } raw && MeshJson.Text(raw, "editRefusal") is { } reason)
         {
             notices.Add(new MeshNoticeShown(reason, MeshText.Failure(strings, reason), null));
@@ -1019,7 +1026,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1054,7 +1061,7 @@ public static class MeshDemo
             }
             return Parse(root.ToJsonString());
         }
-        if (variant == "joining" || variant == "offline")
+        if (variant is "joining" or "offline" or "acquiring")
         {
             // A network that is being joined and has no members yet (the page's loading state): before the first member
             // list the device has no address, no region and no members, so the page shows the dash and skeleton rows.
@@ -1070,6 +1077,13 @@ public static class MeshDemo
             foreach (var key in new[] { "self", "members", "regions", "subnets", "links" })
             {
                 root.Remove(key);
+            }
+            if (variant == "acquiring")
+            {
+                // A network of one's own with a blank address and no member to read the range from: the banner says why and
+                // offers 「网络设置」 (mesh-acquiring-*).
+                network["canEdit"] = true;
+                root["self"] = JsonNode.Parse("""{"addressAcquisition": {"state": "acquiring", "reason": "need_range"}}""");
             }
             return Parse(root.ToJsonString());
         }

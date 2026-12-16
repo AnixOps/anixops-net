@@ -134,6 +134,7 @@ if [[ -n "${daemon}" ]]; then
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-acquiring-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant acquiring --socket "${core}/run/core.sock"
     shoot "${out}/mesh-offline-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant offline --socket "${core}/run/core.sock"
   done
 fi
@@ -181,7 +182,7 @@ mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "subnets", "paths", "detail",
-        "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "offline",
+        "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "acquiring", "offline",
         "bidirectional-paths", "bidirectional-own", "bidirectional-empty", "grant",
     )
     for theme in ("light", "dark")
@@ -195,7 +196,6 @@ if mesh:
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 38) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [

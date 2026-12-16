@@ -560,7 +560,12 @@ impl Client {
         } else {
             args
         };
-        // What every window decides the same way (`view.` commands) needs nothing of this client.
+        // What every window decides the same way (`view.` commands) needs nothing of this client, but for whether the
+        // kernel takes a blank virtual address, which only this build knows.
+        let mut args = args;
+        if command == "view.address_plan" && args.is_object() {
+            args["autoAddress"] = Value::Bool(mesh::auto_address_accepted());
+        }
         if let Some(answer) = client_view::invoke(command, &args) {
             return answer;
         }

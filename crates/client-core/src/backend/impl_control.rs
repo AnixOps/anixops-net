@@ -54,6 +54,13 @@ impl Backend {
             self.end_refusal_after(&edit.network, &answer);
             return answer;
         }
+        if let Some(edit) = mesh::dns_edit(request) {
+            let answer = mesh::save_dns(self.store.dir(), &edit, |request| {
+                self.edit_engine(&request)
+            });
+            self.end_refusal_after(&edit.network, &answer);
+            return answer;
+        }
         let mut answer = self.engine_control(request)?;
         if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
             mesh::mark_saved(self.store.dir(), &mut answer);

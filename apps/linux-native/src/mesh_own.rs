@@ -610,9 +610,16 @@ pub enum FormProblem {
     Peers,
     /// A line that is not a peer.
     Peer(String),
-    /// The virtual address is empty: the kernel gives none to a network the device joins on its own.
-    AddressMissing,
+    /// The virtual address is not an IPv4 address with a prefix of /8 to /30.
     Address,
+    /// The range of an automatic address is not a canonical private IPv4 range of /8 to /30.
+    Range,
+    /// Both a fixed address and a range are written: the range belongs to the automatic address.
+    RangeWithAddress,
+    /// The address is blank (automatic) but forward secrecy is chosen: only the standard mode is given one.
+    AutoNeedsStandard,
+    /// The address is blank but the kernel of this build does not take a blank one yet: it is required.
+    AddressMissing,
     /// No encryption mode is chosen.
     EncryptionMissing,
     /// The listening port is not a number from 1 to 65535.
@@ -629,8 +636,16 @@ pub struct NetworkForm {
     pub secret: String,
     /// One peer per line.
     pub peers: String,
-    /// The IPv4 virtual address with its prefix. Required: no network assigns one to a device that joins on its own.
+    /// The IPv4 virtual address with its prefix. Blank means the kernel assigns one (1.4.0, `view.address_plan`).
     pub address: String,
+    /// The range of an automatic address (`node.auto_network`); only with a blank address.
+    pub range: String,
+    /// Whether the kernel takes a blank virtual address (`autoAddress` of `view.address_plan` and of the edit form). The
+    /// service says it; nothing is assumed, so a form that was not told takes no blank address.
+    pub auto_address: bool,
+    /// Whether the network resolves internal domain names (`dns.enabled`). Only the add form has the switch; it starts
+    /// on (1.4.0).
+    pub dns: bool,
     /// The listening port (TCP and UDP, the same number), or empty for the core's default.
     pub listen: String,
     /// The encryption mode: `Some(true)` runs the older mode without forward secrecy, `Some(false)` forward secrecy.
@@ -675,12 +690,8 @@ impl NetworkForm {
         if review["peers"].as_array().is_none_or(Vec::is_empty) {
             return Some(FormProblem::Peers);
         }
-        let address = self.address.trim();
-        if address.is_empty() {
-            return Some(FormProblem::AddressMissing);
-        }
-        if !valid_address(address) {
-            return Some(FormProblem::Address);
+        if let Err(problem) = self.plan() {
+            return Some(problem);
         }
         if self.standard.is_none() {
             return Some(FormProblem::EncryptionMissing);
@@ -689,6 +700,19 @@ impl NetworkForm {
             return Some(FormProblem::Port);
         }
         None
+    }
+
+    /// What the address and range fields say, judged by the shared layer: a blank address is the automatic one.
+    pub(crate) fn plan(&self) -> Result<client_view::mesh_address::Plan, FormProblem> {
+        use client_view::mesh_address;
+        let plan = mesh_address::plan(&self.address, &self.range, self.standard, self.auto_address);
+        plan.map_err(|code| match code {
+            "address_missing" => FormProblem::AddressMissing,
+            "range" => FormProblem::Range,
+            "range_with_address" => FormProblem::RangeWithAddress,
+            "auto_needs_standard" => FormProblem::AutoNeedsStandard,
+            _ => FormProblem::Address,
+        })
     }
 
     /// The listening port written, or `None` when it is empty or not a port.
@@ -703,8 +727,11 @@ impl NetworkForm {
             FormProblem::Secret => words.get("mesh.add.problem_secret"),
             FormProblem::Peers => words.get("mesh.add.problem_peers"),
             FormProblem::Peer(line) => words.fmt("mesh.add.problem_peer", &[line]),
-            FormProblem::AddressMissing => words.get("mesh.add.problem_address_missing"),
             FormProblem::Address => words.get("mesh.add.problem_address"),
+            FormProblem::AddressMissing => words.get("mesh.add.problem_address_missing"),
+            FormProblem::Range => words.get("mesh.add.problem_range"),
+            FormProblem::RangeWithAddress => words.get("mesh.add.problem_range_with_address"),
+            FormProblem::AutoNeedsStandard => words.get("mesh.add.problem_auto_needs_standard"),
             FormProblem::EncryptionMissing => words.get("mesh.add.problem_encryption_missing"),
             FormProblem::Port => words.get("mesh.add.problem_port"),
         }
@@ -713,15 +740,22 @@ impl NetworkForm {
     /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
     /// personal computer is a full node: the role is left out, so that the kernel's default for the platform applies
     /// (a full node; an access node is refused a listening port), and the core adds the default listening port when
-    /// the network is saved. The address is always written, as the kernel assigns none to a network of one's own.
+    /// the network is saved. A fixed address is written as `node.address`; a blank one writes none (the kernel assigns
+    /// it), with the range, when there is one, as `node.auto_network`. `dns.enabled` follows the switch.
     pub fn config(&self) -> Option<Value> {
         let review = self.review(None);
         if self.problem_with_review(false, &review).is_some() {
             return None;
         }
         let standard = self.standard?;
+        let plan = self.plan().ok()?;
         let mut node = Map::new();
-        node.insert("address".into(), json!(self.address.trim()));
+        if let Some(address) = &plan.address {
+            node.insert("address".into(), json!(address));
+        }
+        if let Some(range) = &plan.range {
+            node.insert("auto_network".into(), json!(range));
+        }
         // Empty keeps the core's default (it picks the port when it saves): nothing is sent.
         if let Some(port) = self.listen_port() {
             node.insert(
@@ -741,6 +775,7 @@ impl NetworkForm {
                 "secure_mode": !standard,
             },
             "node": Value::Object(node),
+            "dns": {"enabled": self.dns},
             "peers": review["peers"],
         }))
     }
@@ -748,16 +783,7 @@ impl NetworkForm {
 
 /// An IPv4 address with a prefix of /8 to /30 (`node.address`).
 pub fn valid_address(text: &str) -> bool {
-    let parts: Vec<&str> = text.split('/').collect();
-    if parts.len() != 2 || Ipv4Addr::from_str(parts[0]).is_err() {
-        return false;
-    }
-    let prefix = parts[1];
-    !prefix.is_empty()
-        && prefix.bytes().all(|byte| byte.is_ascii_digit())
-        && prefix
-            .parse::<u32>()
-            .is_ok_and(|prefix| (8..=30).contains(&prefix))
+    client_view::mesh_form::address(text).is_some()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1128,7 +1154,7 @@ pub enum Change {
     Save(Value),
     Edit {
         current: NetworkForm,
-        initial: NetworkForm,
+        initial: Box<NetworkForm>,
     },
     /// Remove a saved network, by name.
     Remove(String),
@@ -1169,10 +1195,14 @@ impl Change {
                 "mesh_withdraw",
                 vec![("network", network()), ("cidr", json!(cidr))],
             ),
-            // The command names no network.
+            // Naming the network makes the core keep the choice in that network's saved configuration.
             Change::Dns { enabled, suffix } => engine(
                 "mesh_set_dns",
-                vec![("enabled", json!(enabled)), ("suffix", json!(suffix))],
+                vec![
+                    ("network", network()),
+                    ("enabled", json!(enabled)),
+                    ("suffix", json!(suffix)),
+                ],
             ),
             Change::Policy(policy) => engine(
                 "mesh_set_policy",
@@ -1219,6 +1249,21 @@ pub fn networks_request() -> Request {
         args: json!({}),
         changes: false,
     }
+}
+
+/// The question whether the kernel takes a blank virtual address: `view.address_plan` with no fields, which the service
+/// answers with its own `autoAddress` (see [`auto_address_of`]).
+pub fn auto_address_request() -> Request {
+    Request {
+        command: "view.address_plan",
+        args: json!({"address": "", "range": ""}),
+        changes: false,
+    }
+}
+
+/// The `autoAddress` of an answer of [`auto_address_request`]; `false` when it is not there.
+pub fn auto_address_of(answer: &Value) -> bool {
+    answer["autoAddress"].as_bool().unwrap_or(false)
 }
 
 /// The names of the saved networks in the answer of [`NETWORKS_COMMAND`].

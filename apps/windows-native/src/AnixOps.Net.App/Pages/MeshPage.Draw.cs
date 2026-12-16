@@ -396,6 +396,24 @@ public sealed partial class MeshPage
                 action.Click += OnOpenSettings;
                 bar.ActionButton = action;
             }
+            else if (notice.Action == MeshAcquiring.RangeAction && notice.ActionText is { } rangeText)
+            {
+                // The range of an automatic address is written in the editor of the network; one that cannot be edited has the settings only.
+                var action = new Button { Content = rangeText };
+                AutomationProperties.SetAutomationId(action, "Mesh.Notice." + index + ".Range");
+                action.Click += (sender, args) =>
+                {
+                    if (CanEditNetwork)
+                    {
+                        OnEditNetwork(sender, args);
+                    }
+                    else
+                    {
+                        OnOpenSettings(sender, args);
+                    }
+                };
+                bar.ActionButton = action;
+            }
             NoticeStack.Children.Add(bar);
         }
     }

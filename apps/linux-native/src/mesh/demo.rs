@@ -8,7 +8,7 @@ const BASE: &str =
 /// advertises custom paths without entries (the base snapshot omits the field); `bidirectional` has two bidirectional
 /// paths (one in effect, one that fell back with 双向不可用) and the waypoint setting with two grants;
 /// `bidirectional-empty` is the same with no grant (the empty list).
-pub const VARIANTS: [&str; 11] = [
+pub const VARIANTS: [&str; 12] = [
     "pending",
     "rejected",
     "joining",
@@ -20,6 +20,7 @@ pub const VARIANTS: [&str; 11] = [
     "edit",
     "edit-hidden",
     "edit-error",
+    "acquiring",
 ];
 
 /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
@@ -29,7 +30,7 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
     let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
     // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
     // file lists none, as the Windows window injects them too; a network still being joined has none.
-    if !matches!(variant, Some("joining" | "offline")) {
+    if !matches!(variant, Some("joining" | "offline" | "acquiring")) {
         if let Some(root) = root.as_object_mut() {
             root.insert(
                 "links".into(),
@@ -51,7 +52,7 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         root["self"]["address"] = json!("192.0.2.5/24");
         return root;
     }
-    if variant == "joining" || variant == "offline" {
+    if matches!(variant, "joining" | "offline" | "acquiring") {
         if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
             network.insert("state".into(), json!("joining"));
             network.insert("joining".into(), json!({ "stage": "assigning_address" }));
@@ -63,10 +64,30 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         }
         // Before the first member list the device has no address, no region and no members yet: the snapshot has
         // none of them, so that the page shows the dash and the skeleton rows (docs/mesh-ui.md, F5).
+        let own = root["self"].clone();
+        let regions = root["regions"].clone();
         if let Some(root) = root.as_object_mut() {
             for key in ["self", "members", "regions", "subnets", "links"] {
                 root.remove(key);
             }
+        }
+        // A network of one's own with a blank address and no member to read the range from: the banner says why and
+        // offers 「网络设置」 (`mesh-acquiring-*`). The device knows its own name and region, so its row sits under
+        // the region's header like every other row of the table; only the address is missing.
+        if variant == "acquiring" {
+            root["network"]["canEdit"] = json!(true);
+            let mut own = own;
+            if let Some(own) = own.as_object_mut() {
+                for key in ["address", "domain", "regionBasis", "regionSuggestion"] {
+                    own.remove(key);
+                }
+                own.insert(
+                    "addressAcquisition".into(),
+                    json!({"state": "acquiring", "reason": "need_range"}),
+                );
+            }
+            root["self"] = own;
+            root["regions"] = json!([regions[0].clone()]);
         }
         return root;
     }
@@ -119,8 +140,12 @@ pub fn answer(command: &str) -> Value {
     match command {
         "mesh_network_form" => json!({
             "name": "office", "fieldEdits": true, "peers": "udp://192.0.2.10:11010",
-            "address": "192.0.2.5/24", "listen": "11010", "standard": false
+            "address": "192.0.2.5/24", "listen": "11010", "standard": false, "autoAddress": false
         }),
+        // The demo answers as the pinned kernel does, which does not take a blank address yet: the address is required and
+        // there is no range field, as the Windows tests find with the real service.
+        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then "autoAddress" is true here and above.
+        "view.address_plan" => json!({"autoAddress": false}),
         _ => json!([]),
     }
 }

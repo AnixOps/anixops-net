@@ -508,9 +508,27 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             app = start("--mesh-dialog", "add")
             until("the form that adds a network", lambda: showing(app, text("mesh.add.peers")))
             until("its button that joins", lambda: showing(app, text("mesh.join"), buttons))
+            # The demo answers as the pinned kernel does, which needs an address: the note says so and there is no range field;
+            # internal domain names are a switch.
+            # TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the blank-address note and the range field.
+            until("the note that an address is required", lambda: showing(app, text("mesh.add.address_hint_required")))
+            if showing(app, text("mesh.add.range"), ("label", "text")) or showing(app, text("mesh.add.range_hint")):
+                fail("the range of an automatic address is shown although the kernel needs an address")
+            until("the switch of the internal domain names", lambda: showing(app, text("mesh.add.dns")))
             # Nothing was typed: cancelling closes it at once, without the question about discarding.
             press(app, text("action.cancel"), buttons)
             until("the form to be closed", lambda: showing(app, text("mesh.add.peers")) is None)
+            stop(windows.pop())
+
+            # A device that waits for the range of its automatic address says why, and the button opens the editor of the network.
+            app = start("--mesh-variant", "acquiring")
+            until(
+                "the reason the address is not there yet",
+                lambda: showing(app, text("mesh.joining.assigning_address") + "\n" + text("mesh.acquire.need_range")),
+            )
+            press(app, text("mesh.action.network_settings"), buttons)
+            title = text("mesh.edit.title").replace("{0}", "office")
+            until("the editor of the network to open", lambda: showing(app, title, ("label", "dialog")))
             stop(windows.pop())
 
             check_remove_question(start, showing, press, until, text, buttons, fail)
