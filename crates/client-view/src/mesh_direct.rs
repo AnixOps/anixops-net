@@ -171,7 +171,12 @@ mod tests {
 
     #[test]
     fn a_reason_without_a_sentence_is_left_out() {
-        for reason in ["all_candidates_failed", "rpc_failed", "connection_ended", ""] {
+        for reason in [
+            "all_candidates_failed",
+            "rpc_failed",
+            "connection_ended",
+            "",
+        ] {
             let shown = of(json!({"state": "backoff", "reason": reason}));
             assert_eq!(shown["reason"], Value::Null, "{reason}");
         }
@@ -179,8 +184,14 @@ mod tests {
 
     #[test]
     fn missing_or_unknown_direct_shows_nothing() {
-        assert_eq!(mesh_direct(&json!({"id": "m1"}), &Value::Null)["direct"], Value::Null);
-        assert_eq!(mesh_direct(&Value::Null, &Value::Null)["direct"], Value::Null);
+        assert_eq!(
+            mesh_direct(&json!({"id": "m1"}), &Value::Null)["direct"],
+            Value::Null
+        );
+        assert_eq!(
+            mesh_direct(&Value::Null, &Value::Null)["direct"],
+            Value::Null
+        );
         for direct in [
             json!("connected"),
             json!([]),
@@ -195,29 +206,47 @@ mod tests {
 
     #[test]
     fn failures_count_only_for_a_waiting_state() {
-        assert_eq!(of(json!({"state": "backoff", "failures": 3}))["failures"], 3);
+        assert_eq!(
+            of(json!({"state": "backoff", "failures": 3}))["failures"],
+            3
+        );
         for failures in [json!(0), json!(-4), json!("3"), json!(null)] {
             let shown = of(json!({"state": "backoff", "failures": failures}));
             assert_eq!(shown["state"], "backoff_wait", "{failures}");
             assert!(shown.get("failures").is_none());
         }
-        assert!(of(json!({"state": "trying", "failures": 5})).get("failures").is_none());
+        assert!(of(json!({"state": "trying", "failures": 5}))
+            .get("failures")
+            .is_none());
     }
 
     #[test]
     fn a_method_matters_only_once_connected() {
-        assert_eq!(of(json!({"state": "connected", "method": "other"}))["state"], "connected");
-        assert_eq!(of(json!({"state": "trying", "method": "punch"}))["state"], "trying");
+        assert_eq!(
+            of(json!({"state": "connected", "method": "other"}))["state"],
+            "connected"
+        );
+        assert_eq!(
+            of(json!({"state": "trying", "method": "punch"}))["state"],
+            "trying"
+        );
     }
 
     #[test]
     fn nat_needs_a_known_type() {
         let status = |kind: Value| json!({"self": {"nat": {"type": kind}}});
-        assert_eq!(mesh_direct(&Value::Null, &status(json!("cone")))["nat"], "cone");
+        assert_eq!(
+            mesh_direct(&Value::Null, &status(json!("cone")))["nat"],
+            "cone"
+        );
         for kind in [json!("full"), json!(""), json!(1), json!(null)] {
             assert_eq!(mesh_direct(&Value::Null, &status(kind))["nat"], Value::Null);
         }
-        for status in [json!({}), json!({"self": {}}), json!({"self": {"nat": "cone"}})] {
+        for status in [
+            json!({}),
+            json!({"self": {}}),
+            json!({"self": {"nat": "cone"}}),
+        ] {
             assert_eq!(mesh_direct(&Value::Null, &status)["nat"], Value::Null);
         }
     }
@@ -229,7 +258,10 @@ mod tests {
         assert_eq!(saved["network"]["savedHere"], true);
         assert_eq!(saved["network"]["canEdit"], true);
         assert_eq!(saved["members"], json!([1]));
-        assert_eq!(mark_saved(&status, &["home"])["network"]["savedHere"], false);
+        assert_eq!(
+            mark_saved(&status, &["home"])["network"]["savedHere"],
+            false
+        );
         assert_eq!(mark_saved(&status, &[])["network"]["savedHere"], false);
         // 没有网络或编号不是文字时不加标记。
         let bare = json!({"members": []});
