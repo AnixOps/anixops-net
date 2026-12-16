@@ -80,7 +80,14 @@ impl Inner {
                 let page = Rc::downgrade(self);
                 button.connect_clicked(move |_| {
                     if let Some(page) = page.upgrade() {
-                        page.open_settings();
+                        // The range of an automatic address is written in the editor of the network; a network that
+                        // cannot be edited has the settings only.
+                        let editable = page.forms().is_some_and(|forms| forms.can_edit());
+                        if action == NoticeAction::Range && editable {
+                            page.open_edit();
+                        } else {
+                            page.open_settings();
+                        }
                     }
                 });
                 banner.append(&button);

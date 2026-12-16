@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+mod dns;
 pub(crate) mod edit;
 mod listen;
 #[cfg(test)]
@@ -36,6 +37,11 @@ mod tests_gate;
 #[path = "mesh/tests/relay.rs"]
 mod tests_relay;
 
+#[cfg(test)]
+#[path = "mesh/tests/dns.rs"]
+mod tests_dns;
+
+pub use self::dns::{dns_edit, save_dns, saved_dns, with_default_dns, DnsEdit};
 use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 pub use self::relay::{relay_edit, save_relay, saved_relay, RelayEdit};
 pub use self::status::*;
@@ -320,6 +326,12 @@ fn save_network_gated(
     let config = with_private_key(config, existing)?;
     let config = with_instance_id(config, &instance_id(dir)?);
     let config = with_default_listen(config, &saved(&networks, &name, Value::Null), &name);
+    // A network the user adds resolves internal domain names unless the form turned that off.
+    let config = if existing.is_none() {
+        with_default_dns(config)
+    } else {
+        config
+    };
     store(dir, &saved(&networks, &name, config.clone()))?;
     if let Some(before) = before {
         request(json!({ "cmd": "mesh_leave", "network": before }));

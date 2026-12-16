@@ -1,6 +1,8 @@
 //! 组网菜单和添加、编辑网络的入口。
 use super::*;
-use crate::mesh_own::{networks_request, saved_names, NetworkForm};
+use crate::mesh_own::{
+    auto_address_of, auto_address_request, networks_request, saved_names, NetworkForm,
+};
 
 pub(super) struct NetworkMenu {
     pub(super) button: gtk::MenuButton,
@@ -99,11 +101,28 @@ impl Inner {
         (self.send)(
             networks_request(),
             Box::new(move |outcome| {
-                if let Some(page) = page.upgrade() {
-                    let taken = saved_names(&outcome.answer);
-                    let dialog = mesh_dialogs::network(page.language, taken, None, page.submit());
-                    page.present(&dialog);
-                }
+                let Some(inner) = page.upgrade() else {
+                    return;
+                };
+                let taken = saved_names(&outcome.answer);
+                // Whether the kernel takes a blank address is asked before the form is drawn.
+                let page = Rc::downgrade(&inner);
+                (inner.send)(
+                    auto_address_request(),
+                    Box::new(move |answer| {
+                        if let Some(page) = page.upgrade() {
+                            let auto = auto_address_of(&answer.answer);
+                            let dialog = mesh_dialogs::network(
+                                page.language,
+                                taken,
+                                None,
+                                auto,
+                                page.submit(),
+                            );
+                            page.present(&dialog);
+                        }
+                    }),
+                );
             }),
         );
     }
@@ -176,7 +195,8 @@ impl Inner {
             Err("edit_requires_update") => return self.say_refusal("edit_requires_update"),
             Err(_) => return self.say_refusal("edit_load_failed"),
         };
-        let dialog = mesh_dialogs::network(self.language, vec![], Some(prefill), self.submit());
+        let dialog =
+            mesh_dialogs::network(self.language, vec![], Some(prefill), false, self.submit());
         self.present(&dialog);
     }
 }
