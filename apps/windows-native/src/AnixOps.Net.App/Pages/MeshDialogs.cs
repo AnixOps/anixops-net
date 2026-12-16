@@ -336,6 +336,15 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             column.Children.Add(progress);
         }
         Content = column;
+        // In a window of the least height the dialog is taller than the window and scrolls: a chosen encryption mode keeps
+        // its explanation in view when the dialog's size changes, instead of leaving it below the fold.
+        SizeChanged += (_, _) =>
+        {
+            if (security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible)
+            {
+                standardNote.StartBringIntoView();
+            }
+        };
 
         MeshNetworkForm Form() => new(
             name.Text,

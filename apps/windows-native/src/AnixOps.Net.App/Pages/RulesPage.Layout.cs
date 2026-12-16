@@ -26,8 +26,15 @@ public sealed partial class RulesPage
     private void PlaceInspector()
     {
         var below = minePaneWidth > 0 && minePaneWidth < BesideLeast;
+        // Under the table the inspector takes a part of the height that the least window does not have to spare: it is there
+        // only for a rule that is chosen, and then the busiest rules (the inspector has the chosen rule's own hits) give
+        // way to it, so that neither is cut off at the bottom of the window.
+        var chosen = selected is { } index && index < document.Count;
+        var underneath = inspectorOpen && below && chosen;
         InspectorColumn.Width = inspectorOpen && !below ? new GridLength(300) : new GridLength(0);
-        InspectorRow.Height = inspectorOpen && below ? new GridLength(InspectorBelowHeight) : new GridLength(0);
+        InspectorRow.Height = underneath ? new GridLength(InspectorBelowHeight) : new GridLength(0);
+        InspectorPane.Visibility = below && !underneath ? Visibility.Collapsed : Visibility.Visible;
+        HitsBox.Visibility = underneath ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetRow(InspectorPane, below ? 1 : 0);
         Grid.SetColumn(InspectorPane, below ? 0 : 1);
         Grid.SetColumnSpan(InspectorPane, below ? 2 : 1);

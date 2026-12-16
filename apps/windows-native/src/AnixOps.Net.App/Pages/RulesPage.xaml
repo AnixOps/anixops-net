@@ -274,7 +274,7 @@
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                     <!-- The busiest rules and the one that decides the rest. -->
-                    <StackPanel Grid.Row="5" Margin="0,16,0,24" Spacing="6">
+                    <StackPanel x:Name="HitsBox" Grid.Row="5" Margin="0,16,0,24" Spacing="6">
                         <TextBlock
                             x:Name="HitsTitle"
                             Margin="{StaticResource MacToolbarPadding}"
