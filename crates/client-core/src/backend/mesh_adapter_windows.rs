@@ -1045,8 +1045,7 @@ mod tests {
     fn readable_filters_are_adopted_as_they_are_whatever_is_saved() {
         let log = Log::default();
         let mut host = host(&log);
-        host.block.backend_mut().found =
-            Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
+        host.block.backend_mut().found = Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         // Readable filters win over what is saved.
         let adopted = host
             .existing_scope(&MeshScope {
