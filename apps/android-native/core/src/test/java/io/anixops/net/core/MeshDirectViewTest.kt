@@ -22,7 +22,9 @@ import org.junit.Test
 class MeshDirectViewTest {
     private val samples: List<JsonObject> by lazy {
         val path = System.getProperty("meshDirectCases") ?: error("the meshDirectCases system property is not set")
+        // The fixture is shared with `view.mesh_mark_saved`, whose samples this class does not cover.
         Envelope.json.parseToJsonElement(File(path).readText()).jsonArray.map { it.jsonObject }
+            .filter { it.getValue("command").jsonPrimitive.content == "view.mesh_direct" }
     }
 
     private val states = setOf(
