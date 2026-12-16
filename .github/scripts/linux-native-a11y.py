@@ -448,11 +448,11 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
             switches = [
                 node for node, _ in walk(app)
-                if role(node) != "label" and node.get_name() == text("mesh.waypoint.title")
+                if role(node) in ("switch", "toggle button") and node.get_name() == text("mesh.waypoint.title")
             ]
             if not switches:
                 dump(app)
-                fail(f"nothing but a label is named {text('mesh.waypoint.title')!r}: the switch has no name")
+                fail(f"no switch is named {text('mesh.waypoint.title')!r}: the switch has no name")
             print(f"[mesh] the switch {text('mesh.waypoint.title')!r} has the role {role(switches[0])!r}", flush=True)
             until("the button that adds a grant", lambda: showing(app, text("mesh.waypoint.grant_add"), buttons))
             def removals():
