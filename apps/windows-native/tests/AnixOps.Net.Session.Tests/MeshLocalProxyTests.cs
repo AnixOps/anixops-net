@@ -44,8 +44,36 @@ public sealed class MeshLocalProxyTests
             && tunnel.ValueKind == JsonValueKind.Object;
     }
 
-    private static int AdapterIndex() =>
-        MeshOnlyTests.Adapter()?.GetIPProperties().GetIPv4Properties().Index ?? -1;
+    /// <summary>
+    /// The adapter's IPv4 interface index, or -1 while there is none: an adapter that is being set up or torn down has no IPv4
+    /// binding yet (or any more), and the system then refuses to read its IPv4 properties.
+    /// </summary>
+    private static int AdapterIndex()
+    {
+        try
+        {
+            return MeshOnlyTests.Adapter()?.GetIPProperties().GetIPv4Properties().Index ?? -1;
+        }
+        catch (NetworkInformationException)
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>Waits until the adapter is up with its IPv4 binding and returns its index.</summary>
+    private static async Task<int> SettledAdapterIndexAsync(Func<string> serviceState, string when)
+    {
+        var index = -1;
+        await MeshOnlyTests.PollAsync(
+            () =>
+            {
+                index = MeshOnlyTests.Adapter() is { OperationalStatus: OperationalStatus.Up } ? AdapterIndex() : -1;
+                return Task.FromResult(index >= 0);
+            },
+            () => $"the adapter has no IPv4 binding {when}; {serviceState()}",
+            TimeSpan.FromSeconds(90));
+        return index;
+    }
 
     private static bool ProxyAnswers(int proxyPort)
     {
@@ -116,7 +144,8 @@ public sealed class MeshLocalProxyTests
         Assert.True(
             MeshOnlyTests.Adapter() is { OperationalStatus: OperationalStatus.Up },
             $"the adapter is not up {when}; {serviceState()}");
-        Assert.True(index == AdapterIndex(), $"the adapter changed {when} (index {index}, now {AdapterIndex()})");
+        var now = await SettledAdapterIndexAsync(serviceState, when);
+        Assert.True(index == now, $"the adapter changed {when} (index {index}, now {now})");
         IReadOnlyList<string> routes = Array.Empty<string>();
         await MeshOnlyTests.PollAsync(
             async () =>
@@ -166,7 +195,7 @@ public sealed class MeshLocalProxyTests
                 () => Task.FromResult(MeshOnlyTests.Adapter() is { OperationalStatus: OperationalStatus.Up }),
                 () => $"the adapter is {MeshOnlyTests.Adapter()?.OperationalStatus.ToString() ?? "not there"}; {serviceState()}",
                 TimeSpan.FromSeconds(60));
-            var index = AdapterIndex();
+            var index = await SettledAdapterIndexAsync(serviceState, "with the proxy off");
             await AssertMeshIsUpAsync(link, index, serviceState, "with the proxy off");
 
             // The local proxy connects (no TUN): the mesh stays on the same adapter, with the same routes and address.
@@ -208,7 +237,7 @@ public sealed class MeshLocalProxyTests
                 () => Task.FromResult(ProxyAnswers(proxyPort)),
                 () => $"the local proxy's listener does not answer after switching back from TUN mode; {serviceState()}",
                 TimeSpan.FromSeconds(60));
-            index = AdapterIndex();
+            index = await SettledAdapterIndexAsync(serviceState, "after switching back from TUN mode");
             await AssertMeshIsUpAsync(link, index, serviceState, "after switching back from TUN mode");
 
             // The proxy disconnects: the mesh stays where it was.
