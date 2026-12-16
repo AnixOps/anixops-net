@@ -390,10 +390,11 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="StatHitsLabel" Grid.Column="0" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <TextBlock x:Name="StatHitsLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
                                         <TextBlock
                                             x:Name="StatHits"
                                             Grid.Column="1"
+                                            VerticalAlignment="Center"
                                             AutomationProperties.AutomationId="Rules.StatHits"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource OpticalBodyTextStyle}" />
@@ -404,10 +405,11 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="StatLastLabel" Grid.Column="0" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <TextBlock x:Name="StatLastLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
                                         <TextBlock
                                             x:Name="StatLast"
                                             Grid.Column="1"
+                                            VerticalAlignment="Center"
                                             AutomationProperties.AutomationId="Rules.StatLast"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource OpticalBodyTextStyle}" />

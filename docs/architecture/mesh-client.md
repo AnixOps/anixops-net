@@ -176,7 +176,7 @@
 | `mesh_join` / `mesh_leave` | `network` | 1.1 |
 | `mesh_save_network` | 网络配置（内核 `type: mesh` 的 `config_version: 1` 结构，`network.name` 即网络 id；可选 `node.hostname`、`node.mtu`、`node.relay`、`routing.system_routes`；密钥由钥匙串注入） | 1.1 |
 | `mesh_remove_network` | `network` | 1.1 |
-| `mesh_set_dns` | `enabled`、`suffix` | 1.1 |
+| `mesh_set_dns` | `enabled`、`suffix`；给出 `network` 时只作用于该网络，并同时写入该网络保存的配置 `dns`（`client-core` 的 `backend/mesh/dns.rs`，写入失败返回 `dns_not_saved`、`dns_not_restored`） | 1.1 |
 | `mesh_set_subnet_route` | `cidr`、`route`（`local` \| `mesh`）；写入本机覆盖设置，不改网络配置 | 1.1 |
 | `mesh_set_relay` / `mesh_set_host_mode` | `enabled`（仅完整节点） | 1.2 |
 | `mesh_advertise` / `mesh_withdraw` | `cidr`（仅完整节点） | 1.2 |
@@ -435,7 +435,7 @@
 | 命令 | 参数 | 回答 |
 |---|---|---|
 | `mesh_networks` | 无 | `[{name, joined, security, peers, address?}]` |
-| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, standard, listen, fieldEdits}`（`listen` 为共用端口的十进制字符串，未指定时为空串，不可编辑时为 `null`），对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。`fieldEdits: true` 表示服务支持按字段合并。该标志缺失、类型不符或为假时，窗口不打开编辑表单，提示更新服务（`edit_requires_update`），不回退到整表提交。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
+| `mesh_network_form` | `network`（原名） | 当前网络的 `{name, peers, address, range, autoAddress, standard, listen, fieldEdits}`（`autoAddress` 是本机内核是否接受空地址，表单据此提供「留空自动分配」，与 `view.address_plan` 同一来源；`listen` 为共用端口的十进制字符串，未指定时为空串，不可编辑时为 `null`），对端每行一个，不含密钥。仅 `network.canEdit` 为真时显示入口。`fieldEdits: true` 表示服务支持按字段合并。该标志缺失、类型不符或为假时，窗口不打开编辑表单，提示更新服务（`edit_requires_update`），不回退到整表提交。未加密的本机网络以 `network.editRefusal` 给出 `edit_unencrypted`，读取和保存均返回该拒绝码 |
 | `edit_mesh_network` | `network`（原名）为必填项。仅提交有实际变化的 `peers`（多行文本，整组替换）、`address`、`standard`（布尔）、`listen`（端口字符串）和 `secret`。省略的字段以及留空的端口和密钥保留最新保存值。不接受显式 `null`。同一字段以最后一次保存为准 | 成功返回 `{"ok":true}`。两条命令均重新核对本机记录与归属，拒绝返回 `ok: false` 与 `error.code`。编辑不改变加入状态。保留密钥且配置无实际变化时返回 `{"ok":true,"unchanged":true}`，不重写记录或触发重连 |
 | `save_mesh_network` | `config`（含密钥） | 引擎的回答；引擎未运行时 `{"ok":true}` |
 | `set_mesh_joined` | `network`、`joined` | 同上；引擎拒绝时不改保存的状态 |
@@ -685,6 +685,8 @@
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
 | `view.mesh_form` | `current`、可选的 `initial`（两者只含 `peers` 多行文本、`address`、`standard` 和 `listen`）、`secretEntered` 布尔值 | 返回 `changed`、相对预填值的改动字段名数组 `fields`（按 `peers`、`address`、`standard`、`listen`、`secret` 排列，添加时为空数组）、解析后的 `peers` 数组、首个无效对端 `invalidPeer` 和需要写入的端口字符串 `listen`。无对应值时为 `null`。不传密钥。按预填值判断实际改动，忽略对端默认值的写法及地址首尾空白。端口留空或数值与预填值相同时不写入 |
+| `view.address_plan` | `address`、`range`（两栏的文本）、可省的 `standard`（所选加密模式，`true` 为标准，未选择时省略）；`autoAddress`（本机内核是否接受空地址）由本机服务填入，窗口不发送 | `{ mode, address, range, problem, hintId, autoAddress }`（`autoAddress` 是应答依据的标志，窗口据此决定是否显示网段栏）：`mode` 为 `auto`（地址留空）或 `fixed`；`hintId` 是地址输入框说明的词条（`mesh.add.address_hint`，内核不接受空地址时为 `mesh.add.address_hint_required`）；`problem` 为 `null`、`address_missing`（地址留空而内核尚不接受空地址）、`address`、`range`（须是私有地址范围内、主机位为零、/8 至 /30、前缀不带前导零的 IPv4 网段）、`range_with_address` 或 `auto_needs_standard`（内核只对 `legacy` 网络分配）；有问题时 `address` 与 `range` 为 `null`。写入配置：自动时不写 `node.address`，网段写 `node.auto_network` |
+| `view.address_acquiring` | `status` | 快照 `self.addressAcquisition` 为 `acquiring` 时返回 `{ id, reasonId, action }`（`mesh.joining.assigning_address`、`mesh.acquire.<原因>` 或 `null`、`network_settings` 或 `null`），否则 `null` |
 | `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null`。IPv6 作用域须为十进制无符号 32 位整数，保留原文 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
