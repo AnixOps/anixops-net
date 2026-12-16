@@ -563,7 +563,15 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             if (form.Plan is { } plan)
             {
                 addressHint.Text = strings[plan.HintId];
-                rangeBlock.Visibility = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+                var rangeShown = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+                if (rangeBlock.Visibility != rangeShown)
+                {
+                    rangeBlock.Visibility = rangeShown;
+                    // The range field and its hint lie above the encryption explanation: when the shared layer's answer shows or hides
+                    // them after the dialog opened, the explanation moves out of the viewport at an unchanged offset. Only a change of
+                    // the block scrolls, so that typing in a field never moves the form.
+                    ShowWhatMatters();
+                }
             }
             changed = submission.IsDirty(form);
             canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
