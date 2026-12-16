@@ -33,6 +33,18 @@ data class MeshMembers(
     val groups: List<MeshGroup> = emptyList(),
     val total: Int = 0,
     val matched: Int = 0,
+    /** The monitor instances (监测节点), listed apart and counted nowhere; null when there is none. */
+    val monitors: MeshMonitors? = null,
+)
+
+/** `monitors` of `view.mesh_members`: the collapsed 监测节点 group; `count` is all of them, `rows` those matching. */
+@Serializable
+data class MeshMonitors(
+    val count: Int = 0,
+    val matched: Int = 0,
+    /** Folded unless a search or filter is in force. */
+    val open: Boolean = false,
+    val rows: List<MeshMemberRow> = emptyList(),
 )
 
 @Serializable
@@ -357,6 +369,14 @@ data class MeshPage(
     val notices: List<MeshNotice>,
     /** The region panel; null before kernel 0.4 (or when the answer is not there). */
     val region: MeshRegionPanel? = null,
+    /** The 「正在取得虚拟地址」 banner; null once the device has an address. */
+    val acquiring: MeshAcquiring? = null,
+    /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
+    val bidirectional: MeshBidirectional? = null,
+    /** This device's NAT type from `view.mesh_direct`; null where the row is left out. */
+    val nat: String? = null,
+    /** The 「直连」 state of each member that has one (`view.mesh_direct`), by member id. */
+    val directs: Map<String, MeshDirectState> = emptyMap(),
 ) {
     private val networkFields: JsonObject?
         get() = (status as? JsonObject)?.get("network") as? JsonObject

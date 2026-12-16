@@ -164,6 +164,27 @@ impl Settings {
         Notice::new(NoticeKind::Connection, title, body)
     }
 
+    /// The notice when the service put the machine's WinHTTP proxy `from`, which an earlier client had written,
+    /// back to the setting that client recorded. Shown whatever the switches: the machine's network settings
+    /// changed. It says what was done and nothing about the effect, which was not checked.
+    pub fn winhttp_restored(&self, from: &str) -> Notice {
+        let (title, body) = match self.language() {
+            Language::English => (
+                "Network settings restored",
+                format!("The system-wide (WinHTTP) proxy {from}, written by an earlier AnixOps Net, was put back to the setting that version recorded."),
+            ),
+            Language::Traditional => (
+                "網路設定已還原",
+                format!("舊版 AnixOps Net 寫入的系統層級（WinHTTP）代理 {from} 已還原為該版本記錄的設定。"),
+            ),
+            Language::Simplified => (
+                "网络设置已恢复",
+                format!("旧版 AnixOps Net 写入的系统级（WinHTTP）代理 {from} 已恢复为该版本记录的设置。"),
+            ),
+        };
+        Notice::new(NoticeKind::Connection, title, &body)
+    }
+
     /// The notice when the saved settings could not be read at start-up and were set aside, so that the window
     /// starts with the defaults. Shown whatever the switches.
     pub fn desktop_state_set_aside(&self) -> Notice {
@@ -438,6 +459,32 @@ mod tests {
         assert_eq!(notice.title, "Network settings restored");
         assert!(notice.open_url.is_none());
         assert_eq!(settings.desktop_state_set_aside().title, "Settings reset");
+    }
+
+    #[test]
+    fn the_winhttp_notice_names_the_address_in_every_language_whatever_the_switches() {
+        let mut settings = Settings {
+            scripts: false,
+            connection: false,
+            subscriptions: false,
+            language: String::new(),
+        };
+        for (language, title) in [
+            ("", "网络设置已恢复"),
+            ("zh-Hant", "網路設定已還原"),
+            ("en", "Network settings restored"),
+        ] {
+            settings.language = language.to_string();
+            let notice = settings.winhttp_restored("127.0.0.1:7890");
+            assert_eq!(notice.title, title);
+            assert!(notice.body.contains("127.0.0.1:7890"));
+            assert!(notice.body.contains("WinHTTP"));
+            assert_eq!(notice.kind, NoticeKind::Connection);
+            // Nothing about what the programs can do now, and no reason: that was not checked.
+            for claim in ["game", "游戏", "遊戲", "connect", "联网", "連線"] {
+                assert!(!notice.body.contains(claim), "{language}: {claim}");
+            }
+        }
     }
 
     #[test]

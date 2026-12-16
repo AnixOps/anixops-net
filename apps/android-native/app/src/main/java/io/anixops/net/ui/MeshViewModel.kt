@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
+import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
+import io.anixops.net.core.MeshGrant
 import io.anixops.net.core.MeshNetworkReview
 import io.anixops.net.core.MeshPage
 import io.anixops.net.core.MeshRefusal
 import io.anixops.net.core.MeshRouting
 import io.anixops.net.core.MeshSavedNetwork
+import io.anixops.net.core.MeshWaypointEdit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -43,7 +46,20 @@ data class MeshState(
     /** The custom paths before the last removal, for 撤销 (T0); null when there is nothing to undo. */
     val removedPaths: JsonArray? = null,
     val edit: MeshNetworkEdit? = null,
+    /** What the shared view read out of the 添加网络 form's address and range; null until it answered. */
+    val addPlan: MeshAddPlan? = null,
+    /** The last grant removed from the waypoint setting and where it was, for 撤销 (T0); gone after 8 seconds. */
+    val removedGrant: RemovedGrant? = null,
 )
+
+/** The answer of `view.address_plan` with the fields it was asked about, so a stale answer is never taken for the form. */
+data class MeshAddPlan(val address: String, val range: String, val standard: Boolean?, val plan: MeshAddressPlan) {
+    fun matches(draft: MeshNetworkDraft): Boolean =
+        draft.address == address && draft.range == range && draft.forwardSecrecy?.not() == standard
+}
+
+/** A grant taken out of the waypoint setting: the grant and its place in the list. */
+data class RemovedGrant(val grant: MeshGrant, val place: Int)
 
 data class MeshNetworkEdit(
     val network: String,
@@ -76,6 +92,8 @@ data class MeshActions(
     val dismissRefusal: () -> Unit = {},
     /** Saves the 添加网络 form and joins the network; the answer comes back as [MeshState.refusal]. */
     val addNetwork: (MeshNetworkDraft) -> Unit = {},
+    /** Asks the shared view to read the 添加网络 form's address and range; the answer is [MeshState.addPlan]. */
+    val planAddress: (MeshNetworkDraft) -> Unit = {},
     /** Removes the network the page shows, after the name was confirmed. */
     val removeNetwork: () -> Unit = {},
     /** The default path policy: `latency` or `hops`. */
@@ -88,6 +106,13 @@ data class MeshActions(
     /** Asks to change this device's region (kernel 0.4); a refusal comes back as [MeshState.refusal]. */
     val requestRegion: (region: String, reason: String?) -> Unit = { _, _ -> },
     val withdrawRegionRequest: () -> Unit = {},
+    /** Whether a subnet holds an external network behind a bridge, for the note of the add path form. */
+    val behindBridge: suspend (String) -> Boolean = { false },
+    /** The waypoint setting 「作为双向途经点」: the switch, a grant added, a grant removed (by place), and the removal undone. */
+    val setWaypoint: (Boolean) -> Unit = {},
+    val addGrant: (MeshGrant) -> Unit = {},
+    val removeGrant: (Int) -> Unit = {},
+    val undoGrantRemoval: () -> Unit = {},
     val openNetworkEdit: (String) -> Unit = {},
     val updateNetworkEdit: (MeshNetworkDraft) -> Unit = {},
     val saveNetworkEdit: () -> Unit = {},
@@ -98,6 +123,8 @@ class MeshViewModel(private val core: Core) : ViewModel() {
     private val _state = MutableStateFlow(MeshState())
     val state: StateFlow<MeshState> = _state.asStateFlow()
     private var reviewJob: Job? = null
+    private var planJob: Job? = null
+    private var removedJob: Job? = null
 
     /** Reads the status every [POLL_MILLIS] (2 s in the foreground) until cancelled. */
     suspend fun poll() {
@@ -112,8 +139,24 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         perform { core.setMeshJoined(network, joined) }
     }
 
+    fun planAddress(draft: MeshNetworkDraft) {
+        planJob?.cancel()
+        planJob = viewModelScope.launch {
+            val standard = draft.forwardSecrecy?.not()
+            val plan = try {
+                core.meshAddressPlan(draft.address, draft.range, standard)
+            } catch (error: CoreException) {
+                // Say why 加入 is disabled; the next change of the fields asks again.
+                MeshAddressPlan(problem = MeshNetworkDraft.Problem.UNREADABLE)
+            }
+            ensureActive()
+            _state.update { it.copy(addPlan = MeshAddPlan(draft.address, draft.range, standard, plan)) }
+        }
+    }
+
     fun addNetwork(draft: MeshNetworkDraft) {
-        val config = draft.config() ?: return
+        val plan = _state.value.addPlan?.takeIf { it.matches(draft) }?.plan
+        val config = draft.config(plan) ?: return
         perform { core.saveMeshNetwork(config) }
     }
 
@@ -248,6 +291,55 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         }
     }
 
+    suspend fun behindBridge(target: String): Boolean {
+        val status = _state.value.page?.status ?: return false
+        return core.meshBehindBridge(status, target)
+    }
+
+    fun setWaypoint(enabled: Boolean) {
+        val grants = _state.value.page?.bidirectional?.waypoint?.grants ?: return
+        sendWaypoint(enabled, grants)
+    }
+
+    fun addGrant(grant: MeshGrant) {
+        val waypoint = _state.value.page?.bidirectional?.waypoint ?: return
+        _state.update { it.copy(removedGrant = null) }
+        sendWaypoint(waypoint.enabled, waypoint.grants + grant)
+    }
+
+    fun removeGrant(place: Int) {
+        val waypoint = _state.value.page?.bidirectional?.waypoint ?: return
+        val grant = waypoint.grants.getOrNull(place) ?: return
+        val rest = waypoint.grants.filterIndexed { index, _ -> index != place }
+        sendWaypoint(waypoint.enabled, rest) { refusal ->
+            if (refusal == null) showRemoved(RemovedGrant(grant, place))
+        }
+    }
+
+    fun undoGrantRemoval() {
+        val waypoint = _state.value.page?.bidirectional?.waypoint ?: return
+        val taken = _state.value.removedGrant ?: return
+        removedJob?.cancel()
+        _state.update { it.copy(removedGrant = null) }
+        sendWaypoint(waypoint.enabled, MeshWaypointEdit.withGrantAt(waypoint.grants, taken.grant, taken.place))
+    }
+
+    private fun showRemoved(removed: RemovedGrant) {
+        removedJob?.cancel()
+        _state.update { it.copy(removedGrant = removed) }
+        removedJob = viewModelScope.launch {
+            delay(REMOVED_MILLIS)
+            _state.update { it.copy(removedGrant = null) }
+        }
+    }
+
+    private fun sendWaypoint(enabled: Boolean, grants: List<MeshGrant>, done: (MeshRefusal?) -> Unit = {}) {
+        val network = networkId() ?: return
+        perform {
+            core.setMeshWaypoint(network, MeshWaypointEdit.setting(enabled, grants)).also(done)
+        }
+    }
+
     fun setGroupBy(value: String) = reread { it.copy(groupBy = value) }
 
     fun setFilter(value: String) = reread { it.copy(filter = value) }
@@ -333,5 +425,8 @@ class MeshViewModel(private val core: Core) : ViewModel() {
 
     companion object {
         const val POLL_MILLIS = 2_000L
+
+        /** How long the notice of a removed grant stays (D8). */
+        const val REMOVED_MILLIS = 8_000L
     }
 }

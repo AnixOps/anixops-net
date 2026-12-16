@@ -330,7 +330,7 @@ struct MeshPage: View {
     var showsOwn = false
     /// The Mac's sidebar selection. iOS uses its own segments.
     var fixed: Segment?
-    var overview: ((_ addNetwork: @escaping () -> Void) -> AnyView)?
+    var overview: ((_ addNetwork: @escaping () -> Void, _ editNetwork: @escaping () -> Void) -> AnyView)?
     var subtitle: LocalizedStringKey?
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
@@ -345,6 +345,8 @@ struct MeshPage: View {
     @State private var sort = "name"
     /// Groups the user opened or closed, by key; the others follow the answer's `open`.
     @State private var groupOpen: [String: Bool] = [:]
+    /// The 监测节点 group opened or closed by the user; nil follows the answer's `open`.
+    @State private var monitorsOpen: Bool?
     @State private var detail: String?
     @State private var adding = Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
@@ -409,7 +411,7 @@ struct MeshPage: View {
             .toolbar {
                 if model.network != nil, shownSegment == .members {
                     ToolbarItem(placement: .primaryAction) {
-                        memberMenu
+                        MeshMemberMenu(groupBy: $groupBy, filter: $filter, sort: $sort)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -434,7 +436,7 @@ struct MeshPage: View {
                 .meshSheetPalette()
         }
         .sheet(isPresented: $addingPath) {
-            MeshPathSheet(status: model.status) { draft in
+            MeshPathSheet(status: model.status, bidirectional: model.bidirectional) { draft in
                 await model.addPath(draft, tunnel: tunnel)
             }
             .meshSheetPalette()
@@ -494,9 +496,11 @@ struct MeshPage: View {
     private var page: some View {
         if fixed == .overview {
             if let overview {
-                overview {
+                overview({
                     adding = true
-                }
+                }, {
+                    editingNetwork = model.editableNetwork
+                })
             }
         } else if fixed == .members, model.network != nil, let membersTable {
             membersTable(members)
@@ -756,7 +760,10 @@ struct MeshPage: View {
                 // Ids of their own: offsets would repeat the members' and subnets' in the other sections, and the
                 // Mac's list then draws a notice in place of a row there.
                 ForEach(Array(notices.enumerated()), id: \.element.id) { _, notice in
-                    MeshNoticeRow(text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil)
+                    MeshNoticeRow(
+                        text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil,
+                        editNetwork: notice.string("action") == "network_settings" ? { editingNetwork = model.editableNetwork } : nil
+                    )
                 }
             }
         }
@@ -780,7 +787,8 @@ struct MeshPage: View {
     private var memberSections: some View {
         let answer = members
         let groups = answer.objects("groups")
-        if groups.isEmpty {
+        let monitors = answer.object("monitors")
+        if groups.isEmpty, monitors == nil {
             Section {
                 (query.isEmpty && filter == "all" ? Text("暂无成员") : Text("无匹配的成员"))
                     .font(.subheadline)
@@ -826,6 +834,15 @@ struct MeshPage: View {
                 }
             }
         }
+        // The monitor instances (监测节点) come last, folded unless a search or filter matches them.
+        if let monitors {
+            MeshMonitorSection(
+                monitors: monitors,
+                open: monitorsOpen ?? monitors.bool("open"),
+                toggle: { monitorsOpen = !(monitorsOpen ?? monitors.bool("open")) },
+                showDetail: { detail = $0 }
+            )
+        }
     }
 
     private func groupHeader(_ group: MeshObject, key: String, by: String?, open: Bool) -> some View {
@@ -866,36 +883,6 @@ struct MeshPage: View {
             return Text("\(count) 台不可达")
         }
         return Text("\(count) 条路径已回落")
-    }
-
-    private var memberMenu: some View {
-        Menu {
-            Picker("分组", selection: $groupBy) {
-                Text("按地区").tag("region")
-                Text("按角色").tag("role")
-                Text("不分组").tag("none")
-            }
-            Picker("筛选", selection: $filter) {
-                Text("全部").tag("all")
-                Text("仅在线").tag("online")
-                Text("不可达").tag("unreachable")
-                Text("网关").tag("gateway")
-                Text("宿主").tag("host")
-                Text("边界").tag("border")
-                Text("有自定义路径").tag("custom_path")
-            }
-            // The Mac sorts by the table's column headers.
-            #if !os(macOS)
-            Picker("排序", selection: $sort) {
-                Text("名称").tag("name")
-                Text("延迟").tag("latency")
-                Text("虚拟地址").tag("address")
-            }
-            #endif
-        } label: {
-            Label("分组、筛选与排序", systemImage: "line.3.horizontal.decrease.circle")
-        }
-        .labelStyle(.iconOnly)
     }
 
     // MARK: Subnets
@@ -962,6 +949,7 @@ struct MeshPage: View {
         // paths and the policy are shown read-only.
         let canEditPaths = model.region.bool("canEditPaths")
         let canSetPolicy = model.region.bool("canSetPolicy")
+        let bidirectionalRows = model.bidirectional.objects("rows")
         Section {
           if let note {
             // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
@@ -1029,12 +1017,12 @@ struct MeshPage: View {
                 }
                 if managed {
                     ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                        MeshCustomPathRow(path: path)
+                        MeshCustomPathRow(path: path, bidirectional: MeshBidirectionalLines.find(path.string("id"), in: bidirectionalRows))
                             .listRowBackground(brand.surface)
                     }
                 } else {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                    MeshCustomPathRow(path: path)
+                    MeshCustomPathRow(path: path, bidirectional: MeshBidirectionalLines.find(path.string("id"), in: bidirectionalRows))
                         .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                         .listRowBackground(brand.surface)
                     #if os(iOS)
@@ -1192,6 +1180,8 @@ struct MeshNoticeRow: View {
     let text: String
     let detail: String?
     let dismiss: (() -> Void)?
+    /// 编辑网络, where the notice asks for the range of the automatic address (the network settings).
+    var editNetwork: (() -> Void)?
     @Environment(\.brand) private var brand
     /// The close button's hit frame scales with Dynamic Type like its glyph (28pt at the default size).
     @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 28
@@ -1224,6 +1214,10 @@ struct MeshNoticeRow: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("关闭提示")
                 }
+            }
+            if let editNetwork {
+                Button("编辑网络", action: editNetwork)
+                    .accessibilityIdentifier("mesh-notice-edit")
             }
             if let detail {
                 DisclosureGroup {

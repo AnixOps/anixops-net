@@ -19,7 +19,7 @@
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- macOS 只在每天 02:17 UTC 的 `schedule` 和发布验证（main 或 `release/**` 的 `workflow_dispatch`、发布候选的 push 到 main、`release/**` 的 push）里运行，没有标签或手动触发能在白天运行；Apple 缓存由夜间运行刷新（各 `save-if` 同时允许 push 和 schedule）。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列和普通 push 的运行里 Apple job 是跳过的，所以不能单独作为发布依据。
+- macOS 只在每天伦敦时间 04:00 的 `schedule` 和发布验证（main 或 `release/**` 的 `workflow_dispatch`、发布候选的 push 到 main、`release/**` 的 push）里运行，没有标签或手动触发能在白天运行；Apple 缓存由夜间运行刷新（各 `save-if` 同时允许 push 和 schedule）。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列和普通 push 的运行里 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## release/* 分支规则集
 
@@ -34,12 +34,19 @@
 
 ## 本地代理模式下组网共存（1.4 T11，Windows 与 Linux）真机补测
 
-CI 没有第二个节点，以下需要两台设备或一个已部署的接入点：
+Linux 的多节点验证已由 CI 的 `linux-mesh-paths` 任务承担（`linux-mesh-paths-e2e.py`：命名空间里的真实守护进程加内核固定提交构建的成员节点，仅组网与 TUN 代理两种模式下的 ICMP、UDP、TCP 逐跳探测、成员 ping、TCP、内网域名，以及「为其他成员转发」开关的开与关）；本地代理（非 TUN）模式与 Windows 没有对应测试床，以下需要两台设备或一个已部署的接入点：
 
 - [ ] Windows 与 Linux：加入网络后连接本地代理（非 TUN），对一个成员 `ping`、对其开放的 TCP 端口连接、解析该成员的内部域名（网络打开「内网域名」时）均成功，同时经代理监听口访问外网正常；断开代理、切换 TUN 再切回后仍可 ping 通。
 - [ ] 本地代理模式下组网页显示正常状态，不出现「本地代理模式下组网已暂停」；退出网络后到该网段的访问不再走组网网卡，也不被阻断。
 - [ ] Windows：用 Tailscale 同时在线时再做一次上一条，确认重叠范围按「保留本地」处理且代理不受影响。
 - [ ] Windows：`netsh wfp show filters` 在正常运行时没有本程序的阻断过滤器；构造路由写入失败时出现并使到该网段的连接立即失败，恢复后撤销。
+
+## 路径探测与转发开关（1.4 T10 / T12b，Windows 真机补测，待方案线程认可）
+
+Windows 没有网络命名空间，CI 暂无第二个组网节点。以下需要一个至少两跳的网络（本机、一个中继成员、一个目的成员，目的成员开放一个 TCP 端口）：
+
+- [ ] 仅组网与 TUN 代理两种模式下，各用系统自带的 `tracert -d` 与第三方的 UDP、TCP 逐跳工具对目的成员探测：途经成员按序出现、最后一跳是目的成员、每跳都有实测往返，没有不在路径上的成员。
+- [ ] 「为其他成员转发」关闭时，另外两个成员经本机互不相通；打开后相通；再关闭后重新不通。
 
 ## Windows 组网与其他组网软件共存（内核钉版）
 
@@ -657,6 +664,17 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 - [ ] Windows 旧版数据搬运的真机核对（原生预览版发布后、正式切换之前）：在一台用过旧 Tauri 版（1.0.4 及更早）的 Windows 机器上装原生预览版，
   核对订阅、选中的节点、分流模式、DNS、我的规则、插件和解密根证书都在，旧版程序仍能照常启动。CI 里的夹具是照着旧版的
   结构体写的，不是真机上取的文件，所以要这一步。
+- [ ] Windows 旧版遗留的机器级 WinHTTP 代理恢复的真机核对（原生版带上之后）：①用旧版客户端（1.0.4 或更早）连接后强杀进程，
+  WinHTTP 被它写成 `127.0.0.1:端口`（bypass 为 `<local>`）；重启服务（`Restart-Service AnixOpsNetCore`）：`netsh winhttp show proxy`
+  变回记录的原值（没有记录原值则为直连），服务日志有 “was put back as it recorded”，窗口连上后弹“网络设置已恢复”通知（三种语言各看一遍，
+  正文只说明放回了什么，不含原因和效果的断言），旧目录里的 `owned-proxy.json` / `desktop-state.json` 不变（比较修改时间和哈希），
+  新数据目录出现 `winhttp-consumed.json`。②之后手动 `netsh winhttp set proxy 127.0.0.1:端口 "<local>"` 设成同一个值再重启服务：不被改动（记录已用过）。
+  ③不该动的情况，每次设好后重启服务、`netsh winhttp show proxy` 都不变：没有旧版目录或没有记录时，指向本机且没有监听的代理
+  （例如 `127.0.0.1:7890`，也包括 bypass 不是 `<local>` 的）；代理指向别的机器（`10.0.0.2:8080`）；指向本机且有程序在监听；
+  有记录但旧版进程仍在运行；原生版已连接。④设置页“恢复网络设置”在没有别的要恢复时也能放回上述记录的值，点击期间其他页面和操作不被卡住
+  （探测在锁外进行）；有系统代理备份时结果文字同时说明 WinHTTP 被放回。⑤在遗留状态下从“应用和功能”卸载，卸载后 `netsh winhttp show proxy`
+  为记录的原值。⑥32 位视图：同时核对 `C:\Windows\SysWOW64\netsh.exe winhttp show proxy`，服务目前只写 64 位视图，若旧版遗留在 32 位视图里需另行处理。
+  关机或停止服务时不会卡在探测里，停止之后不再写入。CI 只测决策函数、记录解析和探测。
 - [ ] Windows 原生版 MSI 的真机核对（预览版发布后）：CI 的 runner 是管理员账号，测不到普通用户。在 Windows 10 和 11 上
   用标准用户账号（非管理员）登录，由管理员装好 MSI 后：窗口启动不弹 UAC，标题栏显示“核心服务 <版本>”；连接后浏览器走
   代理，断开后系统代理恢复；另一个用户同时登录时各自的系统代理互不影响；升级和卸载时窗口被关闭，卸载后“服务”里没有

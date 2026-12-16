@@ -100,8 +100,7 @@ public sealed record MeshOwn(
     IReadOnlyList<MeshSuggestedSubnet>? Suggested,
     IReadOnlyList<MeshListen> Listen,
     string? IpForwarding,
-    MeshBackbone? Backbone,
-    string? NatType = null)
+    MeshBackbone? Backbone)
 {
     /// <summary>Reads <c>self</c> of a snapshot, or null when it has none.</summary>
     public static MeshOwn? Read(JsonElement status)
@@ -148,8 +147,7 @@ public sealed record MeshOwn(
             suggested,
             listen,
             MeshJson.Text(own, "ipForwarding"),
-            backbone,
-            MeshJson.Member(own, "nat") is { } nat ? MeshJson.Text(nat, "type") : null);
+            backbone);
     }
 }
 
@@ -194,13 +192,15 @@ public sealed record MeshRolesShown(bool? Relay, bool? HostMode);
 /// <param name="Advertising">The advertised ranges, then the suggestions; null when the snapshot has neither field.</param>
 /// <param name="AdvertisingEmpty">"No advertised subnets" while the list is empty, else null.</param>
 /// <param name="Running">The listening ports, the NAT type, the system's IP forwarding and the backbone.</param>
+/// <param name="Waypoint">The setting 「作为双向途经点」, or null where it is not offered.</param>
 public sealed record MeshOwnShown(
     IReadOnlyList<MeshOwnLine> Identity,
     MeshRegionShown? Region,
     MeshRolesShown? Roles,
     IReadOnlyList<MeshAdvertisedShown>? Advertising,
     string? AdvertisingEmpty,
-    IReadOnlyList<MeshOwnLine> Running)
+    IReadOnlyList<MeshOwnLine> Running,
+    MeshWaypointShown? Waypoint = null)
 {
     /// <summary>The request a region change is asked in: how long the reason may be.</summary>
     public const int MaxReason = MeshControl.MaxReason;
@@ -210,7 +210,8 @@ public sealed record MeshOwnShown(
     /// <param name="own">This device in the snapshot.</param>
     /// <param name="region">The shared layer's answer about its region, or null when it was not asked.</param>
     /// <param name="ownDomain">The domain the member list knows when the snapshot does not say it.</param>
-    public static MeshOwnShown? From(Strings strings, MeshOwn? own, MeshRegion? region, string? ownDomain)
+    /// <param name="direct">The shared layer's answer for this device (<c>view.mesh_direct</c>): its NAT type; null when it was not asked.</param>
+    public static MeshOwnShown? From(Strings strings, MeshOwn? own, MeshRegion? region, string? ownDomain, MeshDirect? direct = null)
     {
         if (own is null)
         {
@@ -289,7 +290,7 @@ public sealed record MeshOwnShown(
             var ports = string.Join(" · ", own.Listen.Select(listen => listen.Transport.ToUpperInvariant() + " " + listen.Port.ToString(CultureInfo.InvariantCulture)));
             running.Add(new MeshOwnLine("listen", strings["mesh.running.listen"], ports, true, null));
         }
-        if (MeshDirect.NatText(strings, own.NatType) is { } nat)
+        if (direct?.NatText(strings) is { } nat)
         {
             running.Add(new MeshOwnLine("nat", strings["mesh.nat"], nat, false, null));
         }

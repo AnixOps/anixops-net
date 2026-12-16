@@ -11003,14 +11003,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -11022,14 +11022,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -11041,14 +11041,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }
@@ -11089,7 +11089,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -11101,7 +11101,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -11113,7 +11113,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }

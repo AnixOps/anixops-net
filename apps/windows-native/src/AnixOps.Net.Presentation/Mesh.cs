@@ -284,7 +284,8 @@ public sealed record MeshGroup(string? Key, long Count, bool Open, MeshWorst? Wo
 /// <param name="GroupBy">What the answer grouped by.</param>
 /// <param name="Groups">The groups.</param>
 /// <param name="OwnDomain">This device's domain, when only the list knows it.</param>
-public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups, string? OwnDomain)
+/// <param name="Monitors">The monitor instances (监测节点): one group of their own, which no count includes; null when there are none.</param>
+public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups, string? OwnDomain, MeshGroup? Monitors = null)
 {
     /// <summary>The shared question; the arguments are those of <see cref="MeshQuery.Args"/>.</summary>
     public const string Command = "view.mesh_members";
@@ -328,8 +329,23 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
                 summary,
                 MeshJson.List(group, "rows").Select(ReadRow).ToList()));
         }
-        return new MeshMembers(MeshJson.Text(answer, "groupBy") ?? "none", groups, MeshJson.Text(answer, "ownDomain"));
+        MeshGroup? monitors = null;
+        if (MeshJson.Member(answer, "monitors") is { ValueKind: JsonValueKind.Object } found)
+        {
+            monitors = new MeshGroup(
+                MonitorsKey,
+                MeshJson.Int(found, "count") ?? 0,
+                MeshJson.Member(found, "open") is { ValueKind: JsonValueKind.True },
+                null,
+                null,
+                null,
+                MeshJson.List(found, "rows").Select(ReadRow).ToList());
+        }
+        return new MeshMembers(MeshJson.Text(answer, "groupBy") ?? "none", groups, MeshJson.Text(answer, "ownDomain"), monitors);
     }
+
+    /// <summary>What the page remembers the monitor group folded or unfolded by (no region code or role has this form).</summary>
+    public const string MonitorsKey = "~monitors";
 
     private static MeshRow ReadRow(JsonElement row)
     {
@@ -372,6 +388,8 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 /// <param name="Paths">The paths, or null when they were not asked for.</param>
 /// <param name="Region">The region of this device, or null when it was not asked for.</param>
 /// <param name="Acquiring">Why the device has no virtual address yet (<c>view.address_acquiring</c>), or null while it has one.</param>
+/// <param name="Directs">What <c>view.mesh_direct</c> says of each member that has a <c>direct</c> state, by member id; null when it was not asked.</param>
+/// <param name="OwnDirect">What <c>view.mesh_direct</c> says of this device (its NAT type), or null when it was not asked.</param>
 public sealed record MeshAnswers(
     MeshStatus Status,
     MeshEntry Entry,
@@ -380,7 +398,10 @@ public sealed record MeshAnswers(
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
     MeshRegion? Region = null,
-    MeshAcquiring? Acquiring = null);
+    MeshBidirectional? Bidirectional = null,
+    MeshAcquiring? Acquiring = null,
+    IReadOnlyDictionary<string, MeshDirect>? Directs = null,
+    MeshDirect? OwnDirect = null);
 
 // What is drawn, every sentence ready.
 
@@ -447,7 +468,8 @@ public sealed record MeshGroupShown(string Key, string? Title, string? Count, st
 /// <param name="Groups">The groups.</param>
 /// <param name="Empty">Why there is nothing to list, or null.</param>
 /// <param name="Loading">The network is still being joined and nothing is listed yet: the list is loading, not empty (F5).</param>
-public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false);
+/// <param name="Monitors">The group 「监测节点」, drawn after the others and counted nowhere; null when there is none.</param>
+public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false, MeshGroupShown? Monitors = null);
 
 /// <summary>A banner.</summary>
 /// <param name="Key">Identifies it across rounds.</param>
@@ -594,8 +616,21 @@ public sealed record MeshShown(
             MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             // 添加自定义路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
-            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
-            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
+            // The paths that are bidirectional are drawn with the shared layer's words (docs/mesh-ui.md, 路径).
+            PathsFor(strings, answers),
+            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain, answers.OwnDirect) is { } own
+                ? own with { Waypoint = answers.Bidirectional?.Waypoint(strings) }
+                : null);
+    }
+
+    private static MeshPathsShown? PathsFor(Strings strings, MeshAnswers answers)
+    {
+        if (answers.Paths is not { } paths)
+        {
+            return null;
+        }
+        var shown = MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } };
+        return answers.Bidirectional?.Apply(strings, shown) ?? shown;
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -653,12 +688,23 @@ public sealed record MeshShown(
         {
             groups.Add(Group(strings, members.GroupBy, group));
         }
+        // The monitor instances stand in a group of their own after the others (collapsed unless a search or filter found one).
+        MeshGroupShown? monitors = members.Monitors is { } found
+            ? new MeshGroupShown(
+                MeshMembers.MonitorsKey,
+                strings["mesh.monitors"],
+                strings.Format("mesh.count", found.Count),
+                null,
+                found.Open,
+                null,
+                found.Rows.Select(row => Row(strings, row)).ToList())
+            : null;
         // While the network is being joined and nothing is listed yet, the list is loading and not empty.
-        var loading = joining && groups.Count == 0 && !query.Narrowed;
-        var empty = groups.Count == 0 && !loading
+        var loading = joining && groups.Count == 0 && monitors is null && !query.Narrowed;
+        var empty = groups.Count == 0 && monitors is null && !loading
             ? strings[offline ? "mesh.members.offline" : query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"]
             : null;
-        return new MeshMembersShown(groups, empty, loading);
+        return new MeshMembersShown(groups, empty, loading, monitors);
     }
 
     private static MeshGroupShown Group(Strings strings, string groupBy, MeshGroup group)
@@ -1012,7 +1058,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring", "monitors"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1026,7 +1072,7 @@ public static class MeshDemo
 
     /// <summary>Simulates both region actions for the demo. No commands are sent to the engine.</summary>
     public static JsonElement Capabilities { get; } = Parse(
-        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}""");
+        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state","mesh_path_bidirectional"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw","mesh_set_bidirectional_waypoint"]}}""");
 
     /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients make).</summary>
@@ -1073,16 +1119,19 @@ public static class MeshDemo
             }
             return Parse(root.ToJsonString());
         }
+        if (variant == "monitors")
+        {
+            // One monitor instance beside the members: no virtual address, reachable only through a relay. The shared
+            // demo file has none, so that the Apple clients' pictures stay as they are.
+            root["members"]!.AsArray().Add(JsonNode.Parse(
+                """{"id":"m-9","name":"HealthCheckNode","hostname":"HealthCheckNode","role":"member","region":"eu","state":"online","connection":"relay","hops":1,"transport":"udp","latencyMs":58,"path":["m-1","m-9"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]}"""));
+            return Parse(root.ToJsonString());
+        }
         if (variant == "paths")
         {
+            AddLinks(root);
             // Show all four path states and both problem lines in the screenshots.
-            root["links"] = JsonNode.Parse("""
-                [
-                  {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
-                  {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
-                ]
-                """);
-            root["paths"] = JsonNode.Parse("""
+            AddPaths(root, """
                 [
                   {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-3"], "state": "pending"},
                   {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "first_hop_only", "reason": "unsupported", "unreachable": "m-1"},
@@ -1090,19 +1139,34 @@ public static class MeshDemo
                   {"id": "p-4", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-3"], "state": "active"}
                 ]
                 """);
-            // Keep the sample subnets selectable in the path editor.
-            var subnets = root["subnets"]!.AsArray();
-            foreach (var path in root["paths"]!.AsArray())
-            {
-                if (path?["target"]?["subnet"]?.GetValue<string>() is not { } cidr)
-                {
-                    continue;
-                }
-                var subnet = subnets[0]!.DeepClone();
-                subnet["cidr"] = cidr;
-                subnets.Add(subnet);
-                root["members"]![1]!["subnets"]!.AsArray().Add(cidr);
-            }
+            return Parse(root.ToJsonString());
+        }
+        if (variant is "bidirectional" or "bidirectional-empty")
+        {
+            // One bidirectional path in effect and one that fell back (双向不可用), and the waypoint setting turned on with
+            // two grants (none in the variant `bidirectional-empty`, the empty list); the keys are made-up bytes.
+            AddLinks(root);
+            AddPaths(root, """
+                [
+                  {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
+                  {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "fallback", "bidirectional": true, "reason": "bidirectional_unavailable", "unreachable": "m-1"}
+                ]
+                """);
+            const string key1 = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+            const string key2 = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+            root["members"]![0]!["authenticatedStaticKey"] = key1;
+            root["members"]![1]!["authenticatedStaticKey"] = key2;
+            var grants = variant == "bidirectional"
+                ? $$"""
+                    [
+                      {"memberKey": "{{key1}}", "kind": "subnet", "target": "192.0.2.0/24"},
+                      {"memberKey": "{{key2}}", "kind": "peer", "target": "10.144.144.12"}
+                    ]
+                    """
+                : "[]";
+            root["network"]!["waypoint"] = JsonNode.Parse($$"""
+                {"enabled": true, "secure": true, "fullNode": true, "relay": true, "waypointRelay": true, "grants": {{grants}}}
+                """);
             return Parse(root.ToJsonString());
         }
         var self = root["self"]!.AsObject();
@@ -1118,6 +1182,32 @@ public static class MeshDemo
         }
         self["regionRequest"] = request;
         return Parse(root.ToJsonString());
+    }
+
+    // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down.
+    private static void AddLinks(JsonObject root) => root["links"] = JsonNode.Parse("""
+        [
+          {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+          {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+        ]
+        """);
+
+    // Sets the custom paths and keeps their sample subnets selectable in the path editor.
+    private static void AddPaths(JsonObject root, string paths)
+    {
+        root["paths"] = JsonNode.Parse(paths);
+        var subnets = root["subnets"]!.AsArray();
+        foreach (var path in root["paths"]!.AsArray())
+        {
+            if (path?["target"]?["subnet"]?.GetValue<string>() is not { } cidr)
+            {
+                continue;
+            }
+            var subnet = subnets[0]!.DeepClone();
+            subnet["cidr"] = cidr;
+            subnets.Add(subnet);
+            root["members"]![1]!["subnets"]!.AsArray().Add(cidr);
+        }
     }
 
     private static JsonElement Parse(string text)

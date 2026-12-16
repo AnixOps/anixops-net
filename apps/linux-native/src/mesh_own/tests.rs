@@ -919,7 +919,8 @@ fn the_paths_of_the_snapshot_are_drafts_by_member_id() {
         PathDraft {
             is_member: false,
             target: "192.0.2.0/24".into(),
-            via: vec!["m-1".into()]
+            via: vec!["m-1".into()],
+            bidirectional: false,
         }
     );
     assert_eq!(
@@ -927,7 +928,8 @@ fn the_paths_of_the_snapshot_are_drafts_by_member_id() {
         PathDraft {
             is_member: true,
             target: "m-3".into(),
-            via: vec!["m-1".into()]
+            via: vec!["m-1".into()],
+            bidirectional: false,
         }
     );
     // Several waypoints keep their order.
@@ -940,7 +942,8 @@ fn the_paths_of_the_snapshot_are_drafts_by_member_id() {
         PathDraft {
             is_member: true,
             target: "m-5".into(),
-            via: vec!["m-1".into(), "m-3".into()]
+            via: vec!["m-1".into(), "m-3".into()],
+            bidirectional: false,
         }
     );
     assert_eq!(
@@ -959,6 +962,7 @@ fn a_draft_needs_a_target_and_one_to_six_waypoints() {
         is_member,
         target: target.into(),
         via: via.iter().map(|id| (*id).to_owned()).collect(),
+        bidirectional: false,
     };
     assert_eq!(path_problem(&draft(true, "m-5", &["m-1"])), None);
     assert_eq!(
@@ -1013,6 +1017,7 @@ fn a_path_write_requires_a_supported_snapshot_but_not_existing_rows() {
             is_member: true,
             target: "m-3".into(),
             via: vec!["m-1".into()],
+            bidirectional: false,
         }),
     };
     status.as_object_mut().unwrap().remove("paths");
@@ -1052,6 +1057,7 @@ fn the_whole_list_of_paths_goes_by_virtual_address() {
         is_member: true,
         target: "m-3".into(),
         via: vec!["m-2".into()],
+        bidirectional: false,
     };
     let replaced = routing(&status, None, Some(&draft)).unwrap();
     assert_eq!(replaced.len(), 4);
@@ -1089,7 +1095,8 @@ fn a_member_without_an_address_stops_the_list() {
             Some(&PathDraft {
                 is_member: true,
                 target: "m-2".into(),
-                via: Vec::new()
+                via: Vec::new(),
+                bidirectional: false,
             })
         ),
         None
@@ -1106,6 +1113,7 @@ fn the_preview_runs_from_this_device_to_the_target() {
             is_member: true,
             target: "m-5".into(),
             via: vec!["m-1".into(), "m-3".into()],
+            bidirectional: false,
         },
         &members,
     );
@@ -1116,6 +1124,7 @@ fn the_preview_runs_from_this_device_to_the_target() {
             is_member: false,
             target: "192.168.20.0/24".into(),
             via: vec!["m-3".into()],
+            bidirectional: false,
         },
         &members,
     );
@@ -1126,6 +1135,7 @@ fn the_preview_runs_from_this_device_to_the_target() {
             is_member: true,
             target: String::new(),
             via: Vec::new(),
+            bidirectional: false,
         },
         &members,
     );
@@ -1244,4 +1254,137 @@ fn the_relay_switch_is_named_for_forwarding_and_explained_in_words_of_every_lang
     // A role the engine switches while the saved value is kept: the switch is off until the user turns it on.
     let off = json!({"self": {"relay": false}});
     assert_eq!(Own::read(&off).unwrap().relay, Some(false));
+}
+
+#[test]
+fn a_bidirectional_path_keeps_its_flag_and_turning_it_off_says_so() {
+    // 10.144.x.x are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
+    let status = json!({
+        "self": {"id": "m-self", "address": "10.144.144.5/24"},
+        "members": [
+            {"id": "m-1", "address": "10.144.144.1/24"},
+            {"id": "m-3", "address": "10.144.144.3/24"},
+        ],
+        "paths": [
+            {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
+            {"id": "p-2", "target": {"peer": "m-3"}, "via": ["m-1"], "state": "active", "bidirectional": false},
+            {"id": "p-3", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-3"], "state": "active"},
+        ],
+    });
+    let slots = current_paths(&status);
+    assert!(slots[0].draft.bidirectional);
+    assert!(!slots[1].draft.bidirectional && !slots[2].draft.bidirectional);
+    // A list that is only passed on keeps the flag where it is on and says nothing elsewhere.
+    let kept = routing(&status, None, None).unwrap();
+    assert_eq!(
+        kept[0],
+        json!({"to_subnet": "192.0.2.0/24", "via": ["10.144.144.1"], "bidirectional": true})
+    );
+    assert_eq!(
+        kept[1],
+        json!({"to_peer": "10.144.144.3", "via": ["10.144.144.1"]})
+    );
+    assert_eq!(
+        kept[2],
+        json!({"to_subnet": "198.51.100.0/24", "via": ["10.144.144.3"]})
+    );
+    // Turning it off for the path that had it is written out; another path's removal leaves the rest as it was.
+    let off = PathDraft {
+        is_member: false,
+        target: "192.0.2.0/24".into(),
+        via: vec!["m-1".into()],
+        bidirectional: false,
+    };
+    let list = routing(&status, None, Some(&off)).unwrap();
+    assert_eq!(
+        list[2],
+        json!({"to_subnet": "192.0.2.0/24", "via": ["10.144.144.1"], "bidirectional": false})
+    );
+    let removed = routing(&status, Some("p-2"), None).unwrap();
+    assert_eq!(removed.len(), 2);
+    assert_eq!(removed[0]["bidirectional"], json!(true));
+    // A new path asks for it with the draft.
+    let new = PathDraft {
+        is_member: false,
+        target: "203.0.113.0/24".into(),
+        via: vec!["m-1".into()],
+        bidirectional: true,
+    };
+    let added = routing(&status, None, Some(&new)).unwrap();
+    assert_eq!(added[3]["bidirectional"], json!(true));
+}
+
+#[test]
+fn a_grant_is_a_verified_member_and_one_address_or_subnet() {
+    // 10.144.x.x are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
+    let member = VerifiedMember {
+        key: "a2V5".into(),
+        name: "fra-gw".into(),
+    };
+    let peer = new_grant(Some(&member), " 10.144.144.2 ").unwrap();
+    assert_eq!(
+        (peer.kind.as_str(), peer.target.as_str()),
+        ("peer", "10.144.144.2")
+    );
+    let subnet = new_grant(Some(&member), "192.0.2.0/24").unwrap();
+    assert_eq!(subnet.kind, "subnet");
+    // No member, or nothing typed, is no grant; the core says what else is wrong with one.
+    assert!(new_grant(None, "192.0.2.0/24").is_none());
+    assert!(new_grant(Some(&member), "  ").is_none());
+    // The whole setting is sent, with the key the handshake verified.
+    let setting = waypoint_setting(true, &[peer, subnet]);
+    assert_eq!(
+        setting,
+        json!({
+            "enabled": true,
+            "grants": [
+                {"member_key": "a2V5", "to_peer": "10.144.144.2"},
+                {"member_key": "a2V5", "to_subnet": "192.0.2.0/24"},
+            ],
+        })
+    );
+    assert_eq!(
+        waypoint_setting(false, &[]),
+        json!({"enabled": false, "grants": []})
+    );
+    let request = Change::Waypoint(setting.clone()).request(&forms()).unwrap();
+    assert_eq!(
+        request.args["request"]["cmd"],
+        "mesh_set_bidirectional_waypoint"
+    );
+    assert_eq!(request.args["request"]["bidirectional_waypoint"], setting);
+}
+
+#[test]
+fn a_grant_taken_back_is_put_back_at_its_place_and_never_twice() {
+    let grant = |key: &str, name: &str, target: &str| GrantShown {
+        key: key.into(),
+        name: name.into(),
+        kind: "peer".into(),
+        target: target.into(),
+    };
+    let first = grant("k1", "fra-border", "192.0.2.7");
+    let second = grant("k2", "ams-gw", "198.51.100.7");
+    let rest = vec![second.clone()];
+    let back = grants_with(&rest, &first, 0);
+    assert_eq!(back, vec![first.clone(), second.clone()]);
+    // Undone again, or after the grant was added anew: nothing is doubled.
+    assert_eq!(grants_with(&back, &first, 0), back);
+    // A place past the end (the list got shorter meanwhile) puts it last.
+    assert_eq!(grants_with(&rest, &first, 9), vec![second, first]);
+    // The setting that undoes a removal is the whole list again.
+    assert_eq!(
+        waypoint_setting(true, &back)["grants"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
+}
+
+#[test]
+fn grants_fold_beyond_five_rows() {
+    assert_eq!(grants_visible(0, false), 0);
+    assert_eq!(grants_visible(5, false), 5);
+    assert_eq!(grants_visible(6, false), GRANTS_FOLDED);
+    assert_eq!(grants_visible(6, true), 6);
 }

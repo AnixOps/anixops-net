@@ -395,14 +395,16 @@ public sealed partial class MeshPage : Page
             var subnets = MeshSubnets.Read(await core.AskAsync(MeshSubnets.Command, MeshSubnets.Args(status.Raw, asking.Search), patience: AskPatience));
             var paths = MeshPaths.Read(await core.AskAsync(MeshPaths.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var region = MeshRegion.Read(await core.AskAsync(MeshRegion.Command, MeshRegion.Args(status.Raw, capabilities), patience: AskPatience));
+            var bidirectional = MeshBidirectional.Read(await core.AskAsync(MeshBidirectional.Command, MeshBidirectional.Args(status.Raw, capabilities), patience: AskPatience));
             if (capabilities is null)
             {
                 // An older service may still infer that actions are available from status alone.
                 region = region with { CanRequest = false, CanWithdraw = false };
             }
+            var (directs, ownDirect) = await AskDirectsAsync(core, status.Raw);
             if (mine == asked && from == era && Connected)
             {
-                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, acquiring);
+                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, bidirectional, acquiring, directs, ownDirect);
                 unavailable = false;
             }
         }
@@ -417,6 +419,26 @@ public sealed partial class MeshPage : Page
         finally
         {
             unanswered--;
+        }
+    }
+
+    // How each member is reached and this device's NAT type: the shared layer judges (view.mesh_direct), the page only
+    // keeps the answers. A service that does not know the question gives none, so the lines are left out.
+    private static async Task<(IReadOnlyDictionary<string, MeshDirect>? Members, MeshDirect? Own)> AskDirectsAsync(CoreLink core, JsonElement status)
+    {
+        try
+        {
+            var own = MeshDirect.Read(await core.AskAsync(MeshDirect.Command, MeshDirect.Args(null, status), patience: AskPatience));
+            var members = new Dictionary<string, MeshDirect>();
+            foreach (var (id, member) in MeshDirect.Askable(status))
+            {
+                members[id] = MeshDirect.Read(await core.AskAsync(MeshDirect.Command, MeshDirect.Args(member, null), patience: AskPatience));
+            }
+            return (members, own);
+        }
+        catch (Exception error) when (CoreCompat.Incompatible(error))
+        {
+            return (null, null);
         }
     }
 
@@ -540,9 +562,9 @@ public sealed partial class MeshPage : Page
     {
         var chosen = sender.SelectedItem;
         var next = chosen == SubnetsView ? 1 : chosen == PathsView ? 2 : chosen == OwnView ? 3 : 0;
-        if (next != 2)
+        if ((next != 2 && removedPath is not null) || (next != 3 && removedGrant is not null))
         {
-            // The way back of a removed path is for the paths view only.
+            // The way back of a removed path is for the paths view, that of a grant for this device's view.
             ClearUndo();
         }
         if (next != view)

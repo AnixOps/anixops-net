@@ -61,14 +61,22 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
 
     /// Whether the configuration has no `node.address`. The kernel requires it for every network (`address_allocations`
     /// from a panel are display evidence only), so such a network never starts (the engine refuses it, code 6) and the page
-    /// says so instead of waiting for it (`address_missing`). Mirrors client-core's `mesh::address_missing`.
+    /// says so instead of waiting for it (`address_missing`). Mirrors client-core's `mesh::address_missing`: a blank
+    /// address is only missing unless the kernel takes it for this network (`legacy`, `MeshAddressPlan.kernelAcceptsAutoAddress`).
     public var addressMissing: Bool {
+        lacksAddress(autoAddress: MeshAddressPlan.kernelAcceptsAutoAddress)
+    }
+
+    /// `addressMissing` for a kernel that does (`autoAddress`) or does not take a blank address.
+    public func lacksAddress(autoAddress: Bool) -> Bool {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
             return false
         }
         let node = object["node"] as? [String: Any]
         let fixed = (node?["address"] as? String).map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false
-        return !fixed
+        if fixed { return false }
+        let kind = (object["network"] as? [String: Any])?["kind"] as? String
+        return !(kind == "legacy" && autoAddress)
     }
 
     /// The default path policy a configuration without `routing.policy` runs with.
@@ -141,6 +149,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         draft.name = name
         draft.peers = peers
         draft.address = MeshView.text(object["node"], "address")
+        draft.range = MeshView.text(object["node"], "auto_network")
         draft.security = security
         return (object, draft)
     }
@@ -185,9 +194,15 @@ public struct MeshNetworkDraft: Equatable {
         case secret
         case peers
         case peer(String)
-        /// The address is empty: the kernel gives none to a network the device joins on its own.
+        /// The address is empty and the kernel does not take a blank one (`MeshAddressPlan.kernelAcceptsAutoAddress`).
         case addressMissing
         case address
+        /// The range of an automatic address is not a private IPv4 network.
+        case range
+        /// A fixed address and a range are both given.
+        case rangeWithAddress
+        /// A forward-secrecy network needs a fixed address: the automatic one is for the standard mode.
+        case autoNeedsStandard
         /// No encryption mode is chosen: the form starts without one and never picks one for the user.
         case encryptionMissing
     }
@@ -199,9 +214,15 @@ public struct MeshNetworkDraft: Equatable {
     public var secret = ""
     /// One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front.
     public var peers = ""
-    /// The IPv4 virtual address with its prefix, such as `192.0.2.5/24`. Required: the kernel gives none to a
-    /// network the device joins on its own (only a panel allocates addresses, to the networks it manages).
+    /// The IPv4 virtual address with its prefix, such as `192.0.2.5/24`. Blank is the automatic address, once the
+    /// kernel takes it (`autoAddress`); until then it is required.
     public var address = ""
+    /// The range of an automatic address (`node.auto_network`), such as `10.88.0.0/24`; only with a blank address.
+    public var range = ""
+    /// 内网域名: whether the network resolves internal domain names (`dns.enabled`). On for a network the user adds.
+    public var internalDomains = true
+    /// Whether the kernel takes a blank address. The form shows the range field only then.
+    public var autoAddress = MeshAddressPlan.kernelAcceptsAutoAddress
     /// Nil until the user chooses: nothing is preselected, detected or assumed.
     public var security: Security?
 
@@ -233,18 +254,26 @@ public struct MeshNetworkDraft: Equatable {
         return security == nil ? .encryptionMissing : nil
     }
 
-    /// What is wrong with the virtual address alone: `.addressMissing` while it is empty, `.address` while it is not an
-    /// IPv4 address with a prefix of /8 to /30; nil when it is fine.
+    /// What is wrong with the virtual address and the range, as `MeshAddressPlan` reads them; nil when they are fine.
     public var addressProblem: Problem? {
-        let address = Self.trim(address)
-        if address.isEmpty {
-            return .addressMissing
+        guard case let .failure(problem) = plan else { return nil }
+        switch problem {
+        case .addressMissing: return .addressMissing
+        case .address: return .address
+        case .range: return .range
+        case .rangeWithAddress: return .rangeWithAddress
+        case .autoNeedsStandard: return .autoNeedsStandard
         }
-        return Self.validAddress(address) ? nil : .address
+    }
+
+    private var plan: Result<MeshAddressPlan.Plan, MeshAddressPlan.Problem> {
+        MeshAddressPlan.plan(
+            address: address, range: range, standard: security.map { $0 == .standard }, autoAddress: autoAddress
+        )
     }
 
     enum Field: String {
-        case peers, address, standard, listen, secret
+        case peers, address, range, standard, listen, secret
     }
 
     struct Peer: Equatable {
@@ -281,6 +310,7 @@ public struct MeshNetworkDraft: Equatable {
         var fields: [Field] = []
         if entered != initial.parsedPeers { fields.append(.peers) }
         if Self.trim(address) != Self.trim(initial.address) { fields.append(.address) }
+        if Self.trim(range) != Self.trim(initial.range) { fields.append(.range) }
         if security != initial.security { fields.append(.standard) }
         if portChanged { fields.append(.listen) }
         if !secret.isEmpty { fields.append(.secret) }
@@ -289,6 +319,15 @@ public struct MeshNetworkDraft: Equatable {
 
     public func hasChanges(from initial: Self) -> Bool {
         review(from: initial).changed
+    }
+
+    /// Whether saving would switch a network that is a bidirectional waypoint to the standard (legacy) mode: the kernel
+    /// rejects such a configuration as a whole, so the edit is refused first (`edit_waypoint_standard`, as client-core).
+    public func switchesWaypointToStandard(of original: MeshNetwork, from initial: Self? = nil) -> Bool {
+        guard security == .standard, original.waypointSetting.enabled, let saved = original.editableConfiguration else {
+            return false
+        }
+        return saved.draft.security != .standard && review(from: initial ?? saved.draft).fields.contains(.standard)
     }
 
     /// Applies only the fields changed since opening the form to the latest saved configuration.
@@ -302,18 +341,49 @@ public struct MeshNetworkDraft: Equatable {
         guard !fields.isEmpty else { return original }
         var object = saved.object
         if fields.contains(.peers) { object["peers"] = changes.peers.map(\.json) }
-        if fields.contains(.address) {
-            var node = object["node"] as? [String: Any] ?? [:]
-            node["address"] = Self.trim(address)
-            object["node"] = node
-        }
         if fields.contains(.standard), var network = object["network"] as? [String: Any] {
             network["kind"] = security == .standard ? "legacy" : "managed"
             network["secure_mode"] = security == .forwardSecrecy
             object["network"] = network
         }
+        if fields.contains(.address) || fields.contains(.range) {
+            // The two fields go together: a fixed address drops the range, a blank one writes none.
+            guard case let .success(written) = self.plan else { return nil }
+            var node = object["node"] as? [String: Any] ?? [:]
+            node["address"] = written.address.map { $0 as Any }
+            node["auto_network"] = written.range.map { $0 as Any }
+            object["node"] = node
+        }
+        if Self.blankAddress(object), fields.contains(where: { [.address, .range, .standard].contains($0) }),
+           !Self.autoEligible(object) {
+            return nil
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return nil }
         return MeshNetwork(name: original.name, config: String(decoding: data, as: UTF8.self), joined: original.joined)
+    }
+
+    private static func blankAddress(_ object: [String: Any]) -> Bool {
+        MeshView.text(object["node"], "address").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Whether the kernel can give this configuration an automatic address: the standard mode and none of the sections
+    /// its check refuses beside a blank address (advertised subnets, the waypoint role, the external bridge, region
+    /// information, host groups). Mirrors client-core's `auto_eligible`.
+    private static func autoEligible(_ object: [String: Any]) -> Bool {
+        func filled(_ value: Any?) -> Bool {
+            switch value {
+            case nil, is NSNull: return false
+            case let list as [Any]: return !list.isEmpty
+            case let map as [String: Any]: return !map.isEmpty
+            default: return true
+            }
+        }
+        let network = object["network"] as? [String: Any]
+        let standard = !(MeshView.bool(network, "secure_mode") ?? (network?["kind"] as? String != "legacy"))
+        return standard
+            && !filled((object["subnets"] as? [String: Any])?["advertise"])
+            && MeshView.bool(object["node"], "waypoint_relay") != true
+            && !filled(object["external_bridge"]) && !filled(object["region_info"]) && !filled(object["host_groups"])
     }
 
     static func savedPeerLines(_ value: Any?) -> String? {
@@ -365,10 +435,18 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        var node: [String: Any] = ["address": Self.trim(address)]
+        var node: [String: Any] = [:]
+        if case let .success(written) = self.plan {
+            if let address = written.address { node["address"] = address }
+            if let range = written.range { node["auto_network"] = range }
+        }
         if !desktop { node["role"] = "access" }
         let peers = parsedPeers.values.map(\.json)
-        let config: [String: Any] = ["config_version": 1, "network": network, "node": node, "peers": peers]
+        // A network the user adds resolves internal domain names unless the form turned that off.
+        let config: [String: Any] = [
+            "config_version": 1, "network": network, "node": node, "peers": peers,
+            "dns": ["enabled": internalDomains],
+        ]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys]),
               let text = String(data: data, encoding: .utf8)
         else {

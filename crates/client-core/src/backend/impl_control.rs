@@ -9,12 +9,38 @@ impl Backend {
         &self,
         request: &serde_json::Value,
     ) -> Result<serde_json::Value, String> {
-        if let Some(edit) = mesh::routing_edit(request) {
+        if let Some(mut edit) = mesh::routing_edit(request) {
+            if let Some(paths) = edit.paths.take() {
+                match mesh::prepare_paths(self.store.dir(), &edit.network, paths, || {
+                    client_view::mesh::bidirectional::capability(
+                        self.mesh_engine_capabilities().as_ref(),
+                    )
+                    .paths
+                }) {
+                    Ok(paths) => edit.paths = Some(paths),
+                    Err(refusal) => return Ok(refusal),
+                }
+            }
             let answer = mesh::save_routing(
                 self.store.dir(),
                 &edit.network,
                 edit.paths,
                 edit.policy.as_deref(),
+                |request| self.edit_engine(&request),
+            );
+            self.end_refusal_after(&edit.network, &answer);
+            return answer;
+        }
+        if let Some(edit) = mesh::waypoint_edit(request) {
+            let capable = client_view::mesh::bidirectional::capability(
+                self.mesh_engine_capabilities().as_ref(),
+            )
+            .waypoint;
+            let answer = mesh::save_waypoint(
+                self.store.dir(),
+                &edit.network,
+                &edit.setting,
+                capable,
                 |request| self.edit_engine(&request),
             );
             self.end_refusal_after(&edit.network, &answer);
@@ -45,6 +71,24 @@ impl Backend {
             }
         }
         Ok(answer)
+    }
+
+    /// The capability reply of the engine that runs the mesh, `None` when no engine answers it.
+    fn mesh_engine_capabilities(&self) -> Option<serde_json::Value> {
+        #[cfg(any(target_os = "android", target_os = "linux", windows))]
+        {
+            let tunnel = self.engine.running_tunnel().or_else(|| {
+                (!self.engine.is_running() || self.mesh_beside_proxy())
+                    .then(|| self.mesh_only.running_tunnel())
+                    .flatten()
+            })?;
+            let reply = tunnel.control_json(br#"{"cmd":"capabilities"}"#).ok()?;
+            serde_json::from_slice(&reply).ok()
+        }
+        #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
+        {
+            None
+        }
     }
 
     /// What a saved network's edit asks the running engine; `None` with no engine running, as only the saved network

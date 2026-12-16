@@ -155,9 +155,47 @@ class Core(
                 it
             }
         }
+        // The banner of a device still waiting for its address (null once it has one, or when the answer is missing).
+        val acquiring = orNull { call("view.address_acquiring", MeshAcquiring.serializer().nullable, withStatus) }
+        // A core without the command leaves it out: no 「双向」 option and no waypoint setting.
+        val bidirectional = orNull {
+            call(
+                "view.mesh_bidirectional",
+                MeshBidirectional.serializer(),
+                args("status" to status, "capabilities" to (capabilities ?: JsonNull)),
+            )
+        }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        return MeshPage(status, head, entry, members, subnets, paths, notices, region)
+        // A core without the command leaves the NAT row and the 「直连」 rows out.
+        val nat = orNull { call("view.mesh_direct", MeshDirectView.serializer(), withStatus) }?.nat
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region, acquiring, bidirectional, nat, meshDirects(status))
     }
+
+    /**
+     * The shared `view.mesh_direct` answer for each member of the snapshot that has a
+     * `direct` object, by member id; members without one have no 「直连」 rows.
+     */
+    private suspend fun meshDirects(status: JsonElement): Map<String, MeshDirectState> {
+        val members = (status as? JsonObject)?.get("members") as? JsonArray ?: return emptyMap()
+        val found = mutableMapOf<String, MeshDirectState>()
+        for (member in members) {
+            val fields = member as? JsonObject ?: continue
+            val id = (fields["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            if (fields["direct"] !is JsonObject) continue
+            val shown = orNull { call("view.mesh_direct", MeshDirectView.serializer(), args("member" to fields)) }?.direct
+            if (shown != null) found[id] = shown
+        }
+        return found
+    }
+
+    /** Whether the subnet [target] holds an external network behind a bridge (the shared layer's answer); false when it cannot be asked. */
+    suspend fun meshBehindBridge(status: JsonElement, target: String): Boolean = orNull {
+        call(
+            "view.mesh_bidirectional",
+            MeshBidirectional.serializer(),
+            args("status" to status, "capabilities" to JsonNull, "target" to JsonPrimitive(target)),
+        ).bridge
+    } ?: false
 
     /** The networks saved on this device, without their secrets. */
     suspend fun meshNetworks(): List<MeshSavedNetwork> =
@@ -175,23 +213,36 @@ class Core(
         val standard = (answer["standard"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
         val peers = text("peers")
         val address = text("address")
+        val autoAddress = (answer["autoAddress"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
         if (text("name") != network || standard == null || peers == null || address == null) {
             throw CoreException("Invalid mesh form", code = "edit_load_failed")
         }
         // The listening port is kept hidden: null (no single shared port) and "" (none saved) both read as unset.
         return MeshNetworkDraft(
             name = network, peers = peers, address = address, forwardSecrecy = !standard, listen = text("listen").orEmpty(),
+            range = text("range").orEmpty(), autoAddress = autoAddress,
         )
     }
+
+    /**
+     * What the shared view reads out of the address and range fields (`view.address_plan`): a blank address is the
+     * automatic one when the kernel accepts it, and [standard] is the chosen encryption mode (null until chosen).
+     */
+    suspend fun meshAddressPlan(address: String, range: String, standard: Boolean?): MeshAddressPlan = call(
+        "view.address_plan",
+        MeshAddressPlan.serializer(),
+        args("address" to JsonPrimitive(address), "range" to JsonPrimitive(range), "standard" to JsonPrimitive(standard)),
+    )
 
     suspend fun reviewMeshNetworkDraft(current: MeshNetworkDraft, initial: MeshNetworkDraft): MeshNetworkReview {
         fun fields(draft: MeshNetworkDraft) = buildJsonObject {
             put("peers", draft.peers)
             put("address", draft.address)
+            put("range", draft.range)
             put("standard", JsonPrimitive(draft.forwardSecrecy?.not()))
             put("listen", draft.listen)
         }
-        return call(
+        val review = call(
             "view.mesh_form",
             MeshNetworkReview.serializer(),
             args(
@@ -200,6 +251,7 @@ class Core(
                 "secretEntered" to JsonPrimitive(current.secret.isNotEmpty()),
             ),
         )
+        return review.copy(plan = meshAddressPlan(current.address, current.range, current.forwardSecrecy?.not()))
     }
 
     /** Saves only actual changes, under the original name. A blank secret keeps the saved value. */
@@ -210,7 +262,11 @@ class Core(
             for (field in review.fields) {
                 when (field) {
                     "peers" -> put(field, current.peers)
-                    "address" -> put(field, current.address)
+                    // The address and the range go together: the saved one of the two is completed from the file.
+                    "address", "range" -> {
+                        put("address", current.address)
+                        put("range", current.range)
+                    }
                     "standard" -> current.forwardSecrecy?.let { put(field, !it) }
                     "secret" -> if (current.secret.isNotEmpty()) put(field, current.secret)
                 }
@@ -280,6 +336,15 @@ class Core(
             put("cmd", "mesh_set_paths")
             put("network", network)
             put("paths", paths)
+        },
+    )
+
+    /** The waypoint setting 「作为双向途经点」, the whole of it ([MeshWaypointEdit.setting]); the core checks it and saves it with the network. */
+    suspend fun setMeshWaypoint(network: String, setting: JsonObject): MeshRefusal? = meshCommand(
+        buildJsonObject {
+            put("cmd", "mesh_set_bidirectional_waypoint")
+            put("network", network)
+            put("bidirectional_waypoint", setting)
         },
     )
 

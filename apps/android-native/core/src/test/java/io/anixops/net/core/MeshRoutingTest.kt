@@ -55,4 +55,59 @@ class MeshRoutingTest {
         assertNull(MeshRouting.paths(status, add = MeshRouting.Draft(false, "10.9.0.0/16", emptyList())))
         assertNull(MeshRouting.paths(status, add = MeshRouting.Draft(false, "10.9.0.0/16", List(7) { "a" })))
     }
+
+    private val both = Json.parseToJsonElement(
+        """
+        {"self":{"id":"me","address":"10.144.0.2/16"},
+         "members":[{"id":"a","address":"10.144.0.1/16"},{"id":"b","address":"10.144.1.1/16"}],
+         "paths":[{"id":"p1","target":{"subnet":"172.20.0.0/16"},"via":["a"],"state":"active","bidirectional":true},
+                  {"id":"p2","target":{"peer":"b"},"via":["a"],"state":"active","bidirectional":false},
+                  {"id":"p3","target":{"subnet":"192.0.2.0/24"},"via":["b"],"state":"active"}]}
+        """,
+    )
+
+    @Test
+    fun readsTheBidirectionalFlag() {
+        assertEquals(
+            listOf(true, false, false),
+            MeshRouting.current(both).map { it.second.bidirectional },
+        )
+    }
+
+    @Test
+    fun aListNeverDropsTheFlagBySayingNothing() {
+        // The saved bidirectional path keeps its flag when another path is removed; the one-way ones say nothing.
+        assertEquals(
+            json(
+                """[{"to_subnet":"172.20.0.0/16","via":["10.144.0.1"],"bidirectional":true},
+                    {"to_subnet":"192.0.2.0/24","via":["10.144.1.1"]}]""",
+            ),
+            MeshRouting.paths(both, remove = "p2"),
+        )
+        // Turning it off writes the flag off, and a new path turned on writes it on.
+        assertEquals(
+            json(
+                """[{"to_peer":"10.144.1.1","via":["10.144.0.1"]},
+                    {"to_subnet":"192.0.2.0/24","via":["10.144.1.1"]},
+                    {"to_subnet":"172.20.0.0/16","via":["10.144.0.1"],"bidirectional":false}]""",
+            ),
+            MeshRouting.paths(both, add = MeshRouting.Draft(false, "172.20.0.0/16", listOf("a"), bidirectional = false)),
+        )
+        assertEquals(
+            json(
+                """[{"to_subnet":"172.20.0.0/16","via":["10.144.0.1"],"bidirectional":true},
+                    {"to_peer":"10.144.1.1","via":["10.144.0.1"]},
+                    {"to_subnet":"192.0.2.0/24","via":["10.144.1.1"],"bidirectional":true}]""",
+            ),
+            MeshRouting.paths(both, add = MeshRouting.Draft(false, "192.0.2.0/24", listOf("b"), bidirectional = true)),
+        )
+    }
+
+    @Test
+    fun aListWithoutAnyBidirectionalPathSaysNothingOfIt() {
+        assertEquals(
+            json("""[{"to_subnet":"172.20.0.0/16","via":["10.144.0.1","10.144.1.1"]},{"to_peer":"10.144.1.1","via":["10.144.0.1"]}]"""),
+            MeshRouting.paths(status),
+        )
+    }
 }

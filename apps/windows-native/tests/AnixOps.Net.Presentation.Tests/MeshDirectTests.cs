@@ -15,113 +15,139 @@ public sealed class MeshDirectTests
     private static readonly Strings Traditional = Strings.For(Strings.TraditionalChinese);
     private static readonly Strings[] Languages = [Chinese, Traditional, English];
 
-    private static JsonElement Member(string direct)
+    private static JsonElement Parse(string text)
     {
-        using var document = JsonDocument.Parse("""{"id": "m-1", "name": "a", "direct": """ + direct + "}");
+        using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
     }
 
-    private static MeshDirect Read(string direct) => MeshDirect.Read(Member(direct))!;
-
-    [Fact]
-    public void ADirectObjectIsReadWithItsStateReasonFailuresAndMethod()
+    // The samples of the shared layer's own file (crates/client-view/fixtures/mesh_direct.json), not a copy.
+    private static List<JsonElement> Samples(string command)
     {
-        var waiting = Read("""{"state": "backoff", "reason": "punch_failed", "failures": 3, "method": null}""");
-        Assert.Equal(new MeshDirect("backoff", "punch_failed", 3, null), waiting);
-        var connected = Read("""{"state": "connected", "reason": null, "failures": 0, "method": "punch"}""");
-        Assert.Equal(new MeshDirect("connected", null, 0, "punch"), connected);
-        // A failure count that is missing or below zero reads as none.
-        Assert.Equal(0, Read("""{"state": "trying"}""").Failures);
-        Assert.Equal(0, Read("""{"state": "backoff", "failures": -4}""").Failures);
+        var file = Path.Combine(AppContext.BaseDirectory, "fixtures", "view", "mesh_direct.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(file));
+        return document.RootElement.EnumerateArray()
+            .Where(sample => sample.GetProperty("command").GetString() == command)
+            .Select(sample => sample.Clone())
+            .ToList();
     }
 
     [Fact]
-    public void NothingIsShownWhenTheKernelDoesNotSayOrSaysSomethingUnknown()
+    public void EverySampleOfTheSharedLayerIsDrawnAsTheAnswerSays()
     {
-        using var older = JsonDocument.Parse("""{"id": "m-1", "name": "a", "connection": "relay"}""");
-        Assert.Null(MeshDirect.Read(older.RootElement));
-        Assert.Empty(MeshDirect.Facts(English, older.RootElement));
-        // Not an object, no state, or a state of a later version: no line, and no error.
-        foreach (var direct in new[] { "null", "3", "\"x\"", "{}", """{"state": ""}""", """{"state": "paused"}""" })
+        var samples = Samples(MeshDirect.Command);
+        Assert.NotEmpty(samples);
+        var states = new HashSet<string>();
+        var reasons = new HashSet<string>();
+        var natTypes = new HashSet<string>();
+        foreach (var sample in samples)
         {
-            Assert.Empty(MeshDirect.Facts(English, Member(direct)));
-        }
-        Assert.Null(MeshDirect.StateText(English, new MeshDirect("paused", null, 0, null)));
-    }
-
-    [Fact]
-    public void EveryStateHasASentenceInEveryLanguage()
-    {
-        foreach (var strings in Languages)
-        {
-            Assert.Equal(strings["mesh.direct.connected"], MeshDirect.StateText(strings, new MeshDirect("connected", null, 0, null)));
-            Assert.Equal(strings["mesh.direct.connected"], MeshDirect.StateText(strings, new MeshDirect("connected", null, 0, "other")));
-            Assert.Equal(strings["mesh.direct.connected_listener"], MeshDirect.StateText(strings, new MeshDirect("connected", null, 0, "listener")));
-            Assert.Equal(strings["mesh.direct.connected_punch"], MeshDirect.StateText(strings, new MeshDirect("connected", null, 0, "punch")));
-            Assert.Equal(strings["mesh.direct.trying"], MeshDirect.StateText(strings, new MeshDirect("trying", null, 0, null)));
-            Assert.Equal(strings["mesh.direct.disabled"], MeshDirect.StateText(strings, new MeshDirect("disabled", "peer_disable_p2p", 0, null)));
-            Assert.Equal(strings["mesh.direct.not_attempted"], MeshDirect.StateText(strings, new MeshDirect("not_attempted", "on_demand_idle", 0, null)));
-            Assert.Equal(strings["mesh.direct.backoff_wait"], MeshDirect.StateText(strings, new MeshDirect("backoff", null, 0, null)));
-            Assert.Equal(strings.Format("mesh.direct.backoff", 3L), MeshDirect.StateText(strings, new MeshDirect("backoff", null, 3, null)));
-        }
-        Assert.Equal("Waiting to retry (failure 3)", MeshDirect.StateText(English, new MeshDirect("backoff", null, 3, null)));
-        Assert.Equal("等待重试（第 3 次失败）", MeshDirect.StateText(Chinese, new MeshDirect("backoff", null, 3, null)));
-        Assert.Equal("等待重試（第 3 次失敗）", MeshDirect.StateText(Traditional, new MeshDirect("backoff", null, 3, null)));
-        Assert.Equal("已直连（打洞）", MeshDirect.StateText(Chinese, new MeshDirect("connected", null, 0, "punch")));
-    }
-
-    [Fact]
-    public void TheReasonsAreSaidOnlyWhereTheyExplainWhyThereIsNoDirectLink()
-    {
-        foreach (var strings in Languages)
-        {
-            foreach (var (state, reason) in new[]
+            var answer = sample.GetProperty("answer");
+            var read = MeshDirect.Read(answer);
+            foreach (var strings in Languages)
             {
-                ("disabled", "peer_disable_p2p"),
-                ("disabled", "symmetric_nat"),
-                ("backoff", "punch_failed"),
-                ("backoff", "no_candidates"),
-                ("backoff", "nat_unknown"),
-                ("not_attempted", "on_demand_idle"),
-            })
-            {
-                Assert.Equal(strings["mesh.direct.reason." + reason], MeshDirect.ReasonText(strings, new MeshDirect(state, reason, 1, null)));
+                var facts = read.Facts(strings);
+                if (answer.GetProperty("direct").ValueKind == JsonValueKind.Null)
+                {
+                    // No line at all for a member the shared layer says nothing of.
+                    Assert.Empty(facts);
+                    Assert.Null(read.StateText(strings));
+                    Assert.Null(read.ReasonText(strings));
+                }
+                else
+                {
+                    var direct = answer.GetProperty("direct");
+                    var state = direct.GetProperty("state").GetString()!;
+                    states.Add(state);
+                    // The state's sentence is the one named by the answer; only a backoff carries its count.
+                    var expected = state == "backoff"
+                        ? strings.Format("mesh.direct.backoff", direct.GetProperty("failures").GetInt64())
+                        : strings["mesh.direct." + state];
+                    Assert.Equal(expected, facts[0].Value);
+                    Assert.Equal("direct", facts[0].Key);
+                    Assert.Equal(strings["mesh.direct"], facts[0].Label);
+                    if (direct.GetProperty("reason").ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Single(facts);
+                    }
+                    else
+                    {
+                        var reason = direct.GetProperty("reason").GetString()!;
+                        reasons.Add(reason);
+                        Assert.Equal(2, facts.Count);
+                        Assert.Equal("direct_reason", facts[1].Key);
+                        Assert.Equal(strings["mesh.direct.reason"], facts[1].Label);
+                        Assert.Equal(strings["mesh.direct.reason." + reason], facts[1].Value);
+                    }
+                }
+                if (answer.GetProperty("nat").ValueKind == JsonValueKind.Null)
+                {
+                    Assert.Null(read.NatText(strings));
+                }
+                else
+                {
+                    var nat = answer.GetProperty("nat").GetString()!;
+                    natTypes.Add(nat);
+                    Assert.Equal(strings["mesh.nat." + nat], read.NatText(strings));
+                }
             }
         }
-        Assert.Equal("The member does not accept direct connections", MeshDirect.ReasonText(English, new MeshDirect("disabled", "peer_disable_p2p", 0, null)));
-        Assert.Equal("双方都在对称 NAT 后", MeshDirect.ReasonText(Chinese, new MeshDirect("disabled", "symmetric_nat", 0, null)));
-        Assert.Equal("打洞失败", MeshDirect.ReasonText(Chinese, new MeshDirect("backoff", "punch_failed", 1, null)));
-        // A reason without a sentence, and a reason on a state that has nothing to explain, are left out.
-        Assert.Null(MeshDirect.ReasonText(English, new MeshDirect("backoff", "all_candidates_failed", 2, null)));
-        Assert.Null(MeshDirect.ReasonText(English, new MeshDirect("backoff", null, 2, null)));
-        Assert.Null(MeshDirect.ReasonText(English, new MeshDirect("connected", "punch_failed", 0, null)));
-        Assert.Null(MeshDirect.ReasonText(English, new MeshDirect("trying", "no_candidates", 0, null)));
+        // The samples cover every state, every reason with a sentence and every NAT type there is.
+        Assert.Equal(
+            new[] { "backoff", "backoff_wait", "connected", "connected_listener", "connected_punch", "disabled", "not_attempted", "trying" },
+            states.Order().ToArray());
+        Assert.Equal(
+            new[] { "no_candidates", "nat_unknown", "on_demand_idle", "peer_disable_p2p", "punch_failed", "symmetric_nat" }.Order().ToArray(),
+            reasons.Order().ToArray());
+        Assert.Equal(new[] { "cone", "open", "symmetric", "unknown" }, natTypes.Order().ToArray());
     }
 
     [Fact]
-    public void ThePaneOfAMemberGetsTheDirectLineAndItsReason()
+    public void TheQuestionIsAskedWithExactlyTheArgumentsOfTheSamples()
     {
-        var waiting = MeshDirect.Facts(English, Member("""{"state": "backoff", "reason": "punch_failed", "failures": 2, "method": null}"""));
-        Assert.Equal(["direct", "direct_reason"], waiting.Select(fact => fact.Key));
-        Assert.Equal("Direct connection", waiting[0].Label);
-        Assert.Equal("Waiting to retry (failure 2)", waiting[0].Value);
-        Assert.Equal("Reason", waiting[1].Label);
-        Assert.Equal("Hole punching failed", waiting[1].Value);
-        var connected = Assert.Single(MeshDirect.Facts(English, Member("""{"state": "connected", "method": "listener"}""")));
-        Assert.Equal("Connected directly (listening port)", connected.Value);
+        foreach (var sample in Samples(MeshDirect.Command))
+        {
+            var args = sample.GetProperty("args");
+            JsonElement? member = args.TryGetProperty("member", out var one) ? one : null;
+            JsonElement? status = args.TryGetProperty("status", out var whole) ? whole : null;
+            Assert.True(JsonElement.DeepEquals(args, MeshDirect.Args(member, status)), args.GetRawText());
+        }
     }
 
     [Fact]
-    public void TheDemoShowsEveryKindOfConnectedAndOneWaitingMember()
+    public void AnAnswerWithoutADirectStateOrWithOneThisVersionHasNoSentenceForShowsNothing()
     {
-        var status = MeshDemo.Status(English, null);
-        var members = status.GetProperty("members").EnumerateArray().ToList();
-        var lines = members.ToDictionary(
-            member => member.GetProperty("name").GetString()!,
-            member => string.Join(" / ", MeshDirect.Facts(English, member).Select(fact => fact.Value)));
-        Assert.Equal("Connected directly (listening port)", lines["fra-border"]);
-        Assert.Equal("Waiting to retry (failure 2) / Hole punching failed", lines["ams-gw"]);
-        Assert.Equal("Connected directly (hole punching)", lines["lon-host"]);
+        foreach (var answer in new[] { "{}", "null", "3", """{"direct": null, "nat": null}""", """{"direct": {"state": "paused", "reason": null}}""" })
+        {
+            var read = MeshDirect.Read(Parse(answer));
+            Assert.Empty(read.Facts(English));
+        }
+        // A reason or a NAT type of a later version is left out, and the line of the state stays.
+        var later = MeshDirect.Read(Parse("""{"direct": {"state": "trying", "reason": "later_reason"}, "nat": "double"}"""));
+        Assert.Equal(["direct"], later.Facts(English).Select(fact => fact.Key));
+        Assert.Null(later.NatText(English));
+    }
+
+    [Fact]
+    public void TheSentencesReadWellInEveryLanguage()
+    {
+        var waiting = MeshDirect.Read(Parse("""{"direct": {"state": "backoff", "failures": 3, "reason": "punch_failed"}, "nat": "cone"}"""));
+        Assert.Equal("Waiting to retry (failure 3)", waiting.StateText(English));
+        Assert.Equal("等待重试（第 3 次失败）", waiting.StateText(Chinese));
+        Assert.Equal("等待重試（第 3 次失敗）", waiting.StateText(Traditional));
+        Assert.Equal("Hole punching failed", waiting.ReasonText(English));
+        Assert.Equal("打洞失败", waiting.ReasonText(Chinese));
+        Assert.Equal("Public", MeshDirect.Read(Parse("""{"direct": null, "nat": "open"}""")).NatText(English));
+        Assert.Equal("锥形", waiting.NatText(Chinese));
+        Assert.Equal("已直连（打洞）", MeshDirect.Read(Parse("""{"direct": {"state": "connected_punch", "reason": null}}""")).StateText(Chinese));
+    }
+
+    [Fact]
+    public void OnlyMembersTheKernelGivesADirectStateForAreAsked()
+    {
+        var status = Parse("""{"members": [{"id": "m-1", "direct": {"state": "trying"}}, {"id": "m-2"}, {"id": "m-3", "direct": null}, {"direct": {"state": "trying"}}]}""");
+        Assert.Equal(["m-1"], MeshDirect.Askable(status).Select(item => item.Id));
+        Assert.Empty(MeshDirect.Askable(Parse("{}")));
     }
 
     [Fact]
@@ -130,7 +156,8 @@ public sealed class MeshDirectTests
         var status = MeshStatus.Read(MeshDemo.Status(English, null));
         var rows = MeshMembers.Read(DemoRows(status)).Groups.SelectMany(group => group.Rows).ToList();
         var relayed = rows.First(row => row.Name == "ams-gw");
-        var detail = MeshDetailShown.ForMember(English, relayed, status);
+        var direct = MeshDirect.Read(Parse("""{"direct": {"state": "backoff", "failures": 2, "reason": "punch_failed"}, "nat": null}"""));
+        var detail = MeshDetailShown.ForMember(English, relayed, status, direct);
         var path = detail.Sections.Single(section => section.Key == "path");
         Assert.Equal(["connection", "path_state", "direct", "direct_reason", "latency"], path.Facts.Select(fact => fact.Key));
     }
@@ -153,37 +180,22 @@ public sealed class MeshDirectTests
     }
 
     [Fact]
-    public void TheNatTypeIsNamedAndAnUnknownOneIsLeftOut()
-    {
-        foreach (var strings in Languages)
-        {
-            foreach (var type in new[] { "open", "cone", "symmetric", "unknown" })
-            {
-                Assert.Equal(strings["mesh.nat." + type], MeshDirect.NatText(strings, type));
-            }
-        }
-        Assert.Equal("Public", MeshDirect.NatText(English, "open"));
-        Assert.Equal("锥形", MeshDirect.NatText(Chinese, "cone"));
-        Assert.Equal("對稱", MeshDirect.NatText(Traditional, "symmetric"));
-        Assert.Null(MeshDirect.NatText(English, "double"));
-        Assert.Null(MeshDirect.NatText(English, null));
-    }
-
-    [Fact]
     public void ThePageOfThisDeviceShowsTheNatTypeAfterTheListeningPortsAndNothingWithoutIt()
     {
+        var cone = MeshDirect.Read(Parse("""{"direct": null, "nat": "cone"}"""));
         foreach (var strings in Languages)
         {
-            var own = MeshOwnShown.From(strings, MeshOwn.Read(MeshDemo.Status(strings, null)), null, null)!;
+            var own = MeshOwnShown.From(strings, MeshOwn.Read(MeshDemo.Status(strings, null)), null, null, cone)!;
             var nat = own.Running.Single(line => line.Key == "nat");
             Assert.Equal(strings["mesh.nat"], nat.Label);
             Assert.Equal(strings["mesh.nat.cone"], nat.Value);
             Assert.Equal(["listen", "nat"], own.Running.Take(2).Select(line => line.Key));
         }
-        using var older = JsonDocument.Parse("""{"self": {"name": "a", "listen": [{"transport": "tcp", "port": 11010}]}}""");
-        Assert.DoesNotContain(MeshOwnShown.From(English, MeshOwn.Read(older.RootElement), null, null)!.Running, line => line.Key == "nat");
-        // A type of a later version is not shown either.
-        using var later = JsonDocument.Parse("""{"self": {"name": "a", "nat": {"type": "double"}}}""");
-        Assert.DoesNotContain(MeshOwnShown.From(English, MeshOwn.Read(later.RootElement), null, null)!.Running, line => line.Key == "nat");
+        var older = Parse("""{"self": {"name": "a", "listen": [{"transport": "tcp", "port": 11010}]}}""");
+        // The kernel gives no type, the shared layer was not asked, or it names a type of a later version: no line.
+        foreach (var direct in new MeshDirect?[] { null, MeshDirect.Read(Parse("""{"direct": null, "nat": null}""")), MeshDirect.Read(Parse("""{"nat": "double"}""")) })
+        {
+            Assert.DoesNotContain(MeshOwnShown.From(English, MeshOwn.Read(older), null, null, direct)!.Running, line => line.Key == "nat");
+        }
     }
 }

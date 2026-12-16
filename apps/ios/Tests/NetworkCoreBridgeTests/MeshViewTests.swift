@@ -57,6 +57,7 @@ final class MeshViewTests: XCTestCase {
             var form = MeshNetworkDraft()
             form.peers = MeshView.text(object, "peers")
             form.address = MeshView.text(object, "address")
+            form.range = MeshView.text(object, "range")
             form.security = MeshView.bool(object, "standard").map { $0 ? .standard : .forwardSecrecy }
             return form
         }
@@ -67,16 +68,10 @@ final class MeshViewTests: XCTestCase {
         let invalidListen = !rawListen.isEmpty && (!listenDigits || (UInt16(rawListen) ?? 0) == 0)
         let answer = current.review(from: draft(args["initial"]), listen: MeshView.text(args["current"], "listen"),
                                     initialListen: MeshView.text(args["initial"], "listen"))
-        // 地址段 (range) is a shared-layer field the native draft does not hold yet: compared here as text.
-        var fields = answer.fields.map(\.rawValue)
-        let range = { (form: Any?) in MeshView.text(form, "range").trimmingCharacters(in: .whitespacesAndNewlines) }
-        if args["initial"] is [String: Any], range(args["current"]) != range(args["initial"]) {
-            let after = ["peers", "address"].compactMap { fields.firstIndex(of: $0) }.max().map { $0 + 1 } ?? 0
-            fields.insert("range", at: after)
-        }
+        let fields = answer.fields.map(\.rawValue)
         let address = current.address.trimmingCharacters(in: .whitespacesAndNewlines)
         return [
-            "changed": answer.changed || fields.contains("range"),
+            "changed": answer.changed,
             "fields": fields,
             "listen": answer.listen.map { String($0) } as Any? ?? NSNull(),
             "peers": answer.peers.isEmpty ? NSNull() as Any : answer.peers.map(\.json),
