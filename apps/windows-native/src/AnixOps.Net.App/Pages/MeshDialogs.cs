@@ -112,28 +112,6 @@ internal static class MeshDialogs
         bar.IsOpen = message is not null;
     }
 
-    /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).
-    /// The dialog's scroll viewer is also moved to the top: the bar is the first thing of the form.</summary>
-    public static void Reveal(InfoBar bar)
-    {
-        bar.StartBringIntoView();
-        bar.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            bar.UpdateLayout();
-            bar.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-            for (DependencyObject? parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(bar); parent is not null;
-                parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
-            {
-                if (parent is ScrollViewer viewer)
-                {
-                    viewer.UpdateLayout();
-                    viewer.ChangeView(null, 0, null, disableAnimation: true);
-                    break;
-                }
-            }
-        });
-    }
-
     public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)
     {
         var delay = Task.Delay(300);
@@ -193,10 +171,10 @@ internal static class MeshDialogs
                 {
                     args.Cancel = true;
                     Say(bar, MeshText.Failure(strings, problem));
-                    if (dialog is MeshNetworkDialog)
+                    if (dialog is MeshNetworkDialog network)
                     {
                         AutomationProperties.SetName(bar, bar.Message);
-                        Reveal(bar);
+                        network.RevealRefusal();
                     }
                 }
             }
@@ -288,6 +266,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
     private readonly Func<bool> dirty;
     public bool IsDirty => dirty();
+    /// <summary>Scrolls the form to the refusal once the bar shows it.</summary>
+    public Action RevealRefusal { get; private set; } = () => { };
 
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
         Func<JsonElement, Task<JsonElement>> reviewForm, Func<JsonElement, Task<JsonElement>> planForm,
@@ -401,7 +381,96 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         {
             column.Children.Add(progress);
         }
-        Content = column;
+        // In a window of the least height the form is taller than the dialog may be: the form scrolls in a scroll area of its own whose
+        // height follows the window (the dialog's title and buttons stay in view), and what the user needs to read is scrolled to
+        // explicitly after the layout pass: the refusal when there is one, else the explanation of the chosen encryption mode.
+        // The system's scroll-into-view request did not move a dialog's own scroll area reliably, so it is not used here.
+        var scroller = new ScrollViewer
+        {
+            Content = column,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Auto,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        Content = scroller;
+        // What a dialog spends outside its content, measured on the default ContentDialog template: the title row (about 64), the
+        // button row with its paddings (about 88), the dialog's own paddings (about 24) and the margin between the dialog and the
+        // window (about 56). An empirical allowance: the scroll area never needs more than the window's height minus this.
+        const double chrome = 232;
+        void FitToWindow()
+        {
+            if (XamlRoot is { } root)
+            {
+                scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
+            }
+        }
+        void ShowWhatMatters()
+        {
+            FrameworkElement? target = bar.IsOpen ? bar
+                : security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible ? standardNote : null;
+            if (target is null)
+            {
+                return;
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                scroller.UpdateLayout();
+                var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                var bottom = top + target.ActualHeight;
+                var offset = scroller.VerticalOffset;
+                var viewport = scroller.ViewportHeight;
+                var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
+                if (Math.Abs(wanted - offset) > 0.5)
+                {
+                    scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                }
+            });
+        }
+        void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
+        XamlRoot? watched = null;
+        Opened += (_, _) =>
+        {
+            FitToWindow();
+            if (XamlRoot is { } root && !ReferenceEquals(watched, root))
+            {
+                if (watched is not null)
+                {
+                    watched.Changed -= OnRootChanged;
+                }
+                watched = root;
+                root.Changed += OnRootChanged;
+            }
+            ShowWhatMatters();
+        };
+        Closed += (_, _) =>
+        {
+            if (watched is not null)
+            {
+                watched.Changed -= OnRootChanged;
+                watched = null;
+            }
+        };
+        // Not on the height of the form (column.SizeChanged): the error bar also carries the live validation, so it opens, closes
+        // and wraps while the user types, and every such change would scroll the field being typed in out of the viewport.
+        // The scroll happens when the dialog opens, when the viewport changes, when the encryption is chosen and when a refusal is shown.
+        scroller.SizeChanged += (_, _) => ShowWhatMatters();
+        // The bar lies above every field: when it opens, closes or wraps while the form is scrolled, the fields below it move by the
+        // bar's height at an unchanged offset, and a field just above the viewport comes into it while the one being typed in
+        // slides away. The offset follows the bar so that the fields stay where the user left them; at the top nothing is moved.
+        bar.SizeChanged += (_, args) =>
+        {
+            var change = args.NewSize.Height - args.PreviousSize.Height;
+            // The column's spacing lies between the bar and the field below it only while the bar is shown.
+            change += (args.NewSize.Height > 0 ? 1 : 0) * column.Spacing - (args.PreviousSize.Height > 0 ? 1 : 0) * column.Spacing;
+            var offset = scroller.VerticalOffset;
+            if (offset > 0 && Math.Abs(change) > 0.5)
+            {
+                scroller.ChangeView(null, Math.Max(0, offset + change), null, disableAnimation: true);
+            }
+        };
+        security.SelectionChanged += (_, _) => ShowWhatMatters();
+        RevealRefusal = ShowWhatMatters;
 
         MeshNetworkForm Form() => new(
             name.Text,
@@ -483,7 +552,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                     ShowRetry();
                     MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
                     AutomationProperties.SetName(bar, bar.Message);
-                    MeshDialogs.Reveal(bar);
+                    RevealRefusal();
                 }
                 return;
             }

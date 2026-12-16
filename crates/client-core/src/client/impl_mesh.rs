@@ -64,9 +64,50 @@ impl Client {
         // Every start goes through the adapter's controller: one that is asked before the supervisor set it up (a
         // network saved right at start, or a client without the supervisor) sets it up here, or the start would
         // fail as "not set up" in place of the system's own refusal.
-        #[cfg(target_os = "linux")]
         self.backend().init_mesh_adapter();
-        self.backend().settle_mesh_only(force);
+        mesh_only::settle_outside_lock(
+            |firewall_settled| self.backend().settle_mesh_only(force, firewall_settled),
+            || self.await_mesh_firewall_removals(),
+        );
+    }
+
+    /// What a start of the engine needs that takes long, done with the backend let go (Windows; the other platforms have
+    /// nothing like it): the removals of the firewall rules of an engine that just stopped are waited for, and then the
+    /// adapter is opened (device, firewall rules, routes, names) so that the start under the backend only puts the
+    /// engine on it. A fault of the opening is logged; the start tries it again and fails with the reason.
+    #[cfg(any(target_os = "linux", windows))]
+    fn await_mesh_firewall_removals(&self) {
+        #[cfg(windows)]
+        {
+            let (path, open) = {
+                let mut backend = self.backend();
+                (backend.log_path(), backend.take_adapter_open())
+            };
+            mesh_firewall::finish(mesh_firewall::REPLACE_WAIT, &|message: &str| {
+                let _ = app_log::append(
+                    &path,
+                    app_log::Level::Warn,
+                    &format!("mesh only: {message}"),
+                );
+            });
+            if let Some(open) = open {
+                // Read under the drive's hold: a service that stops or a connect that starts meanwhile opens nothing.
+                let proceed = || {
+                    !self.mesh_ending.load(Ordering::Acquire)
+                        && self.mesh_connecting.load(Ordering::Acquire) == 0
+                };
+                if let Err(code) = open.run(proceed) {
+                    let _ = app_log::append(
+                        &path,
+                        app_log::Level::Warn,
+                        &format!(
+                            "mesh only: the adapter could not be opened ahead of the start ({}); the start tries again",
+                            code.as_str()
+                        ),
+                    );
+                }
+            }
+        }
     }
 
     /// Removes the name resolution rules and the connection suffix a crash left (once; again after a failed removal)
@@ -98,16 +139,20 @@ impl Client {
     #[cfg(not(any(target_os = "linux", windows)))]
     pub(super) fn settle_mesh(&self, _force: bool) {}
 
-    /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`]. It settles
-    /// the engine for the mesh alone (start at boot and after a failed one, stop when it was left), puts the engine's
-    /// mesh routes and the name resolution rules for the internal domain names on its adapter, and keeps the
-    /// inbound firewall rules of the joined networks in line with the engines that run them ([`mesh_firewall`]). It
-    /// does nothing where the core does not make its own adapter.
+    /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`], in the service
+    /// (`OwnAdapter`, LocalSystem). It settles the engine for the mesh alone (start at boot and after a failed one,
+    /// stop when it was left), hands the engine's mesh routes and internal domain names to the adapter's controller with
+    /// the backend let go (the name resolution rules are a PowerShell, bounded but slow, and a lock held for it would
+    /// hold every window), and keeps the inbound firewall rules of the joined networks in line with the engines that run
+    /// them ([`mesh_firewall`]). A block (WFP filters) an earlier run left is adopted before the first engine starts.
+    /// The engine runs beside a local proxy too. It does nothing where the core does not make its own adapter.
     #[cfg(windows)]
     pub(super) fn start_mesh_host(self: &Arc<Self>) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
             return;
         }
+        // The adapter's controller, with the block an earlier run left adopted (or lifted when the mesh is off).
+        self.backend().init_mesh_adapter();
         let client = self.clone();
         let spawned = thread::Builder::new()
             .name("mesh-host".into())
@@ -120,29 +165,18 @@ impl Client {
                     if client.mesh_ending.load(Ordering::Acquire) {
                         return;
                     }
-                    // Routes while the engine for the mesh alone runs: put on the adapter with the backend held (a
-                    // native call). The name resolution rules are a PowerShell, written with it let go, and recorded
-                    // under it again, so that a connect, a window or the stop of the service never waits for one.
+                    // What the engine for the mesh alone needs of the adapter is worked out with the backend held and
+                    // done with it let go: the controller applies it in order (open, firewall, routes, names) and keeps
+                    // the mesh's scope blocked while it fails.
                     let work = {
                         let mut backend = client.backend();
                         if client.mesh_connecting.load(Ordering::Acquire) == 0 {
-                            match backend.apply_mesh_routes() {
-                                Ok(done) => {
-                                    if let Some(count) = done.applied {
-                                        backend.log(
-                                            app_log::Level::Info,
-                                            &format!("mesh only: {count} routes applied"),
-                                        );
-                                    }
-                                    done.dns
-                                }
+                            match backend.mesh_adapter_work() {
+                                Ok(work) => work,
                                 Err(error) => {
-                                    backend.log(
-                                        app_log::Level::Error,
-                                        &format!(
-                                            "mesh only: the routes could not be applied: {error}"
-                                        ),
-                                    );
+                                    let message =
+                                        format!("mesh only: the routes could not be read: {error}");
+                                    backend.log(app_log::Level::Error, &message);
                                     None
                                 }
                             }
@@ -151,17 +185,21 @@ impl Client {
                         }
                     };
                     if let Some(work) = work {
-                        let result = work.apply();
-                        let stale = client.backend().finish_mesh_dns(work, result);
-                        if stale {
-                            // The engine stopped or started again while the rules were written: they are out of
-                            // date. Removed here, on the one thread that writes, before any newer write.
-                            if let Err(error) = mesh_dns::remove_rules() {
-                                mesh_dns::leftovers_possible();
-                                client
-                                    .backend()
-                                    .log(app_log::Level::Warn, &format!("mesh only: {error}"));
-                            }
+                        let result = work.run(Instant::now());
+                        let backend = client.backend();
+                        match result {
+                            Ok(true) => backend.log(
+                                app_log::Level::Info,
+                                "mesh only: the adapter carries the engine's routes and names",
+                            ),
+                            Ok(false) => {}
+                            Err(error) => backend.log(
+                                app_log::Level::Error,
+                                &format!(
+                                    "mesh only: the adapter could not be updated ({error:?}): {}",
+                                    work.detail().unwrap_or_default()
+                                ),
+                            ),
                         }
                     }
                     thread::sleep(MESH_ROUTES_POLL);

@@ -1,11 +1,14 @@
-//! The engine for the mesh alone on the adapter the controller opened (Linux, 1.4 coexistence C3c): the device comes
-//! from the adapter's host, the routes and names follow the engine through the controller, and what ends the engine
-//! decides what happens to the block on the mesh's scope ([`super::super::mesh_adapter_drive`]).
+//! The engine for the mesh alone on the adapter the controller opened (Linux and Windows, 1.4 coexistence C3c and C3b):
+//! the device (Windows: the adapter) comes from the adapter's host, the routes and names follow the engine through the
+//! controller, and what ends the engine decides what happens to the block on the mesh's scope
+//! ([`super::super::mesh_adapter_drive`]).
 
 use std::time::Instant;
 
 use engine_embedded::mesh_coexist::{FaultCode, Mode};
 
+#[cfg(windows)]
+use super::super::mesh_adapter_drive::AdapterOpen;
 use super::super::mesh_adapter_drive::{Adapter, AdapterWork, DriveHost, Snapshot};
 use super::mesh_only_host::write_log;
 use super::*;
@@ -44,6 +47,10 @@ impl MeshOnly {
     /// The proxy connected or disconnected beside the engine: the adapter's mode follows, the adapter stays.
     pub fn set_local_proxy(&mut self, on: bool) {
         self.local_proxy = on;
+        // The engine's socket protector follows: none beside a local proxy ([`super::super::mesh_sockets`]).
+        if let Some(tunnel) = self.tunnel.as_mut() {
+            tunnel.set_beside_proxy(on);
+        }
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
@@ -91,18 +98,92 @@ impl MeshOnly {
                 code.as_str()
             ));
         }
-        let Some(device) = adapter.host.take_device() else {
-            let _ = adapter.drive().release();
-            self.failure = Some("other");
-            return Err("the adapter has no device".to_string());
+        #[cfg(target_os = "linux")]
+        {
+            let Some(device) = adapter.host.take_device() else {
+                let _ = adapter.drive().release();
+                self.failure = Some("other");
+                return Err("the adapter has no device".to_string());
+            };
+            TunEngine::start_on_device(envelope, device, self.local_proxy).map_err(|error| {
+                let _ = adapter.drive().release();
+                // A start that failed for no system reason while the engine refuses the configuration itself: the page
+                // words it as a rejected configuration, not as a join that has not finished.
+                self.failure = Some(start_failure_code(error.code, envelope));
+                super::super::mesh::map_kernel_refusal(error.message)
+            })
+        }
+        #[cfg(windows)]
+        {
+            match adapter.host.start_engine(envelope, self.local_proxy) {
+                None => {
+                    let _ = adapter.drive().release();
+                    self.failure = Some("other");
+                    Err("the adapter has no device".to_string())
+                }
+                Some(Ok(engine)) => Ok(engine),
+                Some(Err(error)) => {
+                    let _ = adapter.drive().release();
+                    self.failure = Some(start_failure_code(error.code, envelope));
+                    Err(super::super::mesh::map_kernel_refusal(error.message))
+                }
+            }
+        }
+    }
+
+    /// Works out the opening of the adapter for the start that is due (Windows) and keeps it for the caller to take
+    /// ([`Self::take_adapter_open`]). Nothing while an engine runs or when the adapter is not set up.
+    #[cfg(windows)]
+    pub fn prepare_adapter_open(&mut self) {
+        self.opening = None;
+        if self.is_running() {
+            return;
+        }
+        let Some(adapter) = self.adapter.clone() else {
+            return;
         };
-        TunEngine::start_on_device(envelope, device).map_err(|error| {
-            let _ = adapter.drive().release();
-            // A start that failed for no system reason while the engine refuses the configuration itself: the page
-            // words it as a rejected configuration, not as a join that has not finished.
-            self.failure = Some(start_failure_code(error.code, envelope));
-            super::super::mesh::map_kernel_refusal(error.message)
-        })
+        let stamp = adapter.snapshot().stamp;
+        self.opening = Some(AdapterOpen {
+            stamp,
+            adapter,
+            engine: self.generation,
+            mode: self.mode(),
+        });
+    }
+
+    /// The opening [`Self::prepare_adapter_open`] kept, to be done with the backend let go.
+    #[cfg(windows)]
+    pub fn take_adapter_open(&mut self) -> Option<AdapterOpen> {
+        self.opening.take()
+    }
+
+    /// Whether the adapter was opened ahead of a start and no engine runs on it yet: its mode is the engine's and it is
+    /// not failed.
+    #[cfg(windows)]
+    pub(super) fn adapter_opened_ahead(&self) -> bool {
+        if self.is_running() {
+            return false;
+        }
+        let seen = self.adapter_snapshot();
+        !seen.failed && matches!(seen.mode, Some(Mode::MeshOnly | Mode::LocalProxyMesh))
+    }
+
+    /// An adapter that was opened ahead of a start that did not come (the network was left, the proxy's TUN took over
+    /// meanwhile) is closed again (Windows).
+    #[cfg(windows)]
+    pub fn release_unused_adapter(&mut self) {
+        if self.adapter_opened_ahead() {
+            self.release_adapter();
+        }
+    }
+
+    /// What the next adapter's firewall rules open (the joined networks' listen ports) and where the host logs, set
+    /// before a start (Windows).
+    #[cfg(windows)]
+    pub fn configure_adapter(&self, listen_ports: Vec<(String, Vec<u16>)>) {
+        if let Some(adapter) = &self.adapter {
+            adapter.host.configure(listen_ports, self.log.clone());
+        }
     }
 
     /// The mesh stops for good: the adapter goes with its block. Nothing to do while nothing is open or blocked.
