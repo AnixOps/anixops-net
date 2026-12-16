@@ -689,7 +689,12 @@ fn a_blank_address_is_required_while_the_kernel_does_not_take_one() {
 #[test]
 fn the_service_answer_decides_whether_a_blank_address_is_offered() {
     assert!(auto_address_of(&json!({"autoAddress": true})));
-    for answer in [json!({"autoAddress": false}), json!({}), json!([]), json!(null)] {
+    for answer in [
+        json!({"autoAddress": false}),
+        json!({}),
+        json!([]),
+        json!(null),
+    ] {
         assert!(!auto_address_of(&answer), "{answer}");
     }
     assert_eq!(auto_address_request().command, "view.address_plan");

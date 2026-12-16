@@ -438,7 +438,13 @@ public sealed class MeshTests
         app.Screenshot($"mesh-acquiring-{theme}-{language}");
         app.Select(action!);
         app.Find("Mesh.Edit.Dialog");
-        app.Find("Mesh.Edit.Range");
+        // The range field is there only when the kernel accepts a blank address (the shared layer's answer); the note says which.
+        var hint = app.Find("Mesh.Edit.AddressHint").Current.Name;
+        Assert.Contains(hint, new[] { strings["mesh.add.address_hint"], strings["mesh.add.address_hint_required"] });
+        if (hint == strings["mesh.add.address_hint"])
+        {
+            app.Find("Mesh.Edit.Range");
+        }
     }
 
     [Fact]
