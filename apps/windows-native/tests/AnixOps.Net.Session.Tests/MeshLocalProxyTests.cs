@@ -31,29 +31,16 @@ public sealed class MeshLocalProxyTests
     private static string lastStatus = "(none asked yet)";
 
     /// <summary>The page's answer (status and capabilities of the same instance), kept for the message of a failure.</summary>
-    private static async Task<JsonElement> StatusAsync(CoreLink link, TimeSpan? patience = null)
+    private static async Task<JsonElement> StatusAsync(CoreLink link)
     {
-        var answer = await link.AskAsync("mesh_status_with_capabilities", patience: patience);
+        var answer = await link.AskAsync("mesh_status_with_capabilities");
         lastStatus = answer.GetRawText();
         return answer;
     }
 
-    /// <summary>
-    /// Whether an engine answers. While the engine is being (re)started the core answers nothing for a while (its firewall
-    /// and adapter set-up are slow on a loaded machine): an ask that gets no answer is "not yet", and the caller's own
-    /// deadline still decides when that is a failure.
-    /// </summary>
     private static async Task<bool> EngineAnswersAsync(CoreLink link)
     {
-        JsonElement answer;
-        try
-        {
-            answer = await StatusAsync(link, TimeSpan.FromSeconds(10));
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
+        var answer = await StatusAsync(link);
         return answer.TryGetProperty("status", out var status)
             && status.ValueKind == JsonValueKind.Object
             && status.TryGetProperty("tunnel", out var tunnel)
