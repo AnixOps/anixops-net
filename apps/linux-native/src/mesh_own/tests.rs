@@ -50,6 +50,8 @@ fn form(name: &str, secret: &str, peers: &str, address: &str, standard: bool) ->
         peers: peers.into(),
         address: address.into(),
         range: String::new(),
+        // The kernel is taken to accept a blank address here; the tests of the other answer set it off.
+        auto_address: true,
         dns: true,
         listen: String::new(),
         standard: Some(standard),
@@ -656,6 +658,50 @@ fn a_blank_address_is_automatic_and_only_the_standard_mode_takes_it() {
 }
 
 #[test]
+fn a_blank_address_is_required_while_the_kernel_does_not_take_one() {
+    for standard in [true, false] {
+        for empty in ["", "   "] {
+            let mut blank = form("office", "s", "a.example", empty, standard);
+            blank.auto_address = false;
+            assert_eq!(blank.problem(), Some(FormProblem::AddressMissing));
+            assert_eq!(blank.config(), None);
+            blank.range = "10.9.0.0/24".into();
+            assert_eq!(blank.problem(), Some(FormProblem::AddressMissing));
+        }
+    }
+    // A fixed address is taken either way.
+    let mut fixed = form("office", "s", "a.example", "10.0.0.5/24", true);
+    fixed.auto_address = false;
+    assert_eq!(fixed.problem(), None);
+    assert_eq!(fixed.config().unwrap()["node"]["address"], "10.0.0.5/24");
+    // The sentence is the required one, and the note under the field follows the same answer.
+    let words = words(Language::ALL[0]);
+    assert_eq!(
+        NetworkForm::problem_text(&words, &FormProblem::AddressMissing),
+        words.get("mesh.add.problem_address_missing")
+    );
+    assert_eq!(
+        client_view::mesh_address::address_hint(false),
+        "mesh.add.address_hint_required"
+    );
+}
+
+#[test]
+fn the_service_answer_decides_whether_a_blank_address_is_offered() {
+    assert!(auto_address_of(&json!({"autoAddress": true})));
+    for answer in [json!({"autoAddress": false}), json!({}), json!([]), json!(null)] {
+        assert!(!auto_address_of(&answer), "{answer}");
+    }
+    assert_eq!(auto_address_request().command, "view.address_plan");
+    let mut answer = crate::mesh::demo::answer("mesh_network_form");
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(prefill.auto_address);
+    answer.as_object_mut().unwrap().remove("autoAddress");
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(!prefill.auto_address);
+}
+
+#[test]
 fn the_range_belongs_to_the_automatic_address_and_is_a_private_canonical_range() {
     let mut auto = form("office", "s", "a.example", "", true);
     auto.range = " 198.51.100.0/24 ".into();
@@ -749,6 +795,7 @@ fn every_problem_has_a_sentence_in_every_language() {
             FormProblem::Peers,
             FormProblem::Peer("x y".into()),
             FormProblem::Address,
+            FormProblem::AddressMissing,
             FormProblem::Range,
             FormProblem::RangeWithAddress,
             FormProblem::AutoNeedsStandard,

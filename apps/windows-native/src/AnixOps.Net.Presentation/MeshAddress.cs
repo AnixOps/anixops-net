@@ -9,9 +9,14 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Mode">`auto` (the address is blank) or `fixed`.</param>
 /// <param name="Address">The address to write as <c>node.address</c>; null when automatic or when there is a problem.</param>
 /// <param name="Range">The range to write as <c>node.auto_network</c>; null when there is none or a problem.</param>
-/// <param name="Problem">null, `address`, `range`, `range_with_address` or `auto_needs_standard`.</param>
-public sealed record MeshAddressPlan(string Mode, string? Address, string? Range, string? Problem)
+/// <param name="Problem">null, `address_missing`, `address`, `range`, `range_with_address` or `auto_needs_standard`.</param>
+/// <param name="HintId">The sentence under the address field: the shared layer's, which follows whether the kernel takes a blank address.</param>
+/// <param name="AutoAddress">Whether the kernel takes a blank address (the range field has a use only then). Not assumed: a service that does not say takes none.</param>
+public sealed record MeshAddressPlan(string Mode, string? Address, string? Range, string? Problem, string HintId = DefaultHint, bool AutoAddress = false)
 {
+    /// <summary>The sentence of a service that names none: the required one.</summary>
+    public const string DefaultHint = "mesh.add.address_hint_required";
+
     /// <summary>Reads the answer; one that is not an object means a service that does not know the question.</summary>
     public static MeshAddressPlan Read(JsonElement answer)
     {
@@ -19,13 +24,20 @@ public sealed record MeshAddressPlan(string Mode, string? Address, string? Range
         {
             throw new JsonException();
         }
-        return new MeshAddressPlan(mode, MeshJson.Text(answer, "address"), MeshJson.Text(answer, "range"), MeshJson.Text(answer, "problem"));
+        return new MeshAddressPlan(
+            mode,
+            MeshJson.Text(answer, "address"),
+            MeshJson.Text(answer, "range"),
+            MeshJson.Text(answer, "problem"),
+            MeshJson.Text(answer, "hintId") ?? DefaultHint,
+            answer.TryGetProperty("autoAddress", out var auto) && auto.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>The form problem a plan's code stands for; an unknown code is an address problem.</summary>
     public MeshFormProblem? FormProblem => Problem switch
     {
         null => null,
+        "address_missing" => MeshFormProblem.AddressMissing,
         "range" => MeshFormProblem.Range,
         "range_with_address" => MeshFormProblem.RangeWithAddress,
         "auto_needs_standard" => MeshFormProblem.AutoNeedsStandard,

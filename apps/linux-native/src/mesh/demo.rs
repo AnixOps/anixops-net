@@ -125,8 +125,10 @@ pub fn answer(command: &str) -> Value {
     match command {
         "mesh_network_form" => json!({
             "name": "office", "fieldEdits": true, "peers": "udp://192.0.2.10:11010",
-            "address": "192.0.2.5/24", "listen": "11010", "standard": false
+            "address": "192.0.2.5/24", "listen": "11010", "standard": false, "autoAddress": true
         }),
+        // The demo kernel takes a blank address, as a kernel that does not would leave the form nothing to show.
+        "view.address_plan" => json!({"autoAddress": true}),
         _ => json!([]),
     }
 }

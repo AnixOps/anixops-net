@@ -403,9 +403,15 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Security");
         // A blank address is the automatic one, and the range belongs to it (1.4.0): both fields say so, with the example of
         // a documentation range. The switch for internal domain names is the platform's own, on at first.
-        app.Find("Mesh.Add.Range");
-        Assert.Equal(strings["mesh.add.address_hint"], app.Find("Mesh.Add.AddressHint").Current.Name);
-        Assert.Equal(strings["mesh.add.range_hint"], app.Find("Mesh.Add.RangeHint").Current.Name);
+        // The shared layer says which of the two the kernel allows (a blank address, or one that is required), and the range
+        // field is there only with the first; the note and the field have to agree.
+        var hint = app.Find("Mesh.Add.AddressHint").Current.Name;
+        Assert.Contains(hint, new[] { strings["mesh.add.address_hint"], strings["mesh.add.address_hint_required"] });
+        if (hint == strings["mesh.add.address_hint"])
+        {
+            app.Find("Mesh.Add.Range");
+            Assert.Equal(strings["mesh.add.range_hint"], app.Find("Mesh.Add.RangeHint").Current.Name);
+        }
         var dns = app.Find("Mesh.Add.Dns");
         Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
         Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);

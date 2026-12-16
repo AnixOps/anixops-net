@@ -609,6 +609,8 @@ pub enum FormProblem {
     RangeWithAddress,
     /// The address is blank (automatic) but forward secrecy is chosen: only the standard mode is given one.
     AutoNeedsStandard,
+    /// The address is blank but the kernel of this build does not take a blank one yet: it is required.
+    AddressMissing,
     /// No encryption mode is chosen.
     EncryptionMissing,
     /// The listening port is not a number from 1 to 65535.
@@ -629,6 +631,9 @@ pub struct NetworkForm {
     pub address: String,
     /// The range of an automatic address (`node.auto_network`); only with a blank address.
     pub range: String,
+    /// Whether the kernel takes a blank virtual address (`autoAddress` of `view.address_plan` and of the edit form). The
+    /// service says it; nothing is assumed, so a form that was not told takes no blank address.
+    pub auto_address: bool,
     /// Whether the network resolves internal domain names (`dns.enabled`). Only the add form has the switch; it starts
     /// on (1.4.0).
     pub dns: bool,
@@ -691,7 +696,9 @@ impl NetworkForm {
     /// What the address and range fields say, judged by the shared layer: a blank address is the automatic one.
     pub(crate) fn plan(&self) -> Result<client_view::mesh_address::Plan, FormProblem> {
         use client_view::mesh_address;
-        mesh_address::plan(&self.address, &self.range, self.standard).map_err(|code| match code {
+        let plan = mesh_address::plan(&self.address, &self.range, self.standard, self.auto_address);
+        plan.map_err(|code| match code {
+            "address_missing" => FormProblem::AddressMissing,
             "range" => FormProblem::Range,
             "range_with_address" => FormProblem::RangeWithAddress,
             "auto_needs_standard" => FormProblem::AutoNeedsStandard,
@@ -712,6 +719,7 @@ impl NetworkForm {
             FormProblem::Peers => words.get("mesh.add.problem_peers"),
             FormProblem::Peer(line) => words.fmt("mesh.add.problem_peer", &[line]),
             FormProblem::Address => words.get("mesh.add.problem_address"),
+            FormProblem::AddressMissing => words.get("mesh.add.problem_address_missing"),
             FormProblem::Range => words.get("mesh.add.problem_range"),
             FormProblem::RangeWithAddress => words.get("mesh.add.problem_range_with_address"),
             FormProblem::AutoNeedsStandard => words.get("mesh.add.problem_auto_needs_standard"),
@@ -1201,6 +1209,21 @@ pub fn networks_request() -> Request {
         args: json!({}),
         changes: false,
     }
+}
+
+/// The question whether the kernel takes a blank virtual address: `view.address_plan` with no fields, which the service
+/// answers with its own `autoAddress` (see [`auto_address_of`]).
+pub fn auto_address_request() -> Request {
+    Request {
+        command: "view.address_plan",
+        args: json!({"address": "", "range": ""}),
+        changes: false,
+    }
+}
+
+/// The `autoAddress` of an answer of [`auto_address_request`]; `false` when it is not there.
+pub fn auto_address_of(answer: &Value) -> bool {
+    answer["autoAddress"].as_bool().unwrap_or(false)
 }
 
 /// The names of the saved networks in the answer of [`NETWORKS_COMMAND`].

@@ -15,6 +15,8 @@ public enum MeshFormProblem
     Peers,
     Peer,
     Address,
+    /// <summary>The address is blank and the kernel does not take a blank one yet: it is required.</summary>
+    AddressMissing,
     /// <summary>The range of an automatic address is not a private IPv4 range.</summary>
     Range,
     /// <summary>A fixed address and a range are both written: the range belongs to the automatic address.</summary>
@@ -161,6 +163,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         MeshFormProblem.Secret => strings["mesh.add.problem_secret"],
         MeshFormProblem.Peers => strings["mesh.add.problem_peers"],
         MeshFormProblem.Peer => strings.Format("mesh.add.problem_peer", line ?? ""),
+        MeshFormProblem.AddressMissing => strings["mesh.add.problem_address_missing"],
         MeshFormProblem.Range => strings["mesh.add.problem_range"],
         MeshFormProblem.RangeWithAddress => strings["mesh.add.problem_range_with_address"],
         MeshFormProblem.AutoNeedsStandard => strings["mesh.add.problem_auto_needs_standard"],

@@ -368,11 +368,14 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         column.Children.Add(peerBlock);
         var addressBlock = new StackPanel { Spacing = 4 };
         addressBlock.Children.Add(address);
-        addressBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.address_hint"], id + "AddressHint"));
+        // Until the shared layer has answered, the note is the required one and there is no range field; its answer replaces both.
+        var addressHint = MeshDialogs.Note(strings[MeshAddressPlan.DefaultHint], id + "AddressHint");
+        addressBlock.Children.Add(addressHint);
         column.Children.Add(addressBlock);
         var rangeBlock = new StackPanel { Spacing = 4 };
         rangeBlock.Children.Add(range);
         rangeBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.range_hint"], id + "RangeHint"));
+        rangeBlock.Visibility = Visibility.Collapsed;
         column.Children.Add(rangeBlock);
         TextBox? listen = null;
         if (prefill?.Listen is { } port)
@@ -488,6 +491,11 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             {
                 return;
             }
+            if (form.Plan is { } plan)
+            {
+                addressHint.Text = strings[plan.HintId];
+                rangeBlock.Visibility = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+            }
             changed = submission.IsDirty(form);
             canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
             bar.ActionButton = null;
@@ -497,7 +505,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 message = MeshNetworkForm.Text(strings, MeshFormProblem.Peer, invalidPeer);
             }
             else if (problem is { } issue
-                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address or MeshFormProblem.Range
+                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.Range
                     or MeshFormProblem.RangeWithAddress or MeshFormProblem.AutoNeedsStandard or MeshFormProblem.EncryptionMissing))
             {
                 message = MeshNetworkForm.Text(strings, issue, line);

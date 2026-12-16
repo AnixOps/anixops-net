@@ -1394,11 +1394,14 @@ public sealed class MeshTests
             var answer = sample.GetProperty("answer");
             var plan = MeshAddressPlan.Read(answer);
             Assert.Equal(answer.GetProperty("mode").GetString(), plan.Mode);
+            Assert.Equal(answer.GetProperty("hintId").GetString(), plan.HintId);
+            Assert.Equal(answer.GetProperty("autoAddress").GetBoolean(), plan.AutoAddress);
             var judged = form with { Plan = plan };
             if (plan.Problem is { } problem)
             {
                 var expected = problem switch
                 {
+                    "address_missing" => MeshFormProblem.AddressMissing,
                     "range" => MeshFormProblem.Range,
                     "range_with_address" => MeshFormProblem.RangeWithAddress,
                     "auto_needs_standard" => MeshFormProblem.AutoNeedsStandard,
@@ -1417,6 +1420,32 @@ public sealed class MeshTests
             Assert.Equal(plan.Address, node.TryGetProperty("address", out var address) ? address.GetString() : null);
             Assert.Equal(plan.Range, node.TryGetProperty("auto_network", out var range) ? range.GetString() : null);
         }
+    }
+
+    // A kernel that does not take a blank address: the shared layer says the address is missing, with the sentence for it and the
+    // note that it is required; nothing about it is decided here.
+    [Fact]
+    public void ABlankAddressTheKernelDoesNotTakeIsMissingWithTheRequiredNote()
+    {
+        var strings = Strings.For("en");
+        var answer = JsonDocument.Parse(
+            """{"mode":"auto","address":null,"range":null,"problem":"address_missing","hintId":"mesh.add.address_hint_required","autoAddress":false}""").RootElement;
+        var plan = MeshAddressPlan.Read(answer);
+        Assert.Equal(MeshFormProblem.AddressMissing, plan.FormProblem);
+        Assert.False(plan.AutoAddress);
+        Assert.Equal(strings["mesh.add.address_hint_required"], strings[plan.HintId]);
+        var form = new MeshNetworkForm("lab", "s", "a.example", "", true) { Plan = plan };
+        Assert.Equal(MeshFormProblem.AddressMissing, form.Validate(out _));
+        Assert.Null(form.Config());
+        Assert.Equal(strings["mesh.add.problem_address_missing"], MeshNetworkForm.Text(strings, MeshFormProblem.AddressMissing, null));
+        // A service that names neither the note nor the flag takes no blank address.
+        var bare = MeshAddressPlan.Read(JsonDocument.Parse("""{"mode":"fixed","address":"192.0.2.5/24","range":null,"problem":null}""").RootElement);
+        Assert.Equal("mesh.add.address_hint_required", bare.HintId);
+        Assert.False(bare.AutoAddress);
+        var accepted = MeshAddressPlan.Read(JsonDocument.Parse(
+            """{"mode":"auto","address":null,"range":null,"problem":null,"hintId":"mesh.add.address_hint","autoAddress":true}""").RootElement);
+        Assert.True(accepted.AutoAddress);
+        Assert.Equal("mesh.add.address_hint", accepted.HintId);
     }
 
     [Fact]

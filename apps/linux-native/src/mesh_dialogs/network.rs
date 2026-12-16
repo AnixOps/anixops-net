@@ -12,10 +12,15 @@ pub fn network(
     language: Language,
     taken: Vec<String>,
     prefill: Option<(NetworkForm, bool)>,
+    auto_address: bool,
     submit: Submit,
 ) -> adw::Dialog {
     let words = Words(language);
     let editing = prefill.is_some();
+    // An edit takes the answer of its own form; the add form takes the one asked when it was opened.
+    let auto_address = prefill
+        .as_ref()
+        .map_or(auto_address, |(saved, _)| saved.auto_address);
 
     let name = adw::EntryRow::new();
     name.set_widget_name("mesh-add-name");
@@ -40,7 +45,8 @@ pub fn network(
     address_group.add(&address);
     let hint = adw::ActionRow::new();
     hint.set_widget_name("mesh-add-address-hint");
-    hint.set_title(&markup(&words.get("mesh.add.address_hint")));
+    let hint_id = client_view::mesh_address::address_hint(auto_address);
+    hint.set_title(&markup(&words.get(hint_id)));
     hint.set_activatable(false);
     hint.set_selectable(false);
     hint.add_css_class("mesh-quiet");
@@ -62,6 +68,9 @@ pub fn network(
     range_hint.set_selectable(false);
     range_hint.add_css_class("mesh-quiet");
     address_group.add(&range_hint);
+    // The range belongs to an automatic address: with none to give, there is nothing to say about it.
+    range.set_visible(auto_address);
+    range_hint.set_visible(auto_address);
     // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
     // keeps the core's default, which its title says.
     let listen = adw::EntryRow::new();
@@ -138,6 +147,7 @@ pub fn network(
             standard.clone(),
         );
         move || NetworkForm {
+            auto_address,
             name: name.text().to_string(),
             secret: secret.text().to_string(),
             peers: typed(&peers),
@@ -216,6 +226,7 @@ pub fn network(
                     }
                     Some(
                         problem @ (mesh_own::FormProblem::Address
+                        | mesh_own::FormProblem::AddressMissing
                         | mesh_own::FormProblem::Range
                         | mesh_own::FormProblem::RangeWithAddress
                         | mesh_own::FormProblem::AutoNeedsStandard

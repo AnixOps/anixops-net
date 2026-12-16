@@ -41,6 +41,8 @@ impl NetworkForm {
                 .to_owned(),
             // A service that does not know the field has no range.
             range: answer["range"].as_str().unwrap_or_default().to_owned(),
+            // The service says whether the kernel takes a blank address; a service that does not say takes none.
+            auto_address: crate::mesh_own::auto_address_of(answer),
             // Only the add form has the switch; the network's settings change it later.
             dns: true,
             standard: Some(answer["standard"].as_bool().ok_or("invalid_argument")?),
