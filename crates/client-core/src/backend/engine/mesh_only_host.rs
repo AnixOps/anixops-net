@@ -350,20 +350,14 @@ impl MeshOnly {
         let Some(running) = self.running_tunnel() else {
             return;
         };
-        let mut statuses = vec![status.clone()];
-        for id in super::super::mesh_only::other_network_ids(status) {
-            let request = json!({ "cmd": "mesh_status", "network": id });
-            let Ok(request) = serde_json::to_vec(&request) else {
-                continue;
-            };
-            if let Some(other) = running
-                .control_json(&request)
-                .ok()
-                .and_then(|answer| serde_json::from_slice(&answer).ok())
-            {
-                statuses.push(other);
-            }
-        }
+        // A poll that fails, or is refused, never takes an address away: the round is skipped.
+        let Some(statuses) = statuses_of_networks(status, |id| {
+            let request =
+                serde_json::to_vec(&json!({ "cmd": "mesh_status", "network": id })).ok()?;
+            serde_json::from_slice(&running.control_json(&request).ok()?).ok()
+        }) else {
+            return;
+        };
         let wanted = super::super::mesh_only::own_addresses(&statuses);
         let Some(adapter) = self.adapter.clone() else {
             return;
@@ -425,6 +419,25 @@ impl MeshOnly {
             .record(work.plan, std::time::Instant::now(), result, &say);
         false
     }
+}
+
+/// The statuses the adapter's addresses are worked out from: `status` and the answer for each of its other networks
+/// (`read` takes the network's id). `None` while `status`, or another network's answer, has no `tunnel` object (the
+/// engine is not up, or refuses or does not say) or could not be read: the round is skipped, so a poll that fails never
+/// withdraws an address. An answer with a `tunnel` whose address list is empty is a real answer and does withdraw.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn statuses_of_networks(
+    status: &serde_json::Value,
+    mut read: impl FnMut(&str) -> Option<serde_json::Value>,
+) -> Option<Vec<serde_json::Value>> {
+    status.get("tunnel").filter(|tunnel| tunnel.is_object())?;
+    let mut statuses = vec![status.clone()];
+    for id in super::super::mesh_only::other_network_ids(status) {
+        let other = read(&id)?;
+        other.get("tunnel").filter(|tunnel| tunnel.is_object())?;
+        statuses.push(other);
+    }
+    Some(statuses)
 }
 
 /// What [`MeshOnly::apply_routes`] did and what it leaves to be done with the backend let go.
@@ -499,5 +512,122 @@ impl DnsWork {
 pub(super) fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: &str) {
     if let Some(path) = path {
         let _ = app_log::append(path, level, &format!("mesh only: {message}"));
+    }
+}
+
+#[cfg(test)]
+mod fixture_tests {
+    use std::collections::BTreeSet;
+    use std::net::IpAddr;
+
+    use serde_json::Value;
+
+    use super::super::super::mesh_only::own_addresses;
+    use super::statuses_of_networks;
+
+    /// What the adapter carries for each shared `view.interface_addresses` sample (`host` mode): the sample's own
+    /// answer with every length cut to a host length, whatever the sample's mode. A sample that adds the user's
+    /// configured addresses (`fixed`) is the shared function's own; the Windows applier reads the statuses only.
+    #[test]
+    fn the_adapters_addresses_follow_the_shared_samples() {
+        let samples: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../../client-view/fixtures/interface_addresses.json"
+        ))
+        .unwrap();
+        let mut replayed = 0;
+        for sample in &samples {
+            let args = &sample["args"];
+            if args.get("fixed").is_some() {
+                continue;
+            }
+            let mut statuses = vec![args["status"].clone()];
+            if let Some(others) = args.get("networks").and_then(Value::as_array) {
+                statuses.extend(others.iter().cloned());
+            }
+            let wanted: BTreeSet<(IpAddr, u8)> = sample["answer"]["wanted"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    let ip: IpAddr = entry
+                        .as_str()
+                        .unwrap()
+                        .split('/')
+                        .next()
+                        .unwrap()
+                        .parse()
+                        .unwrap();
+                    (ip, if ip.is_ipv4() { 32 } else { 128 })
+                })
+                .collect();
+            let found: BTreeSet<(IpAddr, u8)> = own_addresses(&statuses).into_iter().collect();
+            assert_eq!(found, wanted, "sample {}", args["status"]);
+            replayed += 1;
+        }
+        assert!(replayed >= 20, "the samples were replayed: {replayed}");
+    }
+
+    /// A withdrawn automatic address leaves the adapter's set, and a changed one replaces the old (the applier hands the
+    /// full set each time): the sequence a host sees as the engine installs, re-picks and withdraws.
+    #[test]
+    fn an_automatic_address_appears_changes_and_is_withdrawn() {
+        let status = |address: Option<&str>, version: u32| {
+            serde_json::json!({
+                "network": {"id": "net-a", "state": "joined"},
+                "self": {"address": address.map(|a| a.split('/').next().unwrap()).unwrap_or("")},
+                "tunnel": {
+                    "routes": ["10.144.0.0/24"],
+                    "routesVersion": version,
+                    "addresses": address.into_iter().collect::<Vec<_>>(),
+                },
+            })
+        };
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert!(own_addresses(&[status(None, 1)]).is_empty());
+        assert_eq!(
+            own_addresses(&[status(Some("10.144.0.9/24"), 2)]),
+            vec![(ip("10.144.0.9"), 32)]
+        );
+        assert_eq!(
+            own_addresses(&[status(Some("10.144.0.12/24"), 3)]),
+            vec![(ip("10.144.0.12"), 32)]
+        );
+        assert!(own_addresses(&[status(None, 4)]).is_empty());
+    }
+
+    /// A refused or failed poll skips the round (`None`) instead of handing the adapter an empty set; an answer with a
+    /// `tunnel` and no addresses is a real one.
+    #[test]
+    fn a_poll_that_fails_or_is_refused_skips_the_round() {
+        let joined = |id: &str, address: &str| {
+            serde_json::json!({
+                "network": {"id": id, "state": "joined"},
+                "self": {"address": address},
+                "tunnel": {"routes": [], "addresses": []},
+            })
+        };
+        // Refused, or unsupported: no `tunnel`.
+        let refused = serde_json::json!({"ok": false, "error": "unsupported"});
+        assert!(statuses_of_networks(&refused, |_| None).is_none());
+        let no_tunnel = serde_json::json!({"network": {"id": "net-a", "state": "joined"}});
+        assert!(statuses_of_networks(&no_tunnel, |_| None).is_none());
+        // A real answer with an empty list withdraws.
+        let empty = joined("net-a", "");
+        let statuses = statuses_of_networks(&empty, |_| None).unwrap();
+        assert!(own_addresses(&statuses).is_empty());
+        // Another network that cannot be read skips the round; one that can is part of it.
+        let first = serde_json::json!({
+            "network": {"id": "net-a", "state": "joined"},
+            "self": {"address": "198.51.100.5"},
+            "tunnel": {"routes": [], "addresses": []},
+            "networks": [{"id": "net-a"}, {"id": "net-b"}],
+        });
+        let ids = super::super::super::mesh_only::other_network_ids(&first);
+        assert_eq!(ids, vec!["net-b".to_string()]);
+        assert!(statuses_of_networks(&first, |_| None).is_none());
+        assert!(statuses_of_networks(&first, |_| Some(refused.clone())).is_none());
+        let statuses =
+            statuses_of_networks(&first, |_| Some(joined("net-b", "203.0.113.7"))).unwrap();
+        assert_eq!(statuses.len(), 2);
     }
 }
