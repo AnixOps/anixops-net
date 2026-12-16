@@ -621,10 +621,7 @@ fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
     let sent = |dir: Option<&std::path::Path>, listed: bool| -> Value {
         serde_json::from_str(&prepared_start_with(&text, true, dir, listed).unwrap()).unwrap()
     };
-    assert_eq!(
-        sent(Some(dir), true)["mesh_state_dir"],
-        json!(state)
-    );
+    assert_eq!(sent(Some(dir), true)["mesh_state_dir"], json!(state));
     // The capability absent: no key, so an engine that refuses unknown keys still starts.
     assert!(sent(Some(dir), false).get("mesh_state_dir").is_none());
     assert!(sent(None, true).get("mesh_state_dir").is_none());
