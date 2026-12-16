@@ -21,7 +21,6 @@ namespace AnixOps.Net.Session.Tests;
 /// </summary>
 public sealed class MeshLocalProxyTests
 {
-    private const int ProxyPort = 7890;
     private const string OwnMeshAddress = "10.144.144.5";
 
     private static bool Set(string variable) => Environment.GetEnvironmentVariable(variable) == "1";
@@ -48,12 +47,12 @@ public sealed class MeshLocalProxyTests
     private static int AdapterIndex() =>
         MeshOnlyTests.Adapter()?.GetIPProperties().GetIPv4Properties().Index ?? -1;
 
-    private static bool ProxyAnswers()
+    private static bool ProxyAnswers(int proxyPort)
     {
         try
         {
             using var client = new TcpClient();
-            client.Connect(IPAddress.Loopback, ProxyPort);
+            client.Connect(IPAddress.Loopback, proxyPort);
             return true;
         }
         catch (SocketException)
@@ -63,11 +62,11 @@ public sealed class MeshLocalProxyTests
     }
 
     /// <summary>Fetches a page through the local proxy: what arrives has been carried by the proxy, not by the mesh.</summary>
-    private static async Task FetchThroughTheProxyAsync(Func<string, string> failure)
+    private static async Task FetchThroughTheProxyAsync(int proxyPort, Func<string, string> failure)
     {
         using var client = new HttpClient(new SocketsHttpHandler
         {
-            Proxy = new WebProxy($"http://127.0.0.1:{ProxyPort}"),
+            Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}"),
             UseProxy = true,
         })
         { Timeout = TimeSpan.FromSeconds(15) };
@@ -140,7 +139,7 @@ public sealed class MeshLocalProxyTests
             TimeSpan.FromSeconds(30));
     }
 
-    private static async Task BesideTheProxyAsync(string pipeName, Func<string> serviceState)
+    private static async Task BesideTheProxyAsync(string pipeName, int proxyPort, Func<string> serviceState)
     {
         using var proxyKey = new ScratchKey();
         using var runKey = new ScratchKey();
@@ -174,7 +173,7 @@ public sealed class MeshLocalProxyTests
             await link.AskAsync("connect", patience: TimeSpan.FromSeconds(120));
             connected = true;
             await MeshOnlyTests.PollAsync(
-                () => Task.FromResult(ProxyAnswers()),
+                () => Task.FromResult(ProxyAnswers(proxyPort)),
                 () => $"the local proxy's listener does not answer; {serviceState()}",
                 TimeSpan.FromSeconds(30));
             await AssertMeshIsUpAsync(link, index, serviceState, "beside the local proxy");
@@ -195,7 +194,7 @@ public sealed class MeshLocalProxyTests
                 $"the capability mesh_local_proxy is not declared: {answer.GetRawText()}");
 
             // The proxy's traffic is not touched: a page fetched through its listener arrives.
-            await FetchThroughTheProxyAsync(problem => $"nothing arrives through the local proxy beside the mesh: {problem}; {serviceState()}");
+            await FetchThroughTheProxyAsync(proxyPort, problem => $"nothing arrives through the local proxy beside the mesh: {problem}; {serviceState()}");
 
             // Switching the proxy to TUN mode and back while connected does not drop the mesh (the proxy's engine carries
             // it in TUN mode, on the same adapter's name).
@@ -206,7 +205,7 @@ public sealed class MeshLocalProxyTests
                 TimeSpan.FromSeconds(90));
             await link.AskAsync("set_tun_mode", ServiceTests.Json("""{ "enabled": false }"""), patience: TimeSpan.FromSeconds(120));
             await MeshOnlyTests.PollAsync(
-                () => Task.FromResult(ProxyAnswers()),
+                () => Task.FromResult(ProxyAnswers(proxyPort)),
                 () => $"the local proxy's listener does not answer after switching back from TUN mode; {serviceState()}",
                 TimeSpan.FromSeconds(60));
             index = AdapterIndex();
@@ -216,7 +215,7 @@ public sealed class MeshLocalProxyTests
             await link.AskAsync("disconnect", patience: TimeSpan.FromSeconds(60));
             connected = false;
             await MeshOnlyTests.PollAsync(
-                () => Task.FromResult(!ProxyAnswers()),
+                () => Task.FromResult(!ProxyAnswers(proxyPort)),
                 () => "the local proxy still answers after disconnecting",
                 TimeSpan.FromSeconds(30));
             await AssertMeshIsUpAsync(link, index, serviceState, "after the proxy disconnected");
@@ -265,6 +264,7 @@ public sealed class MeshLocalProxyTests
         {
             await BesideTheProxyAsync(
                 service.PipeName,
+                ServiceProcess.ListenPort(service.Directory),
                 () => service.HasExited(out var code) ? $"the service exited with code {code}" : "the service runs");
         }
         catch (Exception error)
