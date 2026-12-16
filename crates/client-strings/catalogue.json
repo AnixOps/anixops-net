@@ -658,6 +658,7 @@
   "mesh.members.no_match": { "zh": "无匹配的成员", "zh-Hant": "無相符的成員", "en": "No matching members" },
   "mesh.members.offline": { "zh": "组网运行后显示成员", "zh-Hant": "組網執行後顯示成員", "en": "Members appear once mesh networking runs" },
   "mesh.menu": { "zh": "更多", "zh-Hant": "更多", "en": "More" },
+  "mesh.monitors": { "zh": "监测节点", "zh-Hant": "監測節點", "en": "Monitor nodes" },
   "mesh.more": { "zh": "另 {0} 项", "zh-Hant": "另 {0} 項", "en": "{0} more" },
   "mesh.name": { "zh": "名称", "zh-Hant": "名稱", "en": "Name" },
   "mesh.nat": { "zh": "NAT 类型", "zh-Hant": "NAT 類型", "en": "NAT type" },

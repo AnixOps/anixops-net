@@ -121,6 +121,7 @@
 - 搜索同时匹配域名。
 - 网络设置里有「内网域名」分区：解析开关（即时生效）和后缀（默认 `mesh.internal`，改动需保存）。
 - 「内网域名」开关按网络保存（即时生效，同时写入该网络保存的配置 `dns.enabled`，下次启动保持）：用户自行添加的网络默认打开，添加表单里有同名的原生开关；面板管理的网络沿用面板下发的取值。各平台的系统域名解析接入只取内核给出的分流域（`tunnel.dns.matchDomains` 与 `searchDomains`），客户端不自行推算；开启后可直接 `ping 主机名`。
+- 引擎自己的两个隧道 DNS 地址（`198.18.0.2`、`fd00::53`）按主机路由（`/32`、`/128`）装到组网网卡，不参与「本机其他网卡已有该网段」的重叠判断（Windows 的 `overlapping`、Linux 的 `conflicting`）：它们必须路由进隧道，局域网使用 `fd00::/64` 时也不能因为地址落在该网段内而被丢掉。其余路由的重叠判断不变，日志里「other adapters checked for」只列被检查的网段，不含这两条主机路由。
 - 同一地区内主机名重复时，两行都带「重名」标记，详情里写明与哪台重名；域名解析返回全部同名成员的地址。另一个网络也应答这个名字、隧道会把两边的地址合并应答时（快照 `names[].duplicateNetworks`），该行同样带「重名」标记，详情里列出那些网络。操作是「重命名」（本机）或无操作（其他成员）。
 - 「地址未受管」（客户端 1.2）：`network.kind` 为 `managed` 的快照明确给出 `addressManaged: false` 时，该行带「地址未受管」标记，
   接入端和角色未知的成员同样适用。字段缺失、空值或非布尔值均视为未知。详情里写明地址可能变化、内网域名可能随之失效。
@@ -237,6 +238,8 @@
 - 展示：`view.mesh_members` 的回答在有监测节点时多一个 `monitors`：`{ count, matched, open, rows }`，没有时不带该字段。分组标题写「监测节点」与 `count`；展开后各行与其他成员行相同。默认 `open` 为 `false`；有搜索词或筛选时，没有命中的分组不显示，有命中的自动展开。
 - 统计：监测节点不计入成员数量（`total`、`matched`）、在线数量（入口的 `online`、`total`）和连接统计，也不参与提示与路径。
 - 兼容：旧版客户端不认识 `monitors` 时忽略该字段，监测节点不出现在列表里。
+- Windows 与 Linux：分组画在表格最后（区域或角色分组之后），标题为「监测节点」，数量用 `mesh.count`（如「1 台」），折叠状态与其他分组一样由用户的点按记住；标题行的无障碍名称是「监测节点 1 台」，状态读作已折叠或已展开。成员数量、列表上方的计数和滚动时固定在上方的分组标题都不含它（它没有固定标题）；只有监测节点时表格仍然显示，不写「暂无成员」。点按监测节点的行同样打开详情。文案为 `mesh.monitors`。
+- 演示：`--demo-mesh --mesh-variant monitors` 在共用演示快照之外多一个监测节点（无虚拟地址、`connection` 为 `relay`），只在 Windows 与 Linux 的演示变体里加，不改共用的 `mesh-demo.json`，以免改变 Apple 的截图基线；Linux 另有 `monitors-open`，启动时已展开。截图为 `mesh-monitors-folded-*` 与 `mesh-monitors-open-*`（Windows），`mesh-monitors-*` 与 `mesh-monitors-open-*`（Linux）。
 
 ### 直连与中转
 
@@ -247,6 +250,28 @@
 - 「原因」行只出现在 `backoff`、`disabled`、`not_attempted`，并且 `reason` 有对应的句子：`peer_disable_p2p` 对方不接受直连、`symmetric_nat` 双方都在对称 NAT 后、`punch_failed` 打洞失败、`no_candidates` 对方没有可用地址、`nat_unknown` 本机 NAT 类型未知、`on_demand_idle` 没有流量时不尝试直连（受管网络与接入端只对近 60 秒有流量的成员尝试，这是正常状态）。其余的原因（`all_candidates_failed`、`rpc_failed`、`connection_ended` 等）没有人可以据此操作，不显示。
 - 经中继可达而直连在等待重试不是故障，所以这两行不用警告色、不进入提示条，也不发通知。
 - 「NAT 类型」的值：`open` 公网、`cone` 锥形、`symmetric` 对称、`unknown` 未知。
+
+共用层判定（`view.mesh_direct`，`crates/client-view/src/mesh_direct.rs`）：上面的取舍只在共用层写一次，窗口不再各自解析 `direct` 与 `nat`，只按答复里的编号选文案。参数 `member`（快照里的一个成员）与 `status`（整个快照，读 `self.nat.type`），都可省略。答复 `{ "direct": …, "nat": … }`：
+
+- `direct` 为 `null`（不显示「直连」与「原因」两行）或 `{ "state": 编号, "failures": 次数（只在 `backoff` 时给出）, "reason": 编号或 null }`。
+- `state` 编号与文案键 `mesh.direct.<编号>` 一一对应：`connected`、`connected_listener`（`method` 为 `listener`）、`connected_punch`（`method` 为 `punch`，`method` 缺失或不认识时是 `connected`）、`trying`、`backoff`（`failures` ≥ 1）、`backoff_wait`（`failures` 为 0、缺失、负数或不是数字）、`disabled`、`not_attempted`。`method` 只在 `connected` 时有意义，`failures` 只在 `backoff` 时有意义。
+- `reason` 只在 `backoff`、`backoff_wait`、`disabled`、`not_attempted` 时给出，且只取上面六个有句子的原因；其余原因与 `connected`、`trying` 下的 `reason` 一律为 `null`。
+- `nat` 为 `open`、`cone`、`symmetric`、`unknown`，缺失或不认识时为 `null`；文案键 `mesh.nat.<编号>`。
+
+样例：
+
+| 参数 | 答复 |
+|---|---|
+| `member.direct = {"state":"connected","method":"punch"}` | `{"direct":{"state":"connected_punch","reason":null},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":3,"reason":"punch_failed"}` | `{"direct":{"state":"backoff","failures":3,"reason":"punch_failed"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":0,"reason":"no_candidates"}` | `{"direct":{"state":"backoff_wait","reason":"no_candidates"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":1,"reason":"rpc_failed"}` | `{"direct":{"state":"backoff","failures":1,"reason":null},"nat":null}` |
+| `member.direct = {"state":"teleporting"}` | `{"direct":null,"nat":null}` |
+| `status.self.nat.type = "cone"`，无 `member` | `{"direct":null,"nat":"cone"}` |
+
+完整样例在 `crates/client-view/fixtures/mesh_direct.json`，与 `fixtures/cases.json` 分开存放；Swift 的镜像仍只读 `cases.json`，所以这个命令不改变它的比对。
+
+保存标记（`view.mesh_mark_saved`）：参数 `status`（快照）与 `savedNames`（本机已保存的网络名数组）；答复是原快照，`network.savedHere` 写为 `network.id` 是否在 `savedNames` 里，没有 `network` 或 `network.id` 不是文字时原样返回。`canEdit`、`deviceManaged` 依赖已保存的配置内容，由 `client-core` 在此之上另加。样例同在 `mesh_direct.json`。
 
 ### 子网（紧凑档）
 
@@ -453,7 +478,7 @@ Linux 的「网络设置」按钮打开网络设置对话框（路由策略、�
   宽度小于 900sp 时详情栏盖在表格之上，而不是并排；所选的行带令牌高亮底色。
   内容与 Windows 一致：状态、内网域名与虚拟地址（等宽、常规字重、可复制，复制后按钮短暂写「已复制」）、角色、地区与归属依据、当前路径、逐跳路径、虚拟机或通告子网。
   长值放在名称下方，只在窗格确实放不下时从中间截断，完整值是工具提示和复制的内容。
-- 截图 `mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`（浅色、深色）按内容高度取窗口高度，最底部的内容不被截断；详情图用 1600 宽的窗口，让详情栏并排。
+- 截图 `mesh-monitors-*`、`mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`（浅色、深色）按内容高度取窗口高度，最底部的内容不被截断；详情图用 1600 宽的窗口，让详情栏并排。
   路径图包含待确认、仅首跳生效、已回落和生效四条自定义路径。
 - L3（`mesh_own.rs` 给出参数与展示并有单元测试，`mesh_own_page.rs`、`mesh_dialogs.rs` 与 `mesh_page.rs` 绘制，内容与上面 Windows 一节一致，用 libadwaita 的原生控件）：
   - 本机分段五部分，各一张圆角卡片：身份（名称、内网域名、虚拟地址，域名与地址等宽并可复制）、地区（当前地区与依据，行尾只有一个操作：可申请或已拒绝时是「申请变更」，待批准时是「撤回申请」，位置固定在地区行；下一行是申请状态与拒绝原因）、角色（`AdwSwitchRow` 两个开关，随按随生效，被拒绝时整段按内核所说重画，开关回到原状态）、通告子网（「通告」「停止通告」，公网网段只写说明）、运行（监听端口、系统 IP 转发、骨干链路）。本机分段显示时页头卡片不再重复域名、地址、地区三行。
