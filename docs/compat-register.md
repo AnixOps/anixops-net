@@ -43,6 +43,7 @@
 | `apps/windows-native/src/AnixOps.Net.Presentation/MeshAddress.cs`（`MeshAddressPlan.Read`）、`MeshForms.cs`（`CheckAsync`）；`apps/linux-native/src/mesh_own.rs`（`auto_address_of`） | 新窗口配旧服务：旧服务不认识 `view.address_plan`。Windows 的添加网络表单读不到判断（应答不是对象，抛出读取错误），不能提交；Linux 把缺失的 `autoAddress` 当作 `false`，地址栏按必填处理。服务更新后恢复，窗口不自行推算地址与网段 | 窗口与服务同时升级（安装包同捆发布），或最低支持的服务版本含 `view.address_plan` 后删除此说明 | 保留 | `MeshAddress.cs`、`mesh_own.rs` 注释；#741 审计 L3′ |
 | `.github/scripts/windres_compat.rs`、`.github/scripts/rc_compat.rs` 及 `ci.yml` 中的 windres 垫片步骤 | Windows GNU 目标构建需要的 `windres`、`rc` 垫片 | 待定 | 待定 | `ci.yml` 步骤名「windres compatibility shim」；`.github/scripts/classify-changes.test.sh`（列出 `rc_compat.rs`） |
 | `.github/scripts/build-ios-runtime-xcframework.sh`（组网连接决策静态库） | Apple 客户端先引入 `client-view` 的组网连接决策，通过单文件编译沿用现有内核运行时打包流程 | iOS、macOS 的所有打包路径改用共享客户端库提供的组网连接决策 C ABI | 过渡 | `docs/architecture.md`「共享层优先」 |
+| `apps/ios/Sources/NetworkCoreBridge/MeshMonitor.swift`（`isMonitor`、`monitorGroup`）及 `MeshView.swift` 对它们的调用 | Apple 尚未接入共享层，Swift 镜像 `client-view` 的 `mesh::monitor`（监测节点归组），两边由夹具 `crates/client-view/fixtures/cases.json` 与 `MeshViewTests` 对齐 | after T9b-2（Apple 组网页切换到共享层后移除） | 保留 | `docs/mesh-ui.md`「监测节点」；`crates/client-view/src/mesh/monitor.rs` |
 
 ## 非代码的兼容约定（供移除时对照）
 

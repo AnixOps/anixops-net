@@ -24425,6 +24425,22 @@
         }
       }
     },
+    "监测节点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor nodes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監測節點"
+          }
+        }
+      }
+    },
     "无匹配的成员": {
       "localizations": {
         "en": {

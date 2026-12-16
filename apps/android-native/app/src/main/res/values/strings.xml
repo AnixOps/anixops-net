@@ -928,6 +928,7 @@
     <string name="mesh_group_region">By region</string>
     <string name="mesh_group_role">By role</string>
     <string name="mesh_group_none">No grouping</string>
+    <string name="mesh_monitors">Monitor nodes</string>
     <string name="mesh_filter">Filter</string>
     <string name="mesh_filter_all">All</string>
     <string name="mesh_filter_online">Online only</string>

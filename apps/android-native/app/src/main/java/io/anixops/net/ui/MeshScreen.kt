@@ -624,7 +624,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
         OptionMenu(R.string.mesh_filter, FilterOptions, state.filter, actions.setFilter)
         OptionMenu(R.string.mesh_sort, SortOptions, state.sort, actions.setSort)
     }
-    if (members.groups.isEmpty()) {
+    if (members.groups.isEmpty() && members.monitors == null) {
         Note(stringResource(if (state.query.isEmpty() && state.filter == "all") R.string.mesh_no_members else R.string.mesh_no_matching_members))
         return
     }
@@ -666,6 +666,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
             }
         }
     }
+    members.monitors?.let { MonitorGroup(page, it, detail) { id -> detail = if (detail == id) null else id } }
 }
 
 @Composable
@@ -774,7 +775,7 @@ private fun lossPercent(fraction: Double): String {
  * N30, more than five folded, N31) and the detail.
  */
 @Composable
-private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
+internal fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
     val palette = LocalBrandPalette.current
     val open = expanded || row.open
     var all by remember(row.id) { mutableStateOf(false) }
@@ -786,16 +787,23 @@ private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, tog
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
-            StateDot(row.state)
-            Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            roleLabel(row.role)?.let { Tag(it, palette.primary, palette.soft) }
-            if (row.isSelf) Tag(stringResource(R.string.mesh_self), palette.text2, palette.raised)
-            row.marks.forEach { mark -> markLabel(mark)?.let { Tag(it, palette.amberText, palette.warningSoft) } }
-            Box(Modifier.weight(1f))
-            if (!row.isSelf) Latency(row.latencyMs, row.tone)
+        // The glyphs of the two lines, not their boxes, are centred in the row (G6): the badge and the latency make the
+        // first line's box taller than its letters.
+        OpticalColumn(row.name, spacing = BrandSpacing.xxs, firstStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+                StateDot(row.state)
+                Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // One badge per row (alignment G11): the role, or 本机 when there is no role; a self row's second line
+                // already says 本机 (connection "self").
+                val role = roleLabel(row.role)
+                role?.let { Tag(it, palette.primary, palette.soft) }
+                if (row.isSelf && role == null) Tag(stringResource(R.string.mesh_self), palette.text2, palette.raised)
+                row.marks.forEach { mark -> markLabel(mark)?.let { Tag(it, palette.amberText, palette.warningSoft) } }
+                Box(Modifier.weight(1f))
+                if (!row.isSelf) Latency(row.latencyMs, row.tone)
+            }
+            Text(secondLine(row), style = MaterialTheme.typography.bodySmall, color = palette.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(secondLine(row), style = MaterialTheme.typography.bodySmall, color = palette.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (open) {
             val shown = if (all) row.children else row.children.take(row.visibleChildren)
             shown.forEach { child -> ChildLine(child) }

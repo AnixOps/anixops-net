@@ -601,6 +601,19 @@ class ScreenshotTest {
     @Test
     fun meshMembersPhoneLightZh() = captureMesh("mesh-members-phone-light-zh", PHONE, "zh-rCN", dark = false, MeshTab.Members)
 
+    /** The tall screen keeps the 监测节点 group, below the member rows, in view. */
+    @Test
+    fun meshMonitorsFoldedPhoneLightZh() = capture(
+        "mesh-monitors-folded-phone-light-zh", TALL_PHONE, "zh-rCN", dark = false,
+        mesh = MeshFixtures.monitorState(open = false), meshTab = MeshTab.Members,
+    )
+
+    @Test
+    fun meshMonitorsOpenPhoneLightZh() = capture(
+        "mesh-monitors-open-phone-light-zh", TALL_PHONE, "zh-rCN", dark = false,
+        mesh = MeshFixtures.monitorState(open = true), meshTab = MeshTab.Members,
+    )
+
     @Test
     fun meshMembersPhoneDarkZh() = captureMesh("mesh-members-phone-dark-zh", PHONE, "zh-rCN", dark = true, MeshTab.Members)
 
