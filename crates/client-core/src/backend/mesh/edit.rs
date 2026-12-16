@@ -40,6 +40,9 @@ pub(crate) struct Edit {
     /// The network of an automatic address (`node.auto_network`); blank removes it.
     #[serde(default, deserialize_with = "present")]
     range: Option<String>,
+    /// Whether the kernel takes a blank address, when a test says; else this build's answer ([`auto_address_accepted`]).
+    #[serde(skip)]
+    auto_address: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     standard: Option<bool>,
     #[serde(default, deserialize_with = "present")]
@@ -285,17 +288,6 @@ pub(crate) fn save(
     dir: &Path,
     status: &Value,
     edit: Edit,
-    request: impl FnMut(Value) -> Option<Value>,
-) -> Result<Value, String> {
-    save_with(auto_address_accepted(), dir, status, edit, request)
-}
-
-/// [`save`] with the kernel's answer about blank addresses as a value.
-fn save_with(
-    auto_address: bool,
-    dir: &Path,
-    status: &Value,
-    edit: Edit,
     mut request: impl FnMut(Value) -> Option<Value>,
 ) -> Result<Value, String> {
     gate_for(ENABLED)?;
@@ -304,6 +296,7 @@ fn save_with(
         Ok(index) => index,
         Err(answer) => return Ok(answer),
     };
+    let auto_address = edit.auto_address.unwrap_or_else(auto_address_accepted);
     let entry = &mut networks[index];
     let keep_secret = edit.secret.as_deref().unwrap_or_default().is_empty();
     let Some(config) = edit.merge(entry.config.clone(), auto_address) else {
@@ -358,6 +351,7 @@ mod tests {
             secret: None,
             listen: None,
             range: None,
+            auto_address: None,
         }
     }
 
@@ -427,14 +421,15 @@ mod tests {
         let mut blank = draft();
         blank.standard = None;
         blank.address = Some("  ".into());
-        let refused =
-            save_with(true, &dir, &status, blank, |_| panic!("unexpected request")).unwrap();
+        blank.auto_address = Some(true);
+        let refused = save(&dir, &status, blank, |_| panic!("unexpected request")).unwrap();
         assert_eq!(refused["error"]["code"], "invalid_argument");
         // The standard mode takes it: no `node.address`, the range beside it.
         let mut auto = draft();
         auto.address = Some(String::new());
         auto.range = Some(" 10.9.0.0/24 ".into());
-        let answer = save_with(true, &dir, &status, auto, |_| Some(json!({"ok": true}))).unwrap();
+        auto.auto_address = Some(true);
+        let answer = save(&dir, &status, auto, |_| Some(json!({"ok": true}))).unwrap();
         assert_eq!(answer["ok"], true);
         let config = load(&dir).unwrap().remove(0).config;
         assert!(config["node"].get("address").is_none());
@@ -448,7 +443,7 @@ mod tests {
         let fixed: Edit =
             serde_json::from_value(json!({"network": "orchard", "address": "192.0.2.9/24"}))
                 .unwrap();
-        assert_eq!(save_with(true, &dir, &status, fixed, |_| None).unwrap()["ok"], true);
+        assert_eq!(save(&dir, &status, fixed, |_| None).unwrap()["ok"], true);
         let config = load(&dir).unwrap().remove(0).config;
         assert_eq!(config["node"]["address"], "192.0.2.9/24");
         assert!(config["node"].get("auto_network").is_none());
@@ -462,7 +457,10 @@ mod tests {
             let mut fields = fields;
             fields["network"] = json!("orchard");
             fields["standard"] = json!(true);
-            serde_json::from_value(fields).unwrap()
+            let mut edit: Edit = serde_json::from_value(fields).unwrap();
+            // The kernel is taken to accept a blank address here: the reasons are the others.
+            edit.auto_address = Some(true);
+            edit
         };
         for fields in [
             json!({"address": "", "range": "192.0.2.1/24"}),
@@ -470,7 +468,7 @@ mod tests {
             json!({"address": "192.0.2.5/24", "range": "192.0.2.0/24"}),
             json!({"address": "192.0.2.5/31"}),
         ] {
-            let result = save_with(true, &dir, &status, edit(fields), |_| {
+            let result = save(&dir, &status, edit(fields), |_| {
                 panic!("unexpected request")
             })
             .unwrap();
@@ -487,8 +485,7 @@ mod tests {
             }
             store(&dir, &networks).unwrap();
             let blank = edit(json!({"address": ""}));
-            let result =
-                save_with(true, &dir, &status, blank, |_| panic!("unexpected request")).unwrap();
+            let result = save(&dir, &status, blank, |_| panic!("unexpected request")).unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
             store(
                 &dir,
@@ -512,21 +509,23 @@ mod tests {
             if let Some(range) = range {
                 fields["range"] = json!(range);
             }
-            serde_json::from_value::<Edit>(fields).unwrap()
+            let mut edit = serde_json::from_value::<Edit>(fields).unwrap();
+            edit.auto_address = Some(false);
+            edit
         };
         for edit in [blank("", None), blank("  ", Some("10.9.0.0/24")), blank("", Some(""))] {
-            let result =
-                save_with(false, &dir, &status, edit, |_| panic!("unexpected request")).unwrap();
+            let result = save(&dir, &status, edit, |_| panic!("unexpected request")).unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
         }
-        // The pinned kernel is the one in the other tests: the public entry point refuses too.
-        let result =
-            save(&dir, &status, blank("", None), |_| panic!("unexpected request")).unwrap();
+        // With nothing said, the pinned kernel's own answer is the one: it refuses too.
+        let mut asked = blank("", None);
+        asked.auto_address = None;
+        let result = save(&dir, &status, asked, |_| panic!("unexpected request")).unwrap();
         assert_eq!(result["error"]["code"], "invalid_argument");
         assert!(load(&dir).unwrap()[0].config == original);
         // A fixed address is saved as before.
         let fixed = blank("192.0.2.9/24", None);
-        assert_eq!(save_with(false, &dir, &status, fixed, |_| None).unwrap()["ok"], true);
+        assert_eq!(save(&dir, &status, fixed, |_| None).unwrap()["ok"], true);
         assert_eq!(load(&dir).unwrap()[0].config["node"]["address"], "192.0.2.9/24");
         fs::remove_dir_all(dir).unwrap();
     }
