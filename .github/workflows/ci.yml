@@ -2101,6 +2101,15 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
 
+      # 组网 beside the local proxy (1.4 coexistence): with a network joined, connecting the proxy (no TUN) leaves the mesh's
+      # adapter, its subnet route and its own address as they were, the page does not say the mesh is paused and the engine
+      # declares mesh_local_proxy, a page fetched through the proxy's listener arrives, and switching to TUN mode and back or
+      # disconnecting does not drop the mesh. A step of its own because it makes the Wintun adapter.
+      - name: Mesh beside the local proxy through the service
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshLocalProxyTests" --logger "console;verbosity=normal"
+
       # The window's join switch against the same service in mesh-only mode: turned off, it reads Off at once and says
       # "Leaving" while the engine stops, then stays Off and usable and the adapter goes (the field report: it seemed not to move).
       - name: Mesh join switch in the window

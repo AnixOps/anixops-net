@@ -31,6 +31,9 @@
 桌面代理与组网共存沿用下表的模块边界及评审责任。`client-core` 的 `backend::mesh_proxy` 校验能力、候选路由与分域设置，
 处理状态、回执和重试。其内部模块 `replay` 负责重放加入命令、记录可能已激活的候选并确认清理结果，由共享层测试覆盖。
 `client-view` 的 `mesh_adapter` 维护固定原因码和 `view.mesh_adapter` 显示规则，样例随接口更新。
+Windows 与 Linux 的本地代理共存在 `client-core` 的 `backend` 内：`mesh_adapter_drive`（平台无关的驱动器与状态快照）、`mesh_adapter_linux` / `mesh_adapter_windows`（各自的适配器宿主）、
+`mesh_adapter_drive_windows`（Windows 控制器与服务共用的宿主，新增，无新的外部依赖）、`mesh_block` / `mesh_block_windows`（范围阻断）、`mesh_sockets`（套接字保护器的令牌与归属，新增，无新的外部依赖）；窗口层不接触这些模块，
+`apps/windows-service` 的卸载清理只调用 `mesh_block_windows::remove_leftover`。
 
 ## 通用 CI 作业
 

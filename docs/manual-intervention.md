@@ -32,6 +32,15 @@
 - [ ] 不设 bypass 名单；如果要保留管理员应急通道，只给 Repository admin 角色的 `Always allow` 并在使用后记录。
 - [ ] 设好后再向 `release/1.3` 开一个回补 PR，确认 `CI summary` 被要求、直接推送被拒绝。
 
+## 本地代理模式下组网共存（1.4 T11，Windows 与 Linux）真机补测
+
+CI 没有第二个节点，以下需要两台设备或一个已部署的接入点：
+
+- [ ] Windows 与 Linux：加入网络后连接本地代理（非 TUN），对一个成员 `ping`、对其开放的 TCP 端口连接、解析该成员的内部域名（网络打开「内网域名」时）均成功，同时经代理监听口访问外网正常；断开代理、切换 TUN 再切回后仍可 ping 通。
+- [ ] 本地代理模式下组网页显示正常状态，不出现「本地代理模式下组网已暂停」；退出网络后到该网段的访问不再走组网网卡，也不被阻断。
+- [ ] Windows：用 Tailscale 同时在线时再做一次上一条，确认重叠范围按「保留本地」处理且代理不受影响。
+- [ ] Windows：`netsh wfp show filters` 在正常运行时没有本程序的阻断过滤器；构造路由写入失败时出现并使到该网段的连接立即失败，恢复后撤销。
+
 ## Windows 组网与其他组网软件共存（内核钉版）
 
 - [ ] 本分支用到内核新增的 `engine_embedded::mesh_host`（`claim_own_interface`、`route_conflicts`）与 `subnets[].overlapSource`：内核 PR 合并进内核 `main` 后，把根 `Cargo.toml`（6 处）与 `Cargo.lock`（31 处）里的 `rev` 升到合并提交，CI 才能编译本分支；升级时按 `docs/architecture/mesh-client.md` 的说明对照 `tun.rs` 核对网卡 GUID。
@@ -1177,4 +1186,4 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 
 - [ ] `mesh_block_windows` 的 WFP 过滤器只在 Windows 的 CI 里做单元测试（假后端），没有真系统验证。需要在 Windows 真机（管理员）上确认：阻断后向组网范围内的地址发起 TCP 连接立即失败（不是超时）、
   `ping` 与 UDP 不通；扩大范围期间没有空窗；结束服务后再启动能读到遗留的过滤器并在适配器就绪后撤掉；`netsh wfp show filters` 里只有本程序的 provider 与 sublayer。
-  卸载程序目前不会清理遗留的持久过滤器（阻断撤销只在服务内发生），接线时需在卸载流程里补一次移除。
+  卸载（`--purge`）现在会调用 `mesh_block_windows::remove_leftover` 删除持久过滤器、sublayer 与 provider：需在真机上让阻断存在（例如临时让路由写入失败）后卸载，确认 `netsh wfp show filters` 里不再有本程序的条目；升级不清理，新服务启动后应接管。
