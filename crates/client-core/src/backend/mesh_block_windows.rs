@@ -757,7 +757,11 @@ mod tests {
             .arg(format!("file={}", file.display()))
             .output()
             .expect("netsh runs");
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
         let listing = std::fs::read(&file).expect("netsh wrote the listing");
         let _ = std::fs::remove_file(&file);
         let needle = "AnixOps Net mesh scope block";
@@ -778,14 +782,16 @@ mod tests {
         const V4: &str = "198.51.100.77:9";
         const V6: &str = "[2001:db8:ffff::77]:9";
         const ACCESS: i32 = 10013; // WSAEACCES
-        // Removes the filters even when an assertion below fails part-way.
+                                   // Removes the filters even when an assertion below fails part-way.
         struct Cleanup;
         impl Drop for Cleanup {
             fn drop(&mut self) {
                 let _ = SystemWfp.remove_all();
             }
         }
-        SystemWfp.remove_all().expect("an earlier run's filters are removed");
+        SystemWfp
+            .remove_all()
+            .expect("an earlier run's filters are removed");
         let _cleanup = Cleanup;
         assert_ne!(connect_error(V4), Some(ACCESS), "no block yet, IPv4");
         assert_ne!(connect_error(V6), Some(ACCESS), "no block yet, IPv6");
@@ -793,7 +799,12 @@ mod tests {
 
         let mut block = WfpScopeBlock::new(SystemWfp);
         let put = block.block(&scope(&["198.51.100.0/24", "2001:db8:ffff::/48"]));
-        assert_eq!(put, Ok(()), "the block is put in place: {:?}", block.last_error());
+        assert_eq!(
+            put,
+            Ok(()),
+            "the block is put in place: {:?}",
+            block.last_error()
+        );
         let started = Instant::now();
         assert_eq!(connect_error(V4), Some(ACCESS), "blocked, IPv4");
         assert_eq!(connect_error(V6), Some(ACCESS), "blocked, IPv6");
@@ -810,7 +821,11 @@ mod tests {
         assert_eq!(found.ranges.len(), 2);
         assert!(found.ranges.contains(&net("198.51.100.0/24")));
         assert!(found.ranges.contains(&net("2001:db8:ffff::/48")));
-        assert_eq!(connect_error(V4), Some(ACCESS), "still blocked after the read");
+        assert_eq!(
+            connect_error(V4),
+            Some(ACCESS),
+            "still blocked after the read"
+        );
 
         block.unblock().expect("the block is lifted");
         assert_ne!(connect_error(V4), Some(ACCESS), "lifted, IPv4");
