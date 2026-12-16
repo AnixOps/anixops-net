@@ -197,7 +197,10 @@ fn notes(bridge: bool) -> Vec<&'static str> {
     if bridge {
         keys.push("mesh.path.bidirectional_bridge");
     }
-    keys.extend(["mesh.path.bidirectional_reply", "mesh.path.bidirectional_mtu"]);
+    keys.extend([
+        "mesh.path.bidirectional_reply",
+        "mesh.path.bidirectional_mtu",
+    ]);
     keys
 }
 

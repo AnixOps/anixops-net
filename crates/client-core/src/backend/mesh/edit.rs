@@ -610,7 +610,8 @@ mod tests {
         .unwrap();
         assert_eq!(answer, refused("edit_waypoint_standard"));
         assert_eq!(calls, 0, "nothing is sent to the engine");
-        assert!(load(&dir).unwrap().remove(0).config == before, "nothing is saved");
+        let after = load(&dir).unwrap().remove(0).config;
+        assert!(after == before, "nothing is saved");
         // With the waypoint off the same edit goes through.
         let mut networks = load(&dir).unwrap();
         networks[0].config["node"]["bidirectional_waypoint"] =
