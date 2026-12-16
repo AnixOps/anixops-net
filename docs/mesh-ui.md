@@ -251,6 +251,28 @@
 - 经中继可达而直连在等待重试不是故障，所以这两行不用警告色、不进入提示条，也不发通知。
 - 「NAT 类型」的值：`open` 公网、`cone` 锥形、`symmetric` 对称、`unknown` 未知。
 
+共用层判定（`view.mesh_direct`，`crates/client-view/src/mesh_direct.rs`）：上面的取舍只在共用层写一次，窗口不再各自解析 `direct` 与 `nat`，只按答复里的编号选文案。参数 `member`（快照里的一个成员）与 `status`（整个快照，读 `self.nat.type`），都可省略。答复 `{ "direct": …, "nat": … }`：
+
+- `direct` 为 `null`（不显示「直连」与「原因」两行）或 `{ "state": 编号, "failures": 次数（只在 `backoff` 时给出）, "reason": 编号或 null }`。
+- `state` 编号与文案键 `mesh.direct.<编号>` 一一对应：`connected`、`connected_listener`（`method` 为 `listener`）、`connected_punch`（`method` 为 `punch`，`method` 缺失或不认识时是 `connected`）、`trying`、`backoff`（`failures` ≥ 1）、`backoff_wait`（`failures` 为 0、缺失、负数或不是数字）、`disabled`、`not_attempted`。`method` 只在 `connected` 时有意义，`failures` 只在 `backoff` 时有意义。
+- `reason` 只在 `backoff`、`backoff_wait`、`disabled`、`not_attempted` 时给出，且只取上面六个有句子的原因；其余原因与 `connected`、`trying` 下的 `reason` 一律为 `null`。
+- `nat` 为 `open`、`cone`、`symmetric`、`unknown`，缺失或不认识时为 `null`；文案键 `mesh.nat.<编号>`。
+
+样例：
+
+| 参数 | 答复 |
+|---|---|
+| `member.direct = {"state":"connected","method":"punch"}` | `{"direct":{"state":"connected_punch","reason":null},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":3,"reason":"punch_failed"}` | `{"direct":{"state":"backoff","failures":3,"reason":"punch_failed"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":0,"reason":"no_candidates"}` | `{"direct":{"state":"backoff_wait","reason":"no_candidates"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":1,"reason":"rpc_failed"}` | `{"direct":{"state":"backoff","failures":1,"reason":null},"nat":null}` |
+| `member.direct = {"state":"teleporting"}` | `{"direct":null,"nat":null}` |
+| `status.self.nat.type = "cone"`，无 `member` | `{"direct":null,"nat":"cone"}` |
+
+完整样例在 `crates/client-view/fixtures/mesh_direct.json`，与 `fixtures/cases.json` 分开存放；Swift 的镜像仍只读 `cases.json`，所以这个命令不改变它的比对。
+
+保存标记（`view.mesh_mark_saved`）：参数 `status`（快照）与 `savedNames`（本机已保存的网络名数组）；答复是原快照，`network.savedHere` 写为 `network.id` 是否在 `savedNames` 里，没有 `network` 或 `network.id` 不是文字时原样返回。`canEdit`、`deviceManaged` 依赖已保存的配置内容，由 `client-core` 在此之上另加。样例同在 `mesh_direct.json`。
+
 ### 子网（紧凑档）
 
 - 列：子网、通告者、地区、当前路径、延迟、状态。
