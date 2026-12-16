@@ -129,46 +129,62 @@ public sealed class MeshLocalProxyTests
 
     /// <summary>
     /// Holds a SOCKS5 CONNECT to <see cref="MemberAddress"/> through the proxy's listener open for <paramref name="window"/>
-    /// and answers how many packets the system sent into the mesh adapter meanwhile. Nobody answers the member, so the
-    /// CONNECT never completes; the proxy's engine retries the SYN, and where those packets go is what is measured. A
-    /// proxy connection pinned to the physical interface (a process-wide socket binding the mesh engine must not install
-    /// beside the proxy) sends none of them to the adapter. A loopback target would never reach that binding.
+    /// and answers the local addresses the system gave the connections the proxy's engine opened towards the member.
+    /// Nobody answers the member, so the CONNECT never completes; the connection stays half-open in the TCP table while
+    /// the engine retries, and its local address says which interface the system routed it out of: the mesh adapter's
+    /// address when it follows the routing table, the physical card's when a process-wide socket binding (which the mesh
+    /// engine must not install beside the proxy) pins it. The adapter's packet counter is not used for this: the
+    /// adapter's own background traffic (name queries to the engine's resolver) is as large as the retried SYNs.
+    /// A loopback target would never reach that binding.
     /// </summary>
-    private static async Task<long> PacketsIntoTheAdapterWhileConnectingAsync(int proxyPort, TimeSpan window)
+    private static async Task<IReadOnlyList<string>> LocalAddressesOfConnectionsToTheMemberAsync(int proxyPort, TimeSpan window)
     {
-        var before = AdapterPacketsSent();
-        if (window > TimeSpan.Zero)
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, proxyPort);
+        var stream = client.GetStream();
+        await stream.WriteAsync(new byte[] { 5, 1, 0 });
+        var greeting = new byte[2];
+        await stream.ReadExactlyAsync(greeting);
+        Assert.Equal(new byte[] { 5, 0 }, greeting);
+        var request = new byte[] { 5, 1, 0, 1 }.Concat(IPAddress.Parse(MemberAddress).GetAddressBytes()).Concat(new byte[] { 0, 80 }).ToArray();
+        await stream.WriteAsync(request);
+        var member = IPAddress.Parse(MemberAddress);
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        var deadline = DateTime.UtcNow + window;
+        while (DateTime.UtcNow < deadline)
         {
-            using var client = new TcpClient();
-            await client.ConnectAsync(IPAddress.Loopback, proxyPort);
-            var stream = client.GetStream();
-            await stream.WriteAsync(new byte[] { 5, 1, 0 });
-            var greeting = new byte[2];
-            await stream.ReadExactlyAsync(greeting);
-            Assert.Equal(new byte[] { 5, 0 }, greeting);
-            var request = new byte[] { 5, 1, 0, 1 }.Concat(IPAddress.Parse(MemberAddress).GetAddressBytes()).Concat(new byte[] { 0, 80 }).ToArray();
-            await stream.WriteAsync(request);
-            await Task.Delay(window);
+            foreach (var connection in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections())
+            {
+                if (connection.RemoteEndPoint.Address.Equals(member) && connection.RemoteEndPoint.Port == 80)
+                {
+                    seen.Add(connection.LocalEndPoint.Address.ToString());
+                }
+            }
+            if (seen.Count > 0 && seen.All(address => address == OwnMeshAddress))
+            {
+                // Seen out of the mesh adapter; the rest of the window would only repeat it.
+                break;
+            }
+            await Task.Delay(100);
         }
-        else
-        {
-            await Task.Delay(TimeSpan.FromSeconds(6));
-        }
-        return AdapterPacketsSent() - before;
+        return seen.ToList();
     }
 
     /// <summary>
     /// 1.4 coexistence, socket binding: beside the local proxy the mesh engine installs no process-wide socket protector,
     /// so a proxied connection to a mesh member follows the routing table into the mesh adapter instead of being pinned to
-    /// the physical card. The same window with nothing connecting measures the adapter's own background traffic.
+    /// the physical card.
     /// </summary>
     private static async Task AssertProxyConnectionsFollowTheRoutingTableAsync(int proxyPort, Func<string> serviceState)
     {
-        var idle = await PacketsIntoTheAdapterWhileConnectingAsync(proxyPort, TimeSpan.Zero);
-        var connecting = await PacketsIntoTheAdapterWhileConnectingAsync(proxyPort, TimeSpan.FromSeconds(6));
+        var sent = AdapterPacketsSent();
+        var addresses = await LocalAddressesOfConnectionsToTheMemberAsync(proxyPort, TimeSpan.FromSeconds(20));
         Assert.True(
-            connecting >= idle + 2,
-            $"a proxied connection to {MemberAddress}, inside the mesh's subnet, did not follow the routing table into the mesh adapter: {connecting} packets with the connection against {idle} idle; {serviceState()}");
+            addresses.Count > 0,
+            $"the proxy opened no connection to {MemberAddress} (port 80) within 20 s of the request; {serviceState()}");
+        Assert.True(
+            addresses.All(address => address == OwnMeshAddress),
+            $"a proxied connection to {MemberAddress}, inside the mesh's subnet, did not follow the routing table into the mesh adapter ({OwnMeshAddress}): its local addresses were [{string.Join(", ", addresses)}]; the adapter sent {AdapterPacketsSent() - sent} packets meanwhile; {serviceState()}");
     }
 
     private static async Task<bool> PingsOwnMeshAddressAsync()
