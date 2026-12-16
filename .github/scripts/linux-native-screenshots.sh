@@ -192,7 +192,7 @@ if len(files) != expected or len(mesh) not in (0, 32) or len(settings) not in (0
 if mesh:
     required = [
         ("192.0.2.0/24", "待确认", "由 ams-gw 通告 · 本机 → fra-border → 192.0.2.0/24"),
-        ("lon-host", "仅首跳生效", "本机 → fra-border → lon-host · fra-border 不支持按此路径转发"),
+        ("lon-host", "仅保证第一跳", "本机 → fra-border → lon-host · fra-border 不支持按此路径转发"),
         ("198.51.100.0/24", "已回落", "由 ams-gw 通告 · 本机 → fra-border → lon-host → 198.51.100.0/24 · 跳数超出上限"),
         ("203.0.113.0/24", "生效", "由 ams-gw 通告 · 本机 → lon-host → 203.0.113.0/24"),
     ]
