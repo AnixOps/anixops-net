@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -187,6 +188,120 @@ public sealed class MeshLocalProxyTests
             $"a proxied connection to {MemberAddress}, inside the mesh's subnet, did not follow the routing table into the mesh adapter ({OwnMeshAddress}): its local addresses were [{string.Join(", ", addresses)}]; the adapter sent {AdapterPacketsSent() - sent} packets meanwhile; {serviceState()}");
     }
 
+    /// <summary>The rule group the mesh's inbound firewall rules are in, and the name of the scope block's filters.</summary>
+    private const string FirewallGroup = "AnixOps Mesh";
+    private const string ScopeBlockName = "AnixOps Net mesh scope block";
+
+    /// <summary>Runs a program and answers its standard output (empty lines dropped); a failing exit code is an error.</summary>
+    private static async Task<IReadOnlyList<string>> RunAsync(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{program} did not start");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"{program} failed ({process.ExitCode}): {await error}{await output}");
+        }
+        return (await output).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    /// <summary>
+    /// The mesh's inbound firewall rules as <c>direction action protocol ports</c>, sorted: an allow rule for each of TCP
+    /// and UDP on the node's listen port, and the block of everything else that arrives on the adapter for this program.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> FirewallRulesAsync()
+    {
+        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var lines = await RunAsync(
+            powershell,
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            $"Get-NetFirewallRule -PolicyStore PersistentStore -Group '{FirewallGroup}' -ErrorAction SilentlyContinue | "
+            + "Where-Object { $_.Enabled -eq 'True' } | ForEach-Object { "
+            + "$port = Get-NetFirewallPortFilter -PolicyStore PersistentStore -AssociatedNetFirewallRule $_; "
+            + "'{0} {1} {2} {3}' -f $_.Direction, $_.Action, $port.Protocol, ($port.LocalPort -join ',') }");
+        return lines.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Whether the filters of the scope block (the persistent ones that fail a mesh range closed) stand.</summary>
+    private static async Task<bool> ScopeBlockStandsAsync()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"anixops-wfp-{Guid.NewGuid():N}.xml");
+        try
+        {
+            await RunAsync(Path.Combine(Environment.SystemDirectory, "netsh.exe"), "wfp", "show", "filters", $"file={file}");
+            var listing = await File.ReadAllBytesAsync(file);
+            return Contains(listing, System.Text.Encoding.UTF8.GetBytes(ScopeBlockName))
+                || Contains(listing, System.Text.Encoding.Unicode.GetBytes(ScopeBlockName));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    private static bool Contains(byte[] haystack, byte[] needle) => haystack.AsSpan().IndexOf(needle) >= 0;
+
+    /// <summary>The port the saved network listens on (the shared default of a desktop node), as the edit form reads it.</summary>
+    private static async Task<string> ListenPortAsync(CoreLink link)
+    {
+        var form = await link.AskAsync("mesh_network_form", ServiceTests.Json($$"""{ "network": "{{MeshOnlyTests.Network}}" }"""));
+        var port = form.TryGetProperty("listen", out var listen) && listen.ValueKind == JsonValueKind.String ? listen.GetString() : null;
+        Assert.True(
+            !string.IsNullOrEmpty(port) && ushort.TryParse(port, out _),
+            $"the node does not listen, so members cannot connect to it directly (listen is not a port): {form.GetRawText()}");
+        return port!;
+    }
+
+    /// <summary>
+    /// What a node that accepts direct connections stands on while an engine carries the mesh (the proxy off, beside the
+    /// local proxy, and in TUN mode, where the proxy's engine carries it): the inbound rules allow its listen port over TCP
+    /// and UDP and block the rest for this program on the adapter, the scope block is not there although the adapter is
+    /// healthy, and the page names no fault of the device. The rules of an engine that took over are put in once the
+    /// kernel has removed the earlier engine's, which takes a while, so they are waited for.
+    /// </summary>
+    private static async Task AssertNodeAcceptsDirectConnectionsAsync(CoreLink link, Func<string> serviceState, string when)
+    {
+        var port = await ListenPortAsync(link);
+        IReadOnlyList<string> rules = Array.Empty<string>();
+        await MeshOnlyTests.PollAsync(
+            async () =>
+            {
+                rules = await FirewallRulesAsync();
+                return rules.Contains($"Inbound Allow TCP {port}") && rules.Contains($"Inbound Allow UDP {port}") && rules.Contains("Inbound Block Any Any");
+            },
+            () => $"the firewall rules do not allow TCP and UDP on {port} and block the rest {when}; the rules of the group: [{string.Join("; ", rules)}]; {serviceState()}",
+            TimeSpan.FromSeconds(120));
+        Assert.False(await ScopeBlockStandsAsync(), $"the scope block stands {when} although the adapter is healthy; {serviceState()}");
+        var answer = await StatusAsync(link);
+        var network = answer.GetProperty("status").GetProperty("network");
+        var failure = network.TryGetProperty("failure", out var found) && found.ValueKind == JsonValueKind.Object
+            && found.TryGetProperty("code", out var code)
+                ? code.GetString()
+                : null;
+        Assert.DoesNotContain(
+            failure,
+            new[] { "paused_local_proxy", "adapter_unavailable", "firewall_failed", "route_failed", "dns_failed", "block_failed", "permission_denied" });
+        if (network.TryGetProperty("local_dns", out var issues) && issues.ValueKind == JsonValueKind.Array)
+        {
+            var codes = issues.EnumerateArray().Select(issue => issue.TryGetProperty("code", out var c) ? c.GetString() : null);
+            Assert.DoesNotContain("firewall_failed", codes);
+        }
+    }
+
     private static async Task<bool> PingsOwnMeshAddressAsync()
     {
         using var ping = new Ping();
@@ -235,6 +350,40 @@ public sealed class MeshLocalProxyTests
             TimeSpan.FromSeconds(30));
     }
 
+    /// <summary>
+    /// The TUN phase itself (the proxy's engine carries the mesh on the adapter, which also carries the proxy's own
+    /// routes, so a default route there is expected): the system routes the mesh's subnet to the adapter and what a node
+    /// that accepts direct connections stands on is in place.
+    /// The proxy's adapter carries the mesh through its capture routes (<c>0.0.0.0/1</c> and <c>128.0.0.0/1</c>, which
+    /// nothing excludes), so the subnet has no route of its own there, unlike the mesh alone, whose adapter lists it.
+    /// What matters is where a packet for a member goes, so the check asks the routing table for the best route to the
+    /// member's address and requires the adapter, not a listed prefix.
+    /// </summary>
+    private static async Task AssertMeshStandsInTunModeAsync(CoreLink link, Func<string> serviceState)
+    {
+        var bestInterface = string.Empty;
+        IReadOnlyList<string> routes = Array.Empty<string>();
+        await MeshOnlyTests.PollAsync(
+            async () =>
+            {
+                bestInterface = await MeshOnlyTests.BestRouteInterfaceAsync(MemberAddress);
+                if (string.Equals(bestInterface, MeshOnlyTests.AdapterName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                routes = await MeshOnlyTests.AdapterRoutesAsync();
+                return false;
+            },
+            () => $"the best route to {MemberAddress} (inside {MeshOnlyTests.Subnet}) leaves through '{bestInterface}', not the adapter '{MeshOnlyTests.AdapterName}', in TUN mode; the adapter's routes: [{string.Join(", ", routes)}]; {serviceState()}",
+            TimeSpan.FromSeconds(90));
+        // The proxy's adapter does not carry the node's own mesh address: 1.4.0 puts own addresses only on the mesh-only
+        // adapter (ruling Q1 of the D1 condition 4 plan, the same as fixed addresses), so neither the address nor a ping
+        // to it is checked here.
+        // TODO(kalijerry, remove when the proxy TUN carries the mesh's own address): check the address and the ping here.
+        await AssertNodeAcceptsDirectConnectionsAsync(link, serviceState, "in TUN mode");
+    }
+
     private static async Task BesideTheProxyAsync(string pipeName, int proxyPort, Func<string> serviceState)
     {
         using var proxyKey = new ScratchKey();
@@ -273,6 +422,7 @@ public sealed class MeshLocalProxyTests
                 () => $"the local proxy's listener does not answer; {serviceState()}",
                 TimeSpan.FromSeconds(30));
             await AssertMeshIsUpAsync(link, index, serviceState, "beside the local proxy");
+            await AssertNodeAcceptsDirectConnectionsAsync(link, serviceState, "beside the local proxy");
 
             // The page does not say the mesh is paused, and the engine declares what lets the clients show it as running.
             var answer = await StatusAsync(link);
@@ -302,6 +452,7 @@ public sealed class MeshLocalProxyTests
                 async () => await EngineAnswersAsync(link),
                 () => $"no engine answers for the mesh after switching to TUN mode; {serviceState()}",
                 TimeSpan.FromSeconds(90));
+            await AssertMeshStandsInTunModeAsync(link, serviceState);
             await link.AskAsync("set_tun_mode", ServiceTests.Json("""{ "enabled": false }"""), patience: TimeSpan.FromSeconds(120));
             await MeshOnlyTests.PollAsync(
                 () => Task.FromResult(ProxyAnswers(proxyPort)),
@@ -309,6 +460,7 @@ public sealed class MeshLocalProxyTests
                 TimeSpan.FromSeconds(60));
             index = await SettledAdapterIndexAsync(serviceState, "after switching back from TUN mode");
             await AssertMeshIsUpAsync(link, index, serviceState, "after switching back from TUN mode");
+            await AssertNodeAcceptsDirectConnectionsAsync(link, serviceState, "after switching back from TUN mode");
 
             // The proxy disconnects: the mesh stays where it was.
             await link.AskAsync("disconnect", patience: TimeSpan.FromSeconds(60));

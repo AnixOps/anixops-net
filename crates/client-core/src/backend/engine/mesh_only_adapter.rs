@@ -283,10 +283,14 @@ impl MeshOnly {
                     }
                     self.overlap_logged = overlapping;
                 }
+                #[cfg(target_os = "linux")]
+                let addresses = work.addresses;
                 Ok(work.desired.map(|desired| AdapterWork {
                     adapter,
                     engine: self.generation,
                     desired,
+                    #[cfg(target_os = "linux")]
+                    addresses,
                 }))
             }
             Err(error) => {

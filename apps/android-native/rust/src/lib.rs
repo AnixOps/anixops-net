@@ -120,6 +120,11 @@ impl<B: Bridge> Platform for BridgePlatform<B> {
         Self::string_field(&answer, "keyBase64", "meshFileKey")
     }
 
+    fn mesh_state_dir(&self) -> Result<String, String> {
+        let answer = self.request("meshStateDir", json!({}))?;
+        Self::string_field(&answer, "path", "meshStateDir")
+    }
+
     fn current_network(&self, ask: bool) -> Option<Network> {
         let answer = self.request("currentNetwork", json!({"ask": ask})).ok()?;
         let kind = answer.get("kind")?.as_str()?;

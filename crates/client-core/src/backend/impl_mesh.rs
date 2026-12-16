@@ -209,7 +209,7 @@ impl Backend {
     /// ([`mesh::only_profile`]), with the chosen DNS. On the kept TUN descriptor, which the caller opened (Android);
     /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
     /// ([`Self::apply_mesh_routes`]).
-    pub fn start_mesh_only(&mut self) -> Result<(), String> {
+    pub fn start_mesh_only(&mut self, state_dir: Option<std::path::PathBuf>) -> Result<(), String> {
         #[cfg(any(target_os = "linux", windows))]
         {
             let beside = self.mesh_beside_proxy();
@@ -224,7 +224,7 @@ impl Backend {
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
-        let started = self.mesh_only.start(&envelope);
+        let started = self.mesh_only.start(&envelope, state_dir.as_deref());
         if started.is_ok() {
             self.engine.mesh_proxy.mark_join_sent();
             self.rejoin_saved(&networks, "mesh only", |request| {
@@ -360,7 +360,7 @@ impl Backend {
                     LogLevel::Info,
                     &format!("mesh only: starting the engine (user action: {force})"),
                 );
-                match self.start_mesh_only() {
+                match self.start_mesh_only(None) {
                     Ok(()) => self.mesh_retry.started(now),
                     Err(_) => self.mesh_retry.failed(now, self.mesh_only.failure_code()),
                 }

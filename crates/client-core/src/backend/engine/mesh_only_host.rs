@@ -289,10 +289,12 @@ impl MeshOnly {
         #[cfg(windows)]
         self.apply_own_addresses(&status);
         // Worked out here, done by the caller with the lock let go: the adapter's controller takes the routes and the
-        // names.
+        // names, and `ip` the addresses.
         let applied = None;
         #[cfg(target_os = "linux")]
         let job = None;
+        #[cfg(target_os = "linux")]
+        let addresses = self.wanted_addresses(&status);
         let desired = Some(super::super::mesh_adapter_drive::desired_of(
             &routes,
             dns.as_ref(),
@@ -309,8 +311,34 @@ impl MeshOnly {
             dns,
             #[cfg(target_os = "linux")]
             routes: job,
+            #[cfg(target_os = "linux")]
+            addresses,
             desired,
         })
+    }
+
+    /// The mesh's own virtual addresses the device is to carry (Linux), as host addresses in the one text
+    /// [`super::super::mesh_device::host_address`] takes: the ones the engine chose (`tunnel.addresses`) and each joined
+    /// network's `self.address` and `self.addressV6`, by the shared rule ([`super::super::mesh_only::own_addresses`]).
+    /// `None` while the answer has no `tunnel` (the engine is not up, or does not say) or another network's answer could
+    /// not be read: a poll that fails never takes an address away.
+    #[cfg(target_os = "linux")]
+    fn wanted_addresses(&self, status: &serde_json::Value) -> Option<Vec<String>> {
+        status.get("tunnel").filter(|tunnel| tunnel.is_object())?;
+        let running = self.running_tunnel()?;
+        let mut statuses = vec![status.clone()];
+        for id in super::super::mesh_only::other_network_ids(status) {
+            let request =
+                serde_json::to_vec(&json!({ "cmd": "mesh_status", "network": id })).ok()?;
+            let other = serde_json::from_slice(&running.control_json(&request).ok()?).ok()?;
+            statuses.push(other);
+        }
+        Some(
+            super::super::mesh_only::own_addresses(&statuses)
+                .iter()
+                .map(|(address, length)| format!("{address}/{length}"))
+                .collect(),
+        )
     }
 
     /// Puts the mesh's own virtual addresses (with their prefix lengths, of every joined network) on the adapter, so
@@ -411,6 +439,10 @@ pub struct RouteWork {
     /// ([`super::super::mesh_device::RouteJob::run`]) and records it ([`MeshOnly::finish_routes`]).
     #[cfg(target_os = "linux")]
     pub routes: Option<super::super::mesh_device::RouteJob>,
+    /// The mesh's own addresses the device is to carry (Linux), `None` while the engine does not say; they go on with
+    /// [`super::super::mesh_adapter_drive::AdapterWork::run_addresses`], after the adapter is open.
+    #[cfg(target_os = "linux")]
+    pub addresses: Option<Vec<String>>,
     /// What the engine wants of the adapter now: the adapter's controller takes it
     /// ([`super::super::mesh_adapter_drive`]); `routes` is no longer made.
     pub desired: Option<super::super::mesh_adapter_drive::Desired>,

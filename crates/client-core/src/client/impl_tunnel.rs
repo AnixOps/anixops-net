@@ -114,9 +114,30 @@ impl Client {
     #[cfg(target_os = "android")]
     pub(super) fn open_mesh_only(&self) -> Result<(), String> {
         let interface = TunnelInterface::mesh(None);
+        // The directory where the engine keeps the address it chose, asked once for this start; without one the engine
+        // holds no automatic address and the start goes on (the mesh page shows the network as unavailable).
+        let state_dir = match self.platform.mesh_state_dir() {
+            Ok(dir) if std::path::Path::new(&dir).is_absolute() => {
+                Some(std::path::PathBuf::from(dir))
+            }
+            Ok(_) => {
+                self.backend().log(
+                    app_log::Level::Warn,
+                    "mesh only: the directory for the engine's own address is not an absolute path",
+                );
+                None
+            }
+            Err(error) => {
+                self.backend().log(
+                    app_log::Level::Warn,
+                    &format!("mesh only: no directory for the engine's own address: {error}"),
+                );
+                None
+            }
+        };
         let started = self.platform.open_tunnel(&interface).and_then(|fd| {
             engine::attach_tunnel(fd);
-            self.backend().start_mesh_only()
+            self.backend().start_mesh_only(state_dir)
         });
         match &started {
             Ok(()) => self.watch_mesh_routes(interface),
