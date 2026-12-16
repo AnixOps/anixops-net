@@ -37,15 +37,23 @@ def fail(message: str) -> None:
 
 
 def role(node: Atspi.Accessible) -> str:
-    return node.get_role_name() or ""
+    """The node's role; "" for a node that went away while the tree was being read (a page that redraws removes
+    widgets between two reads: such a node is simply not the one asked for)."""
+    try:
+        return node.get_role_name() or ""
+    except GLib.Error:
+        return ""
 
 
 def children(node: Atspi.Accessible) -> list[Atspi.Accessible]:
     found = []
-    for index in range(node.get_child_count()):
-        child = node.get_child_at_index(index)
-        if child is not None:
-            found.append(child)
+    try:
+        for index in range(node.get_child_count()):
+            child = node.get_child_at_index(index)
+            if child is not None:
+                found.append(child)
+    except GLib.Error:
+        pass  # the node went away while its children were read: it has none now
     return found
 
 

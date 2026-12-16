@@ -10,6 +10,8 @@ struct MacMeshOverview: View {
     var model: MeshModel
     /// Opens the add-network sheet of the page.
     let addNetwork: () -> Void
+    /// Opens the edit-network sheet of the page (the range of an automatic address is set there).
+    let editNetwork: () -> Void
     /// Goes to another page of 组网: 路径 from a notice, 成员 from the list of the members.
     let show: (MacMeshSection) -> Void
     @Environment(\.brand) private var brand
@@ -186,7 +188,9 @@ struct MacMeshOverview: View {
                         text: MeshText.notice(notice),
                         detail: MeshText.noticeDetail(notice),
                         isFailure: (notice.string("key") ?? "").hasPrefix("failure:"),
-                        jump: pathsNotice(notice) ? MacMeshJump(title: "查看路径") { show(.paths) } : nil,
+                        jump: pathsNotice(notice)
+                            ? MacMeshJump(title: "查看路径") { show(.paths) }
+                            : notice.string("action") == "network_settings" ? MacMeshJump(title: "编辑网络") { editNetwork() } : nil,
                         dismiss: nil
                     )
                     .listRowBackground(brand.surface)
