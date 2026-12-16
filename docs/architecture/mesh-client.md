@@ -535,6 +535,15 @@
   组网路由及分域 DNS 分别写入 `includedRoutes` 和 `NEDNSSettings`，在就绪前确认组网入站防火墙生效。
   仅允许本机发起连接的返回流量，阻止经组网接口新发起的入站和转发，保护代理与控制入口。
   首次应用失败恢复仅系统代理设置，更新失败恢复上一份已确认设置。
+  实现（`NetworkCorePacketTunnel/PacketTunnelProvider.swift`、`NetworkCoreBridge/MeshCoexistence.swift`）：仅系统代理时，扩展每 2 秒读 `mesh_status`，按快照随时决定，不只在启动时决定（`MeshScope`）：
+  隧道已连接后才加入网络，第一份带组网路由的快照到达时先装入站防护，再写入设置；最后一个网络退出（快照没有路由）时写回仅系统代理设置、解除封口、适配器回到 `idle`，两种情况都不重启隧道、不碰代理。无法解析的应答不作判断。
+  入站防护（`MeshInboundGuard`，经 `MeshIngress` 作用于引擎写回隧道接口的包）：TCP 只放行非新建连接（SYN 不带 ACK 的丢弃），UDP 只放行本机刚发出过的会话的回包（每条保留 120 秒，最多 4096 条），
+  ICMP 只放行回显应答与差错（IPv4 类型 0、3、11、12；IPv6 类型 1 至 4、129），回显请求、重定向、路由器与邻居发现一律丢弃，目的不是隧道接口自身地址的包（转发）丢弃，代理端口一律不可达；
+  没有接口地址或代理端口可保护时无法确认，报 `firewall_failed`，代理照常运行，不写组网设置。IPv4 后续分片没有端口，有意放行：没有首片系统无法重组，首片已单独判定。
+  提交整份设置（经 `TunnelSettingsWriter`，`routesVersion` 变化时）：沿用原 `NEProxySettings`，`includedRoutes` 只含组网精确前缀与组网 DNS 主机路由，`NEDNSSettings` 的 `matchDomains` 只含组网后缀（无后缀则不设 DNS）。
+  `MeshAdapterLedger` 记录已确认与候选：首次提交被拒时写回仅系统代理设置并报适配器 `failed`（`route_failed` 或 `dns_failed`），之后的候选被拒时写回上一份已确认设置、保持 `ready` 并报候选故障，写回也失败则按适配器故障处理；重试按 5、10、20、40、60 秒退避。
+  被拒时先封口：候选里尚无设置承载的范围，由防护丢弃往返的包（出方向不交给引擎，入方向不放行），并尽力写入只含这些范围路由（无 DNS）的设置，使它们留在隧道内而不走普通出口，再写回已确认设置；候选落实后解除封口。
+  扩展查询（`meshStatusWithCapabilities`）在适配器离开 `idle` 后给出 `capabilities.mesh_local_proxy`、`mesh_adapter.state` / `error_code` 与 `status.meshAdapter`，形态与共享层相同（`ready` 才有 `mesh: true` 与命令表，`failed` 无命令与特性）。
 - 建卡、入站防火墙、路由或 DNS 失败时先封住受影响范围的组网收发与解析，再回滚本次设置。保留代理及无关连接。
   已确认范围仍安全可用时保留其设置及保护，扩展失败由宿主按候选报告并退避重试。首次启动失败或已确认范围无法安全维持时报告适配器失败。
   重试确认系统设置和分域解析实际生效后方可提交。
