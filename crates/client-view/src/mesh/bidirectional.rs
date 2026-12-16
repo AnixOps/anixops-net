@@ -66,7 +66,10 @@ fn state_words(state: &str) -> (&'static str, &'static str) {
 
 /// The sentence for a reason: its catalogue key, filled with the member's name. `None` where the sentence needs a
 /// member and there is none (the reason is then not shown).
-fn reason_key(reason: Option<&str>, member: Option<&str>) -> Option<(&'static str, Option<String>)> {
+fn reason_key(
+    reason: Option<&str>,
+    member: Option<&str>,
+) -> Option<(&'static str, Option<String>)> {
     let key = match reason {
         Some("hop_limit") => return Some(("mesh.path.hop_limit", None)),
         Some("no_echo") => "mesh.path.no_echo",
@@ -82,8 +85,10 @@ fn reason_key(reason: Option<&str>, member: Option<&str>) -> Option<(&'static st
 }
 
 fn problem(reason: Option<&str>, member: Option<&str>) -> Value {
-    reason_key(reason, member)
-        .map_or(Value::Null, |(key, member)| json!({ "key": key, "member": member }))
+    reason_key(reason, member).map_or(
+        Value::Null,
+        |(key, member)| json!({ "key": key, "member": member }),
+    )
 }
 
 /// What happens to new connections of a fallen-back path: refused for `bidirectional_capacity` (mappings already made
@@ -96,10 +101,13 @@ fn consequence(reason: Option<&str>) -> &'static str {
     }
 }
 
+/// One gateway group: gateway name, active count, fallback count, problem lines with counts.
+type Group = (Option<String>, u64, u64, Vec<(Value, u64)>);
+
 /// The tracked destinations grouped by gateway: `{ gateway, active, fallback, problems: [{ key, member, count }] }`
 /// in the order the kernel lists them. An entry whose state is neither `active` nor `fallback` is not counted.
 fn destinations(members: &[Value], path: &Value) -> Vec<Value> {
-    let mut groups: Vec<(Option<String>, u64, u64, Vec<(Value, u64)>)> = Vec::new();
+    let mut groups: Vec<Group> = Vec::new();
     for item in list(path, "destinationStates") {
         let gateway = opt_text(item, "gateway").map(|id| member_name(members, id).to_owned());
         let count = item.get("count").and_then(Value::as_u64).unwrap_or(1);
@@ -177,9 +185,7 @@ fn behind_bridge(status: &Value, target: &str) -> bool {
         .iter()
         .filter(|subnet| subnet_kind(subnet) == "external")
         .filter_map(|subnet| Cidr::parse(text(subnet, "cidr")))
-        .any(|external| {
-            target.contains(external.address) || external.contains(target.address)
-        })
+        .any(|external| target.contains(external.address) || external.contains(target.address))
 }
 
 /// The member a verified key belongs to: the snapshot's `members[].authenticatedStaticKey`.
@@ -201,7 +207,9 @@ fn key_of(member: &Value) -> Option<&str> {
 fn waypoint(status: &Value, members: &[Value], capability: Capability) -> Value {
     let network = status.get("network").unwrap_or(&Value::Null);
     let own = status.get("self").unwrap_or(&Value::Null);
-    let setting = network.get("waypoint").filter(|setting| setting.is_object());
+    let setting = network
+        .get("waypoint")
+        .filter(|setting| setting.is_object());
     let running = matches!(text(network, "state"), "joined" | "partial");
     let full = opt_text(own, "role").is_some_and(|role| role != "client");
     let managed = network.get("deviceManaged").and_then(Value::as_bool) == Some(true);
@@ -315,7 +323,10 @@ mod tests {
                 .all(|(name, want)| actual.get(name).is_some_and(|got| contains(got, want))),
             (Value::Array(actual), Value::Array(expected)) => {
                 actual.len() == expected.len()
-                    && actual.iter().zip(expected).all(|(got, want)| contains(got, want))
+                    && actual
+                        .iter()
+                        .zip(expected)
+                        .all(|(got, want)| contains(got, want))
             }
             _ => actual == expected,
         }
@@ -341,9 +352,7 @@ mod tests {
 
     #[test]
     fn capability_needs_the_feature_and_the_command() {
-        let reply = |features: Value, commands: Value| {
-            json!({ "capabilities": { "mesh": true, "mesh_features": features, "mesh_commands": commands } })
-        };
+        let reply = |features: Value, commands: Value| json!({ "capabilities": { "mesh": true, "mesh_features": features, "mesh_commands": commands } });
         let both = ["mesh_set_paths", "mesh_set_bidirectional_waypoint"];
         let full = capability(Some(&reply(json!([FEATURE]), json!(both))));
         assert!(full.paths && full.waypoint);
@@ -354,8 +363,12 @@ mod tests {
         for bad in [
             None,
             Some(json!({ "ok": false, "capabilities": { "mesh": true } })),
-            Some(json!({ "capabilities": { "mesh": false, "mesh_features": [FEATURE], "mesh_commands": both } })),
-            Some(json!({ "capabilities": { "mesh": true, "mesh_features": [FEATURE, 1], "mesh_commands": both } })),
+            Some(
+                json!({ "capabilities": { "mesh": false, "mesh_features": [FEATURE], "mesh_commands": both } }),
+            ),
+            Some(
+                json!({ "capabilities": { "mesh": true, "mesh_features": [FEATURE, 1], "mesh_commands": both } }),
+            ),
         ] {
             let got = capability(bad.as_ref());
             assert!(!got.paths && !got.waypoint, "{bad:?}");

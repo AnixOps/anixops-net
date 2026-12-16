@@ -31,19 +31,20 @@ mod status;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "mesh/tests/bidirectional.rs"]
+mod tests_bidirectional;
+#[cfg(test)]
 #[path = "mesh/tests/gate.rs"]
 mod tests_gate;
 #[cfg(test)]
 #[path = "mesh/tests/relay.rs"]
 mod tests_relay;
-#[cfg(test)]
-#[path = "mesh/tests/bidirectional.rs"]
-mod tests_bidirectional;
 
-use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 pub use self::bidirectional::{
-    prepare_paths, save_waypoint, waypoint_edit, WaypointEdit, UNSUPPORTED as BIDIRECTIONAL_UNSUPPORTED,
+    prepare_paths, save_waypoint, waypoint_edit, WaypointEdit,
+    UNSUPPORTED as BIDIRECTIONAL_UNSUPPORTED,
 };
+use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 pub use self::relay::{relay_edit, save_relay, saved_relay, RelayEdit};
 pub use self::status::*;
 

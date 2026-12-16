@@ -59,11 +59,21 @@ fn a_path_list_without_bidirectional_entries_goes_through_without_asking_the_eng
     let got = prepare_paths(&dir, "a", list.clone(), || panic!("asked")).unwrap();
     assert_eq!(got, list);
     // An explicit false is a plain entry too.
-    let off = json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": false }]);
-    assert_eq!(prepare_paths(&dir, "a", off.clone(), || panic!("asked")).unwrap(), off);
+    let off =
+        json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": false }]);
+    assert_eq!(
+        prepare_paths(&dir, "a", off.clone(), || panic!("asked")).unwrap(),
+        off
+    );
     // Not a list, or a network that is not saved: the save answers that itself.
-    assert_eq!(prepare_paths(&dir, "a", json!("x"), || panic!()).unwrap(), json!("x"));
-    assert_eq!(prepare_paths(&dir, "zz", off.clone(), || panic!()).unwrap(), off);
+    assert_eq!(
+        prepare_paths(&dir, "a", json!("x"), || panic!()).unwrap(),
+        json!("x")
+    );
+    assert_eq!(
+        prepare_paths(&dir, "zz", off.clone(), || panic!()).unwrap(),
+        off
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -71,11 +81,15 @@ fn a_path_list_without_bidirectional_entries_goes_through_without_asking_the_eng
 fn a_bidirectional_entry_needs_the_capability_and_is_otherwise_not_sent() {
     let dir = test_dir("bidi-capable");
     save_network(&dir, config("a", "s"), |_| None).unwrap();
-    let list = json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": true }]);
+    let list =
+        json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": true }]);
     let refusal = prepare_paths(&dir, "a", list.clone(), || false).unwrap_err();
     assert_eq!(code(&refusal), BIDIRECTIONAL_UNSUPPORTED);
     // An empty saved list does not change it: creating the first path is checked too.
-    assert_eq!(prepare_paths(&dir, "a", list.clone(), || true).unwrap(), list);
+    assert_eq!(
+        prepare_paths(&dir, "a", list.clone(), || true).unwrap(),
+        list
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -92,7 +106,8 @@ fn a_saved_bidirectional_path_cannot_be_dropped_by_an_engine_that_cannot_keep_it
     let refusal = prepare_paths(&dir, "a", other.clone(), || false).unwrap_err();
     assert_eq!(code(&refusal), BIDIRECTIONAL_UNSUPPORTED);
     // Turning it off explicitly is an edit as well, and needs the capability too.
-    let off = json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": false }]);
+    let off =
+        json!([{ "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": false }]);
     assert!(prepare_paths(&dir, "a", off.clone(), || false).is_err());
     assert_eq!(prepare_paths(&dir, "a", off.clone(), || true).unwrap(), off);
     fs::remove_dir_all(&dir).unwrap();
@@ -164,7 +179,10 @@ fn the_setting_is_stored_as_the_engine_took_it_and_nothing_else_changes() {
     let dir = test_dir("bidi-wp-stored");
     save_network(&dir, ready("a"), |_| None).unwrap();
     let before = saved(&dir, "a");
-    assert_eq!(super::bidirectional::summary(load(&dir).unwrap().first())["enabled"], json!(false));
+    assert_eq!(
+        super::bidirectional::summary(load(&dir).unwrap().first())["enabled"],
+        json!(false)
+    );
     let setting = json!({ "enabled": true, "grants": [
         { "member_key": KEY_A, "to_subnet": "192.0.2.0/24" },
         { "member_key": KEY_B, "to_peer": "10.144.0.9" },
@@ -183,13 +201,18 @@ fn the_setting_is_stored_as_the_engine_took_it_and_nothing_else_changes() {
     ]});
     assert_eq!(
         sent,
-        [json!({ "cmd": "mesh_set_bidirectional_waypoint", "network": "a", "bidirectional_waypoint": stored })]
+        [
+            json!({ "cmd": "mesh_set_bidirectional_waypoint", "network": "a", "bidirectional_waypoint": stored })
+        ]
     );
     let config = saved(&dir, "a");
     assert_eq!(config["node"]["bidirectional_waypoint"], stored);
     // The two switches it depends on are not touched.
     assert_eq!(config["node"]["relay"], before["node"]["relay"]);
-    assert_eq!(config["node"]["waypoint_relay"], before["node"]["waypoint_relay"]);
+    assert_eq!(
+        config["node"]["waypoint_relay"],
+        before["node"]["waypoint_relay"]
+    );
     assert_eq!(config["network"]["secret"], "s");
     let shown = super::bidirectional::summary(load(&dir).unwrap().first());
     assert_eq!(shown["enabled"], json!(true));
@@ -209,9 +232,21 @@ fn the_setting_is_stored_as_the_engine_took_it_and_nothing_else_changes() {
 fn turning_it_on_needs_a_secure_full_node_that_relays_and_forwards_for_waypoints() {
     let on = json!({ "enabled": true, "grants": [] });
     let cases = [
-        ("not_full", json!({ "role": "access", "listen": [], "relay": false }), "waypoint_not_full"),
-        ("relay", json!({ "role": "full", "relay": false, "waypoint_relay": false }), "waypoint_relay_off"),
-        ("forward", json!({ "role": "full", "relay": true, "waypoint_relay": false }), "waypoint_forward_off"),
+        (
+            "not_full",
+            json!({ "role": "access", "listen": [], "relay": false }),
+            "waypoint_not_full",
+        ),
+        (
+            "relay",
+            json!({ "role": "full", "relay": false, "waypoint_relay": false }),
+            "waypoint_relay_off",
+        ),
+        (
+            "forward",
+            json!({ "role": "full", "relay": true, "waypoint_relay": false }),
+            "waypoint_forward_off",
+        ),
     ];
     for (name, node, expected) in cases {
         let dir = test_dir(&format!("bidi-wp-{name}"));
@@ -226,17 +261,26 @@ fn turning_it_on_needs_a_secure_full_node_that_relays_and_forwards_for_waypoints
         assert!(!asked, "{name}");
         // Turning it off is never blocked by a prerequisite.
         let off = json!({ "enabled": false, "grants": [] });
-        assert_eq!(save_waypoint(&dir, "a", &off, true, |_| None).unwrap(), json!({ "ok": true }));
+        assert_eq!(
+            save_waypoint(&dir, "a", &off, true, |_| None).unwrap(),
+            json!({ "ok": true })
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
     let dir = test_dir("bidi-wp-secure");
     let mut legacy = ready("a");
     legacy["network"]["kind"] = json!("legacy");
-    legacy["network"].as_object_mut().unwrap().remove("secure_mode");
+    legacy["network"]
+        .as_object_mut()
+        .unwrap()
+        .remove("secure_mode");
     save_network(&dir, legacy, |_| None).unwrap();
     let answer = save_waypoint(&dir, "a", &on, true, |_| None).unwrap();
     assert_eq!(code(&answer), "waypoint_not_secure");
-    assert_eq!(super::bidirectional::summary(load(&dir).unwrap().first())["secure"], json!(false));
+    assert_eq!(
+        super::bidirectional::summary(load(&dir).unwrap().first())["secure"],
+        json!(false)
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -293,12 +337,17 @@ fn an_engine_without_the_capability_takes_nothing_but_the_default() {
         save_waypoint(&dir, "a", &off, false, |_| panic!("asked")).unwrap(),
         json!({ "ok": true })
     );
-    assert!(saved(&dir, "a")["node"].get("bidirectional_waypoint").is_none());
+    assert!(saved(&dir, "a")["node"]
+        .get("bidirectional_waypoint")
+        .is_none());
     // A saved setting cannot be cleared through an engine that cannot take it.
     save_waypoint(&dir, "a", &on, true, |_| None).unwrap();
     let answer = save_waypoint(&dir, "a", &off, false, |_| panic!("asked")).unwrap();
     assert_eq!(code(&answer), "waypoint_unsupported");
-    assert_eq!(saved(&dir, "a")["node"]["bidirectional_waypoint"]["enabled"], json!(true));
+    assert_eq!(
+        saved(&dir, "a")["node"]["bidirectional_waypoint"]["enabled"],
+        json!(true)
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -310,7 +359,9 @@ fn a_refusal_of_the_engine_is_answered_and_saves_nothing() {
     let refused = json!({ "ok": false, "error": { "code": "managed_owner_conflict" } });
     let answer = save_waypoint(&dir, "a", &on, true, |_| Some(refused.clone())).unwrap();
     assert_eq!(answer, refused);
-    assert!(saved(&dir, "a")["node"].get("bidirectional_waypoint").is_none());
+    assert!(saved(&dir, "a")["node"]
+        .get("bidirectional_waypoint")
+        .is_none());
     assert!(save_waypoint(&dir, "missing", &on, true, taken)
         .unwrap_err()
         .starts_with("mesh.not_found"));
