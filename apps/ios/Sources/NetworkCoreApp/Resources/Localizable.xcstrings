@@ -23305,18 +23305,18 @@
         }
       }
     },
-    "仅首跳生效": {
+    "仅保证第一跳": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "First hop only"
+            "value": "First hop only guaranteed"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "僅首跳生效"
+            "value": "僅保證第一跳"
           }
         }
       }
@@ -24421,6 +24421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫無成員"
+          }
+        }
+      }
+    },
+    "监测节点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor nodes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監測節點"
           }
         }
       }

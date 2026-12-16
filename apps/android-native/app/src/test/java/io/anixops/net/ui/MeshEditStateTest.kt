@@ -46,6 +46,7 @@ class MeshEditStateTest {
                 "mesh_status_with_capabilities" ->
                     """{"ok":{"status":{"network":{"id":"orchard","canEdit":$canEdit}}}}"""
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
                 "view.address_acquiring" -> """{"ok":null}"""
@@ -206,6 +207,7 @@ class MeshEditStateTest {
                 "mesh_status_with_capabilities" -> statusReply
                 "runtime_control" -> Envelope.error("Status temporarily unavailable")
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
                 "view.address_acquiring" -> """{"ok":null}"""
