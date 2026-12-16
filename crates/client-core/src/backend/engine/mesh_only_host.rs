@@ -484,9 +484,10 @@ mod fixture_tests {
     /// configured addresses (`fixed`) is the shared function's own; the Windows applier reads the statuses only.
     #[test]
     fn the_adapters_addresses_follow_the_shared_samples() {
-        let samples: Vec<Value> =
-            serde_json::from_str(include_str!("../../../../client-view/fixtures/interface_addresses.json"))
-                .unwrap();
+        let samples: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../../client-view/fixtures/interface_addresses.json"
+        ))
+        .unwrap();
         let mut replayed = 0;
         for sample in &samples {
             let args = &sample["args"];
@@ -502,7 +503,14 @@ mod fixture_tests {
                 .unwrap()
                 .iter()
                 .map(|entry| {
-                    let ip: IpAddr = entry.as_str().unwrap().split('/').next().unwrap().parse().unwrap();
+                    let ip: IpAddr = entry
+                        .as_str()
+                        .unwrap()
+                        .split('/')
+                        .next()
+                        .unwrap()
+                        .parse()
+                        .unwrap();
                     (ip, if ip.is_ipv4() { 32 } else { 128 })
                 })
                 .collect();
