@@ -23,6 +23,9 @@ public sealed class MeshLocalProxyTests
 {
     private const string OwnMeshAddress = "10.144.144.5";
 
+    /// <summary>A member's address inside the mesh's subnet that is not this node's: nobody answers it.</summary>
+    private const string MemberAddress = "10.144.144.9";
+
     private static bool Set(string variable) => Environment.GetEnvironmentVariable(variable) == "1";
 
     private static string lastStatus = "(none asked yet)";
@@ -118,6 +121,54 @@ public sealed class MeshLocalProxyTests
             Assert.True(DateTime.UtcNow < deadline, failure(problem));
             await Task.Delay(500);
         }
+    }
+
+    /// <summary>The IPv4 unicast packets the system has sent into the mesh adapter so far.</summary>
+    private static long AdapterPacketsSent()
+        => MeshOnlyTests.Adapter()?.GetIPv4Statistics().UnicastPacketsSent ?? throw new InvalidOperationException("the mesh adapter is gone");
+
+    /// <summary>
+    /// Holds a SOCKS5 CONNECT to <see cref="MemberAddress"/> through the proxy's listener open for <paramref name="window"/>
+    /// and answers how many packets the system sent into the mesh adapter meanwhile. Nobody answers the member, so the
+    /// CONNECT never completes; the proxy's engine retries the SYN, and where those packets go is what is measured. A
+    /// proxy connection pinned to the physical interface (a process-wide socket binding the mesh engine must not install
+    /// beside the proxy) sends none of them to the adapter. A loopback target would never reach that binding.
+    /// </summary>
+    private static async Task<long> PacketsIntoTheAdapterWhileConnectingAsync(int proxyPort, TimeSpan window)
+    {
+        var before = AdapterPacketsSent();
+        if (window > TimeSpan.Zero)
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxyPort);
+            var stream = client.GetStream();
+            await stream.WriteAsync(new byte[] { 5, 1, 0 });
+            var greeting = new byte[2];
+            await stream.ReadExactlyAsync(greeting);
+            Assert.Equal(new byte[] { 5, 0 }, greeting);
+            var request = new byte[] { 5, 1, 0, 1 }.Concat(IPAddress.Parse(MemberAddress).GetAddressBytes()).Concat(new byte[] { 0, 80 }).ToArray();
+            await stream.WriteAsync(request);
+            await Task.Delay(window);
+        }
+        else
+        {
+            await Task.Delay(TimeSpan.FromSeconds(6));
+        }
+        return AdapterPacketsSent() - before;
+    }
+
+    /// <summary>
+    /// 1.4 coexistence, socket binding: beside the local proxy the mesh engine installs no process-wide socket protector,
+    /// so a proxied connection to a mesh member follows the routing table into the mesh adapter instead of being pinned to
+    /// the physical card. The same window with nothing connecting measures the adapter's own background traffic.
+    /// </summary>
+    private static async Task AssertProxyConnectionsFollowTheRoutingTableAsync(int proxyPort, Func<string> serviceState)
+    {
+        var idle = await PacketsIntoTheAdapterWhileConnectingAsync(proxyPort, TimeSpan.Zero);
+        var connecting = await PacketsIntoTheAdapterWhileConnectingAsync(proxyPort, TimeSpan.FromSeconds(6));
+        Assert.True(
+            connecting >= idle + 2,
+            $"a proxied connection to {MemberAddress}, inside the mesh's subnet, did not follow the routing table into the mesh adapter: {connecting} packets with the connection against {idle} idle; {serviceState()}");
     }
 
     private static async Task<bool> PingsOwnMeshAddressAsync()
@@ -221,6 +272,9 @@ public sealed class MeshLocalProxyTests
                     && inner.TryGetProperty("mesh_features", out var features)
                     && features.EnumerateArray().Any(feature => feature.GetString() == "mesh_local_proxy"),
                 $"the capability mesh_local_proxy is not declared: {answer.GetRawText()}");
+
+            // A direct connection of the proxy to a member of the mesh's subnet goes into the mesh adapter.
+            await AssertProxyConnectionsFollowTheRoutingTableAsync(proxyPort, serviceState);
 
             // The proxy's traffic is not touched: a page fetched through its listener arrives.
             await FetchThroughTheProxyAsync(proxyPort, problem => $"nothing arrives through the local proxy beside the mesh: {problem}; {serviceState()}");
