@@ -931,7 +931,9 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         y += h
         if index < len(heights) - 1:
             boundary = y
-            x0 = sep_x[index]
+            # A divider stays inside its section: on a narrow section a line from x=80 would be drawn on the page behind it,
+            # and that uneven backdrop is what makes the calibration decline to judge an edge.
+            x0 = max(sep_x[index], margin)
             draw.rectangle((x0, boundary - 1, width - margin - 32 - 1, boundary), fill=line)
             if options.get("double_sep") and index == 0:
                 # The same divider drawn a second time 2 pt (4 px) below the first, as the row's own line and the list's can be.
