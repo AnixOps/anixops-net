@@ -121,11 +121,19 @@ pub(super) fn apply(words: &Words, shown: &mut PathsShown, raw: &Value) {
                 "mesh.path.destination_summary",
                 &[&name, &count("active"), &count("fallback")],
             ));
-            for problem in gateway
+            let problems = gateway
                 .get("problems")
                 .and_then(Value::as_array)
-                .map_or(&[][..], Vec::as_slice)
-            {
+                .map_or(&[][..], Vec::as_slice);
+            // 「双向不可用」 once for the gateway, then each result's reason and what becomes of its new connections.
+            parts.extend(
+                problems
+                    .first()
+                    .and_then(|problem| problem.get("state"))
+                    .and_then(Value::as_str)
+                    .map(|id| words.get(id)),
+            );
+            for problem in problems {
                 if let Some(reason) = sentence(words, problem) {
                     let number = problem
                         .get("count")
@@ -134,6 +142,12 @@ pub(super) fn apply(words: &Words, shown: &mut PathsShown, raw: &Value) {
                         .to_string();
                     parts.push(words.fmt("mesh.path.destination_problem", &[&reason, &number]));
                 }
+                parts.extend(
+                    problem
+                        .get("consequence")
+                        .and_then(Value::as_str)
+                        .map(|id| words.get(id)),
+                );
             }
         }
         for field in ["untracked", "locked"] {
@@ -144,5 +158,15 @@ pub(super) fn apply(words: &Words, shown: &mut PathsShown, raw: &Value) {
             );
         }
         path.problem = (!parts.is_empty()).then(|| parts.join(separator));
+        // The explanations are the path's detail (its tooltip), one line each, from the keys the shared layer gives.
+        let notes: Vec<String> = row
+            .get("notes")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|id| words.get(id))
+            .collect();
+        path.note = (!notes.is_empty()).then(|| notes.join("\n"));
     }
 }

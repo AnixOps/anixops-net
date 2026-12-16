@@ -7,6 +7,7 @@ namespace AnixOps.Net.Presentation.Tests;
 /// are crates/client-view/fixtures/mesh_bidirectional.json) is drawn as, and what the path list and the setting send.</summary>
 public sealed class MeshBidirectionalTests
 {
+    // 10.144.x.x in these tests are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
     private static readonly Strings English = Strings.For(Strings.English);
     private static readonly Strings Chinese = Strings.For(Strings.Chinese);
 
@@ -41,6 +42,29 @@ public sealed class MeshBidirectionalTests
         Assert.Equal(MeshTone.Warning, path.StateTone);
         Assert.False(string.IsNullOrEmpty(path.Problem));
         Assert.Contains(Chinese["mesh.path.bidirectional_default"], path.Problem);
+    }
+
+    [Fact]
+    public void EachDestinationResultSaysUnavailableAndWhatBecomesOfNewConnections()
+    {
+        var answer = Parse("""{"canEdit": true, "canSetWaypoint": true, "rows": [{"id": "p-1", "state": "mixed", "stateKey": "mesh.path.mixed", "tone": "neutral", "problem": null, "consequence": null, "destinations": [{"gateway": "fra-gw", "active": 0, "fallback": 2, "problems": [{"key": "mesh.path.bidirectional_capacity", "member": "fra-gw", "state": "mesh.path.bidirectional_fallback", "consequence": "mesh.path.bidirectional_rejected", "count": 2}]}, {"gateway": "ams-gw", "active": 0, "fallback": 1, "problems": [{"key": null, "member": null, "state": "mesh.path.bidirectional_fallback", "consequence": "mesh.path.bidirectional_default", "count": 1}]}], "untracked": null, "locked": null}]}""");
+        var path = Assert.Single(MeshBidirectional.Read(answer).Apply(Chinese, Paths("active")).Custom);
+        Assert.Contains(Chinese["mesh.path.bidirectional_fallback"], path.Problem);
+        Assert.Contains(Chinese["mesh.path.bidirectional_rejected"], path.Problem);
+        Assert.Contains(Chinese["mesh.path.bidirectional_default"], path.Problem);
+    }
+
+    [Fact]
+    public void ThePathDetailCarriesTheSourceReplyAndMtuNotes()
+    {
+        var answer = Parse("""{"canEdit": true, "canSetWaypoint": true, "rows": [{"id": "p-1", "state": "active", "stateKey": "mesh.path.bidirectional_active", "tone": "good", "problem": null, "consequence": null, "destinations": [], "untracked": null, "locked": null, "notes": ["mesh.path.bidirectional_source", "mesh.path.bidirectional_bridge", "mesh.path.bidirectional_reply", "mesh.path.bidirectional_mtu"]}]}""");
+        var path = Assert.Single(MeshBidirectional.Read(answer).Apply(Chinese, Paths("active")).Custom);
+        foreach (var key in new[] { "source", "bridge", "reply", "mtu" })
+        {
+            Assert.Contains(Chinese["mesh.path.bidirectional_" + key], path.Note);
+        }
+        var bare = Parse("""{"canEdit": true, "canSetWaypoint": true, "rows": [{"id": "p-1", "state": "active", "stateKey": "mesh.path.bidirectional_active", "tone": "good", "problem": null, "consequence": null, "destinations": [], "untracked": null, "locked": null}]}""");
+        Assert.Null(Assert.Single(MeshBidirectional.Read(bare).Apply(Chinese, Paths("active")).Custom).Note);
     }
 
     [Fact]

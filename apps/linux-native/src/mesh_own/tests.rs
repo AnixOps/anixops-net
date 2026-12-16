@@ -1131,6 +1131,7 @@ fn the_relay_switch_is_named_for_forwarding_and_explained_in_words_of_every_lang
 
 #[test]
 fn a_bidirectional_path_keeps_its_flag_and_turning_it_off_says_so() {
+    // 10.144.x.x are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
     let status = json!({
         "self": {"id": "m-self", "address": "10.144.144.5/24"},
         "members": [

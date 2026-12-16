@@ -640,7 +640,7 @@ public sealed partial class MeshPage
         var detail = (TextBlock)((DataTemplate)Resources["MeshPathDetails"]).LoadContent();
         ((Run)detail.Inlines[0]).Text = path.Problem is null ? secondary : secondary + separator;
         ((Run)detail.Inlines[1]).Text = path.Problem ?? "";
-        var label = string.Join("\n", new[] { path.Target, path.State, secondary, path.Problem }.OfType<string>());
+        var label = string.Join("\n", new[] { path.Target, path.State, secondary, path.Problem, path.Note }.OfType<string>());
         AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
         AutomationProperties.SetName(line, label);
         ToolTipService.SetToolTip(line, label);

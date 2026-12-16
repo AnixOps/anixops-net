@@ -105,11 +105,21 @@ public sealed record MeshBidirectional(bool CanEdit, bool CanSetWaypoint, IReadO
             {
                 var name = MeshJson.Text(gateway, "gateway") ?? strings["mesh.path.gateway_unknown"];
                 parts.Add(strings.Format("mesh.path.destination_summary", name, Count(gateway, "active"), Count(gateway, "fallback")));
-                foreach (var item in MeshJson.List(gateway, "problems"))
+                var problems = MeshJson.List(gateway, "problems").ToList();
+                // 「双向不可用」 once for the gateway, then each result's reason and what becomes of its new connections.
+                if (problems.Count > 0 && MeshJson.Text(problems[0], "state") is { } unavailable)
+                {
+                    parts.Add(strings[unavailable]);
+                }
+                foreach (var item in problems)
                 {
                     if (Sentence(strings, item) is { } reason)
                     {
                         parts.Add(strings.Format("mesh.path.destination_problem", reason, Count(item, "count")));
+                    }
+                    if (MeshJson.Text(item, "consequence") is { } result)
+                    {
+                        parts.Add(strings[result]);
                     }
                 }
             }
@@ -120,6 +130,7 @@ public sealed record MeshBidirectional(bool CanEdit, bool CanSetWaypoint, IReadO
                     parts.Add(strings[key]);
                 }
             }
+            var notes = MeshJson.List(row, "notes").Where(note => note.ValueKind == JsonValueKind.String).Select(note => strings[note.GetString()!]).ToList();
             custom[at] = path with
             {
                 State = strings[MeshJson.Text(row, "stateKey") ?? "mesh.path.active"],
@@ -131,6 +142,7 @@ public sealed record MeshBidirectional(bool CanEdit, bool CanSetWaypoint, IReadO
                 },
                 Detail = path.Detail is { } detail ? detail + " · " + mark : mark,
                 Problem = parts.Count == 0 ? null : string.Join(separator, parts),
+                Note = notes.Count == 0 ? null : string.Join("\n", notes),
             };
         }
         return shown with { Custom = custom };

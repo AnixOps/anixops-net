@@ -194,6 +194,7 @@ fn the_tables_of_paths_sort_with_what_is_down_or_missing_last() {
         state: "Active".to_owned(),
         state_tone: Tone::Good,
         problem: None,
+        note: None,
     };
     let mut page = page;
     page.custom = vec![custom(UNKNOWN, "b"), custom("m-3", "c"), custom("m-1", "a")];
@@ -287,4 +288,61 @@ fn bidirectional_paths_are_marked_and_say_what_became_of_new_connections() {
     assert_eq!(first.state, words.get("mesh.mark.first_hop_only"));
     assert_ne!(first.state_tone, Tone::Good);
     assert!(!first.state.contains("双向已生效"));
+}
+
+#[test]
+fn a_bidirectional_path_lists_each_destination_result_and_the_notes_in_its_detail() {
+    use serde_json::json;
+    let words = Words(Language::Chinese);
+    let mut snapshot = json!({
+        "network": {"id": "office", "state": "joined", "security": "forward_secrecy"},
+        "self": {"id": "m-self", "name": "par-pc", "role": "server"},
+        "members": [
+            {"id": "m-1", "name": "fra-gw", "role": "server", "state": "online", "connection": "direct"},
+        ],
+        // 192.0.2.9 is an external host behind a bridge: the path to its subnet gets the bridge note.
+        "subnets": [{"cidr": "192.0.2.9/32", "kind": "external", "state": "ok", "route": "mesh"}],
+        "paths": [
+            {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "mixed", "bidirectional": true,
+             "destinationStates": [
+                {"gateway": "m-1", "state": "fallback", "reason": "bidirectional_capacity", "unreachable": "m-1", "count": 2},
+                {"gateway": "m-1", "state": "fallback", "reason": "bidirectional_denied", "unreachable": "m-1", "count": 1},
+             ]},
+            {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
+        ],
+    });
+    let caps = json!({"capabilities": {"mesh": true, "mesh_features": ["mesh_path_bidirectional"],
+        "mesh_commands": ["mesh_set_paths"]}});
+    let answer = json!({
+        "policy": "latency", "links": null,
+        "custom": [
+            {"id": "p-1", "targetKind": "subnet", "target": "192.0.2.0/24", "via": ["fra-gw"], "state": "active"},
+            {"id": "p-2", "targetKind": "subnet", "target": "198.51.100.0/24", "via": ["fra-gw"], "state": "active"},
+        ],
+    });
+    crate::mesh::bidirectional::attach(&mut snapshot, Some(&caps));
+    let mut page = paths_shown(&words, &Paths::read(&answer));
+    crate::mesh::bidirectional::apply(&words, &mut page, &snapshot);
+    let problem = page.custom[0].problem.as_deref().unwrap();
+    assert!(problem.contains("双向不可用"), "{problem}");
+    assert!(
+        problem.contains("新连接被拒，已有映射继续使用"),
+        "{problem}"
+    );
+    assert!(problem.contains("新连接改用默认路径"), "{problem}");
+    let note = page.custom[0].note.as_deref().unwrap();
+    for key in [
+        "mesh.path.bidirectional_source",
+        "mesh.path.bidirectional_bridge",
+        "mesh.path.bidirectional_reply",
+        "mesh.path.bidirectional_mtu",
+    ] {
+        assert!(note.contains(&words.get(key)), "{key}: {note}");
+    }
+    // Without a bridge the bridge note is left out.
+    let plain = page.custom[1].note.as_deref().unwrap();
+    let bridge = words.get("mesh.path.bidirectional_bridge");
+    assert!(!plain.contains(&bridge), "{plain}");
+    let mtu = words.get("mesh.path.bidirectional_mtu");
+    assert!(plain.contains(&mtu), "{plain}");
 }
