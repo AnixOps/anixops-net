@@ -33,6 +33,18 @@ data class MeshMembers(
     val groups: List<MeshGroup> = emptyList(),
     val total: Int = 0,
     val matched: Int = 0,
+    /** The monitor instances (监测节点), listed apart and counted nowhere; null when there is none. */
+    val monitors: MeshMonitors? = null,
+)
+
+/** `monitors` of `view.mesh_members`: the collapsed 监测节点 group; `count` is all of them, `rows` those matching. */
+@Serializable
+data class MeshMonitors(
+    val count: Int = 0,
+    val matched: Int = 0,
+    /** Folded unless a search or filter is in force. */
+    val open: Boolean = false,
+    val rows: List<MeshMemberRow> = emptyList(),
 )
 
 @Serializable

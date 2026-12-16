@@ -888,6 +888,7 @@
     <string name="mesh_group_region">依地區</string>
     <string name="mesh_group_role">依角色</string>
     <string name="mesh_group_none">不分組</string>
+    <string name="mesh_monitors">監測節點</string>
     <string name="mesh_filter">篩選</string>
     <string name="mesh_filter_all">全部</string>
     <string name="mesh_filter_online">僅在線</string>

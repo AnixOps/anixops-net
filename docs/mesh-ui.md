@@ -234,6 +234,7 @@
 - 展示：`view.mesh_members` 的回答在有监测节点时多一个 `monitors`：`{ count, matched, open, rows }`，没有时不带该字段。分组标题写「监测节点」与 `count`；展开后各行与其他成员行相同。默认 `open` 为 `false`；有搜索词或筛选时，没有命中的分组不显示，有命中的自动展开。
 - 统计：监测节点不计入成员数量（`total`、`matched`）、在线数量（入口的 `online`、`total`）和连接统计，也不参与提示与路径。
 - 兼容：旧版客户端不认识 `monitors` 时忽略该字段，监测节点不出现在列表里。
+- 各平台：分组放在成员列表末尾，标题「监测节点」加数量（与其他分组同一写法），带展开与折叠控件。Android 在 `MeshMonitorGroup.kt` 渲染（测试标记 `mesh-monitors`、`mesh-monitors-fold`，文案 `mesh_monitors`）；iOS 用 `MeshMonitorSection`，macOS 在成员表末尾加一个可展开的分组行（文案「监测节点」），Apple 的归组判定暂由 Swift 镜像 `MeshMonitor.swift` 给出（见兼容登记表）。用户手动展开或折叠后以用户的操作为准，否则跟随答复里的 `open`。
 
 ### 直连与中转
 

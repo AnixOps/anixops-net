@@ -585,7 +585,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
         OptionMenu(R.string.mesh_filter, FilterOptions, state.filter, actions.setFilter)
         OptionMenu(R.string.mesh_sort, SortOptions, state.sort, actions.setSort)
     }
-    if (members.groups.isEmpty()) {
+    if (members.groups.isEmpty() && members.monitors == null) {
         Note(stringResource(if (state.query.isEmpty() && state.filter == "all") R.string.mesh_no_members else R.string.mesh_no_matching_members))
         return
     }
@@ -627,6 +627,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
             }
         }
     }
+    members.monitors?.let { MonitorGroup(page, it, detail) { id -> detail = if (detail == id) null else id } }
 }
 
 @Composable
@@ -735,7 +736,7 @@ private fun lossPercent(fraction: Double): String {
  * N30, more than five folded, N31) and the detail.
  */
 @Composable
-private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
+internal fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
     val palette = LocalBrandPalette.current
     val open = expanded || row.open
     var all by remember(row.id) { mutableStateOf(false) }

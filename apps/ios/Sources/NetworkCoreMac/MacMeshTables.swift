@@ -411,7 +411,25 @@ struct MacMeshMembers: View {
                 children: ranges + members
             ))
         }
-        return by == "none" ? sorted(result) : result
+        return (by == "none" ? sorted(result) : result) + monitorLines
+    }
+
+    /// The 监测节点 group (docs/mesh-ui.md): the online monitoring service's instances, last and folded unless a search
+    /// or filter matches them. The shared answer already leaves them out of the counts.
+    private var monitorLines: [MacMeshMemberLine] {
+        guard let monitors = answer.object("monitors") else {
+            return []
+        }
+        return [MacMeshMemberLine(
+            group: "~monitors",
+            title: String(localized: "监测节点"),
+            summary: nil,
+            link: nil,
+            count: monitors.int("count") ?? 0,
+            worst: nil,
+            open: monitors.bool("open"),
+            children: sorted(monitors.objects("rows").map { MacMeshMemberLine(member: $0) })
+        )]
     }
 
     private func sorted(_ members: [MacMeshMemberLine]) -> [MacMeshMemberLine] {
