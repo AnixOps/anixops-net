@@ -51,11 +51,20 @@ impl SharedWindowsHost {
         system.log = log;
     }
 
-    /// Starts `envelope` on the adapter the host opened. `None` while the host has none.
-    pub fn start_engine(&self, envelope: &str) -> Option<Result<TunEngine, TunStartError>> {
+    /// Starts `envelope` on the adapter the host opened; `beside_proxy`: a local proxy runs beside it, so the engine installs
+    /// no socket protector. `None` while the host has none.
+    pub fn start_engine(
+        &self,
+        envelope: &str,
+        beside_proxy: bool,
+    ) -> Option<Result<TunEngine, TunStartError>> {
         let mut host = self.lock();
         let adapter = host.adapter_mut()?;
-        Some(TunEngine::start_on_adapter(envelope, adapter.tun_mut()))
+        Some(TunEngine::start_on_adapter(
+            envelope,
+            adapter.tun_mut(),
+            beside_proxy,
+        ))
     }
 
     /// The adapter's interface index while it is open.

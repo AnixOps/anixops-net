@@ -255,7 +255,7 @@
   - 配置：`mesh::only_profile`（只含已加入网络的 `mesh-*` 出站，`rules` 为 `["FINAL,DIRECT"]`，不需要节点密钥），经
     `mesh::start_envelope` 写入 `allow_mesh`（发布门），启动入口 `MeshOnly::start`；与代理引擎的差别只在网卡设置
     （`tun_windows::mesh_only_settings`：路由列表为空而非捕获路由，不向系统登记 DNS，不拦截外部 DNS，不要求有物理默认路由，
-    因为服务在开机时网络可能尚未就绪）。引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；
+    因为服务在开机时网络可能尚未就绪）。仅组网（没有本地代理）时，引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；本地代理在旁时不绑定，见「共存时的套接字绑定」；
     网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 不支持共存时，代理连接由 `Backend::start` 先停止仅组网引擎。TUN 模式的代理引擎承载已加入的网络并接手同一 GUID 的网卡；
     本地代理模式下，已加入网络的 `mesh_status` 返回带 `paused_local_proxy` 的占位快照，其余 `mesh_*` 返回 `unsupported`。
@@ -390,7 +390,7 @@
   保存的网络在代理关闭时永远显示占位的「正在加入」。现已删除这条死路径，改走与 Windows 相同的流程（`Platform::mesh_only_host()` 为
   `OwnAdapter`，`client-service` 的 `WindowPlatform` 在 Linux 上同样返回它；是否运行仍由 `mesh_only::settle` 判定，保存、加入、退出、移除之后
   立即判定，监督线程 `mesh-host` 每 2 秒判定一次并按 5、10、20、40、60 秒退避重试，页面显示 `failed`）。
-  - 设备（`backend::mesh_device`，TUN 引擎是 `backend::tun::TunEngine::start_mesh_only`）：打开 `/dev/net/tun`，`TUNSETIFF` 创建非持久设备
+  - 设备（`backend::mesh_device`，TUN 引擎是 `backend::tun::TunEngine::start_on_device`）：打开 `/dev/net/tun`，`TUNSETIFF` 创建非持久设备
     （名称 `anxmesh%d`），`ip` 设 MTU 1500、`198.18.0.1/32`（IPv6 `fd00:4e43::1/128`，失败不影响）并启动；起初没有路由。描述符归引擎，**不是**
     `tun::attach` 保存的那一个，所以代理的 TUN 模式和本地代理模式（`tun::attached()`）看不到它。引擎停止时关闭描述符，设备、路由、
     systemd-resolved 的链路设置随之消失；守护进程崩溃或被杀时同样（描述符随进程关闭）。设备创建失败按系统错误码给出
@@ -427,7 +427,7 @@
     扩大范围时在同一个 WFP 事务里整组替换（旧过滤器在提交前一直有效，失败则原样保留）；过滤器键为固定基数加序号，所以删除与读取都不需要枚举，上限 192 条（64 个前缀），超出按 `block_failed` 处理而不是漏阻断。
     过滤器是持久的：服务崩溃或重启后仍然生效（失败时关闭），启动时按序号读出遗留的范围交给 `AdapterController::with_existing_block`，不清理；读不出范围按「已阻断、范围为空」接管。
     系统返回 `ERROR_ACCESS_DENIED` 为 `permission_denied`，其余失败为 `block_failed`。与 Linux 一样不按 DNS 后缀阻断。驱动器接线与引擎在适配器上的启动见下文「Windows 共存」。
-  - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
+  - 引擎的套接字（仅组网、没有本地代理时；本地代理在旁时不绑定，见「共存时的套接字绑定」）：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
     （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 不支持共存时，代理连接由 `Backend::start` 先停止仅组网引擎。Linux 与 Windows 本地代理模式下组网不再暂停，见「Linux 共存」「Windows 共存」；其余本地代理模式下，已加入网络的 `mesh_status` 返回带
     `paused_local_proxy` 的占位快照，其余 `mesh_*` 返回 `unsupported`。代理断开后由 `settle_mesh` 接回。支持共存的本地代理按「桌面代理与组网共存」交接。TUN 代理的
@@ -482,6 +482,21 @@
 |---|---|---|
 | Windows、Linux | 「本地代理」的原监听器 | 复用仅组网专用网卡的管理和收发路径 |
 | macOS | 「仅系统代理」的原 HTTP/HTTPS 监听器 | 复用现有网络扩展内的 `MeshTunnel.interface` |
+
+### 共存时的套接字绑定
+
+套接字保护器（`engine_embedded::protect`）是整个进程的唯一一份：同进程内任何嵌入式引擎打开的套接字都会经过它。本地代理的引擎与组网引擎在同一进程，
+所以适配器的启停不得替换代理连接的套接字绑定策略（内核 `mesh-module.md`「桌面本地代理与组网共存」）。规则：
+
+- 本地代理在旁时，组网引擎不安装保护器：适配器从不带默认路由，引擎自己的对端套接字按系统路由表走，不会回流进适配器；代理直连组网成员的连接同样按路由表走到组网适配器，
+  不被固定在物理网卡上，也不改变代理走其他适配器路由（企业 VPN 等）的连接。启动代理时，在代理引擎打开第一个套接字之前先撤下已有的保护器（`Backend::start`）；代理断开后
+  `settle_mesh` 把保护器装回。没有本地代理的仅组网沿用原行为：套接字按物理出口绑定。
+- 所有安装者（组网引擎、Linux 代理 TUN 设备、Windows 代理 TUN 引擎）经 `backend::mesh_sockets` 安装与释放，领到令牌；释放只在令牌仍是当前令牌时清除，
+  引擎停止时绝不清除不是自己装的保护器。
+- 组网路由只含已加入网络的私有子网（`mesh_only::carried_routes`），且与本机已有路由重叠的前缀不安装；引擎的对端端点是公网或局域网地址，局域网端点落在本机已有路由内，
+  重叠的组网前缀已因此被排除，不会把底层套接字引回适配器。
+- 回归：`mesh_sockets` 的单元测试（本地代理在旁不安装、停止不清除他人的保护器）；Linux e2e 经本地代理的 SOCKS5 CONNECT 访问组网子网内的地址，必须到达组网设备而不是物理网卡；
+  `MeshLocalProxyTests` 在 Windows 上做同样的检查。
 
 ### 授权、加入与切换
 

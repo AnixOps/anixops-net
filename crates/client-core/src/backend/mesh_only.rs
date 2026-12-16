@@ -200,8 +200,8 @@ pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
 /// (`mesh.failure.paused_local_proxy`); it is not a failure of the network.
 pub const PAUSED_LOCAL_PROXY: &str = "paused_local_proxy";
 
-/// The feature the Linux daemon and the Windows service declare in `capabilities.mesh_features`: the engine for the mesh alone runs beside a
-/// local proxy (1.4 coexistence), so the mesh is not paused by it. The Linux daemon and the Windows service declare it.
+/// The feature the Linux daemon and the Windows service declare in `capabilities.mesh_features`: the engine for the
+/// mesh alone runs beside a local proxy (1.4 coexistence), so the mesh is not paused by it.
 pub const LOCAL_PROXY_FEATURE: &str = "mesh_local_proxy";
 
 /// `reply` (the engine's answer to `capabilities`) with [`LOCAL_PROXY_FEATURE`] listed, when the engine runs the mesh.

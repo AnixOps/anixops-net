@@ -18,7 +18,7 @@
 //! - the inbound guard ([`install_guard`]): an nftables table that drops what arrives on the device unless it answers
 //!   what this machine sent, and what would be forwarded through it, so that mesh members reach none of the machine's
 //!   services (the Windows firewall rules do the same);
-//! - the engine's own sockets ([`protect_sockets`]) follow the machine's default route as it is when each is made, so
+//! - the engine's own sockets ([`socket_protector`]) follow the machine's default route as it is when each is made, so
 //!   that a network change needs no restart and the mesh never routes its own traffic into itself.
 //!
 //! The programs (`ip`, `resolvectl`, `nft`) are looked for in the system's directories, never through `PATH`, and each
@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_embedded::protect::{set_socket_protector, RawSocketHandle};
+use engine_embedded::protect::{RawSocketHandle, SocketProtector};
 
 use super::mesh_dns::{Applied, Plan};
 use super::tun_helper;
@@ -650,29 +650,23 @@ fn default_interface_v6() -> Option<String> {
     parse_default_interface_v6(&std::fs::read_to_string("/proc/net/ipv6_route").ok()?)
 }
 
-/// Binds the engine's sockets to the interface of the machine's default route of their address family, as it is when each
-/// one is made, so that they never loop into the device and follow a network change (Wi-Fi to Ethernet) with no
-/// restart. With no default route of that family (the network is not up yet) a socket stays unbound and follows the
-/// routing table, which has no default route through the device either.
-pub fn protect_sockets() {
-    set_socket_protector(Some(Arc::new(
-        move |socket: RawSocketHandle, target: std::net::SocketAddr| {
-            let interface = if target.is_ipv6() {
-                default_interface_v6()
-            } else {
-                tun_helper::default_interface()
-            };
-            match interface {
-                Some(interface) => tun_helper::bind_to_device(socket, &interface),
-                None => Ok(()),
-            }
-        },
-    )));
-}
-
-/// Removes the socket protector [`protect_sockets`] installed.
-pub fn release_sockets() {
-    set_socket_protector(None);
+/// The protector that binds the engine's sockets to the interface of the machine's default route of their address
+/// family, as it is when each one is made, so that they never loop into the device and follow a network change (Wi-Fi to
+/// Ethernet) with no restart. With no default route of that family (the network is not up yet) a socket stays unbound and
+/// follows the routing table, which has no default route through the device either. Held by a
+/// [`super::mesh_sockets::Binding`], which installs it only while no local proxy runs beside the engine.
+pub(super) fn socket_protector() -> Arc<dyn SocketProtector> {
+    Arc::new(move |socket: RawSocketHandle, target: std::net::SocketAddr| {
+        let interface = if target.is_ipv6() {
+            default_interface_v6()
+        } else {
+            tun_helper::default_interface()
+        };
+        match interface {
+            Some(interface) => tun_helper::bind_to_device(socket, &interface),
+            None => Ok(()),
+        }
+    })
 }
 
 fn ip(args: &[&str]) -> Result<(), String> {

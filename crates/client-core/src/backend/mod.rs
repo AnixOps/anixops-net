@@ -32,6 +32,8 @@ pub mod mesh_dns;
 pub mod mesh_firewall;
 pub mod mesh_only;
 pub mod mesh_proxy;
+#[cfg(any(target_os = "linux", windows))]
+mod mesh_sockets;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]
@@ -1034,7 +1036,21 @@ impl Backend {
         // it gives way too.
         #[cfg(any(target_os = "linux", windows))]
         let tun_mode = self.make_way_for_proxy();
-        let (label, address) = self.launch()?;
+        // A mesh engine that runs gives up its socket protector before the proxy's engine opens its first socket: the
+        // protector is process-wide, and the proxy's direct connections to mesh members must follow the routing table
+        // (mesh_sockets). A start that fails puts it back.
+        #[cfg(any(target_os = "linux", windows))]
+        let beside_early = !tun_mode && self.mesh_coexists() && self.mesh_only.is_running();
+        #[cfg(any(target_os = "linux", windows))]
+        if beside_early {
+            self.mesh_only.set_local_proxy(true);
+        }
+        let launched = self.launch();
+        #[cfg(any(target_os = "linux", windows))]
+        if beside_early && launched.is_err() {
+            self.mesh_only.set_local_proxy(false);
+        }
+        let (label, address) = launched?;
         #[cfg(any(target_os = "linux", windows))]
         {
             if tun_mode {
