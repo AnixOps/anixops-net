@@ -894,6 +894,7 @@ pub fn shown(
         paths: match (&answers.paths, answers.failed.paths) {
             (Some(paths), _) => {
                 let mut shown = paths_shown(&words, paths);
+                bidirectional::apply(&words, &mut shown, &status.raw);
                 shown.can_edit = answers
                     .region
                     .as_ref()
@@ -916,7 +917,11 @@ pub fn shown(
             Own::read(&status.raw).as_ref(),
             answers.region.as_ref(),
             answers.members.own_domain.as_deref(),
-        ),
+        )
+        .map(|mut own| {
+            own.waypoint = crate::mesh_own::waypoint_shown(&words, &status.raw);
+            own
+        }),
         forms: Forms::new(
             status,
             answers.region.as_ref(),
@@ -1259,6 +1264,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
 // The subnets (`view.mesh_subnets`), the paths (`view.mesh_paths`) and the detail pane.
 
 mod acquiring;
+pub mod bidirectional;
 mod detail;
 mod paths;
 mod subnets;

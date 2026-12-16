@@ -26,7 +26,7 @@ public sealed class MeshMonitorsTests
     [Fact]
     public void TheMonitorsAreReadAsAGroupOfTheirOwn()
     {
-        var members = Members($$"""{"groupBy":"none","groups":[],"monitors":{"count":2,"matched":1,"open":false,"rows":[{{Row}}]}}""");
+        var members = Members($$$"""{"groupBy":"none","groups":[],"monitors":{"count":2,"matched":1,"open":false,"rows":[{{{Row}}}]}}""");
         var monitors = Assert.IsType<MeshGroup>(members.Monitors);
         Assert.Equal(2, monitors.Count);
         Assert.False(monitors.Open);
@@ -37,9 +37,9 @@ public sealed class MeshMonitorsTests
     [Fact]
     public void TheGroupIsFoldedHasATitleAndACountAndStaysOutOfTheOtherGroups()
     {
-        var members = Members($$"""
+        var members = Members($$$"""
             {"groupBy":"none","groups":[{"key":null,"count":1,"rows":[{"id":"m-1","name":"fra-border","state":"online","connection":"direct","address":"192.0.2.1/24"}]}],
-             "monitors":{"count":1,"matched":1,"open":false,"rows":[{{Row}}]}}
+             "monitors":{"count":1,"matched":1,"open":false,"rows":[{{{Row}}}]}}
             """);
         var shown = Shown(Chinese, members);
         Assert.Equal("fra-border", Assert.Single(Assert.Single(shown.Groups).Rows).Name);
@@ -54,7 +54,7 @@ public sealed class MeshMonitorsTests
     [Fact]
     public void ASearchThatFoundAMonitorOpensTheGroup()
     {
-        var members = Members($$"""{"groupBy":"none","groups":[],"monitors":{"count":1,"matched":1,"open":true,"rows":[{{Row}}]}}""");
+        var members = Members($$$"""{"groupBy":"none","groups":[],"monitors":{"count":1,"matched":1,"open":true,"rows":[{{{Row}}}]}}""");
         var shown = Shown(English, members, new MeshQuery { Search = "health" });
         Assert.True(shown.Monitors!.Open);
         Assert.Null(shown.Empty);
@@ -63,7 +63,7 @@ public sealed class MeshMonitorsTests
     [Fact]
     public void AListOfOnlyMonitorsIsNotEmptyAndNoGroupIsMadeWithoutThem()
     {
-        var only = Shown(English, Members($$"""{"groupBy":"none","groups":[],"monitors":{"count":1,"matched":1,"open":false,"rows":[{{Row}}]}}"""));
+        var only = Shown(English, Members($$$"""{"groupBy":"none","groups":[],"monitors":{"count":1,"matched":1,"open":false,"rows":[{{{Row}}}]}}"""));
         Assert.Null(only.Empty);
         Assert.Empty(only.Groups);
         var none = Shown(English, Members("""{"groupBy":"none","groups":[]}"""));
