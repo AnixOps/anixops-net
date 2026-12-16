@@ -131,10 +131,14 @@ pub struct LinuxAdapterHost<S: DeviceSystem, N: NftBackend> {
     shadowed: Vec<String>,
     /// The mesh's own addresses on the device (host addresses, [`mesh_device::host_address`]), beyond its tunnel ones.
     addresses: Vec<String>,
-    /// The set of addresses that failed, so that it is not tried again until it changes.
-    address_failed: Option<Vec<String>>,
+    /// The set of addresses that failed and how many calls have passed over it since: it is tried again when it changes
+    /// or after [`ADDRESS_RETRY_CALLS`] calls (a failure that goes away, such as a busy `ip`, is not kept for good).
+    address_failed: Option<(Vec<String>, u32)>,
     detail: Option<String>,
 }
+
+/// How many calls (one per status poll) a failed set of addresses is passed over before it is tried again.
+const ADDRESS_RETRY_CALLS: u32 = 10;
 
 impl LinuxAdapterHost<SystemDevices, SystemNft> {
     /// The host for this machine (the daemon, as root).
@@ -258,9 +262,10 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
     /// Makes `wanted` (host addresses, as [`mesh_device::host_address`] writes them) the addresses beyond its own that the
     /// device carries: what is not there is added, what is no longer wanted is taken away, nothing is done while the
     /// device carries the set. An address that does not pass [`mesh_device::host_address`] is refused, so only what the
-    /// shared rule lets through ever reaches `ip`. A set that failed is not tried again until it changes, so a failure is
-    /// answered once. Answers how many addresses were added and removed; while there is no device nothing is done (the
-    /// adapter's own faults say why it is not open).
+    /// shared rule lets through ever reaches `ip`. A set that failed is not tried again until it changes or
+    /// [`ADDRESS_RETRY_CALLS`] calls have passed, so a failure is answered once per round. Answers how many addresses
+    /// were added and removed; while there is no device nothing is done (the adapter's own faults say why it is not
+    /// open).
     pub fn set_addresses(&mut self, wanted: &[String]) -> Result<(usize, usize), FaultCode> {
         let Some(link) = self.link.clone() else {
             return Ok((0, 0));
@@ -268,8 +273,16 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         let mut wanted: Vec<String> = wanted.to_vec();
         wanted.sort();
         wanted.dedup();
-        if wanted == self.addresses || self.address_failed.as_ref() == Some(&wanted) {
+        if wanted == self.addresses {
             return Ok((0, 0));
+        }
+        if let Some((failed, waited)) = self.address_failed.as_mut() {
+            if *failed == wanted {
+                *waited += 1;
+                if *waited < ADDRESS_RETRY_CALLS {
+                    return Ok((0, 0));
+                }
+            }
         }
         let (add, remove) = mesh_device::route_changes(&self.addresses, &wanted);
         let job = AddressJob {
@@ -280,9 +293,10 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
             remove,
         };
         let outcome = self.system.run_addresses(&job);
-        // What is on the device now: what was there and still is wanted, and what was added. An IPv6 address on a
-        // device without IPv6 is left out, as its routes are, and is not a fault.
-        self.addresses.retain(|address| wanted.contains(address));
+        // What is on the device now: what was there less what was really taken off, and what was added. An address
+        // whose removal failed stays here, so that the next round takes it off again. An IPv6 address on a device
+        // without IPv6 is left out, as its routes are, and is not a fault.
+        self.addresses.retain(|address| !outcome.removed.contains(address));
         self.addresses.extend(outcome.added.iter().cloned());
         self.addresses.sort();
         self.addresses.dedup();
@@ -292,7 +306,7 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
                 Ok((outcome.added.len(), outcome.removed.len()))
             }
             Some(text) => {
-                self.address_failed = Some(wanted);
+                self.address_failed = Some((wanted, 0));
                 Err(self.fail(FaultCode::AdapterUnavailable, text.clone()))
             }
         }
@@ -502,6 +516,8 @@ mod tests {
         address_jobs: Vec<AddressJob>,
         /// Makes `run_addresses` fail with this text.
         address_error: Option<String>,
+        /// Makes `run_addresses` report the removals as failed (they are not done) with this text.
+        remove_error: Option<String>,
         plans: Vec<Option<Plan>>,
         created: u32,
     }
@@ -601,7 +617,10 @@ mod tests {
                 return outcome;
             }
             outcome.added = job.add.clone();
-            outcome.removed = job.remove.clone();
+            match &self.remove_error {
+                Some(error) if !job.remove.is_empty() => outcome.errors.push(error.clone()),
+                _ => outcome.removed = job.remove.clone(),
+            }
             outcome
         }
 
@@ -1186,6 +1205,52 @@ mod tests {
         host.system.address_error = None;
         assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((1, 0)));
         assert_eq!(host.extra_addresses(), ["10.144.0.10/32"]);
+    }
+
+    #[test]
+    fn an_address_that_could_not_be_taken_off_stays_tracked_and_is_taken_off_again() {
+        let log = Log::default();
+        let mut host = opened(&log);
+        host.set_addresses(&texts(&["10.144.0.9/32"])).unwrap();
+        host.system.remove_error = Some("ip addr del: Operation not permitted".into());
+        assert_eq!(
+            host.set_addresses(&texts(&["10.144.0.10/32"])),
+            Err(FaultCode::PermissionDenied)
+        );
+        // The old address is still on the device, so it is still tracked; the new one is on.
+        assert_eq!(host.extra_addresses(), ["10.144.0.10/32", "10.144.0.9/32"]);
+        // After the retry wait, the removal is tried again and, when it works, the address is dropped.
+        host.system.remove_error = None;
+        for _ in 1..ADDRESS_RETRY_CALLS {
+            assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((0, 0)));
+        }
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((0, 1)));
+        assert_eq!(host.system.address_jobs.last().unwrap().remove, ["10.144.0.9/32"]);
+        assert_eq!(host.extra_addresses(), ["10.144.0.10/32"]);
+    }
+
+    #[test]
+    fn a_failed_set_is_tried_again_after_a_bounded_number_of_calls() {
+        let log = Log::default();
+        let mut host = opened(&log);
+        host.system.address_error = Some("ip addr add: Operation not permitted".into());
+        assert!(host.set_addresses(&texts(&["10.144.0.9/32"])).is_err());
+        // Passed over for the wait, then tried (and failing again) once more, then the wait starts over.
+        for _ in 1..ADDRESS_RETRY_CALLS {
+            assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((0, 0)));
+        }
+        assert_eq!(host.system.address_jobs.len(), 1);
+        assert!(host.set_addresses(&texts(&["10.144.0.9/32"])).is_err());
+        assert_eq!(host.system.address_jobs.len(), 2);
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((0, 0)));
+        assert_eq!(host.system.address_jobs.len(), 2);
+        // The fault is gone: the next try after the wait succeeds.
+        host.system.address_error = None;
+        for _ in 2..ADDRESS_RETRY_CALLS {
+            host.set_addresses(&texts(&["10.144.0.9/32"])).unwrap();
+        }
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((1, 0)));
+        assert_eq!(host.extra_addresses(), ["10.144.0.9/32"]);
     }
 
     #[test]

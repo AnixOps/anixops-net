@@ -230,7 +230,8 @@ fn address_args<'a>(verb: &'a str, name: &'a str, cidr: &'a str) -> Vec<&'a str>
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct AddressOutcome {
     pub added: Vec<String>,
-    /// Removals tried: an address that is not there any more is gone all the same.
+    /// Removals done: an address that is not there any more is gone all the same. One that `ip` failed to remove is
+    /// not here (it is still on the device) and is an error.
     pub removed: Vec<String>,
     /// Left out: IPv6 addresses on a device without IPv6.
     pub no_ipv6: Vec<String>,
@@ -262,14 +263,15 @@ fn set_addresses_with(
             refuse(&mut outcome, text);
             continue;
         };
-        // Already gone: it is what was wanted.
-        if let Some(error) = run(&address_args("del", name, &cidr))
-            .err()
-            .filter(|error| !error.contains("Cannot assign requested address"))
-        {
-            outcome.errors.push(error);
+        match run(&address_args("del", name, &cidr)) {
+            Ok(()) => outcome.removed.push(cidr),
+            // Already gone: it is what was wanted.
+            Err(error) if error.contains("Cannot assign requested address") => {
+                outcome.removed.push(cidr)
+            }
+            // Still on the device: not counted as removed, so the caller keeps it and tries again.
+            Err(error) => outcome.errors.push(error),
         }
-        outcome.removed.push(cidr);
     }
     for text in add {
         let Some(cidr) = host_address(text) else {
@@ -1020,7 +1022,7 @@ mod tests {
             "198.18.0.1/32",
             "192.0.2.5/32",
             "203.0.113.7/32",
-            "8.8.8.8/32",
+            "198.51.100.7/32",
             "::1/128",
             "fe80::1/128",
             "2001:db8::5/128",
@@ -1066,7 +1068,7 @@ mod tests {
         let outcome = set_addresses_with(
             "anxmesh0",
             true,
-            &owned(&["8.8.8.8/32", "10.144.0.9/24", "10.144.0.10/32"]),
+            &owned(&["198.51.100.7/32", "10.144.0.9/24", "10.144.0.10/32"]),
             &owned(&["198.18.0.1/32", "10.144.0.7/32"]),
             |_| {
                 calls += 1;
@@ -1096,6 +1098,27 @@ mod tests {
             },
         );
         assert_eq!(outcome.added, ["10.144.0.10/32"]);
+        assert_eq!(outcome.errors.len(), 1);
+    }
+
+    #[test]
+    fn an_address_that_could_not_be_removed_is_not_reported_as_removed() {
+        let outcome = set_addresses_with(
+            "anxmesh0",
+            true,
+            &[],
+            &owned(&["10.144.0.7/32", "10.144.0.8/32", "10.144.0.9/32"]),
+            |args| {
+                if args.contains(&"10.144.0.7/32") {
+                    Err("RTNETLINK answers: Operation not permitted".to_string())
+                } else if args.contains(&"10.144.0.8/32") {
+                    Err("RTNETLINK answers: Cannot assign requested address".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(outcome.removed, ["10.144.0.8/32", "10.144.0.9/32"]);
         assert_eq!(outcome.errors.len(), 1);
     }
 

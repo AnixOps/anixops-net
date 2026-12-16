@@ -319,6 +319,8 @@ fn parse_helper_arguments(args: &[String]) -> Result<(u32, bool), String> {
 /// addresses on, or takes them off, a TUN device of the proxy (`anxtunN`), which the root helper may do for nothing
 /// else. Everything is checked before `ip` runs ([`parse_address_arguments`]): the helper is root, and what it is
 /// handed is what the unprivileged app wrote.
+// TODO(kalijerry, remove if the proxy-TUN address watch is not added by 1.5.0): no caller yet; the watch that puts the
+// mesh addresses on the proxy's TUN (1.4 D1 condition 4, Q3) is deferred.
 pub const ADDRESSES_COMMAND: &str = "addresses";
 /// The most addresses one call carries: a node holds a few (one per family and network).
 const MAX_ADDRESS_CHANGES: usize = 32;
@@ -781,7 +783,7 @@ mod tests {
             "10.144.0.9/24",
             "10.144.0.9/0",
             "0.0.0.0/0",
-            "8.8.8.8/32",
+            "198.51.100.7/32",
             "127.0.0.1/32",
             "169.254.1.1/32",
             "198.18.0.1/32",
@@ -797,7 +799,7 @@ mod tests {
             assert!(refused(&["anxtun0", &format!("del={bad}")]), "del={bad:?}");
         }
         // One bad change refuses the good ones with it.
-        assert!(refused(&["anxtun0", "add=10.144.0.9/32", "add=8.8.8.8/32"]));
+        assert!(refused(&["anxtun0", "add=10.144.0.9/32", "add=198.51.100.7/32"]));
         // Too many.
         let many: Vec<String> = std::iter::once("anxtun0".to_string())
             .chain((0..=MAX_ADDRESS_CHANGES).map(|n| format!("add=10.144.1.{n}/32")))
@@ -830,7 +832,7 @@ mod tests {
         assert!(address_helper_arguments("anxmesh0", &texts(&["10.144.0.9/32"]), &[]).is_none());
         assert!(address_helper_arguments("anxtun3", &texts(&["10.144.0.9/24"]), &[]).is_none());
         assert!(address_helper_arguments("anxtun3", &[], &[]).is_none());
-        assert!(set_addresses("anxtun3", &texts(&["8.8.8.8/32"]), &[]).is_err());
+        assert!(set_addresses("anxtun3", &texts(&["198.51.100.7/32"]), &[]).is_err());
     }
 
     #[test]
@@ -839,7 +841,7 @@ mod tests {
         assert!(parse_helper_arguments(&texts(&["addresses", "anxtun0"])).is_err());
         // Without root, or with a refused request, nothing runs.
         assert!(helper(&texts(&["addresses"])).is_err());
-        assert!(run_address_command(&texts(&["anxtun0", "add=8.8.8.8/32"])).is_err());
+        assert!(run_address_command(&texts(&["anxtun0", "add=198.51.100.7/32"])).is_err());
         assert!(run_address_command(&texts(&["eth0", "add=10.144.0.9/32"])).is_err());
     }
 }
