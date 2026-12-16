@@ -140,7 +140,42 @@ fn a_refusal_or_an_unknown_network_saves_nothing() {
         enabled: true,
         suffix: None,
     };
-    assert!(save_dns(&dir, &missing, |_| panic!("no request")).is_err());
+    assert!(save_dns(&dir, &missing, |_| None).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_network_not_saved_here_goes_to_the_engine_unchanged() {
+    let dir = test_dir("dns-unsaved");
+    save_network(&dir, config("a", "s"), |_| None).unwrap();
+    let before = saved_of(&dir, "a");
+    let edit = DnsEdit {
+        network: "panel-net".into(),
+        enabled: false,
+        suffix: Some("lab.internal".into()),
+    };
+    let mut sent = Vec::new();
+    let answer = save_dns(&dir, &edit, |request| {
+        sent.push(request);
+        Some(json!({ "ok": true }))
+    })
+    .unwrap();
+    assert_eq!(answer, json!({ "ok": true }));
+    assert_eq!(
+        sent,
+        [
+            json!({ "cmd": "mesh_set_dns", "network": "panel-net", "enabled": false, "suffix": "lab.internal" })
+        ]
+    );
+    // The engine's refusal stands, and the saved networks are not touched either way.
+    let refusal =
+        json!({ "ok": false, "error": { "code": "invalid_argument", "detail": "suffix" } });
+    assert_eq!(
+        save_dns(&dir, &edit, |_| Some(refusal.clone())).unwrap(),
+        refusal
+    );
+    assert!(saved_of(&dir, "a") == before);
+    assert_eq!(load(&dir).unwrap().len(), 1);
     fs::remove_dir_all(&dir).unwrap();
 }
 
