@@ -320,7 +320,7 @@
   失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
   与 Tailscale 等其他组网软件长期共存（规范 §15.4）：网卡只添加引擎给出的精确前缀，不改默认路由，也不比 `mesh_only::carried_routes` 的私有范围更宽；
   离开网络或停止引擎时只撤销本客户端自己添加的路由（`tun.set_routes` 按自己记录的集合逐条精确删除，不按前缀匹配，网卡随引擎移除时路由一并消失）。
-  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，带前缀长度）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`），集合变化才下发；失败只记一条警告，不影响隧道。
+  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，带前缀长度）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`，建立在 `view.interface_addresses` 的 `host` 模式上：一律取主机长度 /32、/128，不产生直连路由；内核自动取得的地址（`tunnel.addresses`）与固定地址同属一组，见「隧道网卡上的组网地址」），集合变化才下发；失败只记一条警告，不影响隧道。
   Windows 上在添加之前再核对一次：`engine_embedded::mesh_host::route_conflicts` 读取其他网卡的路由与地址网段（隧道自身网卡由 `claim_own_interface` 登记后排除），
   与之重叠的路由不添加，日志写明网卡与网段（`routes kept off the adapter`），组网页的子网行显示「与网卡 X 的路由 Y 重叠，保留本地，未经组网转发」
   （`view.mesh_subnets` 的 `overlapSource` 与标记 `foreign_overlap`）。引擎自己读取其他网卡的路由，已使成员通告的重叠子网保持 `route = local`；
@@ -743,6 +743,25 @@
   `mesh_set_relay`、`mesh_set_host_mode`、`mesh_advertise`、`mesh_withdraw`、`mesh_request_region`、`mesh_withdraw_region_request`
   被拒绝（`unsupported`）。
 
+## 隧道网卡上的组网地址
+
+引擎自己取得的虚拟地址（`legacy` 网络的 `node.address` 留空，1.4.0）由内核在 `mesh_status` 里给出，客户端把它放到系统隧道网卡上：
+内核答复里有 `tunnel.addresses`（`"10.144.0.9/24"` 形式，带所选网络的前缀长度，只含已运行并已装上地址的网络，固定地址不在其中），
+`tunnel.routesVersion` 在 `routes`、`addresses` 或 `dns` 变化时加一，`self.address`、`self.addressV6`（裸地址）同步变化。
+
+规则只在共享层写一次，`view.interface_addresses`（`crates/client-view/src/interface_addresses.rs`）：
+
+- 期望集合 `wanted` 由 `tunnel.addresses`、`fixed` 与各已加入网络（`network.state` 为 `joined`、`joining`、`partial`）的 `self.address`、`self.addressV6` 合并；同一个 IP 只算一条，内核给出的前缀压过裸地址。排序，IPv4 在前，规范写法（IPv6 压缩、小写）。
+- 只收私有地址白名单内的地址（10/8、172.16/12、192.168/16、100.64/10、fc00::/7）；未指定、环回、链路本地、198.18/15、公网地址，以及前缀比所在白名单范围更宽、长度不可读的条目丢弃，原因编号记入 `ignored`（`not_private`、`prefix_too_wide`、`unreadable`）。IPv4 与 IPv6 同一规则。
+- `mode`：`as_given` 保留内核给出的前缀（系统 VPN：iOS 与 macOS 的隧道设置、Android 的 VpnService），裸地址为主机长度；`host` 一律取主机长度（Windows 与 Linux 的网卡，不产生直连路由，路由由引擎另给）。
+- `add`、`remove` 是 `wanted` 与 `applied` 的差；`applied` 里读不出的条目不计。应答没有 `tunnel`（引擎没起、`unsupported`、轮询失败）时 `ready` 为 `false`，`wanted`、`add`、`remove` 全空：不加也不删，一次失败的轮询不会撤掉地址。`version` 是 `routesVersion`（没有为 `null`）。
+
+客户端侧：
+
+- `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
+- 范围与固定地址对等：自动地址只出现在固定地址今天出现的模式里，即只开组网的隧道（Windows、Android、Apple）与 Linux 的组网设备；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写，且配置里自带的该键一律删除。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。当前各平台尚未提供目录，传 `None`。
+
 ## 共用的界面逻辑
 
 成员、子网、路径和入口分区的取舍规则只写一次，在 `crates/client-view/src/mesh.rs`，以 `view.mesh_*` 命令提供：
@@ -755,6 +774,7 @@
 | `view.mesh_form` | `current`、可选的 `initial`（两者只含 `peers` 多行文本、`address`、`standard` 和 `listen`）、`secretEntered` 布尔值 | 返回 `changed`、相对预填值的改动字段名数组 `fields`（按 `peers`、`address`、`standard`、`listen`、`secret` 排列，添加时为空数组）、解析后的 `peers` 数组、首个无效对端 `invalidPeer` 和需要写入的端口字符串 `listen`。无对应值时为 `null`。不传密钥。按预填值判断实际改动，忽略对端默认值的写法及地址首尾空白。端口留空或数值与预填值相同时不写入 |
 | `view.address_plan` | `address`、`range`（两栏的文本）、可省的 `standard`（所选加密模式，`true` 为标准，未选择时省略）；`autoAddress`（本机内核是否接受空地址）由本机服务填入，窗口不发送 | `{ mode, address, range, problem, hintId, autoAddress }`（`autoAddress` 是应答依据的标志，窗口据此决定是否显示网段栏）：`mode` 为 `auto`（地址留空）或 `fixed`；`hintId` 是地址输入框说明的词条（`mesh.add.address_hint`，内核不接受空地址时为 `mesh.add.address_hint_required`）；`problem` 为 `null`、`address_missing`（地址留空而内核尚不接受空地址）、`address`、`range`（须是私有地址范围内、主机位为零、/8 至 /30、前缀不带前导零的 IPv4 网段）、`range_with_address` 或 `auto_needs_standard`（内核只对 `legacy` 网络分配）；有问题时 `address` 与 `range` 为 `null`。写入配置：自动时不写 `node.address`，网段写 `node.auto_network` |
 | `view.address_acquiring` | `status` | 快照 `self.addressAcquisition` 为 `acquiring` 时返回 `{ id, reasonId, action }`（`mesh.joining.assigning_address`、`mesh.acquire.<原因>` 或 `null`、`network_settings` 或 `null`），否则 `null` |
+| `view.interface_addresses` | `status`（`mesh_status` 应答）、`networks`（其余网络各自的应答，可省略）、`fixed`（用户配置里的固定地址，可省略）、`applied`（主机认为网卡现带的地址，可省略）、`mode`（`as_given` 或 `host`，缺省与其他取值都按 `as_given`） | `{ wanted, add, remove, version, ready, ignored }`，规则见「隧道网卡上的组网地址」，样例在 `fixtures/interface_addresses.json` |
 | `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null`。IPv6 作用域须为十进制无符号 32 位整数，保留原文 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |

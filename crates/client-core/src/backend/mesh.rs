@@ -1088,8 +1088,67 @@ pub fn refuse_gated_envelope(envelope: &str) -> Result<(), String> {
 /// What every engine start hands the engine: `envelope` after the client's own refusal ([`refuse_gated_outbounds`])
 /// and with the engine's gate written ([`with_allow_mesh_text`]). Text that is not JSON is left to the engine unless
 /// the gate is closed and it names mesh.
-pub fn start_envelope(envelope: &str) -> Result<String, String> {
-    prepared_start(envelope, ENABLED)
+///
+/// `mesh_state_dir` is where the engine keeps the address it chose for itself (an automatic address survives a restart
+/// there): written as `mesh_state_dir` only while the engine lists [`AUTO_ADDRESS_FEATURE`] in its `mesh_features`
+/// ([`engine_lists_auto_address`]), because an engine without it refuses any key it does not know and would not
+/// start; and only when it is an absolute, readable path ([`with_mesh_state_dir`]). `None` where a platform has no
+/// private directory for it yet.
+pub fn start_envelope(envelope: &str, mesh_state_dir: Option<&Path>) -> Result<String, String> {
+    prepared_start_with(
+        envelope,
+        ENABLED,
+        mesh_state_dir,
+        engine_lists_auto_address(),
+    )
+}
+
+/// The `mesh_features` name of an engine that takes a `legacy` network without an address and chooses one itself.
+pub const AUTO_ADDRESS_FEATURE: &str = "mesh_auto_address";
+
+/// Whether this build's engine lists [`AUTO_ADDRESS_FEATURE`] in `capabilities.mesh_features` (the same list the
+/// `capabilities` command answers, [`engine_embedded::MESH_CONFIG_FEATURES`]). A build of the engine without
+/// `profile-auto-address` does not.
+pub fn engine_lists_auto_address() -> bool {
+    engine_embedded::MESH_CONFIG_FEATURES.contains(&AUTO_ADDRESS_FEATURE)
+}
+
+/// [`start_envelope`] with the gate, the directory and the capability as values (a test's).
+pub(crate) fn prepared_start_with(
+    envelope: &str,
+    open: bool,
+    mesh_state_dir: Option<&Path>,
+    auto_address_listed: bool,
+) -> Result<String, String> {
+    let text = prepared_start(envelope, open)?;
+    match serde_json::from_str::<Value>(&text) {
+        Ok(mut config) => {
+            with_mesh_state_dir(&mut config, mesh_state_dir, auto_address_listed);
+            Ok(config.to_string())
+        }
+        Err(_) => Ok(text),
+    }
+}
+
+/// The longest directory path the client hands the engine, in bytes.
+const MESH_STATE_DIR_MAX: usize = 4096;
+
+/// Sets the engine's `mesh_state_dir` in `config`, a final engine envelope: the directory when `listed` (the engine
+/// lists [`AUTO_ADDRESS_FEATURE`]) and it is an absolute path of valid text without a NUL, at most 4096 bytes; the key
+/// is removed otherwise, so that no profile can name a directory of its own. The only place the client writes it.
+pub fn with_mesh_state_dir(config: &mut Value, dir: Option<&Path>, listed: bool) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    object.remove("mesh_state_dir");
+    let text = dir
+        .filter(|_| listed)
+        .filter(|dir| dir.is_absolute())
+        .and_then(Path::to_str)
+        .filter(|text| text.len() <= MESH_STATE_DIR_MAX && !text.contains('\0'));
+    if let Some(text) = text {
+        object.insert("mesh_state_dir".to_string(), json!(text));
+    }
 }
 
 /// [`start_envelope`] with the gate as a value: the one function the start paths take their envelope from, so that a

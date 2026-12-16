@@ -42,6 +42,7 @@
 | `.github/scripts/windres_compat.rs`、`.github/scripts/rc_compat.rs` 及 `ci.yml` 中的 windres 垫片步骤 | Windows GNU 目标构建需要的 `windres`、`rc` 垫片 | 待定 | 待定 | `ci.yml` 步骤名「windres compatibility shim」；`.github/scripts/classify-changes.test.sh`（列出 `rc_compat.rs`） |
 | `.github/scripts/build-ios-runtime-xcframework.sh`（组网连接决策静态库） | Apple 客户端先引入 `client-view` 的组网连接决策，通过单文件编译沿用现有内核运行时打包流程 | iOS、macOS 的所有打包路径改用共享客户端库提供的组网连接决策 C ABI | 过渡 | `docs/architecture.md`「共享层优先」 |
 | `crates/client-core/src/backend/mesh/bidirectional.rs`（`carry_flags`） | 路径条目省略 `bidirectional` 时沿用已保存的同目标取值：Apple 尚未显示「双向」选项，它重建路径列表时不会把双向路径改成单向（Android 已显式发送：开启或原本开启的路径写明 `true`/`false`） | Apple 显式发送 `bidirectional` 之后移除，省略即视为单向 | 过渡 | `docs/architecture/mesh-client.md`「双向路径与双向途经点」 |
+| `crates/client-core/src/backend/mesh.rs`（`engine_lists_auto_address`、`with_mesh_state_dir`、`start_envelope` 的 `mesh_state_dir`） | 固定的内核版本的运行配置不认识 `mesh_state_dir`（整体失败），所以只在引擎的 `mesh_features` 列出 `mesh_auto_address` 时才写入 | 固定的内核版本总是含自动地址（`profile-auto-address` 成为默认并随发布固定）后，去掉能力判断，目录无条件写入 | 过渡 | `docs/architecture/mesh-client.md`「隧道网卡上的组网地址」 |
 
 ## 非代码的兼容约定（供移除时对照）
 

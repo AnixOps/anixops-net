@@ -510,64 +510,22 @@ pub fn other_network_ids(status: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The mesh's own virtual addresses with their prefix lengths (`self.address`, `self.addressV6`) of the networks the
-/// answers describe, for the adapter to carry (Windows answers a ping to them itself and sources the mesh's traffic
-/// from them). The kernel writes them bare (`10.144.0.2`, mesh-status.md); a bare address is carried as a host address
-/// (/32, /128), so that it adds no on-link route beside the mesh routes the supervisor puts on the adapter. One written
-/// `address/length` keeps its length. Only joined networks count (`network.state` `joined`, `joining` or `partial`:
-/// a static address is ours while the peers are still being reached); an address
-/// that does not read is left out. Sorted and without repeats, so that the same set always reads the same.
+/// The mesh's own virtual addresses of the networks the answers describe, for the adapter to carry (Windows answers a
+/// ping to them itself and sources the mesh's traffic from them): the ones the engine chose (`tunnel.addresses`, in the
+/// first answer) and each joined network's `self.address` and `self.addressV6`, by the shared rule
+/// (`view.interface_addresses`, mode `host`). Every address is carried as a host address (/32, /128), so that it adds
+/// no on-link route beside the mesh routes the supervisor puts on the adapter; only the private ranges count; only
+/// joined networks count (`network.state` `joined`, `joining` or `partial`: a static address is ours while the peers
+/// are still being reached); an address that does not read is left out. Sorted and without repeats, so that the same
+/// set always reads the same.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn own_addresses(statuses: &[Value]) -> Vec<(IpAddr, u8)> {
-    let mut found: Vec<(IpAddr, u8)> = Vec::new();
+    use client_view::interface_addresses::{own_sources, tunnel_sources, wanted_of, Mode};
+    let mut sources: Vec<&str> = statuses.first().map(tunnel_sources).into_iter().flatten().collect();
     for status in statuses {
-        let state = status
-            .get("network")
-            .and_then(|network| network.get("state"))
-            .and_then(Value::as_str);
-        if !matches!(state, Some("joined" | "joining" | "partial")) {
-            continue;
-        }
-        for key in ["address", "addressV6"] {
-            let Some(text) = status
-                .get("self")
-                .and_then(|own| own.get(key))
-                .and_then(Value::as_str)
-            else {
-                continue;
-            };
-            let text = text.trim();
-            let parsed = match text.split_once('/') {
-                Some((address, length)) => address
-                    .trim()
-                    .parse::<IpAddr>()
-                    .ok()
-                    .zip(length.trim().parse::<u8>().ok())
-                    .filter(|(address, length)| *length <= host_length(address)),
-                None => text
-                    .parse::<IpAddr>()
-                    .ok()
-                    .map(|address| (address, host_length(&address))),
-            };
-            if let Some(entry) = parsed {
-                if !found.contains(&entry) {
-                    found.push(entry);
-                }
-            }
-        }
+        sources.extend(own_sources(status));
     }
-    found.sort();
-    found
-}
-
-/// The prefix length of one host: 32 for IPv4, 128 for IPv6.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn host_length(address: &IpAddr) -> u8 {
-    if address.is_ipv4() {
-        32
-    } else {
-        128
-    }
+    wanted_of(sources, Mode::Host).0
 }
 
 /// What the saved networks say that the supervisor needs, without their secrets.
@@ -1094,18 +1052,55 @@ mod tests {
         });
         let found = own_addresses(&[joined.clone(), partial, joining, bare, unreadable, joined]);
         let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        // Every address is a host address, whatever length it was written with.
         assert_eq!(
             found,
             vec![
                 (ip("10.8.0.1"), 32),
-                (ip("10.9.0.1"), 24),
-                (ip("10.100.0.187"), 24),
-                (ip("10.150.0.5"), 16),
-                (ip("fd00::5"), 64),
+                (ip("10.9.0.1"), 32),
+                (ip("10.100.0.187"), 32),
+                (ip("10.150.0.5"), 32),
+                (ip("fd00::5"), 128),
                 (ip("fd00::8"), 128),
             ]
         );
         assert!(own_addresses(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_address_the_engine_chose_is_one_with_the_fixed_ones() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let mut auto = json!({
+            "network": {"id": "a", "state": "joined"},
+            "self": {"address": "10.144.0.9"},
+            "tunnel": {"routes": [], "routesVersion": 2, "addresses": ["10.144.0.9/24", "fd00:4e43:1::7/64"]},
+        });
+        let fixed = json!({
+            "network": {"id": "b", "state": "joined"},
+            "self": {"address": "10.100.0.2"},
+        });
+        assert_eq!(
+            own_addresses(&[auto.clone(), fixed.clone()]),
+            vec![
+                (ip("10.100.0.2"), 32),
+                (ip("10.144.0.9"), 32),
+                (ip("fd00:4e43:1::7"), 128),
+            ]
+        );
+        // Withdrawn: nothing of it is left, the fixed one stays.
+        auto["tunnel"]["addresses"] = json!([]);
+        auto["self"]["address"] = json!("");
+        assert_eq!(
+            own_addresses(&[auto.clone(), fixed.clone()]),
+            vec![(ip("10.100.0.2"), 32)]
+        );
+        // Outside the private ranges: never carried.
+        let public = json!({
+            "network": {"id": "c", "state": "joined"},
+            "self": {"address": "203.0.113.7", "addressV6": "2001:db8::7"},
+            "tunnel": {"addresses": ["203.0.113.8/24", "127.0.0.1/8"]},
+        });
+        assert!(own_addresses(&[public]).is_empty());
     }
 
     #[test]

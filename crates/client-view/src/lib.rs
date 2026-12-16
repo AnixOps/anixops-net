@@ -21,6 +21,7 @@ pub mod checkup;
 pub mod connections;
 pub mod decrypt;
 pub mod groups;
+pub mod interface_addresses;
 pub mod logs;
 pub mod mesh;
 pub mod mesh_adapter;
@@ -197,6 +198,8 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         "mesh_peer_lines" => json!(mesh_form::peer_lines(&args["peers"])),
         "address_plan" => mesh_address::address_plan(args),
         "address_acquiring" => mesh_address::acquiring(args.get("status").unwrap_or(&Value::Null)),
+        // 样例在 `fixtures/interface_addresses.json`（由 `interface_addresses` 的测试读取），不在 `cases.json`。
+        "interface_addresses" => interface_addresses::interface_addresses(args),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
         "mesh_bidirectional" => mesh::bidirectional::view(
             args.get("status").unwrap_or(&Value::Null),

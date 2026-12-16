@@ -17,6 +17,7 @@ fn the_mesh_alone_routes_only_the_mesh() {
         dns_servers: vec!["198.18.0.2".to_string()],
         match_domains: vec!["office.internal".to_string()],
         refused: Vec::new(),
+        addresses: Vec::new(),
     };
     let interface = TunnelInterface::mesh(Some(&tunnel));
     let proxy = TunnelInterface::proxy();
@@ -27,6 +28,42 @@ fn the_mesh_alone_routes_only_the_mesh() {
     // Before the engine answers, nothing is routed and the device keeps its DNS.
     let empty = TunnelInterface::mesh(None);
     assert!(empty.routes.is_empty() && empty.dns_servers.is_empty());
+}
+
+#[test]
+fn the_addresses_the_engine_chose_join_the_interface() {
+    let chosen = |addresses: &[&str]| mesh::Tunnel {
+        routes: vec!["10.144.144.0/24".to_string()],
+        routes_version: 2,
+        addresses: addresses.iter().map(|text| text.to_string()).collect(),
+        ..mesh::Tunnel::default()
+    };
+    let proxy = TunnelInterface::proxy();
+    let with = TunnelInterface::mesh(Some(&chosen(&["10.144.144.9/24", "fd00:4e43:1::7/64"])));
+    assert_eq!(
+        with.addresses,
+        [
+            proxy.addresses[0].as_str(),
+            proxy.addresses[1].as_str(),
+            "10.144.144.9/24",
+            "fd00:4e43:1::7/64"
+        ]
+    );
+    // Routes and DNS are not touched by them.
+    assert_eq!(with.routes, ["10.144.144.0/24"]);
+    // An address that changes, or goes, changes the interface (the route watch opens the tunnel again on that alone).
+    let moved = TunnelInterface::mesh(Some(&chosen(&["10.144.144.12/24"])));
+    assert_ne!(with, moved);
+    assert_ne!(moved, TunnelInterface::mesh(Some(&chosen(&[]))));
+    assert_eq!(
+        TunnelInterface::mesh(Some(&chosen(&[]))).addresses,
+        proxy.addresses
+    );
+    // Nothing is added twice: an address the proxy's own interface already has is left as it is.
+    let same = TunnelInterface::mesh(Some(&chosen(&["198.18.0.1/24"])));
+    assert_eq!(same.addresses, proxy.addresses);
+    // Before the engine answers there are none.
+    assert_eq!(TunnelInterface::mesh(None).addresses, proxy.addresses);
 }
 
 #[test]
