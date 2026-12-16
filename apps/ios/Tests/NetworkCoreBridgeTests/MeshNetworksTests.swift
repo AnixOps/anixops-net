@@ -8,7 +8,7 @@ final class MeshNetworksTests: XCTestCase {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "10.144.144.5/24",
+        address: String = "192.0.2.5/24",
         security: MeshNetworkDraft.Security? = .forwardSecrecy
     ) -> MeshNetworkDraft {
         var draft = MeshNetworkDraft()
@@ -38,12 +38,12 @@ final class MeshNetworksTests: XCTestCase {
         // The kernel gives no address to a network the device joins on its own: an empty one never starts.
         XCTAssertEqual(draft(address: "").problem, .addressMissing)
         XCTAssertEqual(draft(address: "   ").problem, .addressMissing)
-        XCTAssertEqual(draft(address: "10.144.144.5").problem, .address)
+        XCTAssertEqual(draft(address: "192.0.2.5").problem, .address)
         XCTAssertEqual(draft(address: "auto").problem, .address)
         XCTAssertEqual(draft(address: "fd00::1/64").problem, .address)
-        XCTAssertEqual(draft(address: "10.144.144.5/31").problem, .address)
+        XCTAssertEqual(draft(address: "192.0.2.5/31").problem, .address)
         XCTAssertEqual(draft(address: "10.144.144.300/24").problem, .address)
-        XCTAssertNil(draft(address: "10.144.144.5/24").problem)
+        XCTAssertNil(draft(address: "192.0.2.5/24").problem)
         XCTAssertNil(draft(name: "办公室").problem)
     }
 
@@ -100,6 +100,7 @@ final class MeshNetworksTests: XCTestCase {
         let v6Default = try XCTUnwrap(MeshNetworkDraft.peer("[2001:db8::1]"))
         XCTAssertEqual(v6Default.port, MeshNetworkDraft.defaultPort)
         XCTAssertNil(MeshNetworkDraft.peer("[not-v6]:1"))
+        XCTAssertNil(MeshNetworkDraft.peer("tcp://udp://192.0.2.10"))
     }
 
     func testScopedIPv6PeersPreserveNumericScopes() throws {
@@ -118,13 +119,13 @@ final class MeshNetworksTests: XCTestCase {
         }
         XCTAssertNil(MeshNetworkDraft.peer("[2001:db8::1%3]:+443"))
         let form = draft(peers: "udp://[2001:db8::1%0003]:443", address: "192.0.2.5/24")
-        let config = try object(try XCTUnwrap(form.network()).config)
+        let config = try object(try XCTUnwrap(form.network(desktop: false)).config)
         let peers = try XCTUnwrap(config["peers"] as? [[String: Any]])
         XCTAssertEqual(peers.first?["server"] as? String, "2001:db8::1%0003")
     }
 
     func testPhoneNetworkIsAnAccessNodeWithoutTheSecret() throws {
-        var form = draft(name: " office ", peers: "203.0.113.10\n\nudp://[2001:db8::1]:11011", address: "10.144.144.5/24")
+        var form = draft(name: " office ", peers: "203.0.113.10\n\nudp://[2001:db8::1]:11011", address: "192.0.2.5/24")
         form.security = .standard
         let network = try XCTUnwrap(form.network(desktop: false))
         XCTAssertEqual(network.name, "office")
@@ -140,7 +141,7 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(net["secret"])
         let node = try XCTUnwrap(config["node"] as? [String: Any])
         XCTAssertEqual(node["role"] as? String, "access")
-        XCTAssertEqual(node["address"] as? String, "10.144.144.5/24")
+        XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
         XCTAssertNil(node["listen_port"])
         XCTAssertNil(node["listen"])
         XCTAssertNil(node["relay"])
@@ -161,10 +162,68 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(managedNetwork["kind"] as? String, "managed")
         XCTAssertEqual(managedNetwork["secure_mode"] as? Bool, true)
         let managedNode = try XCTUnwrap(managed["node"] as? [String: Any])
-        XCTAssertEqual(managedNode["address"] as? String, "10.144.144.5/24")
+        XCTAssertEqual(managedNode["address"] as? String, "192.0.2.5/24")
 
         XCTAssertNil(draft(secret: "").network())
         XCTAssertNil(draft(address: "").network())
+    }
+
+    func testEditingOnlyChangedFieldsKeepsTheLatestConfiguration() throws {
+        let original = MeshNetwork(name: "office", config: """
+            {"config_version":1,"network":{"name":"office","kind":"legacy"},"node":{"listen":[]},
+             "peers":[{"server":"192.0.2.10"}],"routing":{"policy":"hops"}}
+            """, joined: false)
+        let initial = try XCTUnwrap(original.editDraft)
+        XCTAssertEqual(initial.security, .standard)
+        XCTAssertTrue(initial.secret.isEmpty)
+        XCTAssertEqual(initial.editProblem, .addressMissing)
+        var edit = initial
+        edit.peers = " TCP://192.0.2.10\r\n "
+        XCTAssertFalse(edit.hasChanges(from: initial))
+        edit.address = "192.0.2.5/+24"
+        XCTAssertEqual(edit.editProblem, .address)
+        edit.address = " 192.0.2.5/24 "
+        edit.secret = "replacement"
+        XCTAssertNil(edit.editProblem)
+        let latest = MeshNetwork(name: original.name,
+                                 config: original.config.replacingOccurrences(of: "192.0.2.10", with: "192.0.2.20"),
+                                 joined: true)
+        let merged = try XCTUnwrap(edit.applying(to: latest, from: initial))
+        let config = try object(merged.config)
+        XCTAssertTrue(merged.joined)
+        XCTAssertEqual(merged.name, "office")
+        XCTAssertFalse(merged.config.contains("replacement"))
+        XCTAssertEqual(config["peers"] as? [[String: String]], [["server": "192.0.2.20"]])
+        XCTAssertEqual((config["node"] as? [String: Any])?["address"] as? String, "192.0.2.5/24")
+        XCTAssertEqual((config["node"] as? [String: Any])?["listen"] as? [String], [])
+        XCTAssertEqual((config["routing"] as? [String: String])?["policy"], "hops")
+    }
+
+    func testEditorAndOfflineStatusUseTheSameEncryptionMode() {
+        let cases: [(String, MeshNetworkDraft.Security)] = [
+            (#"{"name":"office","kind":"legacy"}"#, .standard),
+            (#"{"name":"office","kind":"legacy","secure_mode":false}"#, .standard),
+            (#"{"name":"office","kind":"legacy","secure_mode":true}"#, .forwardSecrecy),
+            (#"{"name":"office","kind":"managed"}"#, .forwardSecrecy),
+            (#"{"name":"office"}"#, .forwardSecrecy),
+        ]
+        for (settings, expected) in cases {
+            let config = #"""
+                {"config_version":1,"network":\#(settings),"node":{"address":"192.0.2.5/24"},
+                 "peers":[{"server":"192.0.2.10"}]}
+                """#
+            let network = MeshNetwork(name: "office", config: config, joined: false)
+            XCTAssertEqual(network.editDraft?.security, expected, settings)
+            let status = TunnelMeshOutcome.entry(of: network, failure: nil)
+            XCTAssertEqual(status["security"] as? String, expected.rawValue, settings)
+        }
+    }
+
+    func testAnUnencryptedProfileCannotBeEdited() {
+        let config = #"{"config_version":1,"network":{"name":"office","kind":"legacy","cipher":"none"},"peers":[]}"#
+        let network = MeshNetwork(name: "office", config: config, joined: false)
+        XCTAssertEqual(network.security, "none")
+        XCTAssertNil(network.editDraft)
     }
 
     #if os(macOS)
@@ -219,7 +278,7 @@ final class MeshNetworksTests: XCTestCase {
     }
 
     func testRuntimeConfigAddsThePrivateKeyOnlyWhenGiven() throws {
-        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
+        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network())
         let key = try MeshNetworkLibrary.newPrivateKey()
         let with = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s", privateKey: key)))
         let node = try XCTUnwrap(with["node"] as? [String: Any])
@@ -232,7 +291,7 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(node["role"] as? String, "access")
         XCTAssertNil(node["listen"])
         #endif
-        XCTAssertEqual(node["address"] as? String, "10.144.144.5/24")
+        XCTAssertEqual(node["address"] as? String, "192.0.2.5/24")
         XCTAssertEqual((with["network"] as? [String: Any])?["secret"] as? String, "s")
 
         let without = try object(try XCTUnwrap(network.runtimeConfigJSON(secret: "s")))
@@ -424,7 +483,7 @@ final class MeshNetworksTests: XCTestCase {
         defer {
             defaults.removePersistentDomain(forName: "MeshNetworksRouting")
         }
-        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network(desktop: false))
+        let network = try XCTUnwrap(draft(address: "192.0.2.5/24").network(desktop: false))
         MeshNetworkLibrary.store([network, MeshNetwork(name: "b", config: "{}", joined: false)], defaults)
         // A configuration with no routing section: no paths and the default policy.
         let before = try XCTUnwrap(network.routing)
@@ -443,7 +502,7 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(routing.paths, paths)
         XCTAssertEqual(routing.policy, "hops")
         let config = try object(saved.config)
-        XCTAssertEqual((config["node"] as? [String: Any])?["address"] as? String, "10.144.144.5/24")
+        XCTAssertEqual((config["node"] as? [String: Any])?["address"] as? String, "192.0.2.5/24")
         XCTAssertEqual((config["peers"] as? [Any])?.count, 1)
         // The engine's own form of the paths: what was sent is what is saved.
         let written = try XCTUnwrap((config["routing"] as? [String: Any])?["paths"] as? [[String: Any]])

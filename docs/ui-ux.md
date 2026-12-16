@@ -24,7 +24,7 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
-组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行，Android 使用原生单选分段控件。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
+组网的「添加网络」和「编辑网络」均按表单提交。iOS 和 macOS 使用原生分段控件，Windows 使用原生单选组，Linux 使用同组单选行，Android 使用原生单选分段控件。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
@@ -296,7 +296,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 `MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
 
 - 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
-- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加自定义路径三张表单；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、编辑网络、添加自定义路径四张表单；
 - 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
 - 已知崩溃（`#419` 的 Settings.body 递归的另一个入口）：main 的 push run 47964347628 里，重启的应用在启动 2.3 秒后栈溢出（`MacSettingsLauncher` 的 `.task { openSettings() }` → showSettingsWindow → makeKeyAndOrderFront → updateScenePhase → 7 × `graphDidChange` ↔ `scenesDidChange` → Settings.body），293 个分片任务里出现 1 次。修法：调试启动器改为主窗口成为 key 后、在下一轮主运行循环里打开设置窗口（每次启动一次，不在场景更新里调用）。审计测试的启动参数不改：试过加 `-ApplePersistenceIgnoreState YES`，规则工具页的第一响应者随之改变，登记的焦点输入框 mismatch 从 1 变 0（PR #573 job 147176284038），登记依据的是现有启动状态，所以只修应用。
 
@@ -325,6 +325,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
+   | 组网编辑网络表单（mesh edit sheet） | 1 | 焦点在网络密钥输入框（`secureFieldFocused` = 1） |
    | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：该页出现时输入框用 `@FocusState` 显式取得焦点（原先依赖 AppKit 的初始第一响应者，时序不定，运行 48445648211 的 job 148816438464 实测为 0） |
 
    `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
@@ -648,7 +649,8 @@ CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
   ```
 
   前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。基线比比对基准（PR 的基底，或合并队列的基底）更早时（更新的 main 提交 CI 还没出截图、或截图不完整，合并队列里没法“等 main 跑完再重跑”），脚本把基线之后、基底以前每个 main 提交对应的 PR（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`）也计入：这些 PR 描述里的 `界面变化：` 确认和本次的 PR 一样有效，警告里会列出计入了哪些 PR；没有任何一方确认的变化照样失败。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
-- **iOS**：“iOS screenshots (part 1/2)” 两个 job（和 macOS 的并行；一台机器要约 16 分钟，所以用 `IOS_SHOT_PART` 分成两半，各用一台 macOS 同时拍）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。每半各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`；Linux 上的 “iOS screenshots” job 先分别校验两半的标记，两半都有效才合并（张数必须等于两半之和）并写总的 `.complete`。合并后的产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
+- **iOS** 使用 `IOS_SHOT_PART` 分三组并行截图。每组通过 `.github/scripts/ios-screenshots.sh` 启动模拟器，用演示数据生成截图，状态栏固定为 9:41、满电。第三组包含组网编辑的浅色、深色和英文浅色截图。
+  每组各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`。合并作业校验三组标记和总张数后写总的 `.complete`。合并产物是 `ios-screenshots-<sha>`，截图确认加 `ios-` 前缀（如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。模拟器更换机型时可一次确认尺寸变化。
   - 演示滚动要收敛在布局上，不靠等待：`-AnixOpsDemoSession last-session` 把首页滚到吞吐卡时，不睡固定时长再滚一次，而是量吞吐卡在滚动视图里的位置（`LastSessionAnchorKey`），位置每变一次就重新 `scrollTo`；已经到位时再滚是空操作，上方内容（上下文行、连接卡）晚一步完成布局或改变高度时位置会变、会再滚，所以截图的偏移与 CI 模拟器的负载无关。只在调试版的演示里生效，正式版 App 从不自己滚动。
   - 吞吐图的首次填充不带动画：main 的 push 运行 47896115282 里 `ios-home-light` 在 199 次比对中翻转 1 次（1981 像素，位置是标签栏上方吞吐图的三个峰），填充渐变的边界在两次稳定渲染间相差约 1.4 倍。演示数据是确定的、截图脚本也等 3 帧相同，所以不是动画中途截到，而是 `HomeView` 先用空数据画图、`loadDemo()` 之后第一次填充（无数据到第一个采样）发生在 1 秒线性动画的事务里，负载高的虚拟机上标记和渐变在动画事务里插入后的最终状态不稳定。`ThroughputChart` 现在只在此前已有采样时才做 1 秒滑动（`hadSamples`，在 `onChange(of: samples.last?.date, initial: true)` 里更新，首次出现采样的那次渲染仍是无动画），演示的调试版（`TunnelController.isDemo`）完全关闭这个动画；减弱动态效果时仍不动画，真实 App 里之后的实时更新照旧滑动。截图比对、容差和重试都没有改。
 - **macOS 截图的背景固定**：macOS 26 的侧栏和工具栏是 Liquid Glass（`CABackdropLayer`），会把窗口后面的内容（桌面壁纸、其他窗口）合成进画面，而 runner 的桌面不可控（壁纸可能是动态的或还在加载），侧栏顶部一带曾在两次运行里灰度 30 对 20 地来回变，视图树和图层树却完全相同。所以 `mac-screenshots.sh` 在启动 App 之前先起一个辅助进程 `anixops-backdrop`：每块屏幕一个无边框、不透明的纯色窗口（`NSColor(calibratedWhite: 0.5)` 的中性灰），`.normal` 层级并 `orderBack` 到最后，忽略鼠标、不抢焦点、不进 Dock，整次截图都在，退出时由脚本的 EXIT 陷阱结束；它的进程名与 App 不同，找窗口的脚本不会选到它。起不来就用 `::error::` 失败，不在没受控的桌面上拍图。启动 App 前的整屏图存在 `capture-diagnostics/desktop-before-app.png`（随截图上传，不参与比对）。这一改动让此前在旧桌面上拍的基线里，玻璃部分的色调变一次，PR 里按 `界面变化：` 确认。
