@@ -528,6 +528,16 @@ impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
     pub fn existing_scope(&self, saved: &MeshScope) -> Result<Option<MeshScope>, FaultCode> {
         self.lock().existing_scope(saved)
     }
+
+    /// Makes `wanted` the mesh's own addresses on the device ([`LinuxAdapterHost::set_addresses`]).
+    pub fn set_addresses(&self, wanted: &[String]) -> Result<(usize, usize), FaultCode> {
+        self.lock().set_addresses(wanted)
+    }
+
+    /// The system's words for the last fault, for the log only.
+    pub fn last_detail(&self) -> Option<String> {
+        self.lock().last_detail().map(str::to_string)
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -666,6 +676,9 @@ pub struct AdapterWork {
     pub adapter: Adapter,
     pub engine: u64,
     pub desired: Desired,
+    /// The mesh's own addresses the device is to carry (host addresses), `None` while the engine does not say (Linux).
+    #[cfg(target_os = "linux")]
+    pub addresses: Option<Vec<String>>,
 }
 
 impl AdapterWork {
@@ -677,6 +690,14 @@ impl AdapterWork {
     /// The system's words for the last fault, for the log only.
     pub fn detail(&self) -> Option<String> {
         self.adapter.host.report().detail
+    }
+
+    /// Puts the mesh's own addresses on the device, after [`Self::run`] opened it (Linux; slow: `ip`, bounded). Nothing
+    /// is done while the engine names none. Answers how many were added and removed.
+    #[cfg(target_os = "linux")]
+    pub fn run_addresses(&self) -> Option<Result<(usize, usize), FaultCode>> {
+        let wanted = self.addresses.as_ref()?;
+        Some(self.adapter.host.set_addresses(wanted))
     }
 }
 

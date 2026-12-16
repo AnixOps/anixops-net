@@ -197,6 +197,125 @@ pub fn delete_route(name: &str, cidr: &str) -> Result<(), String> {
     ip(&route_args("del", name, cidr))
 }
 
+/// `text` as an address the mesh may put on a device, in the one form accepted: the canonical text of a host address
+/// (`/32` or `/128`) inside the private ranges the shared rule lets through (`view.interface_addresses`, mode `host`).
+/// Anything else (no length, another length, a wider prefix, a public, loopback, link-local or 198.18/15 address,
+/// upper-case or padded text) is `None`. Every address that reaches `ip addr`, here and in the privileged TUN helper,
+/// goes through this.
+pub fn host_address(text: &str) -> Option<String> {
+    use client_view::interface_addresses::{wanted_of, Mode};
+    let (found, _) = wanted_of([text], Mode::Host);
+    let [(address, length)] = found.as_slice() else {
+        return None;
+    };
+    // The device's own IPv6 tunnel address is not the mesh's to add or take away (its IPv4 one is outside the ranges).
+    if address.to_string() == "fd00:4e43::1" {
+        return None;
+    }
+    let canonical = format!("{address}/{length}");
+    (canonical == text).then_some(canonical)
+}
+
+/// The arguments of `ip addr <verb> <cidr> dev <name>`.
+fn address_args<'a>(verb: &'a str, name: &'a str, cidr: &'a str) -> Vec<&'a str> {
+    let mut args = Vec::new();
+    if cidr.contains(':') {
+        args.push("-6");
+    }
+    args.extend(["addr", verb, cidr, "dev", name]);
+    args
+}
+
+/// What [`set_addresses`] and [`AddressJob::run`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct AddressOutcome {
+    pub added: Vec<String>,
+    /// Removals tried: an address that is not there any more is gone all the same.
+    pub removed: Vec<String>,
+    /// Left out: IPv6 addresses on a device without IPv6.
+    pub no_ipv6: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Makes the changes to the addresses of the device `name`: the removals first, then the additions. Each address is
+/// checked by [`host_address`] and one that fails the check is refused (an error), never passed to `ip`; the call that
+/// fails does not stop the others. An address that is there already, or gone already, is not a failure.
+pub fn set_addresses(name: &str, ipv6: bool, add: &[String], remove: &[String]) -> AddressOutcome {
+    set_addresses_with(name, ipv6, add, remove, ip)
+}
+
+fn set_addresses_with(
+    name: &str,
+    ipv6: bool,
+    add: &[String],
+    remove: &[String],
+    mut run: impl FnMut(&[&str]) -> Result<(), String>,
+) -> AddressOutcome {
+    let mut outcome = AddressOutcome::default();
+    let refuse = |outcome: &mut AddressOutcome, text: &str| {
+        outcome
+            .errors
+            .push(format!("an address the mesh does not carry was refused: {text:?}"));
+    };
+    for text in remove {
+        let Some(cidr) = host_address(text) else {
+            refuse(&mut outcome, text);
+            continue;
+        };
+        // Already gone: it is what was wanted.
+        if let Some(error) = run(&address_args("del", name, &cidr))
+            .err()
+            .filter(|error| !error.contains("Cannot assign requested address"))
+        {
+            outcome.errors.push(error);
+        }
+        outcome.removed.push(cidr);
+    }
+    for text in add {
+        let Some(cidr) = host_address(text) else {
+            refuse(&mut outcome, text);
+            continue;
+        };
+        if cidr.contains(':') && !ipv6 {
+            outcome.no_ipv6.push(cidr);
+            continue;
+        }
+        match run(&address_args("add", name, &cidr)) {
+            Ok(()) => outcome.added.push(cidr),
+            // Already on the device: it is what was wanted.
+            Err(error) if error.contains("File exists") => outcome.added.push(cidr),
+            Err(error) => outcome.errors.push(error),
+        }
+    }
+    outcome
+}
+
+/// What to do to the addresses of one device, worked out with the host held and done through `ip` (each call bounded)
+/// ([`AddressJob::run`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressJob {
+    pub name: String,
+    /// The device's index when this was worked out: a device that has been replaced since is not touched.
+    pub index: u32,
+    pub ipv6: bool,
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
+impl AddressJob {
+    pub fn run(&self) -> AddressOutcome {
+        if index_of(&self.name) != Some(self.index) {
+            return AddressOutcome {
+                errors: vec![
+                    "the TUN device was replaced; its addresses are worked out again".to_string(),
+                ],
+                ..AddressOutcome::default()
+            };
+        }
+        set_addresses(&self.name, self.ipv6, &self.add, &self.remove)
+    }
+}
+
 /// `text` (CIDR, or a bare address for one host) as its family, network address (host bits cleared) and length.
 fn network_of(text: &str) -> Option<(bool, u128, u8)> {
     let text = text.trim();
@@ -863,6 +982,152 @@ mod tests {
             let at = args.iter().position(|word| *word == "metric").unwrap();
             assert_eq!(args[at + 1], ROUTE_METRIC);
         }
+    }
+
+    fn owned(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn only_a_canonical_private_host_address_is_carried() {
+        // 10.144.x is the mesh's own range; the rest are the documentation ranges and their neighbours.
+        for good in ["10.144.0.9/32", "192.168.1.5/32", "100.64.0.1/32", "fd00::5/128"] {
+            assert_eq!(host_address(good).as_deref(), Some(good), "{good}");
+        }
+        for bad in [
+            "",
+            "10.144.0.9",
+            "10.144.0.9/24",
+            "10.144.0.9/31",
+            "10.0.0.0/8",
+            "fd00::5/64",
+            "fd00::5",
+            "FD00::5/128",
+            " 10.144.0.9/32",
+            "10.144.0.9/32 ",
+            "10.144.0.9/32\n",
+            "010.144.0.9/32",
+            "10.144.0.9/032",
+            "10.144.0.9/32; ip link del lo",
+            "0.0.0.0/32",
+            "127.0.0.1/32",
+            "169.254.1.1/32",
+            "198.18.0.1/32",
+            "192.0.2.5/32",
+            "203.0.113.7/32",
+            "8.8.8.8/32",
+            "::1/128",
+            "fe80::1/128",
+            "2001:db8::5/128",
+            "-6",
+            "--help",
+        ] {
+            assert_eq!(host_address(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn addresses_are_added_and_removed_with_ip_addr_and_v6_is_told_apart() {
+        assert_eq!(
+            address_args("add", "anxmesh0", "10.144.0.9/32"),
+            ["addr", "add", "10.144.0.9/32", "dev", "anxmesh0"]
+        );
+        assert_eq!(
+            address_args("del", "anxmesh0", "fd00::5/128"),
+            ["-6", "addr", "del", "fd00::5/128", "dev", "anxmesh0"]
+        );
+        let mut calls: Vec<Vec<String>> = Vec::new();
+        let outcome = set_addresses_with(
+            "anxmesh0",
+            true,
+            &owned(&["10.144.0.9/32", "fd00::5/128"]),
+            &owned(&["10.144.0.7/32"]),
+            |args| {
+                calls.push(owned(args));
+                Ok(())
+            },
+        );
+        // The removals go first.
+        assert_eq!(calls[0].join(" "), "addr del 10.144.0.7/32 dev anxmesh0");
+        assert_eq!(calls.len(), 3);
+        assert_eq!(outcome.added, ["10.144.0.9/32", "fd00::5/128"]);
+        assert_eq!(outcome.removed, ["10.144.0.7/32"]);
+        assert!(outcome.errors.is_empty() && outcome.no_ipv6.is_empty());
+    }
+
+    #[test]
+    fn a_refused_address_never_reaches_ip_and_one_failure_does_not_stop_the_rest() {
+        let mut calls = 0;
+        let outcome = set_addresses_with(
+            "anxmesh0",
+            true,
+            &owned(&["8.8.8.8/32", "10.144.0.9/24", "10.144.0.10/32"]),
+            &owned(&["198.18.0.1/32", "10.144.0.7/32"]),
+            |_| {
+                calls += 1;
+                Ok(())
+            },
+        );
+        // Only the removal of 10.144.0.7 and the addition of 10.144.0.10 were run.
+        assert_eq!(calls, 2);
+        assert_eq!(outcome.errors.len(), 3);
+        assert_eq!(outcome.added, ["10.144.0.10/32"]);
+        assert_eq!(outcome.removed, ["10.144.0.7/32"]);
+        // The device's own tunnel addresses are refused too: they are never added or removed here.
+        assert!(host_address(ADDRESS_V4).is_none() && host_address(ADDRESS_V6).is_none());
+        assert!(host_address("fd00:4e43::1/128").is_none());
+
+        let outcome = set_addresses_with(
+            "anxmesh0",
+            true,
+            &owned(&["10.144.0.9/32", "10.144.0.10/32"]),
+            &[],
+            |args| {
+                if args.contains(&"10.144.0.9/32") {
+                    Err("ip addr add: RTNETLINK answers: Operation not permitted".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(outcome.added, ["10.144.0.10/32"]);
+        assert_eq!(outcome.errors.len(), 1);
+    }
+
+    #[test]
+    fn an_address_that_is_there_or_gone_already_is_no_failure_and_v6_waits_for_a_v6_device() {
+        let outcome = set_addresses_with(
+            "anxmesh0",
+            false,
+            &owned(&["10.144.0.9/32", "fd00::5/128"]),
+            &owned(&["10.144.0.7/32"]),
+            |args| {
+                if args.contains(&"del") {
+                    Err("ip addr del: RTNETLINK answers: Cannot assign requested address"
+                        .to_string())
+                } else {
+                    Err("ip addr add: RTNETLINK answers: File exists".to_string())
+                }
+            },
+        );
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+        assert_eq!(outcome.added, ["10.144.0.9/32"]);
+        assert_eq!(outcome.removed, ["10.144.0.7/32"]);
+        assert_eq!(outcome.no_ipv6, ["fd00::5/128"]);
+    }
+
+    #[test]
+    fn a_job_for_a_device_that_was_replaced_touches_nothing() {
+        let job = AddressJob {
+            name: "anxmesh-none0".to_string(),
+            index: 4242,
+            ipv6: true,
+            add: owned(&["10.144.0.9/32"]),
+            remove: Vec::new(),
+        };
+        let outcome = job.run();
+        assert!(outcome.added.is_empty() && outcome.removed.is_empty());
+        assert_eq!(outcome.errors.len(), 1);
     }
 
     #[test]

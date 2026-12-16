@@ -17,7 +17,9 @@ use engine_embedded::mesh_coexist::{AdapterHost, FaultCode, MeshScope};
 use outbound_mesh::IpNet;
 
 use super::mesh_block::{net_text, Leftover, NftBackend, ScopeBlock, SystemNft};
-use super::mesh_device::{self, Device, DeviceError, RouteJob, RouteOutcome};
+use super::mesh_device::{
+    self, AddressJob, AddressOutcome, Device, DeviceError, RouteJob, RouteOutcome,
+};
 use super::mesh_dns::{Applied, Plan};
 
 /// What the host does to the machine besides the block: kept apart so that the order and the fault codes are tested
@@ -29,6 +31,7 @@ pub trait DeviceSystem {
     fn install_guard(&mut self) -> Result<(), String>;
     fn remove_guard(&mut self) -> Result<(), String>;
     fn run_routes(&mut self, job: &RouteJob) -> RouteOutcome;
+    fn run_addresses(&mut self, job: &AddressJob) -> AddressOutcome;
     fn apply_dns(&mut self, name: &str, index: u32, plan: Option<&Plan>)
         -> Result<Applied, String>;
     /// Whether the machine has a resolver that takes per-link DNS at all.
@@ -60,6 +63,10 @@ impl DeviceSystem for SystemDevices {
     }
 
     fn run_routes(&mut self, job: &RouteJob) -> RouteOutcome {
+        job.run()
+    }
+
+    fn run_addresses(&mut self, job: &AddressJob) -> AddressOutcome {
         job.run()
     }
 
@@ -122,6 +129,10 @@ pub struct LinuxAdapterHost<S: DeviceSystem, N: NftBackend> {
     split_dns_unavailable: bool,
     /// Routes on the device that the machine gained a route of its own for after ours (a VPN that came up later).
     shadowed: Vec<String>,
+    /// The mesh's own addresses on the device (host addresses, [`mesh_device::host_address`]), beyond its tunnel ones.
+    addresses: Vec<String>,
+    /// The set of addresses that failed, so that it is not tried again until it changes.
+    address_failed: Option<Vec<String>>,
     detail: Option<String>,
 }
 
@@ -148,6 +159,8 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
             dns_set: false,
             split_dns_unavailable: false,
             shadowed: Vec::new(),
+            addresses: Vec::new(),
+            address_failed: None,
             detail: None,
         }
     }
@@ -237,6 +250,54 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         self.detail.as_deref()
     }
 
+    /// The mesh's own addresses the device carries now (beyond its tunnel ones), sorted.
+    pub fn extra_addresses(&self) -> &[String] {
+        &self.addresses
+    }
+
+    /// Makes `wanted` (host addresses, as [`mesh_device::host_address`] writes them) the addresses beyond its own that the
+    /// device carries: what is not there is added, what is no longer wanted is taken away, nothing is done while the
+    /// device carries the set. An address that does not pass [`mesh_device::host_address`] is refused, so only what the
+    /// shared rule lets through ever reaches `ip`. A set that failed is not tried again until it changes, so a failure is
+    /// answered once. Answers how many addresses were added and removed; while there is no device nothing is done (the
+    /// adapter's own faults say why it is not open).
+    pub fn set_addresses(&mut self, wanted: &[String]) -> Result<(usize, usize), FaultCode> {
+        let Some(link) = self.link.clone() else {
+            return Ok((0, 0));
+        };
+        let mut wanted: Vec<String> = wanted.to_vec();
+        wanted.sort();
+        wanted.dedup();
+        if wanted == self.addresses || self.address_failed.as_ref() == Some(&wanted) {
+            return Ok((0, 0));
+        }
+        let (add, remove) = mesh_device::route_changes(&self.addresses, &wanted);
+        let job = AddressJob {
+            name: link.name,
+            index: link.index,
+            ipv6: link.ipv6,
+            add,
+            remove,
+        };
+        let outcome = self.system.run_addresses(&job);
+        // What is on the device now: what was there and still is wanted, and what was added. An IPv6 address on a
+        // device without IPv6 is left out, as its routes are, and is not a fault.
+        self.addresses.retain(|address| wanted.contains(address));
+        self.addresses.extend(outcome.added.iter().cloned());
+        self.addresses.sort();
+        self.addresses.dedup();
+        match outcome.errors.first() {
+            None => {
+                self.address_failed = None;
+                Ok((outcome.added.len(), outcome.removed.len()))
+            }
+            Some(text) => {
+                self.address_failed = Some(wanted);
+                Err(self.fail(FaultCode::AdapterUnavailable, text.clone()))
+            }
+        }
+    }
+
     pub fn block(&self) -> &ScopeBlock<N> {
         &self.block
     }
@@ -267,6 +328,9 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
         self.dns_set = false;
         self.split_dns_unavailable = false;
         self.shadowed.clear();
+        // A new device carries none of them.
+        self.addresses.clear();
+        self.address_failed = None;
     }
 }
 
@@ -435,6 +499,9 @@ mod tests {
         shadowed: Vec<String>,
         guard_error: Option<String>,
         jobs: Vec<RouteJob>,
+        address_jobs: Vec<AddressJob>,
+        /// Makes `run_addresses` fail with this text.
+        address_error: Option<String>,
         plans: Vec<Option<Plan>>,
         created: u32,
     }
@@ -452,6 +519,8 @@ mod tests {
                 shadowed: Vec::new(),
                 guard_error: None,
                 jobs: Vec::new(),
+                address_jobs: Vec::new(),
+                address_error: None,
                 plans: Vec::new(),
                 created: 0,
             }
@@ -520,6 +589,19 @@ mod tests {
                     outcome.added.push(route.clone());
                 }
             }
+            outcome
+        }
+
+        fn run_addresses(&mut self, job: &AddressJob) -> AddressOutcome {
+            self.log.borrow_mut().push("addresses".into());
+            self.address_jobs.push(job.clone());
+            let mut outcome = AddressOutcome::default();
+            if let Some(error) = &self.address_error {
+                outcome.errors.push(error.clone());
+                return outcome;
+            }
+            outcome.added = job.add.clone();
+            outcome.removed = job.remove.clone();
             outcome
         }
 
@@ -1030,5 +1112,160 @@ mod tests {
         let log = calls(&log);
         assert!(!log.contains(&"device.release".to_string()), "{log:?}");
         assert!(log.contains(&"guard.remove".to_string()));
+    }
+
+    fn opened(log: &Log) -> Host {
+        let mut host = host(log);
+        host.open(1).unwrap();
+        host
+    }
+
+    fn texts(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn an_address_appears_changes_and_is_withdrawn_on_the_device() {
+        let log = Log::default();
+        let mut host = opened(&log);
+        // 10.144.x is the mesh's own range; the second family is a documentation-style unique local address.
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((1, 0)));
+        assert_eq!(host.extra_addresses(), ["10.144.0.9/32"]);
+        // The same set again does nothing.
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((0, 0)));
+        assert_eq!(host.system.address_jobs.len(), 1);
+        // The engine picks another address: the old one goes, the new one comes.
+        assert_eq!(
+            host.set_addresses(&texts(&["fd00:1::5/128", "10.144.0.12/32"])),
+            Ok((2, 1))
+        );
+        let job = host.system.address_jobs.last().unwrap();
+        assert_eq!(job.name, "anxmesh1");
+        assert_eq!(job.index, 41);
+        assert_eq!(job.remove, ["10.144.0.9/32"]);
+        assert_eq!(job.add, ["10.144.0.12/32", "fd00:1::5/128"]);
+        assert_eq!(host.extra_addresses(), ["10.144.0.12/32", "fd00:1::5/128"]);
+        // Withdrawn: nothing is wanted any more.
+        assert_eq!(host.set_addresses(&[]), Ok((0, 2)));
+        assert!(host.extra_addresses().is_empty());
+        assert_eq!(host.set_addresses(&[]), Ok((0, 0)));
+    }
+
+    #[test]
+    fn addresses_wait_for_an_open_device_and_go_with_it() {
+        let log = Log::default();
+        let mut host = host(&log);
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((0, 0)));
+        assert!(host.system.address_jobs.is_empty());
+        host.open(1).unwrap();
+        host.set_addresses(&texts(&["10.144.0.9/32"])).unwrap();
+        // The next device is a new one and carries none: the same set is put on it again.
+        host.close(1);
+        assert!(host.extra_addresses().is_empty());
+        host.open(2).unwrap();
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((1, 0)));
+        assert_eq!(host.system.address_jobs.last().unwrap().name, "anxmesh2");
+    }
+
+    #[test]
+    fn a_failed_set_is_answered_once_and_tried_again_when_it_changes() {
+        let log = Log::default();
+        let mut host = opened(&log);
+        host.system.address_error =
+            Some("ip addr add: RTNETLINK answers: Operation not permitted".into());
+        assert_eq!(
+            host.set_addresses(&texts(&["10.144.0.9/32"])),
+            Err(FaultCode::PermissionDenied)
+        );
+        assert!(host.last_detail().is_some());
+        assert!(host.extra_addresses().is_empty());
+        // Not tried again while the set is the same.
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.9/32"])), Ok((0, 0)));
+        assert_eq!(host.system.address_jobs.len(), 1);
+        // A changed set is tried, and a success clears the failure.
+        host.system.address_error = None;
+        assert_eq!(host.set_addresses(&texts(&["10.144.0.10/32"])), Ok((1, 0)));
+        assert_eq!(host.extra_addresses(), ["10.144.0.10/32"]);
+    }
+
+    #[test]
+    fn the_set_is_sorted_and_without_repeats_and_the_routes_are_not_touched() {
+        let log = Log::default();
+        let mut host = opened(&log);
+        host.set_addresses(&texts(&["10.144.0.12/32", "10.144.0.9/32", "10.144.0.12/32"]))
+            .unwrap();
+        assert_eq!(host.extra_addresses(), ["10.144.0.12/32", "10.144.0.9/32"]);
+        assert_eq!(calls(&log), ["device.create", "addresses"]);
+        assert!(host.system.jobs.is_empty());
+    }
+
+    fn samples() -> Vec<serde_json::Value> {
+        serde_json::from_str(include_str!(
+            "../../../client-view/fixtures/interface_addresses.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn everything_the_shared_rule_wants_in_host_mode_is_an_address_the_device_takes() {
+        let mut checked = 0;
+        for sample in samples() {
+            let mut args = sample["args"].clone();
+            args["mode"] = "host".into();
+            let answer = client_view::interface_addresses::interface_addresses(&args);
+            for wanted in answer["wanted"].as_array().unwrap() {
+                let wanted = wanted.as_str().unwrap();
+                assert_eq!(
+                    mesh_device::host_address(wanted).as_deref(),
+                    Some(wanted),
+                    "{sample}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 10, "the samples want too few addresses");
+    }
+
+    #[test]
+    fn the_device_makes_the_changes_the_shared_rule_lists_for_every_host_sample() {
+        let mut replayed = 0;
+        for sample in samples() {
+            let args = &sample["args"];
+            let answer = &sample["answer"];
+            if args["mode"] != "host" || answer["ready"] != true {
+                continue;
+            }
+            let strings = |value: &serde_json::Value| -> Vec<String> {
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|text| text.as_str().unwrap().to_string())
+                    .collect()
+            };
+            let log = Log::default();
+            let mut host = opened(&log);
+            // The device carries what the host believed it carried.
+            let applied = strings(&args["applied"]);
+            host.set_addresses(&applied).unwrap();
+            let before = host.system.address_jobs.len();
+            let wanted = strings(&answer["wanted"]);
+            host.set_addresses(&wanted).unwrap();
+            let (add, remove) = (strings(&answer["add"]), strings(&answer["remove"]));
+            let sorted = |mut list: Vec<String>| {
+                list.sort();
+                list
+            };
+            match host.system.address_jobs.get(before) {
+                Some(job) => {
+                    assert_eq!(sorted(job.add.clone()), sorted(add), "{sample}");
+                    assert_eq!(sorted(job.remove.clone()), sorted(remove), "{sample}");
+                }
+                None => assert!(add.is_empty() && remove.is_empty(), "{sample}"),
+            }
+            assert_eq!(host.extra_addresses(), sorted(wanted).as_slice(), "{sample}");
+            replayed += 1;
+        }
+        assert!(replayed >= 3, "the host samples are missing");
     }
 }
