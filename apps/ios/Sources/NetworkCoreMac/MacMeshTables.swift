@@ -585,7 +585,7 @@ struct MacMeshMembers: View {
         .accessibilityElement(children: .contain)
         // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
         .accessibilityLabel(Text(verbatim: line.name))
-        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
+        .accessibilityIdentifier(line.isGroup ? (line.id == "region:~monitors" ? "row-monitors" : "row-region-\(line.id)") : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
     }
 
     private func nameLine(_ line: MacMeshMemberLine, showsMarks: Bool) -> some View {
