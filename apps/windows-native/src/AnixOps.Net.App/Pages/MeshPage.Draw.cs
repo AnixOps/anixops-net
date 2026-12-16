@@ -513,7 +513,7 @@ public sealed partial class MeshPage
                 listed.Add(monitors);
             }
             var row = listed.SelectMany(group => group.Rows).FirstOrDefault(candidate => candidate.Id == selected);
-            return row is null ? null : MeshDetailShown.ForMember(strings, row, answers.Status);
+            return row is null ? null : MeshDetailShown.ForMember(strings, row, answers.Status, answers.Directs?.GetValueOrDefault(row.Id));
         }
         if (view == 1)
         {
