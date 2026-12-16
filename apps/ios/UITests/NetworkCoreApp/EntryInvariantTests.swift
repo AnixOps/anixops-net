@@ -151,7 +151,10 @@ final class EntryInvariantTests: XCTestCase {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
-        _ = revealMeshRow("mesh-path-add", in: app, centred: true)
+        // The add row is the last row of the list: a centring drag only overscrolls it and the list springs back
+        // while the audit runs, so it is revealed without centring and then left to settle (`revealMeshElement`).
+        let add = revealMeshRow("mesh-path-add", in: app)
+        print("AUDIT-PRE custom paths viewport id=mesh-path-add frame=\(add.frame)")
         try audit(app, named: Self.customPathsViewport, proofs: proofs)
     }
 
@@ -658,6 +661,8 @@ final class EntryInvariantTests: XCTestCase {
         }
         XCTAssertTrue(row.exists, "Missing Mesh row: \(identifier)")
         XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier) frame=\(row.frame) area=\(area()) hittable=\(row.exists && row.isHittable)")
+        // Centred or not, the row is left still: the audit must not start while the list is scrolling or springing back.
+        defer { settleMeshElement(row, named: identifier) }
         guard centred else {
             return
         }
@@ -686,6 +691,20 @@ final class EntryInvariantTests: XCTestCase {
             }
         }
         XCTAssertTrue(row.exists, "Mesh row lost while centring: \(identifier)")
+    }
+
+    /// Waits until the row's frame is the same in two reads 0.4 s apart (at most 12 reads). A row that never settles is
+    /// a real failure, not a reason to retry.
+    private func settleMeshElement(_ row: XCUIElement, named identifier: String) {
+        var frames: [CGRect] = []
+        while frames.count < 12 {
+            frames.append(row.frame)
+            if frames.count >= 2, frames[frames.count - 1] == frames[frames.count - 2] {
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTFail("\(identifier) still moving: \(frames)")
     }
 
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)", session: String? = nil) throws -> XCUIApplication {
