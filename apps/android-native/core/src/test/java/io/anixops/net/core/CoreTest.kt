@@ -64,6 +64,7 @@ class CoreTest {
                 "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
                 "view.mesh_bidirectional" -> {
                     assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
                     """{"ok":{}}"""
@@ -635,8 +636,9 @@ class CoreTest {
     fun meshNetworksGoThroughTheBackendAndAnswerRefusals() = runTest {
         val transport = Recording("""{"ok":{"ok":false,"error":{"code":"secret_mismatch","detail":"x"}}}""")
         val core = Core(transport, StandardTestDispatcher(testScheduler))
-        val draft = MeshNetworkDraft(name = "office", secret = "k", peers = "203.0.113.10", address = "10.144.144.5/24", forwardSecrecy = true)
-        assertEquals(MeshRefusal("secret_mismatch", "x"), core.saveMeshNetwork(draft.config()!!))
+        val draft = MeshNetworkDraft(name = "office", secret = "k", peers = "203.0.113.10", address = "192.0.2.5/24", forwardSecrecy = true)
+        val plan = MeshAddressPlan(mode = "fixed", address = "192.0.2.5/24", autoAddress = false)
+        assertEquals(MeshRefusal("secret_mismatch", "x"), core.saveMeshNetwork(draft.config(plan)!!))
         core.setMeshJoined("office", false)
         core.removeMeshNetwork("office")
         assertEquals(
@@ -652,10 +654,10 @@ class CoreTest {
     @Test
     fun savedMeshNetworksDecode() = runTest {
         val transport = Recording(
-            """{"ok":[{"name":"office","joined":true,"security":"forward_secrecy","peers":1,"address":"10.144.144.5/24"}]}""",
+            """{"ok":[{"name":"office","joined":true,"security":"forward_secrecy","peers":1,"address":"192.0.2.5/24"}]}""",
         )
         val networks = Core(transport, StandardTestDispatcher(testScheduler)).meshNetworks()
-        assertEquals(listOf(MeshSavedNetwork("office", true, "forward_secrecy", 1, "10.144.144.5/24")), networks)
+        assertEquals(listOf(MeshSavedNetwork("office", true, "forward_secrecy", 1, "192.0.2.5/24")), networks)
     }
 
     @Test

@@ -25,7 +25,8 @@ public sealed class MeshOwnTests
     private static MeshOwnShown Own(Strings strings, string? variant = null, MeshRegion? region = null)
     {
         var status = MeshDemo.Status(strings, variant);
-        return MeshOwnShown.From(strings, MeshOwn.Read(status), region, null)!;
+        // The shared layer's answer for the NAT type the demo snapshot gives.
+        return MeshOwnShown.From(strings, MeshOwn.Read(status), region, null, MeshDirect.Read(Parse("""{"direct": null, "nat": "cone"}""")))!;
     }
 
     private static JsonElement Parse(string text)

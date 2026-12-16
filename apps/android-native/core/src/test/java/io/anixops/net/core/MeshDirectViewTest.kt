@@ -96,6 +96,7 @@ class MeshDirectViewTest {
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
                 "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_direct" -> {
                     val given = Envelope.json.parseToJsonElement(arguments).jsonObject
@@ -128,6 +129,7 @@ class MeshDirectViewTest {
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
                 "view.mesh_direct" -> """{"error":"unknown command view.mesh_direct"}"""
                 else -> error("unexpected $command")
             }

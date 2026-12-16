@@ -126,7 +126,18 @@ Tauri（过渡期）        ── 同进程调用                             P
    实例断开后继续等下一个窗口；建实例、起线程之类的失败退避（50 ms 起，最多 1 秒）后重试，连续失败 64 次才停，并以
    非零的退出码报告给服务管理器。MSI 给服务配了失败后重启（5 秒、30 秒、60 秒，一天后重新计数），并打开“非崩溃的
    失败也执行”，所以服务自己带错误码停下时也会被拉起。
-   服务还没做的：机器级的 WinHTTP 代理；Wintun 驱动；系统代理备份按用户分开存。
+   原生版从不写机器级的 WinHTTP 代理，但服务会把旧版写下的值放回：旧版桌面客户端（0.x、以及 1.0 之前）把它设成 `127.0.0.1:端口`，
+   旧版自己的恢复在用户换到原生版之后不会再发生。服务只动“有证据是旧版写的”值：服务启动时（后台线程，端口探测可能要几秒）、
+   用户点“恢复网络设置”时和卸载（`--purge`）时各检查一次，决策是纯函数（`client_core::backend::winhttp_leftover::decide`），
+   同时满足才放回：①旧版记录（`%ProgramData%\AnixOps\NetworkCore` 的 `owned-proxy.json`，或 `desktop-state.json` 里的
+   `proxy_snapshot` / `applied_proxy`，目录存在即说明装过旧版）说它写过 WinHTTP；②当前值的地址和 bypass 列表都与记录写下的完全一致；
+   ③记录里的进程不在了；④该端口没有监听（`desktop-state.json` 没有进程信息，端口上有监听就当它还在）；⑤原生引擎没在运行。
+   放回的是记录的原值，原值本身指向本机地址的按直连处理。没有记录的值（例如用户或管理员自己用 `netsh winhttp set proxy` 设的本机代理）
+   一律不动，哪怕端口上没有监听。记录只生效一次：放回之后，或当前值不再与它一致时，记录的键写入新数据目录的 `winhttp-consumed.json`，
+   之后用户再设成同一个值也不会被改回去。放回前重新读取一次，值变了就不写；检查中收到停止也不写。
+   端口探测在不持有后端锁时进行，锁内只重查引擎状态并写入。改过之后服务写日志，并在窗口连上时发一条“网络设置已恢复”通知。
+   旧目录只读，不改不删。目前只处理 64 位的 WinHTTP 视图。
+   服务还没做的：Wintun 驱动；系统代理备份按用户分开存。
 3. **契约有类型。** 每个命令的请求和应答样例放在 `client-core/tests/fixtures/*.json`。C# 和 Kotlin 的数据类型必须
    无损解析同一批样例；命令改字段时 Rust、Kotlin、C# 三边测试一起失败。GTK 界面直接用 Rust 类型。
 4. **`crates/client-view`。** 现在 TypeScript 里有行为的纯逻辑（抓包筛选表达式、请求表排序、节点筛选、`anixops://`
@@ -196,7 +207,7 @@ Windows 上现有的代理写入（内核仓库 `platform-windows` 的 `apply_sy
 WinHTTP 设置，后者需要管理员权限。原生版里拆开：界面进程只写 WinINet，WinHTTP 由后台进程写。内核仓库已经提供分开的
 函数（`apply_current_user_system_proxy`、`apply_winhttp_proxy`）。共用核心的 Windows 代理实现
 （`crates/client-session/src/system_proxy_windows.rs`）只写当前用户的设置；恢复前读一次当前值，已经不是客户端写入的那一份就不动它。
-WinHTTP 的写入随后台服务一起做（PR 2）。
+原生版的后台服务仍不在连接时写 WinHTTP，只清理旧版留下的值（见上面 Windows 服务一段）。
 
 Windows 的登录启动项还没有接：内核仓库现有的函数建的是提权的计划任务（给需要管理员权限的 Tauri 版用），原生版的
 托盘不提权，要用当前用户的 Run 项，随 Windows 的其余系统集成一起补。

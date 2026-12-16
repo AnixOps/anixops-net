@@ -68,12 +68,18 @@ struct MacMeshPaths: View {
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selection = nil } })) {
             MacMeshInspector {
                 if let selection, let draft = selected {
-                    MeshPathSheet(status: model.status, editing: draft, inline: true) { edited in
+                    MeshPathSheet(
+                        status: model.status,
+                        bidirectional: model.bidirectional,
+                        state: MeshBidirectionalLines.find(selection, in: model.bidirectional.objects("rows")),
+                        editing: draft,
+                        inline: true
+                    ) { edited in
                         await model.editPath(selection, with: edited, tunnel: tunnel)
                     }
                     // The editor starts over when another path, or the saved one, is shown.
                     .labeledContentStyle(MacInspectorKeyValueStyle())
-                    .id("\(selection)|\(draft.isMember)|\(draft.target)|\(draft.via.joined(separator: ","))")
+                    .id("\(selection)|\(draft.isMember)|\(draft.target)|\(draft.via.joined(separator: ","))|\(draft.bidirectional)")
                 }
             }
         }
@@ -216,6 +222,7 @@ struct MacMeshPaths: View {
                 if !paths.isEmpty {
                     MacMeshCustomPaths(
                         paths: paths,
+                        bidirectional: model.bidirectional.objects("rows"),
                         showsAll: showsAllPaths,
                         busy: model.busy,
                         editable: canEditPaths && !managed,

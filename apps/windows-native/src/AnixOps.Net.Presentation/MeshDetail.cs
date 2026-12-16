@@ -24,7 +24,7 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
 {
     /// <summary>The pane of a member. The row gives what the list shows; the snapshot gives the region, the hops and the
     /// state of the path, which the list does not carry.</summary>
-    public static MeshDetailShown ForMember(Strings strings, MeshRow row, MeshStatus status)
+    public static MeshDetailShown ForMember(Strings strings, MeshRow row, MeshStatus status, MeshDirect? direct = null)
     {
         var members = MeshJson.List(status.Raw, "members");
         var element = row.Self
@@ -70,8 +70,11 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
             if (element is { } member)
             {
                 path.Add(new MeshFact("path_state", strings["mesh.detail.path_state"], PathState(strings, MeshJson.Text(member, "pathState"))));
-                // Why the traffic goes direct or through a relay: nothing is added for a kernel that does not say.
-                path.AddRange(MeshDirect.Facts(strings, member));
+            }
+            if (direct is not null)
+            {
+                // Why the traffic goes direct or through a relay (the shared layer's answer): nothing is added for a kernel that does not say.
+                path.AddRange(direct.Facts(strings));
             }
             path.Add(new MeshFact("latency", strings["mesh.column.latency"], MeshText.Latency(strings, row.LatencyMs, MeshText.Unreachable(row)), null, MeshText.ToneOf(row.Tone)));
             sections.Add(new MeshDetailSection("path", strings["mesh.detail.path"], path));

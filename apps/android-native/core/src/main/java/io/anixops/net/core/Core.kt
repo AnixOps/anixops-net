@@ -155,6 +155,8 @@ class Core(
                 it
             }
         }
+        // The banner of a device still waiting for its address (null once it has one, or when the answer is missing).
+        val acquiring = orNull { call("view.address_acquiring", MeshAcquiring.serializer().nullable, withStatus) }
         // A core without the command leaves it out: no 「双向」 option and no waypoint setting.
         val bidirectional = orNull {
             call(
@@ -166,7 +168,7 @@ class Core(
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
         // A core without the command leaves the NAT row and the 「直连」 rows out.
         val nat = orNull { call("view.mesh_direct", MeshDirectView.serializer(), withStatus) }?.nat
-        return MeshPage(status, head, entry, members, subnets, paths, notices, region, bidirectional, nat, meshDirects(status))
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region, acquiring, bidirectional, nat, meshDirects(status))
     }
 
     /**
@@ -211,23 +213,36 @@ class Core(
         val standard = (answer["standard"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
         val peers = text("peers")
         val address = text("address")
+        val autoAddress = (answer["autoAddress"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
         if (text("name") != network || standard == null || peers == null || address == null) {
             throw CoreException("Invalid mesh form", code = "edit_load_failed")
         }
         // The listening port is kept hidden: null (no single shared port) and "" (none saved) both read as unset.
         return MeshNetworkDraft(
             name = network, peers = peers, address = address, forwardSecrecy = !standard, listen = text("listen").orEmpty(),
+            range = text("range").orEmpty(), autoAddress = autoAddress,
         )
     }
+
+    /**
+     * What the shared view reads out of the address and range fields (`view.address_plan`): a blank address is the
+     * automatic one when the kernel accepts it, and [standard] is the chosen encryption mode (null until chosen).
+     */
+    suspend fun meshAddressPlan(address: String, range: String, standard: Boolean?): MeshAddressPlan = call(
+        "view.address_plan",
+        MeshAddressPlan.serializer(),
+        args("address" to JsonPrimitive(address), "range" to JsonPrimitive(range), "standard" to JsonPrimitive(standard)),
+    )
 
     suspend fun reviewMeshNetworkDraft(current: MeshNetworkDraft, initial: MeshNetworkDraft): MeshNetworkReview {
         fun fields(draft: MeshNetworkDraft) = buildJsonObject {
             put("peers", draft.peers)
             put("address", draft.address)
+            put("range", draft.range)
             put("standard", JsonPrimitive(draft.forwardSecrecy?.not()))
             put("listen", draft.listen)
         }
-        return call(
+        val review = call(
             "view.mesh_form",
             MeshNetworkReview.serializer(),
             args(
@@ -236,6 +251,7 @@ class Core(
                 "secretEntered" to JsonPrimitive(current.secret.isNotEmpty()),
             ),
         )
+        return review.copy(plan = meshAddressPlan(current.address, current.range, current.forwardSecrecy?.not()))
     }
 
     /** Saves only actual changes, under the original name. A blank secret keeps the saved value. */
@@ -246,7 +262,11 @@ class Core(
             for (field in review.fields) {
                 when (field) {
                     "peers" -> put(field, current.peers)
-                    "address" -> put(field, current.address)
+                    // The address and the range go together: the saved one of the two is completed from the file.
+                    "address", "range" -> {
+                        put("address", current.address)
+                        put("range", current.range)
+                    }
                     "standard" -> current.forwardSecrecy?.let { put(field, !it) }
                     "secret" -> if (current.secret.isNotEmpty()) put(field, current.secret)
                 }

@@ -49,6 +49,9 @@ class MeshEditStateTest {
                 "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
+                "view.address_plan" -> """{"ok":{"mode":"fixed","address":"192.0.2.5/24","problem":null,
+                    "hintId":"mesh.add.address_hint_required","autoAddress":false}}"""
                 "mesh_network_form" -> {
                     reads += 1
                     """{"ok":{"name":"orchard","peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24",
@@ -207,6 +210,9 @@ class MeshEditStateTest {
                 "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
+                "view.address_acquiring" -> """{"ok":null}"""
+                "view.address_plan" -> """{"ok":{"mode":"fixed","address":"192.0.2.5/24","problem":null,
+                    "hintId":"mesh.add.address_hint_required","autoAddress":false}}"""
                 "mesh_network_form" -> """{"ok":{"name":"orchard","peers":"udp://192.0.2.10:11010",
                     "address":"192.0.2.5/24","standard":false,"fieldEdits":true}}"""
                 "view.mesh_form" -> review(args)

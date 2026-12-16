@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.MeshAcquiring
 import io.anixops.net.core.MeshBidirectionalRow
 import io.anixops.net.core.MeshChild
 import io.anixops.net.core.MeshCustomPath
@@ -218,6 +219,8 @@ fun MeshScreen(
     if (adding) {
         MeshNetworkScreen(
             taken = state.saved.map { it.name }.toSet(),
+            plan = state.addPlan,
+            askPlan = actions.planAddress,
             join = { draft ->
                 actions.addNetwork(draft)
                 adding = false
@@ -263,6 +266,11 @@ fun MeshScreen(
             }
         }
         page.networkEditRefusal?.let { MeshEditNotice(it) }
+        page.acquiring?.let { acquiring ->
+            AcquiringNotice(acquiring, canSettings = page.editableNetworkId != null && edit?.loading != true) {
+                page.editableNetworkId?.let(actions.openNetworkEdit)
+            }
+        }
         // The region suggestion and a refused request show in the 地区 row of the status card, not as banners.
         Notices(page.notices.filter { it.id !in RegionRowNotices }, page.region?.canRequest == true && edit?.loading != true) { notice ->
             if (notice.action == "request_region" && page.region?.canRequest == true) {
@@ -540,6 +548,33 @@ private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?, ac
         }
     }
 }
+
+/**
+ * 「正在取得虚拟地址」: the title, the reason of the shared view under it, and 网络设置 (the edit form, where the range
+ * is set) when the user has to set the range and the network can be edited.
+ */
+@Composable
+private fun AcquiringNotice(acquiring: MeshAcquiring, canSettings: Boolean, openSettings: () -> Unit) {
+    val reason = acquiring.reasonId?.let { id -> acquireReason(id)?.let { stringResource(it) } }
+    val action = if (acquiring.action == "network_settings" && canSettings) stringResource(R.string.mesh_acquire_settings) else null
+    Box(Modifier.testTag(acquiring.reasonId ?: MESH_ACQUIRING_TAG)) {
+        NoticeCard(stringResource(R.string.mesh_stage_address), reason, dismiss = null, action = action, onAction = openSettings)
+    }
+}
+
+/** The sentence of a reason id of `view.address_acquiring`; null for an id this app does not know. */
+internal fun acquireReason(id: String): Int? = when (id) {
+    "mesh.acquire.need_range" -> R.string.mesh_acquire_need_range
+    "mesh.acquire.ambiguous_range" -> R.string.mesh_acquire_ambiguous_range
+    "mesh.acquire.exhausted" -> R.string.mesh_acquire_exhausted
+    "mesh.acquire.initial_sync" -> R.string.mesh_acquire_initial_sync
+    "mesh.acquire.conflict" -> R.string.mesh_acquire_conflict
+    "mesh.acquire.save_failed" -> R.string.mesh_acquire_save_failed
+    "mesh.acquire.unavailable" -> R.string.mesh_acquire_unavailable
+    else -> null
+}
+
+internal const val MESH_ACQUIRING_TAG = "mesh.joining.assigning_address"
 
 @Composable
 internal fun MeshEditNotice(
