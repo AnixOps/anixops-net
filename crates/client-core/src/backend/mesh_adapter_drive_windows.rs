@@ -122,8 +122,16 @@ impl AdapterHost for SharedWindowsHost {
         self.lock().open(generation)
     }
 
+    /// The rules are made without the host's lock: the kernel's calls take long on a loaded machine, and the page's
+    /// status (`report`) reads the host meanwhile.
     fn apply_firewall(&mut self) -> Result<(), FaultCode> {
-        self.lock().apply_firewall()
+        let request = {
+            let mut host = self.lock();
+            host.firewall_ready()?;
+            host.system_mut().firewall_request()
+        };
+        let outcome = request.apply();
+        self.lock().firewall_outcome(outcome)
     }
 
     fn set_routes(&mut self, routes: &[IpNet]) -> Result<(), FaultCode> {

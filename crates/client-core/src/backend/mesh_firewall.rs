@@ -33,9 +33,9 @@ use platform_windows::mesh_host::{self, FirewallGuard, RecoveryReport};
 pub const EXIT_WAIT: Duration = Duration::from_secs(10);
 
 /// How long an update waits for removals still running before it adds rules: the kernel refuses a network whose
-/// earlier rules are still being removed.
+/// earlier rules are still being removed (on a loaded machine the kernel takes more than 15 s for them).
 #[cfg(windows)]
-const REPLACE_WAIT: Duration = Duration::from_secs(5);
+const REPLACE_WAIT: Duration = Duration::from_secs(30);
 
 /// A held guard with the ports it was made for.
 #[cfg(windows)]

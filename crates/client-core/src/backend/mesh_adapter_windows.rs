@@ -85,6 +85,42 @@ pub struct SystemAdapter {
     logged: Vec<OverlapNote>,
 }
 
+/// What one run of the inbound firewall rules needs, copied out of the host so that the slow calls of the kernel (they
+/// can take tens of seconds on a loaded machine) run without the host's lock: the page's status reads the host too.
+#[derive(Debug, Clone)]
+pub struct FirewallRequest {
+    listen_ports: Vec<(String, Vec<u16>)>,
+    log: Option<std::path::PathBuf>,
+}
+
+impl FirewallRequest {
+    /// Brings the rules in line with the networks' listen ports; an error when some could not be set.
+    pub fn apply(&self) -> Result<(), String> {
+        let path = self.log.clone();
+        let log = move |message: &str| {
+            if let Some(path) = &path {
+                let _ = app_log::append(path, app_log::Level::Info, message);
+            }
+        };
+        super::mesh_firewall::update(&self.listen_ports, super::mesh_dns::ADAPTER_NAME, &log);
+        if super::mesh_firewall::issues().is_empty() {
+            Ok(())
+        } else {
+            Err("the inbound firewall rules could not be set".into())
+        }
+    }
+}
+
+impl SystemAdapter {
+    /// The request for the rules of the networks configured now.
+    pub fn firewall_request(&self) -> FirewallRequest {
+        FirewallRequest {
+            listen_ports: self.listen_ports.clone(),
+            log: self.log.clone(),
+        }
+    }
+}
+
 /// The Wintun adapter and the claim that tells the mesh engine it is ours (its routes are never read back as another
 /// program's); both go with it.
 pub struct OwnedAdapter {
@@ -232,18 +268,7 @@ impl AdapterSystem for SystemAdapter {
     }
 
     fn apply_firewall(&mut self) -> Result<(), String> {
-        let path = self.log.clone();
-        let log = move |message: &str| {
-            if let Some(path) = &path {
-                let _ = app_log::append(path, app_log::Level::Info, message);
-            }
-        };
-        super::mesh_firewall::update(&self.listen_ports, super::mesh_dns::ADAPTER_NAME, &log);
-        if super::mesh_firewall::issues().is_empty() {
-            Ok(())
-        } else {
-            Err("the inbound firewall rules could not be set".into())
-        }
+        self.firewall_request().apply()
     }
 
     fn remove_firewall(&mut self) {
@@ -356,6 +381,24 @@ impl<S: AdapterSystem, B: FilterBackend> WindowsAdapterHost<S, B> {
         self.system.overlap_notes()
     }
 
+    /// Whether the adapter is open, so that rules for it can be made (checked before a run without the lock).
+    pub fn firewall_ready(&self) -> Result<(), FaultCode> {
+        self.interface().map(|_| ())
+    }
+
+    /// Takes the outcome of a run of the firewall rules: its fault code, with the system's words kept for the log.
+    pub fn firewall_outcome(&mut self, outcome: Result<(), String>) -> Result<(), FaultCode> {
+        outcome.map_err(|message| {
+            self.fail(
+                FaultCode::FirewallFailed,
+                SystemFault {
+                    denied: false,
+                    message,
+                },
+            )
+        })
+    }
+
     pub fn system_mut(&mut self) -> &mut S {
         &mut self.system
     }
@@ -434,15 +477,8 @@ impl<S: AdapterSystem, B: FilterBackend> AdapterHost for WindowsAdapterHost<S, B
 
     fn apply_firewall(&mut self) -> Result<(), FaultCode> {
         self.interface()?;
-        self.system.apply_firewall().map_err(|message| {
-            self.fail(
-                FaultCode::FirewallFailed,
-                SystemFault {
-                    denied: false,
-                    message,
-                },
-            )
-        })
+        let outcome = self.system.apply_firewall();
+        self.firewall_outcome(outcome)
     }
 
     fn set_routes(&mut self, routes: &[IpNet]) -> Result<(), FaultCode> {
