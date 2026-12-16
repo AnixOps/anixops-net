@@ -7,6 +7,8 @@ use std::time::Instant;
 
 use engine_embedded::mesh_coexist::{FaultCode, Mode};
 
+#[cfg(windows)]
+use super::super::mesh_adapter_drive::AdapterOpen;
 use super::super::mesh_adapter_drive::{Adapter, AdapterWork, DriveHost, Snapshot};
 use super::mesh_only_host::write_log;
 use super::*;
@@ -126,6 +128,50 @@ impl MeshOnly {
                     Err(super::super::mesh::map_kernel_refusal(error.message))
                 }
             }
+        }
+    }
+
+    /// Works out the opening of the adapter for the start that is due (Windows) and keeps it for the caller to take
+    /// ([`Self::take_adapter_open`]). Nothing while an engine runs or when the adapter is not set up.
+    #[cfg(windows)]
+    pub fn prepare_adapter_open(&mut self) {
+        self.opening = None;
+        if self.is_running() {
+            return;
+        }
+        let Some(adapter) = self.adapter.clone() else {
+            return;
+        };
+        self.opening = Some(AdapterOpen {
+            adapter,
+            engine: self.generation,
+            mode: self.mode(),
+        });
+    }
+
+    /// The opening [`Self::prepare_adapter_open`] kept, to be done with the backend let go.
+    #[cfg(windows)]
+    pub fn take_adapter_open(&mut self) -> Option<AdapterOpen> {
+        self.opening.take()
+    }
+
+    /// Whether the adapter was opened ahead of a start and no engine runs on it yet: its mode is the engine's and it is
+    /// not failed.
+    #[cfg(windows)]
+    pub(super) fn adapter_opened_ahead(&self) -> bool {
+        if self.is_running() {
+            return false;
+        }
+        let seen = self.adapter_snapshot();
+        !seen.failed && matches!(seen.mode, Some(Mode::MeshOnly | Mode::LocalProxyMesh))
+    }
+
+    /// An adapter that was opened ahead of a start that did not come (the network was left, the proxy's TUN took over
+    /// meanwhile) is closed again (Windows).
+    #[cfg(windows)]
+    pub fn release_unused_adapter(&mut self) {
+        if self.adapter_opened_ahead() {
+            self.release_adapter();
         }
     }
 
