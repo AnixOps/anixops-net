@@ -58,6 +58,7 @@ class MeshWaypointStateTest {
                     "grants":[${grants.joinToString(",")}]}}}"""
             "view.mesh_entry" -> """{"ok":{"available":true}}"""
             "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region" -> """{"ok":{}}"""
+            "view.address_acquiring" -> """{"ok":null}"""
             "view.mesh_notices", "mesh_networks" -> """{"ok":[]}"""
             else -> error("unexpected $command")
         }
