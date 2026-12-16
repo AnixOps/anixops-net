@@ -19,7 +19,8 @@ and checks what Windows' MeshOnlyTests check on its adapter, on the Linux device
 - a daemon that is killed leaves no device (the descriptor closes with the process), the one that starts next brings the
   joined network up again on a new device, and one that starts with a guard left behind and nothing joined removes it,
 - with the local proxy connected and the network joined the mesh keeps running beside the proxy (same device, routes,
-  guard; the proxy listener answers; the page does not say the mesh is paused),
+  guard; the proxy listener answers and relays a connection to a local echo server through a SOCKS5 CONNECT, so its
+  traffic is not touched; the page does not say the mesh is paused),
 - when the route step fails (a real system condition: the same prefix and metric already routed through a device the
   daemon does not count as the machine's own) traffic to the mesh's range is rejected by the block table and its counter
   counts it, and the block goes once the route can be put on,
@@ -39,6 +40,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 NETWORK = "ci-mesh-only"
@@ -208,6 +210,41 @@ def proxy_answers() -> bool:
             return channel.recv(2) == b"\x05\x00"
     except OSError:
         return False
+
+
+def proxy_relays() -> bool:
+    """The local proxy carries a connection: a SOCKS5 CONNECT to a local echo server, and what is sent comes back."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def echo() -> None:
+        try:
+            connection, _ = server.accept()
+            with connection:
+                connection.sendall(connection.recv(64))
+        except OSError:
+            pass
+
+    thread = threading.Thread(target=echo, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=5) as channel:
+            channel.sendall(b"\x05\x01\x00")
+            if channel.recv(2) != b"\x05\x00":
+                return False
+            channel.sendall(b"\x05\x01\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack(">H", port))
+            reply = channel.recv(10)
+            if len(reply) < 2 or reply[1] != 0:
+                return False
+            channel.sendall(b"mesh-beside-proxy")
+            return channel.recv(64) == b"mesh-beside-proxy"
+    except OSError:
+        return False
+    finally:
+        server.close()
+        thread.join(timeout=5)
 
 
 def fake_tun_route() -> None:
@@ -419,6 +456,7 @@ def local_proxy_beside_the_mesh(daemon: Daemon) -> None:
     poll(lambda: routes_to(name), lambda: daemon.failure(f"{SUBNET} is not routed to {name}"), 30)
     daemon.ask("connect", {})
     poll(proxy_answers, lambda: daemon.failure("the local proxy's listener does not answer"), 30)
+    poll(proxy_relays, lambda: daemon.failure("the local proxy does not carry a connection beside the mesh"), 30)
     if devices() != [name]:
         raise daemon.failure(f"the proxy changed the mesh device: {devices()} instead of {[name]}")
     if not routes_to(name):

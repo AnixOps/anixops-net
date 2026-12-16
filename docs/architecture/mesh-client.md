@@ -372,6 +372,9 @@
   - 阻断的删除与读取遍历全部 192 个键、跳过不存在的键（以前遇到第一个缺口就停，缺口之后的过滤器会留在系统里）。
   - 已知限制：阻断是自己 sublayer 里的阻断过滤器；别的程序在权重更高的 sublayer 里放的硬许可（清除后续过滤器动作权的许可）仍可放行到组网范围的流量，本程序读不到也不删别人的过滤器，只记录在此；
     与 Linux 一样，DNS 后缀不被阻断。
+  - CI：`MeshLocalProxyTests`（Windows）：加入网络后连接本地代理，网卡索引、子网路由与节点自己的地址不变，对自己的组网地址 ping 通，页面没有 `paused_local_proxy` 且声明 `mesh_local_proxy`，经代理监听口取页面成功，
+    切到 TUN 模式再切回、断开代理后组网仍在。Linux 的 `linux-mesh-only-e2e.py` 在同一场景里让代理经 SOCKS5 CONNECT 转发到本地回显服务。
+    CI 没有第二个节点：ping 成员、到成员的 TCP 与内部域名解析尚未覆盖，列入 `docs/manual-intervention.md` 的人工补测。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
   没有写 `node.listen` 的网络，内核的 `listen` 为空，引擎不监听，因此没有端口可放行，也不添加规则；桌面保存或加入网络时由 `mesh::default_listen` 补默认监听，见「默认监听」），并拦截经组网网卡
