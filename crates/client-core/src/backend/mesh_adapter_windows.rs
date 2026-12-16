@@ -987,15 +987,23 @@ mod tests {
             "fd00::53/128".into(),
         ];
         host.open(1).unwrap();
-        let routes: Vec<IpNet> = ["2001:db8::/32", "192.0.2.0/24", "198.18.0.2/32", "fd00::53/128"]
-            .iter()
-            .map(|text| IpNet::parse(text).unwrap())
-            .collect();
+        let routes: Vec<IpNet> = [
+            "2001:db8::/32",
+            "192.0.2.0/24",
+            "198.18.0.2/32",
+            "fd00::53/128",
+        ]
+        .iter()
+        .map(|text| IpNet::parse(text).unwrap())
+        .collect();
         host.set_routes(&routes).unwrap();
         // They are not asked about, so only the range another adapter has is left out...
         assert_eq!(
             host.system_ref().asked,
-            [vec!["192.0.2.0/24".to_string(), "2001:db8::/32".to_string()]]
+            [vec![
+                "192.0.2.0/24".to_string(),
+                "2001:db8::/32".to_string()
+            ]]
         );
         assert_eq!(host.left_out_routes(), ["2001:db8::/32"]);
         // ...and both DNS host routes are on the adapter.
