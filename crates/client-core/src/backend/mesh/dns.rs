@@ -88,7 +88,8 @@ fn set(name: &str, enabled: bool, suffix: Option<&str>) -> Value {
 /// well. When the saved copy cannot be written, the old value is sent back, and the answer is `dns_not_saved`; when
 /// the engine does not take that either, `dns_not_restored`. The old value is sent as the network's own override, as
 /// relaying does, so it also stands over a device-wide override sent later. With no engine answering only the file
-/// changes. A network that is not saved here is `mesh.not_found`.
+/// changes. A network that is not saved here is sent to the engine as it is (its answer stands), and is
+/// `mesh.not_found` when no engine answers.
 pub fn save_dns(
     dir: &Path,
     edit: &DnsEdit,
@@ -96,10 +97,12 @@ pub fn save_dns(
 ) -> Result<Value, String> {
     gate_for(ENABLED)?;
     let networks = load(dir)?;
-    let saved = networks
-        .iter()
-        .find(|network| network.name == edit.network)
-        .ok_or_else(|| not_found(&edit.network))?;
+    let Some(saved) = networks.iter().find(|network| network.name == edit.network) else {
+        // A network that is not saved here (one a panel or a profile provides) is the engine's alone, as it was
+        // before windows sent the network; with no engine there is nothing to change.
+        return request(set(&edit.network, edit.enabled, edit.suffix.as_deref()))
+            .ok_or_else(|| not_found(&edit.network));
+    };
     // The kernel refuses a whole network configuration whose suffix is not a name under `internal` (at least two
     // labels): the rule is its own, so a saved suffix that breaks it never gets to the next start.
     if let Some(suffix) = edit.suffix.as_deref().filter(|suffix| !suffix.is_empty()) {

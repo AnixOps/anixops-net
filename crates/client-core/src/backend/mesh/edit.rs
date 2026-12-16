@@ -464,7 +464,7 @@ mod tests {
         };
         for fields in [
             json!({"address": "", "range": "192.0.2.1/24"}),
-            json!({"address": "", "range": "203.0.114.0/24"}),
+            json!({"address": "", "range": "198.51.100.0/24"}),
             json!({"address": "192.0.2.5/24", "range": "192.0.2.0/24"}),
             json!({"address": "192.0.2.5/31"}),
         ] {
