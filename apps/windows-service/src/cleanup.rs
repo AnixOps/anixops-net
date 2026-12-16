@@ -10,9 +10,9 @@
 //!   and the inbound firewall rules of its networks, which only a crash leaves behind, the filters that block the mesh's
 //!   range while its adapter does not carry it, which outlast the service on purpose, and the forwarding that gateway
 //!   mode set on the interfaces, likewise), and the TUN mode's driver
-//!   (Wintun) from the machine unless another program still uses it. The machine's WinHTTP proxy goes too when an
-//!   earlier client left it on a local port nobody listens on, or back to what that client recorded
-//!   (`client_core::backend::winhttp_leftover`). The client's data under `%ProgramData%` is kept, as the user's own.
+//!   (Wintun) from the machine unless another program still uses it. The machine's WinHTTP proxy goes back to what
+//!   an earlier client recorded, when it is still exactly the value that client wrote and nothing listens on its
+//!   port (`client_core::backend::winhttp_leftover`). The client's data under `%ProgramData%` is kept, as the user's own.
 //!
 //! The service has stopped by then and, while stopping, has had the open window put the user's proxy
 //! settings back; only after that are the windows ended.
@@ -143,13 +143,13 @@ fn remove_gateway_changes(data: &Path, problems: &mut Vec<String>) {
     }
 }
 
-/// Puts the machine's WinHTTP proxy right when an earlier client left it on a local port nobody listens on, so that
-/// removing the client never leaves services and games cut off. `legacy` is the earlier client's data folder. The
-/// service has stopped, so its engine is not running; a proxy with a listener (another program's) is left alone.
-fn fix_winhttp_leftover(legacy: Option<&Path>, problems: &mut Vec<String>) {
+/// Puts the machine's WinHTTP proxy back to what an earlier client recorded, when it is still exactly the value
+/// that client wrote and nothing listens on its port. `legacy` is the earlier client's data folder and `data` this
+/// client's. The service has stopped, so its engine is not running. A proxy nothing recorded is left alone.
+fn fix_winhttp_leftover(legacy: Option<&Path>, data: &Path, problems: &mut Vec<String>) {
     use client_core::backend::winhttp_leftover::machine::check;
 
-    if let Err(error) = check(legacy, false) {
+    if let Err(error) = check(legacy, Some(data), false) {
         problems.push(error);
     }
 }
@@ -231,7 +231,7 @@ pub fn run(cleanup: Cleanup, data: &Path, legacy: Option<&Path>) -> Vec<String> 
         remove_trusted_roots(&users, data, &mut problems);
         remove_mesh_host_changes(&mut problems);
         remove_gateway_changes(data, &mut problems);
-        fix_winhttp_leftover(legacy, &mut problems);
+        fix_winhttp_leftover(legacy, data, &mut problems);
         match std::env::current_exe() {
             Ok(program) => {
                 if let Some(folder) = program.parent() {

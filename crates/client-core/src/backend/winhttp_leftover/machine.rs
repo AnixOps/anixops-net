@@ -1,16 +1,13 @@
-//! The machine's WinHTTP proxy, the old client's records and the processes, for [`check`].
+//! The machine's WinHTTP proxy, the old client's records and the processes, for [`look`] and [`apply`].
 
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
-use std::time::Instant;
 
 use platform_windows::system_integration::{
     read_winhttp_proxy, restore_winhttp_proxy, WindowsWinHttpProxy,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
-use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -86,116 +83,140 @@ fn write(value: &WinHttp) -> Result<(), String> {
     .map_err(|error| format!("the WinHTTP proxy could not be put back: {}", error.message))
 }
 
-/// Set when the client shuts down, so that the waits of [`check_at_start`] end.
+/// Set when the client shuts down, so that a look in progress does not go on to write.
 static STOP: AtomicBool = AtomicBool::new(false);
 
-/// Ends the waits of [`check_at_start`]; call when the client shuts down.
+/// Stops [`apply`] from writing; call when the client shuts down.
 pub fn stop() {
     STOP.store(true, Ordering::Release);
 }
 
-/// How long the machine has been up.
-fn uptime() -> Duration {
-    // SAFETY: takes nothing and returns the tick count.
-    Duration::from_millis(unsafe { GetTickCount64() })
-}
-
-/// Waits for `time` in short steps; `false` when the client shut down meanwhile.
-fn wait(time: Duration) -> bool {
-    let end = Instant::now() + time;
-    while Instant::now() < end {
-        if STOP.load(Ordering::Acquire) {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(500).min(end - Instant::now()));
-    }
-    !STOP.load(Ordering::Acquire)
-}
-
-/// One look: the current value and what [`decide`] says about it; `None` while WinHTTP names no proxy.
-fn look(
-    legacy_dir: Option<&Path>,
-    engine_running: bool,
-) -> Result<Option<(WinHttp, Action)>, String> {
+fn read_current() -> Result<WinHttp, String> {
     let read = read_winhttp_proxy()
         .map_err(|error| format!("the WinHTTP proxy could not be read: {}", error.message))?;
-    let current = WinHttp {
+    Ok(WinHttp {
         access_type: read.access_type,
         server: read.server,
         bypass: read.bypass,
-    };
-    if !current.named() {
+    })
+}
+
+fn read_consumed(data_dir: &Path) -> Vec<String> {
+    parse_consumed(fs::read(data_dir.join(CONSUMED_FILE)).ok().as_deref())
+}
+
+/// Keeps `consumed` in this client's data folder (a temporary file, then a rename).
+fn write_consumed(data_dir: &Path, consumed: &[String]) -> Result<(), String> {
+    let failed =
+        |error: std::io::Error| format!("the used WinHTTP records could not be kept: {error}");
+    fs::create_dir_all(data_dir).map_err(failed)?;
+    let file = data_dir.join(CONSUMED_FILE);
+    let temporary = data_dir.join(format!("{CONSUMED_FILE}.tmp"));
+    fs::write(&temporary, consumed_bytes(consumed)).map_err(failed)?;
+    fs::rename(&temporary, &file).map_err(failed)
+}
+
+/// One look, which writes nothing and holds no lock: the current value, the old client's records and what
+/// [`decide`] says. The port is probed only when a record matches the value (the probe takes seconds), so call
+/// it without a lock held. `None` while there is no record: a proxy nothing recorded is not touched.
+pub fn look(
+    legacy_dir: Option<&Path>,
+    data_dir: Option<&Path>,
+    engine_running: bool,
+) -> Result<Option<Look>, String> {
+    let current = read_current()?;
+    let records = legacy_dir.map(read_records).unwrap_or_default();
+    if records.is_empty() {
         return Ok(None);
     }
-    let records = legacy_dir.map(read_records).unwrap_or_default();
-    let listener =
-        loopback_endpoints(&current.server).is_some_and(|addresses| any_listener(&addresses));
-    let action = decide(
+    let consumed = data_dir.map(read_consumed).unwrap_or_default();
+    let mut action = decide(
         &current,
         &records,
+        &consumed,
         process_running,
-        listener,
+        false,
         engine_running,
     );
-    Ok(Some((current, action)))
+    if matches!(action, Action::Restore(_)) {
+        let listener =
+            loopback_endpoints(&current.server).is_some_and(|addresses| any_listener(&addresses));
+        action = decide(
+            &current,
+            &records,
+            &consumed,
+            process_running,
+            listener,
+            engine_running,
+        );
+    }
+    Ok(Some(Look {
+        current,
+        action,
+        records,
+        consumed,
+    }))
 }
 
-fn apply(current: &WinHttp, action: Action) -> Result<Option<Outcome>, String> {
-    let from = current.server.clone();
-    match action {
-        Action::Leave => Ok(None),
-        Action::Restore(previous) => {
-            write(&previous)?;
-            Ok(Some(Outcome::Restored { from }))
-        }
-        Action::Reset => {
-            write(&WinHttp::direct())?;
-            Ok(Some(Outcome::Reset { from }))
+/// Acts on `look`, quickly (no probe), so that it may run under the caller's lock: with the engine state asked
+/// again (`engine_running`) and the value read again, a restore happens only when the value is still the one
+/// that was looked at. The records that can never apply again (the value no longer matches them, or the one just
+/// used) are kept in `data_dir` first; without a place to keep them nothing is put back. Does nothing once
+/// [`stop`] was called.
+pub fn apply(
+    look: Look,
+    engine_running: bool,
+    data_dir: Option<&Path>,
+) -> Result<Option<Outcome>, String> {
+    if STOP.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let now = read_current()?;
+    let previous = match &look.action {
+        Action::Restore(previous) if now == look.current && !engine_running => Some(previous),
+        _ => None,
+    };
+    let used = spent(&now, &look.records, previous.is_some());
+    let mut consumed = data_dir
+        .map(read_consumed)
+        .unwrap_or_else(|| look.consumed.clone());
+    let before = consumed.len();
+    for key in used {
+        if !consumed.contains(&key) {
+            consumed.push(key);
         }
     }
-}
-
-/// Looks at the machine's WinHTTP proxy and, when [`decide`] says so, puts the old client's recorded value
-/// back or resets it to direct, at once: for the user's "restore network settings" and the removal.
-/// `legacy_dir` is the old client's data folder, whose files are only read. `None`: nothing to do. Can take a
-/// few seconds (the port probe); call it without a lock held where it matters.
-pub fn check(legacy_dir: Option<&Path>, engine_running: bool) -> Result<Option<Outcome>, String> {
-    match look(legacy_dir, engine_running)? {
-        Some((current, action)) => apply(&current, action),
+    if consumed.len() > before {
+        match data_dir {
+            Some(dir) => {
+                // A failure matters only when a value is about to be put back: it could then apply again.
+                if let Err(error) = write_consumed(dir, &consumed) {
+                    if previous.is_some() {
+                        return Err(error);
+                    }
+                }
+            }
+            None if previous.is_some() => return Ok(None),
+            None => {}
+        }
+    }
+    match previous {
+        Some(previous) => {
+            write(previous)?;
+            Ok(Some(Outcome::Restored { from: now.server }))
+        }
         None => Ok(None),
     }
 }
 
-/// The look when the service starts. A record that matches is put back at once. A reset without a record waits
-/// until the machine has been up [`BOOT_GRACE`], looks again, waits [`RECHECK_AFTER`] and looks once more, and
-/// resets only if [`agree`] says so (`engine_running` is asked afresh each time). Ends without doing anything
-/// when [`stop`] is called during a wait.
-pub fn check_at_start(
+/// [`look`] and [`apply`] at once, for the removal, where no lock is held and the engine is not running.
+pub fn check(
     legacy_dir: Option<&Path>,
-    engine_running: &dyn Fn() -> bool,
+    data_dir: Option<&Path>,
+    engine_running: bool,
 ) -> Result<Option<Outcome>, String> {
-    let Some((first, action)) = look(legacy_dir, engine_running())? else {
-        return Ok(None);
-    };
-    if action != Action::Reset {
-        return apply(&first, action);
+    match look(legacy_dir, data_dir, engine_running)? {
+        Some(look) => apply(look, engine_running, data_dir),
+        None => Ok(None),
     }
-    if !wait(BOOT_GRACE.saturating_sub(uptime())) {
-        return Ok(None);
-    }
-    let Some((first, action)) = look(legacy_dir, engine_running())? else {
-        return Ok(None);
-    };
-    if action != Action::Reset {
-        // A record or a listener appeared: the same rules as at once.
-        return apply(&first, action);
-    }
-    if !wait(RECHECK_AFTER) {
-        return Ok(None);
-    }
-    let Some((second, again)) = look(legacy_dir, engine_running())? else {
-        return Ok(None);
-    };
-    let action = agree((&first, &action), (&second, &again));
-    apply(&second, action)
 }

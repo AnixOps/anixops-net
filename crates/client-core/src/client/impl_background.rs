@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(windows)]
+use crate::backend::winhttp_leftover;
 
 impl Client {
     /// Rebuilds the engine's connections when the network changes or the computer wakes (`network_watch`), and
@@ -93,30 +95,47 @@ impl Client {
     }
 
     /// Windows service: turns on the look at the machine's WinHTTP proxy (`backend::winhttp_leftover`) and does it
-    /// once now, on a thread of its own: the port probe takes seconds and a reset without a record waits minutes
-    /// (a proxy tool the user starts at login may not be listening yet). The thread ends when [`Client::shutdown`]
-    /// runs. `legacy_dir` is the earlier client's data folder, whose records are read and never changed. A proxy
-    /// that was set right is told to the user once a window connects.
+    /// once now, on a thread of its own: the port probe takes seconds. The thread ends when [`Client::shutdown`]
+    /// runs. `legacy_dir` is the earlier client's data folder, whose records are read and never changed;
+    /// `data_dir` is this client's, where the records already used are kept. A proxy that was set right is told
+    /// to the user once a window connects.
     #[cfg(windows)]
-    pub fn settle_winhttp(self: &Arc<Self>, legacy_dir: Option<PathBuf>) {
-        self.backend().watch_winhttp(legacy_dir);
+    pub fn settle_winhttp(
+        self: &Arc<Self>,
+        legacy_dir: Option<PathBuf>,
+        data_dir: Option<PathBuf>,
+    ) {
+        self.backend().watch_winhttp(legacy_dir, data_dir);
         let client = self.clone();
         thread::spawn(move || {
-            let Some((legacy_dir, _)) = client.backend().winhttp_request() else {
-                return;
-            };
-            let engine_running = || {
-                client
-                    .backend()
-                    .winhttp_request()
-                    .is_some_and(|(_, running)| running)
-            };
-            let answer = crate::backend::winhttp_leftover::machine::check_at_start(
-                legacy_dir.as_deref(),
-                &engine_running,
-            );
-            let _ = client.backend().winhttp_settled(answer, true);
+            let looked = client.look_at_winhttp();
+            if let Some(looked) = looked {
+                let _ = client.backend().winhttp_apply(looked, true);
+            }
         });
+    }
+
+    /// The look at the machine's WinHTTP proxy, made without the backend lock held (it probes ports for seconds);
+    /// `None` while the check is off, and always off where there is no WinHTTP.
+    #[cfg(windows)]
+    fn look_at_winhttp(&self) -> Option<Result<Option<winhttp_leftover::Look>, String>> {
+        let request = self.backend().winhttp_request();
+        let (legacy_dir, data_dir, engine_running) = request?;
+        Some(winhttp_leftover::machine::look(
+            legacy_dir.as_deref(),
+            data_dir.as_deref(),
+            engine_running,
+        ))
+    }
+
+    /// "Restore network settings": the machine's WinHTTP proxy is looked at first, without the lock, so that the
+    /// port probe does not hold up every other request; the backend then acts on it under the lock.
+    pub fn restore_network_settings(&self) -> Result<OperationResult, String> {
+        #[cfg(windows)]
+        let looked = self.look_at_winhttp();
+        #[cfg(not(windows))]
+        let looked = None;
+        self.backend().restore_network_settings(looked)
     }
 
     /// Applies the Wi-Fi rules: samples the network every ten seconds while they are on and connects or

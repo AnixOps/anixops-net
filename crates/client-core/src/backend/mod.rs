@@ -384,11 +384,6 @@ fn winhttp_result(outcome: &winhttp_leftover::Outcome) -> OperationResult {
             format!("The WinHTTP proxy {from} an earlier client left was put back to its recorded value"),
         )
         .with("address", from.as_str()),
-        winhttp_leftover::Outcome::Reset { from } => OperationResult::coded(
-            "proxy.winhttp_reset",
-            format!("The WinHTTP proxy {from} had no listener and was reset to direct"),
-        )
-        .with("address", from.as_str()),
     }
 }
 
@@ -1252,9 +1247,18 @@ impl Backend {
         restored
     }
 
-    pub fn restore_network_settings(&mut self) -> Result<OperationResult, String> {
+    /// `winhttp` is the look at the machine's WinHTTP proxy the caller made before taking the lock (it probes ports,
+    /// which takes seconds); `None` where there is none. It is acted on here after the engine and the value were
+    /// checked again.
+    pub fn restore_network_settings(
+        &mut self,
+        winhttp: Option<Result<Option<winhttp_leftover::Look>, String>>,
+    ) -> Result<OperationResult, String> {
         // Windows: a machine WinHTTP proxy an earlier client left behind (the native client never writes it).
-        let winhttp = self.settle_winhttp_now();
+        let winhttp = match winhttp {
+            Some(looked) => self.winhttp_apply(looked, false),
+            None => Ok(None),
+        };
         if self.state.proxy_backup.is_none() {
             return match winhttp? {
                 Some(outcome) => Ok(winhttp_result(&outcome)),
@@ -1266,7 +1270,22 @@ impl Backend {
         }
         self.restore_proxy()?;
         self.proxy_restore_pending = false;
-        done("proxy.restored", "System proxy settings restored")
+        let result = OperationResult::coded("proxy.restored", "System proxy settings restored");
+        // The machine's WinHTTP proxy is told as well, so that it is not changed without the user seeing it.
+        Ok(match winhttp {
+            Ok(Some(winhttp_leftover::Outcome::Restored { from })) => {
+                let message = format!(
+                    "{}; the WinHTTP proxy {from} an earlier client left was put back to its recorded value",
+                    result.message
+                );
+                OperationResult { message, ..result }.with("winhttp_address", from)
+            }
+            Err(error) => {
+                let message = format!("{}; the WinHTTP proxy could not be put back", result.message);
+                OperationResult { message, ..result }.with("winhttp_error", error)
+            }
+            Ok(None) => result,
+        })
     }
 
     /// Rebuilds the engine's connections after a network change or a wake; nothing while it is stopped.

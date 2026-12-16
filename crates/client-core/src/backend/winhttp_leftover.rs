@@ -11,11 +11,13 @@
 //! whether anything listens on the port and whether the engine of this client runs. The file reading, the port
 //! probe and the writing are in [`machine`] (Windows).
 //!
-//! A proxy that is only a local address with nobody listening may be a program the user has not started yet (a
-//! proxy tool that starts after the service at boot). So when the service starts, a reset without a record waits
-//! for [`BOOT_GRACE`] since the machine started, looks again, waits [`RECHECK_AFTER`] and looks once more; only if
-//! [`agree`] finds both looks the same does it reset. A record that matches is put back at once, and so is the
-//! user's own "restore network settings" and the removal, where the client asks or is leaving.
+//! Only a value the old client is known to have written is ever changed. That takes a record in the old client's
+//! own files (which also shows it was installed here), a current value that matches what the record says it wrote
+//! (server and bypass list, both exactly), no process of the old client running and nothing listening on the
+//! port. A local proxy without such a record may be the user's or an administrator's own: it is left alone.
+//! A record is used once: after it was acted on, or once the value no longer matches it, [`LegacyRecord::key`]
+//! is kept in `consumed` and the record never applies again, so a value the user sets later is never taken for
+//! the old client's.
 //!
 //! The old client's records are only ever read (`legacy_windows` promises the old folder is left as it was):
 //! `owned-proxy.json` (since 1.0: the process that owns the proxy, what it applied, what to put back) and the
@@ -30,14 +32,6 @@ use serde::Deserialize;
 /// `WINHTTP_ACCESS_TYPE_NO_PROXY` and `WINHTTP_ACCESS_TYPE_NAMED_PROXY` (winhttp.h).
 pub const NO_PROXY: u32 = 1;
 pub const NAMED_PROXY: u32 = 3;
-
-/// How long after the machine started the service waits before it resets a local proxy that has no record: a
-/// proxy tool the user starts at login has had time to listen by then. A service that starts later waits no more.
-pub const BOOT_GRACE: Duration = Duration::from_secs(5 * 60);
-
-/// How long after the first look the service looks again, so that a program that was only slow to start, or a
-/// value the user is changing, is not mistaken for a leftover.
-pub const RECHECK_AFTER: Duration = Duration::from_secs(60);
 
 /// How long a connect to a local port may take before it is taken as "something is there". Windows answers a
 /// connect to a closed local port only after it has retried the refused attempt (about two seconds), so the limit
@@ -82,8 +76,40 @@ pub struct LegacyRecord {
     pub owner: Owner,
     /// The WinHTTP server the old client wrote.
     pub applied_server: String,
+    /// The bypass list the old client wrote with it.
+    pub applied_bypass: String,
     /// The WinHTTP proxy before it, as recorded (not yet [`sanitized`]).
     pub previous: WinHttp,
+}
+
+impl LegacyRecord {
+    /// A text that names this record (owner, what it wrote, what it recorded as before), to keep it as used.
+    pub fn key(&self) -> String {
+        let owner = match self.owner {
+            Owner::Process { pid, started } => format!("p{pid}.{started}"),
+            Owner::Unknown => "u".to_string(),
+        };
+        format!(
+            "{owner}|{}|{}|{}|{}|{}",
+            self.applied_server,
+            self.applied_bypass,
+            self.previous.access_type,
+            self.previous.server,
+            self.previous.bypass
+        )
+    }
+
+    /// Whether `current` is exactly what the old client wrote: the same server and the same bypass list.
+    fn matches(&self, current: &WinHttp) -> bool {
+        current.named()
+            && self
+                .applied_server
+                .eq_ignore_ascii_case(current.server.trim())
+            && self
+                .applied_bypass
+                .trim()
+                .eq_ignore_ascii_case(current.bypass.trim())
+    }
 }
 
 /// What to do about the current WinHTTP proxy.
@@ -92,8 +118,6 @@ pub enum Action {
     Leave,
     /// Put the value the old client recorded back.
     Restore(WinHttp),
-    /// No proxy: it points at a dead local port and nothing recorded what was there.
-    Reset,
 }
 
 /// What was done, for the log, the result and the notice.
@@ -101,14 +125,46 @@ pub enum Action {
 pub enum Outcome {
     /// Put back from the old client's record; `from` is the local address it pointed at.
     Restored { from: String },
-    /// Set to direct because the local address `from` had no listener.
-    Reset { from: String },
 }
 
 /// Where the check runs from: the old client's folder, whose records are read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watch {
     pub legacy_dir: Option<PathBuf>,
+    /// This client's own data folder, where the records already used are kept ([`CONSUMED_FILE`]). Without it
+    /// nothing is ever put back: a record that cannot be marked as used could apply again later.
+    pub data_dir: Option<PathBuf>,
+}
+
+/// The file in this client's data folder that keeps [`LegacyRecord::key`] of the records that were used.
+pub const CONSUMED_FILE: &str = "winhttp-consumed.json";
+
+/// What one look found, before anything is written: the value read, what [`decide`] says about it, and the records
+/// and used keys it was decided from. [`machine::apply`] acts on it after checking the value is still the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    pub current: WinHttp,
+    pub action: Action,
+    pub records: Vec<LegacyRecord>,
+    pub consumed: Vec<String>,
+}
+
+/// The used records' keys from the bytes of [`CONSUMED_FILE`]; a file that cannot be read says none.
+pub fn parse_consumed(bytes: Option<&[u8]>) -> Vec<String> {
+    bytes
+        .and_then(|bytes| serde_json::from_slice(bytes).ok())
+        .unwrap_or_default()
+}
+
+/// `consumed` as the bytes of [`CONSUMED_FILE`], without repeats.
+pub fn consumed_bytes(consumed: &[String]) -> Vec<u8> {
+    let mut keys: Vec<&String> = Vec::new();
+    for key in consumed {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    serde_json::to_vec(&keys).unwrap_or_default()
 }
 
 /// `previous` as it may be put back: a proxy on a local address is what a crashed session leaves, never what a
@@ -182,61 +238,53 @@ pub fn any_listener(addresses: &[SocketAddr]) -> bool {
 
 /// What to do about `current`.
 ///
-/// 1. When the old client recorded that it applied a WinHTTP proxy: while `current` is still that value and the
-///    process that owns the record does not run, the recorded previous value goes back (a local one as direct).
-///    A changed value, or an owner that runs, is left alone. The copy in `desktop-state.json` names no owner,
-///    so a listener on its port stands for one.
-/// 2. Without such a record: a proxy on this machine that nothing listens on, while the engine of this client
-///    does not run, is reset to direct. Anything else (a proxy elsewhere, a listener, a running engine) is left.
+/// Only when the old client recorded that it applied a WinHTTP proxy (and the record is not in `consumed`): while
+/// `current` is still exactly that value (server and bypass), the process that owns the record does not run and
+/// nothing listens on its port, the recorded previous value goes back (a local one as direct). A changed value,
+/// a running owner or a listener is left alone; the copy in `desktop-state.json` names no owner, so the listener
+/// check alone stands for it. Without such a record nothing is done, however dead the local proxy looks: it may
+/// be the user's own.
 ///
 /// `process_running` says whether the old client's process `(pid, started)` still runs.
 pub fn decide(
     current: &WinHttp,
     records: &[LegacyRecord],
+    consumed: &[String],
     process_running: impl Fn(u32, u64) -> bool,
     listener: bool,
     engine_running: bool,
 ) -> Action {
-    if !current.named() {
+    // The old client only ever wrote a local address; anything else is not its value.
+    if !current.named()
+        || listener
+        || engine_running
+        || loopback_endpoints(&current.server).is_none()
+    {
         return Action::Leave;
     }
-    if !records.is_empty() {
-        let matching: Vec<&LegacyRecord> = records
-            .iter()
-            .filter(|record| {
-                record
-                    .applied_server
-                    .eq_ignore_ascii_case(current.server.trim())
-            })
-            .collect();
-        if matching.is_empty() {
-            // Changed since by the user or another program.
-            return Action::Leave;
-        }
-        let owner_runs = matching.iter().any(|record| match record.owner {
-            Owner::Process { pid, started } => process_running(pid, started),
-            Owner::Unknown => listener,
-        });
-        if owner_runs {
-            return Action::Leave;
-        }
-        return Action::Restore(sanitized(&matching[0].previous));
+    let matching = records
+        .iter()
+        .filter(|record| !consumed.contains(&record.key()))
+        .find(|record| record.matches(current));
+    match matching {
+        Some(record) => match record.owner {
+            Owner::Process { pid, started } if process_running(pid, started) => Action::Leave,
+            _ => Action::Restore(sanitized(&record.previous)),
+        },
+        None => Action::Leave,
     }
-    if loopback_endpoints(&current.server).is_none() || listener || engine_running {
-        return Action::Leave;
-    }
-    Action::Reset
 }
 
-/// What two looks at the same proxy, [`RECHECK_AFTER`] apart, decide: a reset only when the value is the same
-/// both times and both say reset (nothing began to listen, the engine did not start, no record appeared);
-/// anything else is left alone. Only a reset needs this; a restore from a record is acted on at once.
-pub fn agree(first: (&WinHttp, &Action), second: (&WinHttp, &Action)) -> Action {
-    if first.0 == second.0 && *first.1 == Action::Reset && *second.1 == Action::Reset {
-        Action::Reset
-    } else {
-        Action::Leave
-    }
+/// The records that can never apply any more, to be kept in `consumed`: those the value `current` does not match
+/// (the user or another program changed it, or it was put right) and, when `acted` (the value was just put back),
+/// the ones it matched. A record that matches and was not acted on stays, so that a look that only found a
+/// listener may be repeated.
+pub fn spent(current: &WinHttp, records: &[LegacyRecord], acted: bool) -> Vec<String> {
+    records
+        .iter()
+        .filter(|record| acted || !record.matches(current))
+        .map(LegacyRecord::key)
+        .collect()
 }
 
 #[derive(Deserialize, Default)]
@@ -244,6 +292,7 @@ pub fn agree(first: (&WinHttp, &Action), second: (&WinHttp, &Action)) -> Action 
 struct RawApplied {
     enabled: bool,
     server: String,
+    bypass: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -293,6 +342,7 @@ fn record_of(owner: Owner, applied: &RawApplied, snapshot: &RawSnapshot) -> Opti
     Some(LegacyRecord {
         owner,
         applied_server: applied.server.trim().to_string(),
+        applied_bypass: applied.bypass.trim().to_string(),
         previous: WinHttp {
             access_type: snapshot.winhttp_access_type,
             server: snapshot.winhttp_server.clone(),
@@ -346,6 +396,7 @@ mod tests {
         LegacyRecord {
             owner,
             applied_server: applied.to_string(),
+            applied_bypass: "<local>".to_string(),
             previous,
         }
     }
@@ -359,51 +410,145 @@ mod tests {
         false
     }
 
+    const GONE_LOCAL: &str = "127.0.0.1:7890";
+
+    fn recorded(owner: Owner, previous: WinHttp) -> LegacyRecord {
+        record(owner, GONE_LOCAL, previous)
+    }
+
+    fn decide_with(
+        current: &WinHttp,
+        records: &[LegacyRecord],
+        running: impl Fn(u32, u64) -> bool,
+        listener: bool,
+    ) -> Action {
+        decide(current, records, &[], running, listener, false)
+    }
+
     #[test]
     fn a_recorded_value_that_is_still_in_place_is_put_back() {
         let before = proxy("proxy.corp.example:8080");
-        let records = [record(GONE, "127.0.0.1:7890", before.clone())];
+        let records = [recorded(GONE, before.clone())];
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &records, nobody, false, false),
+            decide_with(&proxy(GONE_LOCAL), &records, nobody, false),
             Action::Restore(before)
         );
-        // A listener on the port does not hold the record back when its owner is gone: it is not the old client's.
-        let direct = WinHttp::direct();
-        let records = [record(GONE, "127.0.0.1:7890", direct.clone())];
+    }
+
+    #[test]
+    fn a_listener_on_the_port_holds_a_record_back_even_without_its_process() {
+        // A record whose process is gone: something on the port is another program's, and the value is left.
+        // (This replaces a test that put the record back over a listener; that overwrote a user's own proxy.)
+        for owner in [GONE, Owner::Unknown] {
+            let records = [recorded(owner, WinHttp::direct())];
+            assert_eq!(
+                decide_with(&proxy(GONE_LOCAL), &records, nobody, true),
+                Action::Leave
+            );
+        }
+        let records = [recorded(GONE, WinHttp::direct())];
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &records, nobody, true, false),
-            Action::Restore(direct)
+            decide(&proxy(GONE_LOCAL), &records, &[], nobody, false, true),
+            Action::Leave
         );
     }
 
     #[test]
     fn a_value_changed_since_is_left_alone() {
-        let records = [record(GONE, "127.0.0.1:7890", WinHttp::direct())];
+        let records = [recorded(GONE, WinHttp::direct())];
         // Neither another local port nor a proxy elsewhere is the old client's, whatever listens.
         for other in ["127.0.0.1:8080", "proxy.corp.example:8080"] {
             assert_eq!(
-                decide(&proxy(other), &records, nobody, false, false),
+                decide_with(&proxy(other), &records, nobody, false),
                 Action::Leave
             );
         }
     }
 
     #[test]
+    fn the_bypass_list_must_be_the_one_the_old_client_wrote() {
+        let records = [recorded(GONE, WinHttp::direct())];
+        for bypass in ["", "*.corp.example", "<local>;10.*"] {
+            let mut current = proxy(GONE_LOCAL);
+            current.bypass = bypass.to_string();
+            assert_eq!(
+                decide_with(&current, &records, nobody, false),
+                Action::Leave,
+                "{bypass:?}"
+            );
+        }
+        let mut current = proxy(GONE_LOCAL);
+        current.bypass = " <LOCAL> ".to_string();
+        assert_eq!(
+            decide_with(&current, &records, nobody, false),
+            Action::Restore(WinHttp::direct())
+        );
+    }
+
+    #[test]
+    fn a_dead_local_proxy_without_a_record_is_never_touched() {
+        for server in [
+            "127.0.0.1:7890",
+            "127.9.9.9:7890",
+            "localhost:7890",
+            "[::1]:7890",
+            "http=127.0.0.1:7890;https=127.0.0.1:7890",
+        ] {
+            assert_eq!(
+                decide_with(&proxy(server), &[], nobody, false),
+                Action::Leave,
+                "{server}"
+            );
+        }
+        // A record for another value is no record for this one.
+        let records = [record(GONE, "127.0.0.1:7891", WinHttp::direct())];
+        assert_eq!(
+            decide_with(&proxy(GONE_LOCAL), &records, nobody, false),
+            Action::Leave
+        );
+    }
+
+    #[test]
+    fn a_record_that_was_used_never_applies_again() {
+        let records = [recorded(GONE, WinHttp::direct())];
+        let current = proxy(GONE_LOCAL);
+        // Not acted on and still matching: kept.
+        assert!(spent(&current, &records, false).is_empty());
+        // Acted on: consumed, so the same value set by the user later is left alone.
+        let used = spent(&current, &records, true);
+        assert_eq!(used, vec![records[0].key()]);
+        assert_eq!(
+            decide(&current, &records, &used, nobody, false, false),
+            Action::Leave
+        );
+        // The value no longer matches (the user changed it): consumed too, even when the same value comes back.
+        let used = spent(&proxy("127.0.0.1:8080"), &records, false);
+        assert_eq!(used, vec![records[0].key()]);
+        assert_eq!(
+            decide(&current, &records, &used, nobody, false, false),
+            Action::Leave
+        );
+        // Records differ by key, so a second record is not consumed with the first.
+        let other = record(GONE, GONE_LOCAL, proxy("proxy.corp.example:8080"));
+        assert_ne!(other.key(), records[0].key());
+    }
+
+    #[test]
     fn a_record_whose_process_runs_is_left_alone() {
-        let records = [record(GONE, "127.0.0.1:7890", WinHttp::direct())];
+        let records = [recorded(GONE, WinHttp::direct())];
         let running = |pid: u32, started: u64| (pid, started) == (4242, 7);
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &records, running, false, false),
+            decide_with(&proxy(GONE_LOCAL), &records, running, false),
             Action::Leave
         );
         // A record without a process: the old client may run when something listens on its port.
-        let records = [record(Owner::Unknown, "127.0.0.1:7890", WinHttp::direct())];
+        let records = [recorded(Owner::Unknown, WinHttp::direct())];
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &records, nobody, true, false),
+            decide_with(&proxy(GONE_LOCAL), &records, nobody, true),
             Action::Leave
         );
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &records, nobody, false, false),
+            decide_with(&proxy(GONE_LOCAL), &records, nobody, false),
             Action::Restore(WinHttp::direct())
         );
     }
@@ -415,9 +560,9 @@ mod tests {
             proxy("http=127.0.0.1:1080;https=localhost:1080"),
             proxy("[::1]:7890"),
         ] {
-            let records = [record(GONE, "127.0.0.1:7890", before)];
+            let records = [recorded(GONE, before)];
             assert_eq!(
-                decide(&proxy("127.0.0.1:7890"), &records, nobody, false, false),
+                decide_with(&proxy(GONE_LOCAL), &records, nobody, false),
                 Action::Restore(WinHttp::direct())
             );
         }
@@ -433,58 +578,38 @@ mod tests {
     }
 
     #[test]
-    fn a_dead_local_proxy_without_a_record_is_reset() {
-        for server in [
-            "127.0.0.1:7890",
-            "127.9.9.9:7890",
-            "localhost:7890",
-            "[::1]:7890",
-            "http=127.0.0.1:7890;https=127.0.0.1:7890",
-        ] {
-            assert_eq!(
-                decide(&proxy(server), &[], nobody, false, false),
-                Action::Reset,
-                "{server}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_local_proxy_with_a_listener_or_a_running_engine_is_left_alone() {
+    fn a_recorded_value_that_is_not_local_is_left_alone() {
+        let records = [record(GONE, "proxy.corp.example:8080", WinHttp::direct())];
         assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &[], nobody, true, false),
-            Action::Leave
-        );
-        assert_eq!(
-            decide(&proxy("127.0.0.1:7890"), &[], nobody, false, true),
+            decide_with(&proxy("proxy.corp.example:8080"), &records, nobody, false),
             Action::Leave
         );
     }
 
     #[test]
-    fn a_proxy_elsewhere_or_none_is_left_alone() {
-        for server in [
-            "10.0.0.2:7890",
-            "proxy.corp.example:8080",
-            "127.0.0.1:7890;10.0.0.2:8080",
-            "128.0.0.1:7890",
-            "127.0.0.1.example.com:7890",
-        ] {
-            assert_eq!(
-                decide(&proxy(server), &[], nobody, false, false),
-                Action::Leave,
-                "{server}"
-            );
-        }
+    fn the_used_records_are_kept_without_repeats_and_read_back() {
+        let keys = vec!["a".to_string(), "b".to_string(), "a".to_string()];
+        let bytes = consumed_bytes(&keys);
         assert_eq!(
-            decide(&WinHttp::direct(), &[], nobody, false, false),
+            parse_consumed(Some(&bytes)),
+            vec!["a".to_string(), "b".to_string()]
+        );
+        assert!(parse_consumed(None).is_empty());
+        assert!(parse_consumed(Some(b"{ not json")).is_empty());
+    }
+
+    #[test]
+    fn no_proxy_is_left_alone() {
+        let records = [recorded(GONE, WinHttp::direct())];
+        assert_eq!(
+            decide_with(&WinHttp::direct(), &records, nobody, false),
             Action::Leave
         );
         let off = WinHttp {
             access_type: NO_PROXY,
-            ..proxy("127.0.0.1:7890")
+            ..proxy(GONE_LOCAL)
         };
-        assert_eq!(decide(&off, &[], nobody, false, false), Action::Leave);
+        assert_eq!(decide_with(&off, &records, nobody, false), Action::Leave);
     }
 
     #[test]
@@ -505,30 +630,6 @@ mod tests {
         assert_eq!(loopback_endpoints(""), None);
         assert_eq!(loopback_endpoints("127.0.0.1:99999"), None);
         assert_eq!(loopback_endpoints("127.0.0.1:0"), None);
-    }
-
-    #[test]
-    fn a_reset_needs_two_looks_that_agree() {
-        let value = proxy("127.0.0.1:7890");
-        let reset = Action::Reset;
-        assert_eq!(agree((&value, &reset), (&value, &reset)), Action::Reset);
-        // The value changed between the looks.
-        let other = proxy("127.0.0.1:7891");
-        assert_eq!(agree((&value, &reset), (&other, &reset)), Action::Leave);
-        let mut bypass = value.clone();
-        bypass.bypass = "x".to_string();
-        assert_eq!(agree((&value, &reset), (&bypass, &reset)), Action::Leave);
-        // A listener (or the engine, or a record) showed up: the second look says leave, or restore.
-        for later in [Action::Leave, Action::Restore(WinHttp::direct())] {
-            assert_eq!(agree((&value, &reset), (&value, &later)), Action::Leave);
-            assert_eq!(agree((&value, &later), (&value, &reset)), Action::Leave);
-        }
-    }
-
-    #[test]
-    fn the_waits_are_five_minutes_and_one() {
-        assert_eq!(BOOT_GRACE, Duration::from_secs(300));
-        assert_eq!(RECHECK_AFTER, Duration::from_secs(60));
     }
 
     #[test]
@@ -573,6 +674,7 @@ mod tests {
                 proxy("proxy.corp.example:8080").with_bypass("")
             )
         );
+        assert_eq!(records[0].applied_bypass, "<local>");
         assert_eq!(records[1].owner, Owner::Unknown);
         assert_eq!(records[1].previous.server, "10.1.1.1:3128");
     }
