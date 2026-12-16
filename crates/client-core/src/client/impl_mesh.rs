@@ -71,13 +71,18 @@ impl Client {
         );
     }
 
-    /// The removals of the firewall rules of an engine that just stopped, waited for with the backend let go (Windows;
-    /// the other platforms have no such rules).
+    /// What a start of the engine needs that takes long, done with the backend let go (Windows; the other platforms have
+    /// nothing like it): the removals of the firewall rules of an engine that just stopped are waited for, and then the
+    /// adapter is opened (device, firewall rules, routes, names) so that the start under the backend only puts the
+    /// engine on it. A fault of the opening is logged; the start tries it again and fails with the reason.
     #[cfg(any(target_os = "linux", windows))]
     fn await_mesh_firewall_removals(&self) {
         #[cfg(windows)]
         {
-            let path = self.backend().log_path();
+            let (path, open) = {
+                let mut backend = self.backend();
+                (backend.log_path(), backend.take_adapter_open())
+            };
             mesh_firewall::finish(mesh_firewall::REPLACE_WAIT, &|message: &str| {
                 let _ = app_log::append(
                     &path,
@@ -85,6 +90,18 @@ impl Client {
                     &format!("mesh only: {message}"),
                 );
             });
+            if let Some(open) = open {
+                if let Err(code) = open.run() {
+                    let _ = app_log::append(
+                        &path,
+                        app_log::Level::Warn,
+                        &format!(
+                            "mesh only: the adapter could not be opened ahead of the start ({}); the start tries again",
+                            code.as_str()
+                        ),
+                    );
+                }
+            }
         }
     }
 

@@ -194,7 +194,8 @@ pub enum Settled {
 
 /// Settles the engine for the mesh alone without holding the backend through the slow wait: `pass(firewall_settled)`
 /// takes the backend, decides and acts; when it asks for the firewall removals to be awaited, `wait` runs with the
-/// backend let go (every window's request waits for the backend) and `pass(true)` decides again from the state it
+/// backend let go (every window's request waits for the backend; it also does the slow opening of the adapter that
+/// the first pass prepared, Windows) and `pass(true)` decides again from the state it
 /// finds then, so that nothing decided before the wait is trusted after it.
 pub fn settle_outside_lock(pass: impl Fn(bool) -> Settled, wait: impl FnOnce()) {
     if pass(false) == Settled::AwaitFirewall {

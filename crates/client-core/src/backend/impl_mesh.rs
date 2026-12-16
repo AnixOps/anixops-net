@@ -253,6 +253,18 @@ impl Backend {
     /// networks that cannot be read now change nothing: what runs keeps running, and the rules stay.
     #[cfg(any(target_os = "linux", windows))]
     pub fn settle_mesh_only(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
+        let settled = self.settle_mesh_only_step(force, firewall_settled);
+        // The adapter that the first pass had opened ahead of a start is closed again when no start came (the network was
+        // left, the proxy's TUN took over): the engine that runs on it, or a failed start, is not this.
+        #[cfg(windows)]
+        if firewall_settled {
+            self.mesh_only.release_unused_adapter();
+        }
+        settled
+    }
+
+    #[cfg(any(target_os = "linux", windows))]
+    fn settle_mesh_only_step(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
         let now = std::time::Instant::now();
         if !self.mesh_ending {
             self.settle_proxy_join(now);
@@ -321,14 +333,6 @@ impl Backend {
                 self.stop_mesh_only();
             }
             mesh_only::Step::Start => {
-                // The kernel refuses rules for a network whose earlier rules are still being removed, and the start
-                // waits for those removals for up to 30 s: that wait is made by the caller with the backend let go
-                // ([`mesh_only::settle_outside_lock`]), not here, where every window's request would wait for it.
-                #[cfg(windows)]
-                if !firewall_settled {
-                    return mesh_only::Settled::AwaitFirewall;
-                }
-                let _ = firewall_settled;
                 // A proxy engine in TUN mode that ended by itself still holds the adapter (same GUID) and its capture
                 // routes: it is stopped completely first, or the new adapter would fail or share them.
                 if self.engine.release_dead_tunnel() {
@@ -337,6 +341,17 @@ impl Backend {
                         "mesh only: the proxy's TUN engine had ended; its adapter and routes are released",
                     );
                 }
+                // The kernel refuses rules for a network whose earlier rules are still being removed, and the start
+                // waits for those removals for up to 30 s; the rules themselves (and the recovery of an earlier run's
+                // leftovers before the first of them) are PowerShell calls that take as long. All of it is done by the
+                // caller with the backend let go ([`mesh_only::settle_outside_lock`]: the wait, then the opening of the
+                // adapter worked out here), not here, where every window's request would wait for it.
+                #[cfg(windows)]
+                if !firewall_settled {
+                    self.prepare_adapter_open();
+                    return mesh_only::Settled::AwaitFirewall;
+                }
+                let _ = firewall_settled;
                 self.log(
                     LogLevel::Info,
                     &format!("mesh only: starting the engine (user action: {force})"),
@@ -348,6 +363,29 @@ impl Backend {
             }
         }
         mesh_only::Settled::Done
+    }
+
+    /// What the opening of the adapter ahead of the start needs: the listen ports the firewall rules open are set as the
+    /// start would set them ([`Self::start_mesh_only`]), and the opening is kept for the caller
+    /// ([`Self::take_adapter_open`]). Networks that cannot be read leave it to the start, which fails with the reason.
+    #[cfg(windows)]
+    fn prepare_adapter_open(&mut self) {
+        let dir = self.store.dir();
+        let networks = mesh::load(dir)
+            .and_then(|networks| mesh::with_instance_ids(dir, networks))
+            .and_then(|networks| mesh::with_listen_defaults(dir, networks));
+        let Ok(networks) = networks else {
+            return;
+        };
+        self.mesh_only
+            .configure_adapter(mesh_only::joined_listen_ports(&networks));
+        self.mesh_only.prepare_adapter_open();
+    }
+
+    /// The opening of the adapter that [`Self::settle_mesh_only`] asked to be done with the backend let go.
+    #[cfg(windows)]
+    pub fn take_adapter_open(&mut self) -> Option<mesh_adapter_drive::AdapterOpen> {
+        self.mesh_only.take_adapter_open()
     }
 
     /// Sets up the adapter's controller (the Linux daemon as root, the Windows service as LocalSystem, before anything

@@ -477,6 +477,9 @@ pub struct MeshOnly {
     /// The routes left out for overlapping the machine's own that were logged, so that each set is logged once.
     #[cfg(any(target_os = "linux", windows))]
     overlap_logged: Vec<String>,
+    /// The opening of the adapter that the caller does before the start, with the backend let go (Windows).
+    #[cfg(windows)]
+    opening: Option<super::mesh_adapter_drive::AdapterOpen>,
 }
 
 impl MeshOnly {
@@ -486,7 +489,16 @@ impl MeshOnly {
     pub fn start(&mut self, envelope: &str) -> Result<(), String> {
         // A refused start still stops the one that runs: no stale engine stays behind the error. A block that stands
         // stays (Linux and Windows): only the user's stop lifts it.
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(windows)]
+        if self.adapter_opened_ahead() {
+            // The adapter was opened with the backend let go ([`MeshOnly::adapter_open`]) and is the one this start uses:
+            // closing it would drop its firewall rules, which the kernel removes in the background and refuses to add
+            // again meanwhile.
+            self.stop_engine();
+        } else {
+            self.stop_keeping_block();
+        }
+        #[cfg(target_os = "linux")]
         self.stop_keeping_block();
         #[cfg(not(any(target_os = "linux", windows)))]
         self.stop();

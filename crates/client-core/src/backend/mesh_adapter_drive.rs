@@ -639,6 +639,26 @@ impl AdapterWork {
     }
 }
 
+/// Opening the adapter ahead of a start (Windows): device, firewall, routes and names. The firewall rules are
+/// PowerShell calls that take tens of seconds on a loaded machine, and the start holds the backend, which every
+/// window's request waits for: this is worked out with the backend held ([`super::engine::MeshOnly::adapter_open`]) and
+/// done with it let go, once the removals of the earlier rules are over. The start that follows finds the adapter open
+/// and only puts the engine on it.
+#[cfg(windows)]
+pub struct AdapterOpen {
+    pub adapter: Adapter,
+    pub engine: u64,
+    pub mode: Mode,
+}
+
+#[cfg(windows)]
+impl AdapterOpen {
+    /// Opens it (slow: the kernel's cmdlets, each bounded).
+    pub fn run(&self) -> Result<(), FaultCode> {
+        self.adapter.drive().start(self.engine, self.mode)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::mesh::SavedNetwork;
