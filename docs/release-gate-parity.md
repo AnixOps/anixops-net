@@ -65,7 +65,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | --- | --- |
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
 | 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag。只检查该 tag 实际发布的平台：五个平台（Windows、Linux、iOS、macOS、Android）按同一规则由 `release-platforms.py resolve` 的 `gated_platforms` 决定，策略扣留的平台不检查，全部被扣留则验证失败；有例外的功能不要求入口，没有例外的必须全部 `pass`。「待用户决定」项只作为警告打印 |
-| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：main 的 push、每天的 `schedule`、手动触发，拉取请求只在带 `ci:apple` 标签时运行），不进合并队列 |
+| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：只在每天的 `schedule` 和发布验证里运行，拉取请求、合并队列和普通 push 都不运行） |
 | 拉取请求改动 `release.yml` 或清单，且带 `ci:release` 标签 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下）；没有该标签的 PR 不打包、不跑这一检查，由合并后的运行补上 |
 | main 的 push、每天的 `schedule`（`release.yml`） | 对打包产物运行同一检查，用拉取请求（回退）模式：对比推送前的提交（schedule 对比 head 的父提交），已通过的入口不得回退；尚未对等不算失败；不上传、不证明、不发布。失败自动开 `release-validation-failure` issue |
 

@@ -38,7 +38,7 @@
 
 - 每次运行都有：`changes` 作业里的检查（设计副本、设计令牌、Windows 图标、无预设、中性术语、界面 lint 与对比度、Apple 文案、出站地址文档、路径分类自测、版本一致、工作流供应链、组网发布闸门等）、`ui-rules`、`parity-static`、`build-summary`。必需检查 `CI summary` 在 PR 上由 `build-summary` 提供，其他事件由 `ci-summary` 汇总两层。
 - `crates/*` 的改动（`classify-changes.sh` 不区分具体 crate）触发：`rust-linux`、`rust-deps`、`windows`、`android-native`、`android-native-smoke`、`windows-native`、`linux-native`、`third-party-notices`。`crates/client-ipc/fixtures/*`、`crates/client-service/fixtures/*` 不触发 `linux-native`。
-- Apple 作业（`swift`、`apple-ios-runtime`、`ios-xcode-build`、`apple-release-compile`）在合并队列验证。改动 Apple 应用或功能对等清单的 PR 也须通过这些检查。其他 Apple 输入可推迟到队列。UI、截图、对等检查在合并后运行，涉及 Apple 的 PR 用 `ci:apple` 标签提前预览。
+- Apple 作业（`swift`、`apple-ios-runtime`、`ios-xcode-build`、`apple-release-compile`）和 UI、截图、对等检查只在夜间 `schedule` 和发布验证运行，PR、合并队列和普通 push 不跑任何 macOS job；失败由夜间 issue 点名 PR。
 - 独立工作流：`release.yml`（打包与对等闸门，PR 上只跑 Release policy）、`release-tag.yml`、`download-page.yml`、`ui-selfcheck.yml`、`play-bundle.yml`、`play-demo-video.yml`、`tidy-release.yml`、`refresh-cargo-lock.yml`。
 
 ## 模块表
