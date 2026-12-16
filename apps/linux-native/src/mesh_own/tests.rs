@@ -1247,7 +1247,9 @@ fn a_grant_taken_back_is_put_back_at_its_place_and_never_twice() {
     assert_eq!(grants_with(&rest, &first, 9), vec![second, first]);
     // The setting that undoes a removal is the whole list again.
     assert_eq!(
-        waypoint_setting(true, &back)["grants"].as_array().map(Vec::len),
+        waypoint_setting(true, &back)["grants"]
+            .as_array()
+            .map(Vec::len),
         Some(2)
     );
 }

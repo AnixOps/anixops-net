@@ -356,9 +356,12 @@ impl Inner {
         clear(&self.own);
         let words = Words(self.language);
         match &own {
-            Some(own) => self
-                .own
-                .append(&mesh_own_page::build(&words, own, &self.act(), self.grants_all.get())),
+            Some(own) => self.own.append(&mesh_own_page::build(
+                &words,
+                own,
+                &self.act(),
+                self.grants_all.get(),
+            )),
             None => {
                 let none = quiet(words.get("mesh.own.none").as_str());
                 none.set_widget_name("mesh-own-none");
@@ -487,6 +490,10 @@ impl Inner {
     /// Says which grant was taken back, with the button that puts it back.
     fn say_grant_removed(self: &Rc<Self>, place: usize, grant: GrantShown) {
         let words = Words(self.language);
+        let text = words.fmt(
+            "mesh.waypoint.grant_removed",
+            &[grant.name.as_str(), grant.target.as_str()],
+        );
         let undo: Rc<dyn Fn()> = {
             let page = Rc::downgrade(self);
             Rc::new(move || {
@@ -495,10 +502,6 @@ impl Inner {
                 }
             })
         };
-        let text = words.fmt(
-            "mesh.waypoint.grant_removed",
-            &[grant.name.as_str(), grant.target.as_str()],
-        );
         self.show_banner(&text, Some((words.get("mesh.path.undo"), undo)));
     }
 

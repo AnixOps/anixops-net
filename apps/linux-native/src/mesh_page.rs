@@ -42,8 +42,8 @@ use crate::mesh::{
 use crate::mesh_detail::DetailPane;
 use crate::mesh_dialogs::{self, Done, Submit};
 use crate::mesh_own::{
-    grants_with, waypoint_setting, Change, Forms, GrantShown, Outcome, OwnShown, PathDraft, Request,
-    WaypointShown,
+    grants_with, waypoint_setting, Change, Forms, GrantShown, Outcome, OwnShown, PathDraft,
+    Request, WaypointShown,
 };
 use crate::mesh_own_page::{self, Act, Do, TOOL};
 use crate::mesh_paths_page::{self, PathTable, Sort};
