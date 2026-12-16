@@ -375,6 +375,9 @@
     与 Linux 一样，DNS 后缀不被阻断。
   - CI：`MeshLocalProxyTests`（Windows）：加入网络后连接本地代理，网卡索引、子网路由与节点自己的地址不变，对自己的组网地址 ping 通，页面没有 `paused_local_proxy` 且声明 `mesh_local_proxy`，经代理监听口取页面成功，
     切到 TUN 模式再切回、断开代理后组网仍在。Linux 的 `linux-mesh-only-e2e.py` 在同一场景里让代理经 SOCKS5 CONNECT 转发到本地回显服务。
+    此外，`MeshLocalProxyTests` 在代理旁、TUN 阶段和切回之后都核对「接受直连」的本机条件：编辑表单读出的监听端口，防火墙规则组 `AnixOps Mesh` 里放行该端口的 TCP 与 UDP 入站和拦截其余入站的规则，范围阻断的过滤器不在，页面没有适配器、防火墙、路由、名称解析的故障码；TUN 阶段另核对组网子网路由与节点自己的地址仍在网卡上（该网卡同时带代理的路由，不再断言没有默认路由）。
+    Linux 的 `linux-mesh-only-e2e.py` 在仅组网和代理旁两个阶段核对节点的监听端口在 TCP 与 UDP 上都有监听（成员据此不再显示「对方不接受直连」；成员一侧的显示需要第二个节点，列入人工补测）。
+    范围阻断本身由 Windows Rust 任务的 `mesh_block_windows` 真实过滤器测试覆盖：被阻断的文档范围（IPv4、IPv6）连接立即以访问错误失败，系统的过滤器列表里有它，第二个读取者把它当作上次遗留的阻断读出，撤销后连接恢复，列表里不再有它。
     CI 没有第二个节点：ping 成员、到成员的 TCP 与内部域名解析尚未覆盖，列入 `docs/manual-intervention.md` 的人工补测。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；

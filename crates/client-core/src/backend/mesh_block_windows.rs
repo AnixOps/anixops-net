@@ -517,6 +517,8 @@ impl FilterBackend for SystemWfp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::{Duration, Instant};
 
     fn net(text: &str) -> IpNet {
         IpNet::parse(text).unwrap()
@@ -716,5 +718,86 @@ mod tests {
         assert_ne!(SUBLAYER_KEY.data1, 0x6b1f_3c52);
         assert_ne!(PROVIDER_KEY.data4, SUBLAYER_KEY.data4);
         assert_ne!(filter_key(0).data4, filter_key(1).data4);
+    }
+
+    /// What the machine says of a connection to `address`: the Windows error code, `None` when it connected.
+    fn connect_error(address: &str) -> Option<i32> {
+        let address: SocketAddr = address.parse().unwrap();
+        match TcpStream::connect_timeout(&address, Duration::from_secs(3)) {
+            Ok(_) => None,
+            Err(error) => Some(error.raw_os_error().unwrap_or(-1)),
+        }
+    }
+
+    /// Whether the platform's own listing of filters has the block's provider and sublayer.
+    fn listed_by_the_system() -> bool {
+        let file = std::env::temp_dir().join(format!("anixops-wfp-{}.xml", std::process::id()));
+        let output = std::process::Command::new("netsh")
+            .args(["wfp", "show", "filters"])
+            .arg(format!("file={}", file.display()))
+            .output()
+            .expect("netsh runs");
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        let listing = std::fs::read(&file).expect("netsh wrote the listing");
+        let _ = std::fs::remove_file(&file);
+        let needle = "AnixOps Net mesh scope block";
+        // The listing is UTF-8 or UTF-16 depending on the system.
+        let utf8 = needle.as_bytes().to_vec();
+        let utf16: Vec<u8> = needle.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let has = |word: &[u8]| listing.windows(word.len()).any(|part| part == word);
+        has(&utf8) || has(&utf16)
+    }
+
+    /// The real filtering platform (1.4 T11 audit L3): a block on a documentation range fails a connection to it at
+    /// once with the access error, in both families, the system lists the filters, a second reader finds them as an
+    /// earlier run's, and lifting the block lets the connection go out again (it then times out or is refused, never
+    /// with the access error). The ranges are documentation ranges: nothing else on the machine uses them.
+    #[test]
+    #[ignore = "installs real filters on this machine; run with --ignored as administrator"]
+    fn the_block_rejects_connections_in_both_families_and_lifting_it_restores_them_on_windows() {
+        const V4: &str = "198.51.100.77:9";
+        const V6: &str = "[2001:db8:ffff::77]:9";
+        const ACCESS: i32 = 10013; // WSAEACCES
+        // Removes the filters even when an assertion below fails part-way.
+        struct Cleanup;
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = SystemWfp.remove_all();
+            }
+        }
+        SystemWfp.remove_all().expect("an earlier run's filters are removed");
+        let _cleanup = Cleanup;
+        assert_ne!(connect_error(V4), Some(ACCESS), "no block yet, IPv4");
+        assert_ne!(connect_error(V6), Some(ACCESS), "no block yet, IPv6");
+        assert!(!listed_by_the_system());
+
+        let mut block = WfpScopeBlock::new(SystemWfp);
+        block
+            .block(&scope(&["198.51.100.0/24", "2001:db8:ffff::/48"]))
+            .expect("the block is put in place");
+        let started = Instant::now();
+        assert_eq!(connect_error(V4), Some(ACCESS), "blocked, IPv4");
+        assert_eq!(connect_error(V6), Some(ACCESS), "blocked, IPv6");
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "the block fails a connection at once, it does not let it time out"
+        );
+        assert!(listed_by_the_system());
+        // What a restarted service reads: the same ranges, nothing removed.
+        let mut next = WfpScopeBlock::new(SystemWfp);
+        let Leftover::Block(found) = next.found().unwrap() else {
+            panic!("the filters are found as an earlier run's block");
+        };
+        assert_eq!(found.ranges.len(), 2);
+        assert!(found.ranges.contains(&net("198.51.100.0/24")));
+        assert!(found.ranges.contains(&net("2001:db8:ffff::/48")));
+        assert_eq!(connect_error(V4), Some(ACCESS), "still blocked after the read");
+
+        block.unblock().expect("the block is lifted");
+        assert_ne!(connect_error(V4), Some(ACCESS), "lifted, IPv4");
+        assert_ne!(connect_error(V6), Some(ACCESS), "lifted, IPv6");
+        assert!(!listed_by_the_system());
+        let mut after = WfpScopeBlock::new(SystemWfp);
+        assert_eq!(after.found().unwrap(), Leftover::None);
     }
 }
