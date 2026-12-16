@@ -2,6 +2,7 @@ use super::*;
 
 mod demo_tests;
 mod detail_tests;
+mod monitors_tests;
 mod paths_tests;
 mod subnets_tests;
 

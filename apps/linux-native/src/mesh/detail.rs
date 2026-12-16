@@ -94,6 +94,7 @@ pub(super) fn details(words: &Words, answers: &Answers) -> Vec<DetailShown> {
         .members
         .groups
         .iter()
+        .chain(answers.members.monitors.iter())
         .flat_map(|group| group.rows.iter())
         .map(|row| detail_for_member(words, row, &answers.status))
         .collect();

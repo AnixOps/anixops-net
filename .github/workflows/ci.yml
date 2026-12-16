@@ -2227,7 +2227,9 @@ jobs:
             "overview-en-light", "overview-en-dark", "proxies-en-light", "proxies-en-dark",
             "mesh-add-light-zh", "mesh-add-dark-zh", "mesh-add-light-en",
             "mesh-edit-light-zh", "mesh-edit-dark-zh", "mesh-edit-light-en",
-            "mesh-edit-narrow-dark-zh", "mesh-edit-refused-narrow-dark-zh"
+            "mesh-edit-narrow-dark-zh", "mesh-edit-refused-narrow-dark-zh",
+            "mesh-monitors-folded-light-zh", "mesh-monitors-folded-dark-zh", "mesh-monitors-folded-light-en",
+            "mesh-monitors-open-light-zh", "mesh-monitors-open-dark-zh", "mesh-monitors-open-light-en"
           )
           foreach ($shot in $required) {
             foreach ($ext in "png", "layout.json") {

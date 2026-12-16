@@ -184,6 +184,11 @@ impl Inner {
             }
             self.members.append(&list);
         }
+        // The monitor group closes the table; it is not a region or a role, so it has no sticky header.
+        if let Some(monitors) = &members.monitors {
+            let list = self.draw_group(&words, &state, monitors, &columns, &sizes, descending);
+            self.members.append(&list);
+        }
         drop(state);
         if let Some(name) = self.focus_after.borrow_mut().take() {
             if let Some(row) = self.rows.borrow().get(&name).cloned() {
