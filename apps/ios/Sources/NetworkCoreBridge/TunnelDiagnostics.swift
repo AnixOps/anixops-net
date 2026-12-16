@@ -176,6 +176,12 @@ public struct TunnelMeshStatus: Codable {
         var canSetRelay: Bool { runs("mesh_set_relay") }
         var canSetHostMode: Bool { runs("mesh_set_host_mode") }
         var canAdvertise: Bool { runs("mesh_advertise") && runs("mesh_withdraw") }
+        /// Bidirectional custom paths (`mesh_path_bidirectional` and `mesh_set_paths`) and the waypoint setting (the feature
+        /// and `mesh_set_bidirectional_waypoint`): both are required, as in `client-view`'s `mesh::bidirectional::capability`.
+        var canBidirectionalPaths: Bool { mesh && meshFeatures.contains(MeshBidirectional.feature) && runs("mesh_set_paths") }
+        var canSetBidirectionalWaypoint: Bool {
+            mesh && meshFeatures.contains(MeshBidirectional.feature) && runs("mesh_set_bidirectional_waypoint")
+        }
         var canRequestRegion: Bool { mesh && meshFeatures.contains("mesh_region_requests") }
         var canWithdrawRegionRequest: Bool { canRequestRegion && meshFeatures.contains("mesh_region_request_state") }
     }
