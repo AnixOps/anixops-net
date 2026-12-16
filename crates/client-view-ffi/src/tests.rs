@@ -115,8 +115,14 @@ fn text_that_is_not_utf8_is_an_error_envelope() {
         };
         (read(one), read(two))
     };
-    assert_eq!(read_envelope(&first), Err("text is not valid UTF-8".to_string()));
-    assert_eq!(read_envelope(&second), Err("text is not valid UTF-8".to_string()));
+    assert_eq!(
+        read_envelope(&first),
+        Err("text is not valid UTF-8".to_string())
+    );
+    assert_eq!(
+        read_envelope(&second),
+        Err("text is not valid UTF-8".to_string())
+    );
 }
 
 #[test]
@@ -127,7 +133,10 @@ fn freeing_null_is_allowed() {
 
 #[test]
 fn a_panic_becomes_an_error_envelope() {
-    assert_eq!(call("view.__panic", Some("{}")), Err("internal error".to_string()));
+    assert_eq!(
+        call("view.__panic", Some("{}")),
+        Err("internal error".to_string())
+    );
     // The library is still usable afterwards.
     assert!(call("view.combine_filter", None).is_ok());
 }
