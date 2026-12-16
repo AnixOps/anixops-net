@@ -278,7 +278,10 @@ fn bidirectional_paths_are_marked_and_say_what_became_of_new_connections() {
     assert!(capacity.detail.as_deref().unwrap().ends_with("双向"));
     let problem = capacity.problem.as_deref().unwrap();
     assert!(problem.contains("fra-gw 的转换容量不足"), "{problem}");
-    assert!(problem.contains("新连接被拒，已有映射继续使用"), "{problem}");
+    assert!(
+        problem.contains("新连接被拒，已有映射继续使用"),
+        "{problem}"
+    );
     // First hop only is never drawn as in effect.
     let first = &page.custom[2];
     assert_eq!(first.state, words.get("mesh.mark.first_hop_only"));

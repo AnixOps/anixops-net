@@ -1193,7 +1193,10 @@ fn a_grant_is_a_verified_member_and_one_address_or_subnet() {
         name: "fra-gw".into(),
     };
     let peer = new_grant(Some(&member), " 10.144.144.2 ").unwrap();
-    assert_eq!((peer.kind.as_str(), peer.target.as_str()), ("peer", "10.144.144.2"));
+    assert_eq!(
+        (peer.kind.as_str(), peer.target.as_str()),
+        ("peer", "10.144.144.2")
+    );
     let subnet = new_grant(Some(&member), "192.0.2.0/24").unwrap();
     assert_eq!(subnet.kind, "subnet");
     // No member, or nothing typed, is no grant; the core says what else is wrong with one.
@@ -1215,9 +1218,7 @@ fn a_grant_is_a_verified_member_and_one_address_or_subnet() {
         waypoint_setting(false, &[]),
         json!({"enabled": false, "grants": []})
     );
-    let request = Change::Waypoint(setting.clone())
-        .request(&forms())
-        .unwrap();
+    let request = Change::Waypoint(setting.clone()).request(&forms()).unwrap();
     assert_eq!(
         request.args["request"]["cmd"],
         "mesh_set_bidirectional_waypoint"

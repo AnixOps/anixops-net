@@ -32,8 +32,7 @@ struct Editor {
     waypoints: gtk::ListBox,
     add_waypoint: gtk::Button,
     preview: gtk::Label,
-    /// 「双向」 and what to know before turning it on (or why the path cannot be changed).
-    bidirectional: adw::SwitchRow,
+    /// What to know about 「双向」 before turning it on (or why the path cannot be changed).
     notes: gtk::Label,
 }
 
@@ -339,7 +338,6 @@ pub fn path(
         waypoints: waypoints.clone(),
         add_waypoint: add_waypoint.clone(),
         preview: preview.clone(),
-        bidirectional: bidirectional.clone(),
         notes: notes.clone(),
     });
 

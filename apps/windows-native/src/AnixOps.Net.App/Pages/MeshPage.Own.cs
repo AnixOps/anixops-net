@@ -786,7 +786,7 @@ public sealed partial class MeshPage
         await ShowDialogAsync(new MeshGrantDialog(
             strings,
             waypoint.Members,
-            grant => SetWaypointAsync(network, MeshBidirectional.SettingFor(waypoint.Enabled, [.. waypoint.Grants, grant]))));
+            grant => SetWaypointAsync(network, MeshBidirectional.SettingFor(waypoint.Enabled, new List<MeshGrant>(waypoint.Grants) { grant }))));
     }
 
     // Sends the whole list of paths after taking one out and putting one in (the core takes the list, not a change).

@@ -137,7 +137,11 @@ pub(super) fn apply(words: &Words, shown: &mut PathsShown, raw: &Value) {
             }
         }
         for field in ["untracked", "locked"] {
-            parts.extend(row.get(field).and_then(Value::as_str).map(|id| words.get(id)));
+            parts.extend(
+                row.get(field)
+                    .and_then(Value::as_str)
+                    .map(|id| words.get(id)),
+            );
         }
         path.problem = (!parts.is_empty()).then(|| parts.join(separator));
     }

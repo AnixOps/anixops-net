@@ -18,9 +18,9 @@ use crate::mesh::{
     ARROW,
 };
 
-mod waypoint;
 #[cfg(test)]
 mod tests;
+mod waypoint;
 
 pub use self::waypoint::{
     new_grant, waypoint_setting, waypoint_shown, GrantShown, VerifiedMember, WaypointShown,

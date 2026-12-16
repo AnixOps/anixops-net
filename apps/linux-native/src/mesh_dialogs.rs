@@ -16,7 +16,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use crate::mesh::{self, region_name, Words};
-use crate::mesh_own::{self, Change, Forms, NetworkForm, RegionTarget, Settings};
+use crate::mesh_own::{self, Change, NetworkForm, RegionTarget, Settings};
 use crate::Language;
 
 /// What is done with the reason a change was refused, or `None` when it was taken.

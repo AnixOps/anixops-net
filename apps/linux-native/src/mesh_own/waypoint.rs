@@ -66,9 +66,7 @@ pub fn waypoint_shown(words: &Words, raw: &Value) -> Option<WaypointShown> {
     let blocker = setting.get("blocker").and_then(Value::as_str);
     let sentence = match (note, blocker) {
         (Some(note), _) => words.get(&format!("mesh.waypoint.{note}")),
-        (None, Some(blocker)) if !enabled => {
-            words.get(&format!("mesh.waypoint.blocker_{blocker}"))
-        }
+        (None, Some(blocker)) if !enabled => words.get(&format!("mesh.waypoint.blocker_{blocker}")),
         _ => words.get("mesh.waypoint.note"),
     };
     let unknown = words.get("mesh.waypoint.key_unknown");
@@ -129,7 +127,12 @@ pub fn new_grant(member: Option<&VerifiedMember>, target: &str) -> Option<GrantS
     (!target.is_empty()).then(|| GrantShown {
         key: member.key.clone(),
         name: member.name.clone(),
-        kind: if target.contains('/') { "subnet" } else { "peer" }.to_owned(),
+        kind: if target.contains('/') {
+            "subnet"
+        } else {
+            "peer"
+        }
+        .to_owned(),
         target: target.to_owned(),
     })
 }
