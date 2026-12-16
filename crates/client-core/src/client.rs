@@ -479,12 +479,6 @@ impl Client {
                 )
             }));
         }
-        // Android keeps the address the engine chose for itself in the app's no-backup storage.
-        #[cfg(target_os = "android")]
-        {
-            let platform = platform.clone();
-            crate::backend::state_dir::set_source(Arc::new(move || platform.mesh_state_dir()));
-        }
         let backend = Backend::open(Store::new(dir), session);
         let gateway_dir = backend.lan_share_dir();
         let auto_connect = backend.auto_connect();

@@ -1361,8 +1361,8 @@ public sealed class MeshTests
         Assert.Equal("Automatic", MeshDetailShown.PathState(English, null));
         Assert.Equal("Custom", MeshDetailShown.PathState(English, "custom"));
         Assert.Equal("Fallen back", MeshDetailShown.PathState(English, "fallback"));
-        Assert.Equal("First hop only", MeshDetailShown.PathState(English, "first_hop_only"));
-        Assert.Equal("仅首跳生效", MeshDetailShown.PathState(Chinese, "first_hop_only"));
+        Assert.Equal("First hop only guaranteed", MeshDetailShown.PathState(English, "first_hop_only"));
+        Assert.Equal("仅保证第一跳", MeshDetailShown.PathState(Chinese, "first_hop_only"));
     }
 
     [Fact]

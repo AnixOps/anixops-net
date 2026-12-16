@@ -486,9 +486,14 @@ pub struct MeshOnly {
 
 impl MeshOnly {
     /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor (Linux and Windows: on the adapter the
-    /// controller opens, which routes nothing yet), after stopping one that runs.
+    /// controller opens, which routes nothing yet), after stopping one that runs. `mesh_state_dir` is where the engine
+    /// keeps the address it chose ([`super::mesh::start_envelope`]); `None` where the platform gives none.
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
-    pub fn start(&mut self, envelope: &str) -> Result<(), String> {
+    pub fn start(
+        &mut self,
+        envelope: &str,
+        mesh_state_dir: Option<&std::path::Path>,
+    ) -> Result<(), String> {
         // A refused start still stops the one that runs: no stale engine stays behind the error. A block that stands
         // stays (Linux and Windows): only the user's stop lifts it.
         #[cfg(windows)]
@@ -505,10 +510,7 @@ impl MeshOnly {
         #[cfg(not(any(target_os = "linux", windows)))]
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
-        // The directory is where the engine keeps the address it chose; without one it holds no automatic address, and
-        // the start goes on (the mesh page shows the network as unavailable).
-        let state_dir = super::state_dir::current().ok().flatten();
-        let envelope = super::mesh::start_envelope(envelope, state_dir.as_deref())?;
+        let envelope = super::mesh::start_envelope(envelope, mesh_state_dir)?;
         #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock
@@ -546,7 +548,11 @@ impl MeshOnly {
     }
 
     #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
-    pub fn start(&mut self, _envelope: &str) -> Result<(), String> {
+    pub fn start(
+        &mut self,
+        _envelope: &str,
+        _mesh_state_dir: Option<&std::path::Path>,
+    ) -> Result<(), String> {
         Err("this platform has no tunnel for the mesh alone".to_string())
     }
 

@@ -357,6 +357,10 @@ impl Client {
                     let tunnel = guard.mesh_only_tunnel();
                     // A poll without a `tunnel` section (it failed, or the engine did not answer) changes nothing:
                     // opening the VPN again from it would drop the routes and the addresses the engine chose.
+                    if tunnel.is_some() {
+                        // Any poll that read the tunnel ends the run of misses, so the next one is logged again.
+                        unanswered = false;
+                    }
                     let Some(next) = interface_to_apply(tunnel.as_ref(), &applied) else {
                         if tunnel.is_none() && !unanswered {
                             unanswered = true;
@@ -367,7 +371,6 @@ impl Client {
                         }
                         continue;
                     };
-                    unanswered = false;
                     if since.elapsed() < MESH_ROUTES_GAP {
                         continue;
                     }

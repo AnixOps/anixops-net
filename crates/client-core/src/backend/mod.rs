@@ -40,7 +40,6 @@ pub mod session_key;
 #[path = "session_key_windows.rs"]
 pub mod session_key;
 pub mod state;
-pub mod state_dir;
 #[cfg(windows)]
 pub mod system_programs;
 pub mod trust;
