@@ -18,8 +18,13 @@ use crate::mesh::{
     ARROW,
 };
 
+mod waypoint;
 #[cfg(test)]
 mod tests;
+
+pub use self::waypoint::{
+    new_grant, waypoint_setting, waypoint_shown, GrantShown, VerifiedMember, WaypointShown,
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // What the core says.
@@ -310,6 +315,8 @@ pub struct OwnShown {
     pub advertising_empty: Option<String>,
     /// The listening ports, the system's IP forwarding and the backbone.
     pub running: Vec<OwnLine>,
+    /// The setting 「作为双向途经点」; `None` where it is not offered (the window adds it from the snapshot).
+    pub waypoint: Option<WaypointShown>,
 }
 
 /// The system's IP forwarding in words, or `None` for a state that is not known.
@@ -526,6 +533,7 @@ pub fn own_shown(
         advertising,
         advertising_empty,
         running,
+        waypoint: None,
     })
 }
 
@@ -762,6 +770,8 @@ pub struct PathDraft {
     /// The member's id or the subnet.
     pub target: String,
     pub via: Vec<String>,
+    /// The path is bidirectional (`paths[].bidirectional`, kernel 0.6): the last waypoint translates the source address.
+    pub bidirectional: bool,
 }
 
 /// A custom path of the snapshot: its id and its draft.
@@ -797,11 +807,13 @@ pub fn current_paths(status: &Value) -> Vec<PathSlot> {
             let target = member(path, "target");
             let via = texts(path, "via");
             let id = text(path, "id").unwrap_or_default();
+            let bidirectional = member(path, "bidirectional") == Some(&Value::Bool(true));
             let draft = match target.and_then(|target| text(target, "peer")) {
                 Some(peer) => PathDraft {
                     is_member: true,
                     target: peer,
                     via,
+                    bidirectional,
                 },
                 None => PathDraft {
                     is_member: false,
@@ -809,6 +821,7 @@ pub fn current_paths(status: &Value) -> Vec<PathSlot> {
                         .and_then(|target| text(target, "subnet"))
                         .unwrap_or_default(),
                     via,
+                    bidirectional,
                 },
             };
             PathSlot { id, draft }
@@ -921,15 +934,27 @@ pub fn routing(
         drafts.retain(|draft| !(draft.is_member == add.is_member && draft.target == add.target));
         drafts.push(add.clone());
     }
+    let before = current_paths(status);
     let mut result = Vec::new();
     for draft in &drafts {
         let via: Option<Vec<String>> = draft.via.iter().map(|id| address_of(id.as_str())).collect();
         let via = via?;
-        if draft.is_member {
-            result.push(json!({"to_peer": address_of(&draft.target)?, "via": via}));
+        let mut entry = if draft.is_member {
+            json!({"to_peer": address_of(&draft.target)?, "via": via})
         } else {
-            result.push(json!({"to_subnet": draft.target, "via": via}));
+            json!({"to_subnet": draft.target, "via": via})
+        };
+        // The flag is written when it is on, and when it is turned off for a path that had it, so that the core never
+        // reads a silent entry as 「keep what is saved」 for a path the user made one-way.
+        let was = before.iter().any(|slot| {
+            slot.draft.bidirectional
+                && slot.draft.is_member == draft.is_member
+                && slot.draft.target == draft.target
+        });
+        if draft.bidirectional || was {
+            entry["bidirectional"] = json!(draft.bidirectional);
         }
+        result.push(entry);
     }
     Some(result)
 }
@@ -979,6 +1004,11 @@ pub struct Forms {
 }
 
 impl Forms {
+    /// The editor offers 「双向」: the engine takes it (`mesh_path_bidirectional` and `mesh_set_paths`).
+    pub fn can_bidirectional(&self) -> bool {
+        crate::mesh::bidirectional::can_edit(&self.raw)
+    }
+
     /// The raw snapshot must supply the editable whole list, even when that list is empty.
     pub fn custom_paths_supported(&self) -> bool {
         self.raw.get("paths").is_some_and(Value::is_array)
@@ -1101,6 +1131,8 @@ pub enum Change {
     },
     /// Remove a saved network, by name.
     Remove(String),
+    /// The setting 「作为双向途经点」, whole: `{ enabled, grants }`.
+    Waypoint(Value),
 }
 
 impl Change {
@@ -1163,6 +1195,13 @@ impl Change {
                 args: json!({ "config": config }),
                 changes: true,
             },
+            Change::Waypoint(setting) => engine(
+                "mesh_set_bidirectional_waypoint",
+                vec![
+                    ("network", network()),
+                    ("bidirectional_waypoint", setting.clone()),
+                ],
+            ),
             Change::Remove(name) => Request {
                 command: REMOVE_COMMAND,
                 args: json!({ "network": name }),

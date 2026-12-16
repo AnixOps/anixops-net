@@ -110,6 +110,26 @@ impl Inner {
         self.present(&dialog);
     }
 
+    /// The setting 「作为双向途经点」 as it is drawn now.
+    fn waypoint(&self) -> Option<WaypointShown> {
+        self.state
+            .borrow()
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.own.as_ref())
+            .and_then(|own| own.waypoint.clone())
+    }
+
+    /// The form that grants a verified member one range through this device.
+    fn open_grant(self: &Rc<Self>) {
+        let Some(waypoint) = self.waypoint().filter(|waypoint| waypoint.can_edit) else {
+            return;
+        };
+        self.say(None);
+        let dialog = mesh_dialogs::grant(self.language, &waypoint, self.submit());
+        self.present(&dialog);
+    }
+
     pub(super) fn open_remove(self: &Rc<Self>) {
         let Some(name) = self.forms().map(|forms| forms.network_name) else {
             return;
@@ -375,6 +395,27 @@ impl Inner {
             Do::HostMode(on) => Change::HostMode(on),
             Do::Advertise(cidr) => Change::Advertise(cidr),
             Do::Withdraw(cidr) => Change::Withdraw(cidr),
+            Do::Waypoint(on) => {
+                let Some(waypoint) = self.waypoint() else {
+                    return;
+                };
+                Change::Waypoint(waypoint_setting(on, &waypoint.grants))
+            }
+            Do::GrantRemove(place) => {
+                let Some(waypoint) = self.waypoint() else {
+                    return;
+                };
+                let mut grants = waypoint.grants.clone();
+                if place >= grants.len() {
+                    return;
+                }
+                grants.remove(place);
+                Change::Waypoint(waypoint_setting(waypoint.enabled, &grants))
+            }
+            Do::GrantAdd => {
+                self.open_grant();
+                return;
+            }
         };
         let role = match &change {
             Change::Relay(on) => Some((true, *on)),

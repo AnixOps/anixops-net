@@ -236,3 +236,52 @@ fn the_paths_variant_of_the_demo_has_the_links_and_paths_the_view_needs() {
     assert_eq!(&paths["members"][1]["subnets"][1], first_target);
     assert!(demo::VARIANTS.contains(&"paths"));
 }
+
+#[test]
+fn bidirectional_paths_are_marked_and_say_what_became_of_new_connections() {
+    use serde_json::json;
+    let words = Words(Language::Chinese);
+    let mut snapshot = json!({
+        "network": {"id": "office", "state": "joined", "security": "forward_secrecy"},
+        "self": {"id": "m-self", "name": "par-pc", "role": "server"},
+        "members": [
+            {"id": "m-1", "name": "fra-gw", "role": "server", "state": "online", "connection": "direct"},
+        ],
+        "paths": [
+            {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "fallback",
+             "reason": "bidirectional_capacity", "unreachable": "m-1", "bidirectional": true},
+            {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "active"},
+            {"id": "p-3", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-1"], "state": "first_hop_only",
+             "reason": "unsupported", "unreachable": "m-1", "bidirectional": true},
+        ],
+    });
+    let caps = json!({"capabilities": {"mesh": true, "mesh_features": ["mesh_path_bidirectional"],
+        "mesh_commands": ["mesh_set_paths"]}});
+    let answer = json!({
+        "policy": "latency", "links": null,
+        "custom": [
+            {"id": "p-1", "targetKind": "subnet", "target": "192.0.2.0/24", "via": ["fra-gw"], "state": "fallback",
+             "reason": "bidirectional_capacity", "unreachable": "fra-gw"},
+            {"id": "p-2", "targetKind": "subnet", "target": "198.51.100.0/24", "via": ["fra-gw"], "state": "active"},
+            {"id": "p-3", "targetKind": "subnet", "target": "203.0.113.0/24", "via": ["fra-gw"], "state": "first_hop_only",
+             "reason": "unsupported", "unreachable": "fra-gw"},
+        ],
+    });
+    crate::mesh::bidirectional::attach(&mut snapshot, Some(&caps));
+    let mut page = paths_shown(&words, &Paths::read(&answer));
+    let one_way = page.custom[1].clone();
+    crate::mesh::bidirectional::apply(&words, &mut page, &snapshot);
+    // A one-way path is left as it was.
+    assert_eq!(page.custom[1], one_way);
+    let capacity = &page.custom[0];
+    assert_eq!(capacity.state, "双向不可用");
+    assert!(capacity.detail.as_deref().unwrap().ends_with("双向"));
+    let problem = capacity.problem.as_deref().unwrap();
+    assert!(problem.contains("fra-gw 的转换容量不足"), "{problem}");
+    assert!(problem.contains("新连接被拒，已有映射继续使用"), "{problem}");
+    // First hop only is never drawn as in effect.
+    let first = &page.custom[2];
+    assert_eq!(first.state, words.get("mesh.mark.first_hop_only"));
+    assert_ne!(first.state_tone, Tone::Good);
+    assert!(!first.state.contains("双向已生效"));
+}
