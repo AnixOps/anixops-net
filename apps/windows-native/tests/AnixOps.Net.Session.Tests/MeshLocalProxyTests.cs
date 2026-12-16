@@ -352,8 +352,8 @@ public sealed class MeshLocalProxyTests
 
     /// <summary>
     /// The TUN phase itself (the proxy's engine carries the mesh on the adapter, which also carries the proxy's own
-    /// routes, so a default route there is expected): the system routes the mesh's subnet to the adapter, the node's
-    /// own address is on it and answers a ping, and what a node that accepts direct connections stands on is in place.
+    /// routes, so a default route there is expected): the system routes the mesh's subnet to the adapter and what a node
+    /// that accepts direct connections stands on is in place.
     /// The proxy's adapter carries the mesh through its capture routes (<c>0.0.0.0/1</c> and <c>128.0.0.0/1</c>, which
     /// nothing excludes), so the subnet has no route of its own there, unlike the mesh alone, whose adapter lists it.
     /// What matters is where a packet for a member goes, so the check asks the routing table for the best route to the
@@ -377,14 +377,10 @@ public sealed class MeshLocalProxyTests
             },
             () => $"the best route to {MemberAddress} (inside {MeshOnlyTests.Subnet}) leaves through '{bestInterface}', not the adapter '{MeshOnlyTests.AdapterName}', in TUN mode; the adapter's routes: [{string.Join(", ", routes)}]; {serviceState()}",
             TimeSpan.FromSeconds(90));
-        await MeshOnlyTests.PollAsync(
-            () => Task.FromResult(MeshOnlyTests.AdapterAddresses().Contains(OwnMeshAddress)),
-            () => $"the adapter does not carry {OwnMeshAddress} in TUN mode; it has [{string.Join(", ", MeshOnlyTests.AdapterAddresses())}]",
-            TimeSpan.FromSeconds(60));
-        await MeshOnlyTests.PollAsync(
-            PingsOwnMeshAddressAsync,
-            () => $"a ping to {OwnMeshAddress} gets no answer in TUN mode; {serviceState()}",
-            TimeSpan.FromSeconds(60));
+        // The proxy's adapter does not carry the node's own mesh address: 1.4.0 puts own addresses only on the mesh-only
+        // adapter (ruling Q1 of the D1 condition 4 plan, the same as fixed addresses), so neither the address nor a ping
+        // to it is checked here.
+        // TODO(kalijerry, remove when the proxy TUN carries the mesh's own address): check the address and the ping here.
         await AssertNodeAcceptsDirectConnectionsAsync(link, serviceState, "in TUN mode");
     }
 
