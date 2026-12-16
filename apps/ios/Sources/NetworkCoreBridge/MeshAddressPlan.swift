@@ -6,11 +6,12 @@ import Foundation
 /// shared samples (`crates/client-view/fixtures/cases.json`, `address_plan.json`) run against it
 /// (`MeshAddressPlanTests`). Registered in docs/compat-register.md; removed when the apps switch to the shared layer.
 public enum MeshAddressPlan {
-    /// Whether the kernel this build links takes a `legacy` network with no `node.address`. The kernel's release path
-    /// still refuses a blank address (client-core asks the kernel's own configuration check and gets `false`), so a
-    /// blank address stays missing and the form says it is required. Change this with the pinned kernel, never by
-    /// hand: it is the Swift side of client-core's `auto_address_accepted`.
-    public static let kernelAcceptsAutoAddress = false
+    /// Whether the engine this build links takes a `legacy` network with no `node.address`: it lists `mesh_auto_address`
+    /// in `capabilities.mesh_features`. The runtime library is built with the kernel's `profile-auto-address` feature
+    /// (`.github/scripts/build-ios-runtime-xcframework.sh`), so this is `true`; a blank address is the automatic one.
+    /// Change it only together with that build flag, never by hand: it is the Swift side of client-core's
+    /// `auto_address_accepted`.
+    public static let kernelAcceptsAutoAddress = true
 
     /// What is wrong with the address and range fields, as the shared layer's problem codes.
     public enum Problem: String, Equatable {

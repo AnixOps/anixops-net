@@ -38,14 +38,17 @@ repository = "https://github.com/AnixOps/anixops-net"
 # The kernel lives in AnixOps/networkcore_anixops and is pinned to one commit here.
 # Upgrading the kernel = change every rev below to the new commit (or tag) and refresh Cargo.lock.
 # CI also builds the iOS runtime and the Windows CLI from this same checkout (.github/scripts/kernel-root.sh).
+# `engine-embedded` and `outbound-mesh` turn on `profile-auto-address` (the release switch, docs/compat-register.md): a
+# user-added network may leave its virtual address empty and the engine chooses it. The iOS runtime builds the
+# kernel by itself and passes the same feature (.github/scripts/build-ios-runtime-xcframework.sh).
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
 config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
 control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b", features = ["profile-auto-address"] }
 inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
 node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
-outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
+outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b", features = ["profile-auto-address"] }
 platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "a74b8ece9e10864921a90edb1230d5e54599b22b" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]

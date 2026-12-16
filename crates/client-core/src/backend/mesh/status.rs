@@ -106,28 +106,11 @@ pub(super) fn runs_mesh(open: bool) -> bool {
     })
 }
 
-/// Whether this build's kernel takes a `legacy` network with no `node.address` (an automatic address). It asks the
-/// kernel's own mesh configuration check, the one a network start runs when it builds the outbound, and starts
-/// nothing. While that check refuses a blank address this is `false`, and a blank address stays `address_missing`.
+/// Whether this build's engine takes a `legacy` network with no `node.address` (an automatic address): it lists
+/// `mesh_auto_address` in `capabilities.mesh_features` ([`engine_lists_auto_address`]), the answer the engine itself
+/// gives to every host. While it does not, a blank address stays `address_missing`.
 pub fn auto_address_accepted() -> bool {
-    static ACCEPTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ACCEPTED.get_or_init(|| kernel_accepts(None))
-}
-
-/// Whether the kernel's mesh configuration check passes a minimal `legacy` network with `address` (`None`: none).
-pub(super) fn kernel_accepts(address: Option<&str>) -> bool {
-    let mut node = json!({ "role": "access" });
-    if let Some(address) = address {
-        node["address"] = json!(address);
-    }
-    let probe = json!({
-        "config_version": 1,
-        "network": { "name": "probe", "secret": "probe", "kind": "legacy", "secure_mode": false },
-        "node": node,
-        "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }],
-    });
-    serde_json::from_value::<outbound_mesh::MeshConfig>(probe)
-        .is_ok_and(|config| config.validate().is_ok())
+    engine_lists_auto_address()
 }
 
 /// Whether `config` has no `node.address` and is not asking for an automatic one. The kernel gives an automatic

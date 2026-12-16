@@ -78,9 +78,12 @@ if [[ "${slices}" != macos && "${single_target:-}" != *-apple-darwin ]]; then
   export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios="-isysroot ${simulator_sdk}"
 fi
 
+# The engine lists `mesh_auto_address` (a user-added network may leave its virtual address empty) only in a build with
+# `profile-auto-address`. The kernel is built on its own here, so the workspace's feature list (Cargo.toml) does not
+# reach it: both cargo builds below pass the feature.
 if [[ "${slices}" == build-target ]]; then
   cargo build --locked --release --manifest-path "${kernel}/Cargo.toml" --target-dir "${target_dir}" \
-    -p engine-embedded --lib --target "${single_target}"
+    -p engine-embedded --lib --features profile-auto-address --target "${single_target}"
   mkdir -p "${single_out}/${single_target}/release"
   cp "${target_dir}/${single_target}/release/libengine_embedded.a" "${single_out}/${single_target}/release/"
   ls -l "${single_out}/${single_target}/release/"
@@ -103,7 +106,7 @@ if [[ -n "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
 else
   for target in "${targets[@]}"; do
     cargo build --locked --release --manifest-path "${kernel}/Cargo.toml" --target-dir "${target_dir}" \
-      -p engine-embedded --lib --target "${target}"
+      -p engine-embedded --lib --features profile-auto-address --target "${target}"
   done
 fi
 

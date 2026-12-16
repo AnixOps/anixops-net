@@ -91,12 +91,12 @@ final class MeshAddressPlanTests: XCTestCase {
         }
     }
 
-    func testThePinnedKernelTakesNoBlankAddress() {
-        XCTAssertFalse(MeshAddressPlan.kernelAcceptsAutoAddress)
+    func testTheEngineTakesABlankAddress() {
+        XCTAssertTrue(MeshAddressPlan.kernelAcceptsAutoAddress)
         let draft = MeshNetworkDraft()
-        XCTAssertFalse(draft.autoAddress)
+        XCTAssertTrue(draft.autoAddress)
         XCTAssertTrue(draft.internalDomains)
-        XCTAssertEqual(MeshAddressPlan.hintID(autoAddress: draft.autoAddress), "mesh.add.address_hint_required")
+        XCTAssertEqual(MeshAddressPlan.hintID(autoAddress: draft.autoAddress), "mesh.add.address_hint")
     }
 
     private func form(address: String = "", range: String = "", security: MeshNetworkDraft.Security? = .standard,
@@ -144,12 +144,13 @@ final class MeshAddressPlanTests: XCTestCase {
         XCTAssertEqual((off["dns"] as? [String: Any])?["enabled"] as? Bool, false)
     }
 
-    func testABlankSavedAddressIsMissingUnlessTheKernelTakesItForALegacyNetwork() {
+    func testABlankSavedAddressIsMissingUnlessTheEngineTakesItForALegacyNetwork() {
         func network(_ kind: String) -> MeshNetwork {
             MeshNetwork(name: "office", config: #"{"config_version":1,"network":{"name":"office","kind":"\#(kind)"},"node":{}}"#,
                         joined: true)
         }
-        XCTAssertTrue(network("legacy").addressMissing)
+        XCTAssertFalse(network("legacy").addressMissing)
+        XCTAssertTrue(network("managed").addressMissing)
         XCTAssertTrue(network("legacy").lacksAddress(autoAddress: false))
         XCTAssertFalse(network("legacy").lacksAddress(autoAddress: true))
         XCTAssertTrue(network("managed").lacksAddress(autoAddress: true))
