@@ -64,6 +64,8 @@ mod impl_subscriptions;
 mod impl_winhttp;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod winhttp_tests;
 
 // What belongs to the signed-in user's session lives in `client-session`, so a window that only talks to a
 // background core links it without the engine. The paths here stay as they were.
