@@ -320,7 +320,7 @@
   失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
   与 Tailscale 等其他组网软件长期共存（规范 §15.4）：网卡只添加引擎给出的精确前缀，不改默认路由，也不比 `mesh_only::carried_routes` 的私有范围更宽；
   离开网络或停止引擎时只撤销本客户端自己添加的路由（`tun.set_routes` 按自己记录的集合逐条精确删除，不按前缀匹配，网卡随引擎移除时路由一并消失）。
-  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，带前缀长度）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`，建立在 `view.interface_addresses` 的 `host` 模式上：一律取主机长度 /32、/128，不产生直连路由；内核自动取得的地址（`tunnel.addresses`）与固定地址同属一组，见「隧道网卡上的组网地址」），集合变化才下发；失败只记一条警告，不影响隧道。
+  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，内核给出的带前缀长度的形式只用来取地址）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`，建立在 `view.interface_addresses` 的 `host` 模式上：不论内核给出的前缀多长，一律以主机长度 /32（IPv4）、/128（IPv6）装到网卡上，不产生直连路由；装上的固定地址因此也是 /32、/128，且只收私有地址白名单内的地址，白名单之外的丢弃；内核自动取得的地址（`tunnel.addresses`）与固定地址同属一组，见「隧道网卡上的组网地址」），集合变化才下发；失败只记一条警告，不影响隧道。
   Windows 上在添加之前再核对一次：`engine_embedded::mesh_host::route_conflicts` 读取其他网卡的路由与地址网段（隧道自身网卡由 `claim_own_interface` 登记后排除），
   与之重叠的路由不添加，日志写明网卡与网段（`routes kept off the adapter`），组网页的子网行显示「与网卡 X 的路由 Y 重叠，保留本地，未经组网转发」
   （`view.mesh_subnets` 的 `overlapSource` 与标记 `foreign_overlap`）。引擎自己读取其他网卡的路由，已使成员通告的重叠子网保持 `route = local`；
@@ -759,8 +759,8 @@
 客户端侧：
 
 - `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
-- 范围与固定地址对等：自动地址只出现在固定地址今天出现的模式里，即只开组网的隧道（Windows、Android、Apple）与 Linux 的组网设备；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
-- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写，且配置里自带的该键一律删除。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。当前各平台尚未提供目录，传 `None`。
+- 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置，该接入是否在这两个平台生效以各平台的验证为准；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。当前各平台尚未提供目录，传 `None`。
 
 ## 共用的界面逻辑
 

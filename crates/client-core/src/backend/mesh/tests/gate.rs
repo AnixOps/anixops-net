@@ -668,7 +668,10 @@ fn the_start_envelope_follows_the_engines_capability() {
     let text = only_profile(&outbounds(&saved_one()))
         .expect("a mesh-only profile")
         .to_string();
-    let dir = std::path::Path::new("/data/app/mesh-state");
+    const ROOT: &str = if cfg!(windows) { "C:\\" } else { "/" };
+    const SEP: char = std::path::MAIN_SEPARATOR;
+    let state = format!("{ROOT}data{SEP}app{SEP}mesh-state");
+    let dir = std::path::Path::new(&state);
     let sent: Value = serde_json::from_str(&start_envelope(&text, Some(dir)).unwrap()).unwrap();
     assert_eq!(
         sent.get("mesh_state_dir").is_some(),
@@ -699,6 +702,57 @@ fn engine_start_hands_the_open_gate_to_the_engine() {
             "{error}"
         ),
     }
+}
+
+/// A profile's own `mesh_state_dir` never reaches the engine on any start path: `prepared_start` (the proxy and VPN
+/// start, the mesh-only start) and `allow_mesh_text` (the exit probe) both drop it; only `start_envelope` writes the
+/// client's own directory.
+#[test]
+fn a_profile_cannot_name_its_own_state_directory() {
+    let profile = json!({
+        "schema_version": 1,
+        "profile_id": "direct",
+        "outbound": { "type": "direct" },
+        "mesh_state_dir": "/profile/chosen",
+    })
+    .to_string();
+    for text in [
+        prepared_start(&profile, true).unwrap(),
+        allow_mesh_text(&profile, true).unwrap(),
+        with_allow_mesh_text(&profile).unwrap(),
+        start_envelope(&profile, None).unwrap(),
+    ] {
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert!(sent.get("mesh_state_dir").is_none(), "{text}");
+    }
+    // The client's own directory replaces it, never the profile's.
+    let own = if cfg!(windows) { "C:\\own" } else { "/own" };
+    let own_dir = std::path::Path::new(own);
+    let text = start_envelope(&profile, Some(own_dir)).unwrap();
+    let sent: Value = serde_json::from_str(&text).unwrap();
+    if engine_lists_auto_address() {
+        assert_eq!(sent["mesh_state_dir"], json!(own));
+    } else {
+        assert!(sent.get("mesh_state_dir").is_none());
+    }
+}
+
+/// The engine seams themselves: a profile whose `mesh_state_dir` is not even text starts through `start_gated` and
+/// `through_proxy_gated` (an engine that took the key as given would refuse it).
+#[cfg(not(target_os = "android"))]
+#[test]
+fn the_start_and_the_probe_strip_a_profiles_state_directory() {
+    let profile = json!({
+        "schema_version": 1,
+        "profile_id": "direct",
+        "outbound": { "type": "direct" },
+        "mesh_state_dir": 5,
+    })
+    .to_string();
+    let mut engine = super::super::engine::Engine::default();
+    engine.start_gated(&profile, "direct", 0, true).unwrap();
+    engine.stop();
+    super::super::engine::through_proxy_gated(&profile, true, |port| port).unwrap();
 }
 
 /// The exit probe's own engine: the running envelope (mesh outbounds inside, no `allow_mesh`) is never refused as

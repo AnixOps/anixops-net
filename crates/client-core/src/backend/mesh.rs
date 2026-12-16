@@ -1179,6 +1179,15 @@ pub fn with_allow_mesh(config: &mut Value) {
     set_allow_mesh(config, ENABLED);
 }
 
+/// Drops a `mesh_state_dir` the profile itself carries: the directory is the client's to name
+/// ([`with_mesh_state_dir`], written after [`prepared_start`] only by [`start_envelope`]), so no envelope that reaches
+/// the engine through [`allow_mesh_text`] (every start path and the exit probe) keeps a profile's own.
+fn remove_profile_state_dir(config: &mut Value) {
+    if let Some(object) = config.as_object_mut() {
+        object.remove("mesh_state_dir");
+    }
+}
+
 fn set_allow_mesh(config: &mut Value, open: bool) {
     if let Some(object) = config.as_object_mut() {
         object.insert("allow_mesh".to_string(), Value::Bool(open));
@@ -1196,6 +1205,7 @@ pub(crate) fn allow_mesh_text(envelope: &str, open: bool) -> Result<String, Stri
     match serde_json::from_str::<Value>(envelope) {
         Ok(mut config) => {
             set_allow_mesh(&mut config, open);
+            remove_profile_state_dir(&mut config);
             Ok(config.to_string())
         }
         // Not the gated refusal: the profile is damaged, and mesh may be only a name in it.
