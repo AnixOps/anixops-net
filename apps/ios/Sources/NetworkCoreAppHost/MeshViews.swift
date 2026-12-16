@@ -330,7 +330,7 @@ struct MeshPage: View {
     var showsOwn = false
     /// The Mac's sidebar selection. iOS uses its own segments.
     var fixed: Segment?
-    var overview: ((_ addNetwork: @escaping () -> Void) -> AnyView)?
+    var overview: ((_ addNetwork: @escaping () -> Void, _ editNetwork: @escaping () -> Void) -> AnyView)?
     var subtitle: LocalizedStringKey?
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
@@ -494,9 +494,11 @@ struct MeshPage: View {
     private var page: some View {
         if fixed == .overview {
             if let overview {
-                overview {
+                overview({
                     adding = true
-                }
+                }, {
+                    editingNetwork = model.editableNetwork
+                })
             }
         } else if fixed == .members, model.network != nil, let membersTable {
             membersTable(members)
@@ -756,7 +758,10 @@ struct MeshPage: View {
                 // Ids of their own: offsets would repeat the members' and subnets' in the other sections, and the
                 // Mac's list then draws a notice in place of a row there.
                 ForEach(Array(notices.enumerated()), id: \.element.id) { _, notice in
-                    MeshNoticeRow(text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil)
+                    MeshNoticeRow(
+                        text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil,
+                        editNetwork: notice.string("action") == "network_settings" ? { editingNetwork = model.editableNetwork } : nil
+                    )
                 }
             }
         }
@@ -1192,6 +1197,8 @@ struct MeshNoticeRow: View {
     let text: String
     let detail: String?
     let dismiss: (() -> Void)?
+    /// 编辑网络, where the notice asks for the range of the automatic address (the network settings).
+    var editNetwork: (() -> Void)?
     @Environment(\.brand) private var brand
     /// The close button's hit frame scales with Dynamic Type like its glyph (28pt at the default size).
     @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 28
@@ -1224,6 +1231,10 @@ struct MeshNoticeRow: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("关闭提示")
                 }
+            }
+            if let editNetwork {
+                Button("编辑网络", action: editNetwork)
+                    .accessibilityIdentifier("mesh-notice-edit")
             }
             if let detail {
                 DisclosureGroup {

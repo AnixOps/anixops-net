@@ -25,6 +25,11 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
     private string target;
     private readonly List<string> via;
     private bool filling;
+    private bool bidirectional;
+    private readonly bool canBidirectional;
+    private readonly Func<string, Task<bool>>? behindBridge;
+    private bool bridge;
+    private int asked;
 
     private readonly RadioButtons kind = new() { MaxColumns = 2 };
     private readonly ComboBox targetBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -32,13 +37,27 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
     private readonly StackPanel waypoints = new() { Spacing = 8 };
     private readonly Button addWaypoint = new();
     private readonly TextBlock preview;
+    private readonly ToggleSwitch both = new() { OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
+    private readonly TextBlock bothNote;
 
     /// <param name="members">The members other than this device.</param>
     /// <param name="subnets">The subnets that can be a target (the ones that are not refused).</param>
     /// <param name="editing">The path that is changed, or null for a new one.</param>
     /// <param name="save">Sends the draft; answers the reason it was refused, or null.</param>
-    public MeshPathDialog(Strings strings, IReadOnlyList<MeshPathMember> members, IReadOnlyList<MeshSubnetRow> subnets, MeshPathSlot? editing, Func<MeshPathDraft, Task<string?>> save)
+    /// <param name="canBidirectional">The engine takes 「双向」; without it a path that has it keeps it and says so.</param>
+    /// <param name="behindBridge">Whether a subnet holds an external network behind a bridge (the shared layer's answer).</param>
+    public MeshPathDialog(
+        Strings strings,
+        IReadOnlyList<MeshPathMember> members,
+        IReadOnlyList<MeshSubnetRow> subnets,
+        MeshPathSlot? editing,
+        Func<MeshPathDraft, Task<string?>> save,
+        bool canBidirectional = false,
+        Func<string, Task<bool>>? behindBridge = null)
     {
+        this.canBidirectional = canBidirectional;
+        this.behindBridge = behindBridge;
+        bidirectional = editing?.Draft.Bidirectional ?? false;
         this.strings = strings;
         this.members = members;
         this.subnets = subnets;
@@ -86,6 +105,31 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
         waypointPart.Children.Add(addWaypoint);
         column.Children.Add(waypointPart);
 
+        // 双向: the replies come back the same way. Offered while the engine takes it, or kept on a path that has it.
+        if (canBidirectional || bidirectional)
+        {
+            var bothPart = new StackPanel { Spacing = 8 };
+            var line = new Grid { ColumnSpacing = 16 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(new TextBlock { Text = strings["mesh.path.bidirectional"], VerticalAlignment = VerticalAlignment.Center });
+            both.IsOn = bidirectional;
+            both.IsEnabled = canBidirectional;
+            AutomationProperties.SetAutomationId(both, "Mesh.PathEditor.Bidirectional");
+            AutomationProperties.SetName(both, strings["mesh.path.bidirectional"]);
+            both.Toggled += OnBothToggled;
+            Grid.SetColumn(both, 1);
+            line.Children.Add(both);
+            bothPart.Children.Add(line);
+            bothNote = MeshDialogs.Note("", "Mesh.PathEditor.Bidirectional.Note");
+            bothPart.Children.Add(bothNote);
+            column.Children.Add(bothPart);
+        }
+        else
+        {
+            bothNote = MeshDialogs.Note("");
+        }
+
         // The path they make.
         var previewPart = new StackPanel { Spacing = 8 };
         previewPart.Children.Add(MeshDialogs.Heading(strings["mesh.path.preview"]));
@@ -98,6 +142,8 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
 
         FillTargets();
         Rebuild();
+        ShowNotes();
+        _ = AskBridgeAsync();
         initial = Key();
 
         MeshDialogs.OnPrimary(
@@ -108,9 +154,37 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
             () => save(Draft()));
     }
 
-    private string Key() => (isMember ? "m" : "s") + "|" + target + "|" + string.Join(",", via);
+    private string Key() => (isMember ? "m" : "s") + "|" + target + "|" + string.Join(",", via) + "|" + bidirectional;
 
-    private MeshPathDraft Draft() => new(isMember, target, via.ToList());
+    private MeshPathDraft Draft() => new(isMember, target, via.ToList(), bidirectional);
+
+    private void OnBothToggled(object sender, RoutedEventArgs e)
+    {
+        bidirectional = both.IsOn;
+        ShowNotes();
+    }
+
+    // What to know before turning 「双向」 on, or why the path cannot be changed.
+    private void ShowNotes()
+    {
+        bothNote.Text = canBidirectional ? MeshBidirectional.Explanation(strings, bridge) : strings["mesh.path.bidirectional_locked"];
+    }
+
+    // Whether the subnet being edited holds an external network behind a bridge: asked of the shared layer, and the answer of the latest ask counts.
+    private async Task AskBridgeAsync()
+    {
+        var place = ++asked;
+        var found = !isMember && target.Length > 0 && behindBridge is not null && await behindBridge(target);
+        if (place == asked && found != bridge)
+        {
+            bridge = found;
+            ShowNotes();
+        }
+        else if (place == asked)
+        {
+            bridge = found;
+        }
+    }
 
     private string ProblemText(string problem) =>
         problem == "mesh.path.problem_waypoints" ? strings.Format(problem, MeshPathEditing.MaxWaypoints) : strings[problem];
@@ -167,6 +241,7 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
         target = "";
         FillTargets();
         Rebuild();
+        _ = AskBridgeAsync();
     }
 
     private void OnTargetChosen(object sender, SelectionChangedEventArgs e)
@@ -181,6 +256,7 @@ internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
         via.RemoveAll(id => id == target);
         ShowAdvertiser();
         Rebuild();
+        _ = AskBridgeAsync();
     }
 
     private void OnAddWaypoint(object sender, RoutedEventArgs e)
