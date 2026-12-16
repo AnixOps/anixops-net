@@ -23,7 +23,11 @@ pub fn range(text: &str) -> Option<&str> {
     let text = text.trim();
     let (ip, prefix) = text.split_once('/')?;
     let ip = u32::from(ip.parse::<Ipv4Addr>().ok()?);
-    if prefix.is_empty() || !prefix.bytes().all(|byte| byte.is_ascii_digit()) {
+    // The kernel takes only the canonical spelling: digits, no leading zero (`/08` is refused).
+    if prefix.is_empty()
+        || !prefix.bytes().all(|byte| byte.is_ascii_digit())
+        || (prefix.len() > 1 && prefix.starts_with('0'))
+    {
         return None;
     }
     let prefix = prefix.parse::<u8>().ok().filter(|p| (8..=30).contains(p))?;
@@ -45,13 +49,31 @@ pub struct Plan {
     pub range: Option<String>,
 }
 
-/// 读取地址与网段两栏。地址留空即自动分配；`standard` 是所选加密模式（`None` 为尚未选择，不在此处判断）。
-/// 错误是问题代码：`address`（地址无效）、`range`（网段无效）、`range_with_address`（填了固定地址又填网段）、
-/// `auto_needs_standard`（前向保密网络须填写固定地址）。
-pub fn plan(address: &str, range_text: &str, standard: Option<bool>) -> Result<Plan, &'static str> {
+/// 输入框说明的词条：本机内核接受自动地址时是「留空自动分配」的说明，否则是「必填」的说明。
+pub fn address_hint(auto_address: bool) -> &'static str {
+    if auto_address {
+        "mesh.add.address_hint"
+    } else {
+        "mesh.add.address_hint_required"
+    }
+}
+
+/// 读取地址与网段两栏。地址留空即自动分配，但只在 `auto_address`（本机内核接受自动地址）为真时；否则留空是缺少地址。
+/// `standard` 是所选加密模式（`None` 为尚未选择，不在此处判断）。
+/// 错误是问题代码：`address_missing`（须填写地址，内核尚不接受自动地址）、`address`（地址无效）、`range`（网段无效）、
+/// `range_with_address`（填了固定地址又填网段）、`auto_needs_standard`（前向保密网络须填写固定地址）。
+pub fn plan(
+    address: &str,
+    range_text: &str,
+    standard: Option<bool>,
+    auto_address: bool,
+) -> Result<Plan, &'static str> {
     let address = address.trim();
     let range_text = range_text.trim();
     if address.is_empty() {
+        if !auto_address {
+            return Err("address_missing");
+        }
         if standard == Some(false) {
             return Err("auto_needs_standard");
         }
@@ -74,12 +96,18 @@ pub fn plan(address: &str, range_text: &str, standard: Option<bool>) -> Result<P
     })
 }
 
-/// `view.address_plan`：`{ mode, address, range, problem }`。`mode` 为 `auto` 或 `fixed`；有问题时 `address` 与 `range`
-/// 为 `null`，`problem` 是 [`plan`] 的问题代码。
+/// `view.address_plan`：`{ mode, address, range, problem, hintId }`。`mode` 为 `auto` 或 `fixed`；有问题时 `address` 与
+/// `range` 为 `null`，`problem` 是 [`plan`] 的问题代码；`hintId` 是输入框说明的词条（[`address_hint`]）。参数 `autoAddress`
+/// 是本机内核是否接受自动地址：本机服务总是代为填入真实值，缺少时（只有测试不经服务调用）按接受处理。
 pub fn address_plan(args: &Value) -> Value {
     let standard = args.get("standard").and_then(Value::as_bool);
+    let auto_address = args
+        .get("autoAddress")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let address = super::text(args, "address");
-    let result = plan(address, super::text(args, "range"), standard);
+    let result = plan(address, super::text(args, "range"), standard, auto_address);
+    let hint = address_hint(auto_address);
     let mode = if address.trim().is_empty() {
         "auto"
     } else {
@@ -87,10 +115,10 @@ pub fn address_plan(args: &Value) -> Value {
     };
     match result {
         Ok(plan) => json!({
-            "mode": mode, "address": plan.address, "range": plan.range, "problem": null,
+            "mode": mode, "address": plan.address, "range": plan.range, "problem": null, "hintId": hint,
         }),
         Err(problem) => json!({
-            "mode": mode, "address": null, "range": null, "problem": problem,
+            "mode": mode, "address": null, "range": null, "problem": problem, "hintId": hint,
         }),
     }
 }
@@ -151,6 +179,9 @@ mod tests {
             "10.0.0.0/7",
             "10.0.0.0/31",
             "10.0.0.0/+24",
+            "10.0.0.0/08",
+            "10.0.0.0/008",
+            "192.168.0.0/016",
             "10.0.0.0/024x",
             "11.0.0.0/8",
             "172.15.0.0/16",
@@ -168,42 +199,88 @@ mod tests {
 
     #[test]
     fn a_blank_address_is_automatic_and_the_range_belongs_to_it() {
+        // The kernel takes a blank address (`auto_address` true).
+        let auto = |address, range, standard| plan(address, range, standard, true);
         assert_eq!(
-            plan(" ", "", Some(true)),
+            auto(" ", "", Some(true)),
             Ok(Plan {
                 address: None,
                 range: None
             })
         );
         assert_eq!(
-            plan("", " 10.9.0.0/24 ", None),
+            auto("", " 10.9.0.0/24 ", None),
             Ok(Plan {
                 address: None,
                 range: Some("10.9.0.0/24".into())
             })
         );
         assert_eq!(
-            plan(" 10.9.0.5/24 ", "", Some(false)),
+            auto(" 10.9.0.5/24 ", "", Some(false)),
             Ok(Plan {
                 address: Some("10.9.0.5/24".into()),
                 range: None
             })
         );
-        assert_eq!(plan("", "10.9.0.1/24", Some(true)), Err("range"));
-        assert_eq!(plan("", "192.0.2.0/24", None), Err("range"));
-        assert_eq!(plan("10.9.0.5/31", "", None), Err("address"));
+        assert_eq!(auto("", "10.9.0.1/24", Some(true)), Err("range"));
+        assert_eq!(auto("", "192.0.2.0/24", None), Err("range"));
+        assert_eq!(auto("10.9.0.5/31", "", None), Err("address"));
         assert_eq!(
-            plan("10.9.0.5/24", "10.9.0.0/24", None),
+            auto("10.9.0.5/24", "10.9.0.0/24", None),
             Err("range_with_address")
         );
         // The address is judged before the range.
-        assert_eq!(plan("10.9.0.5/31", "10.9.0.0/24", None), Err("address"));
+        assert_eq!(auto("10.9.0.5/31", "10.9.0.0/24", None), Err("address"));
         // Only the standard mode (the kernel's legacy kind) is given an automatic address.
-        assert_eq!(plan("", "", Some(false)), Err("auto_needs_standard"));
+        assert_eq!(auto("", "", Some(false)), Err("auto_needs_standard"));
         assert_eq!(
-            plan("", "10.9.0.0/24", Some(false)),
+            auto("", "10.9.0.0/24", Some(false)),
             Err("auto_needs_standard")
         );
+    }
+
+    #[test]
+    fn a_blank_address_is_missing_while_the_kernel_does_not_take_it() {
+        let off = |address, range, standard| plan(address, range, standard, false);
+        for standard in [None, Some(true), Some(false)] {
+            assert_eq!(off("", "", standard), Err("address_missing"), "{standard:?}");
+            assert_eq!(off("  ", "10.9.0.0/24", standard), Err("address_missing"));
+        }
+        // A fixed address is unaffected.
+        assert_eq!(
+            off("10.9.0.5/24", "", Some(true)),
+            Ok(Plan {
+                address: Some("10.9.0.5/24".into()),
+                range: None
+            })
+        );
+        assert_eq!(off("10.9.0.5/31", "", None), Err("address"));
+        assert_eq!(
+            off("10.9.0.5/24", "10.9.0.0/24", None),
+            Err("range_with_address")
+        );
+    }
+
+    #[test]
+    fn the_plan_answer_names_the_problem_and_the_hint_of_the_flag() {
+        let ask = |address: &str, flag: Option<bool>| {
+            let mut args = json!({"address": address, "range": "", "standard": true});
+            if let Some(flag) = flag {
+                args["autoAddress"] = json!(flag);
+            }
+            address_plan(&args)
+        };
+        let on = ask("", Some(true));
+        assert_eq!((on["mode"].as_str(), on["problem"].clone()), (Some("auto"), Value::Null));
+        assert_eq!(on["hintId"], "mesh.add.address_hint");
+        let off = ask(" ", Some(false));
+        assert_eq!(off["problem"], "address_missing");
+        assert_eq!(off["hintId"], "mesh.add.address_hint_required");
+        // Only a test leaves the flag out: the service always fills it in.
+        assert_eq!(ask(" ", None)["problem"], Value::Null);
+        let fixed = ask("10.9.0.5/24", Some(false));
+        assert_eq!(fixed["problem"], Value::Null);
+        assert_eq!(fixed["address"], "10.9.0.5/24");
     }
 
     #[test]
@@ -227,6 +304,17 @@ mod tests {
             let unknown = acquiring(&status("acquiring", reason));
             assert_eq!(unknown["reasonId"], Value::Null);
             assert_eq!(unknown["id"], "mesh.joining.assigning_address");
+        }
+    }
+
+    #[test]
+    fn the_flag_samples_are_answered_as_written() {
+        let samples: Vec<Value> =
+            serde_json::from_str(include_str!("../fixtures/address_plan.json")).unwrap();
+        assert!(samples.iter().any(|sample| sample["args"]["autoAddress"] == true));
+        assert!(samples.iter().any(|sample| sample["args"]["autoAddress"] == false));
+        for sample in samples {
+            assert_eq!(address_plan(&sample["args"]), sample["answer"], "{}", sample["args"]);
         }
     }
 }

@@ -1,0 +1,14 @@
+[
+ {"args": {"autoAddress": false, "address": "", "range": "", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "address_missing", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": "  ", "range": ""}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "address_missing", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": "", "range": "", "standard": false}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "address_missing", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": "", "range": "10.9.0.0/24", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "address_missing", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": " 10.9.0.5/24 ", "range": "", "standard": true}, "answer": {"mode": "fixed", "address": "10.9.0.5/24", "range": null, "problem": null, "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": "10.9.0.5/31", "range": "", "standard": true}, "answer": {"mode": "fixed", "address": null, "range": null, "problem": "address", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": false, "address": "10.9.0.5/24", "range": "10.9.0.0/24", "standard": true}, "answer": {"mode": "fixed", "address": null, "range": null, "problem": "range_with_address", "hintId": "mesh.add.address_hint_required"}},
+ {"args": {"autoAddress": true, "address": "", "range": "", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": null, "hintId": "mesh.add.address_hint"}},
+ {"args": {"autoAddress": true, "address": "", "range": "10.9.0.0/24", "standard": true}, "answer": {"mode": "auto", "address": null, "range": "10.9.0.0/24", "problem": null, "hintId": "mesh.add.address_hint"}},
+ {"args": {"autoAddress": true, "address": "", "range": "10.9.0.0/08", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "range", "hintId": "mesh.add.address_hint"}},
+ {"args": {"autoAddress": true, "address": "", "range": "10.9.0.0/24", "standard": false}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "auto_needs_standard", "hintId": "mesh.add.address_hint"}},
+ {"args": {"autoAddress": true, "address": "10.9.0.5/24", "range": "", "standard": true}, "answer": {"mode": "fixed", "address": "10.9.0.5/24", "range": null, "problem": null, "hintId": "mesh.add.address_hint"}}
+]

@@ -84,9 +84,11 @@ fn set(name: &str, enabled: bool, suffix: Option<&str>) -> Value {
 
 /// Sets whether a saved network resolves internal domain names, in a running engine and in the saved configuration,
 /// so that the next join and start keep it. The engine goes first; its refusal (a bad suffix) is answered and nothing
-/// is saved. When the saved copy cannot be written, the old value is sent back, and the answer is `dns_not_saved`;
-/// when the engine does not take that either, `dns_not_restored`. With no engine answering only the file changes. A
-/// network that is not saved here is `mesh.not_found`.
+/// is saved. A suffix the kernel would refuse is refused here too (`invalid_argument`), with no engine running as
+/// well. When the saved copy cannot be written, the old value is sent back, and the answer is `dns_not_saved`; when
+/// the engine does not take that either, `dns_not_restored`. The old value is sent as the network's own override, as
+/// relaying does, so it also stands over a device-wide override sent later. With no engine answering only the file
+/// changes. A network that is not saved here is `mesh.not_found`.
 pub fn save_dns(
     dir: &Path,
     edit: &DnsEdit,
@@ -98,6 +100,13 @@ pub fn save_dns(
         .iter()
         .find(|network| network.name == edit.network)
         .ok_or_else(|| not_found(&edit.network))?;
+    // The kernel refuses a whole network configuration whose suffix is not a name under `internal` (at least two
+    // labels): the rule is its own, so a saved suffix that breaks it never gets to the next start.
+    if let Some(suffix) = edit.suffix.as_deref().filter(|suffix| !suffix.is_empty()) {
+        if outbound_mesh::dns::normalize_suffix(suffix).is_none() {
+            return Ok(refusal("invalid_argument", "suffix"));
+        }
+    }
     let old_enabled = saved_dns(&saved.config);
     let old_suffix = saved.config["dns"]["suffix"].as_str().map(str::to_owned);
     let mut answer = json!({ "ok": true });

@@ -426,6 +426,7 @@
   "mesh.acquire.unavailable": { "zh": "此设备或网络配置无法自动分配地址。", "zh-Hant": "此裝置或網路設定無法自動分配位址。", "en": "This device or network configuration cannot be given an automatic address." },
   "mesh.action.network_settings": { "zh": "网络设置", "zh-Hant": "網路設定", "en": "Network settings" },
   "mesh.add.address_hint": { "zh": "留空自动分配，或填写固定地址，如 192.0.2.5/24。", "zh-Hant": "留空自動分配，或填寫固定位址，如 192.0.2.5/24。", "en": "Leave blank to assign automatically, or enter a fixed address such as 192.0.2.5/24." },
+  "mesh.add.address_hint_required": { "zh": "必填，格式如 192.0.2.5/24。", "zh-Hant": "必填，格式如 192.0.2.5/24。", "en": "Required. Use a form such as 192.0.2.5/24." },
   "mesh.add.dns": { "zh": "内网域名", "zh-Hant": "內網網域名稱", "en": "Internal domain names" },
   "mesh.add.failed": { "zh": "无法生成网络配置。", "zh-Hant": "無法產生網路設定。", "en": "The network configuration could not be made." },
   "mesh.add.listen": { "zh": "监听端口（可选，默认 11010）", "zh-Hant": "監聽連接埠（選填，預設 11010）", "en": "Listening port (optional, default 11010)" },

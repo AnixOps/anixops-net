@@ -103,31 +103,28 @@ pub(super) fn runs_mesh(open: bool) -> bool {
     })
 }
 
-/// Whether this build's kernel takes a `legacy` network with no `node.address` (an automatic address). The kernel
-/// accepts the blank address only through its automatic-address entry point; while the release path refuses it
-/// this is `false`, and a blank address stays `address_missing`.
+/// Whether this build's kernel takes a `legacy` network with no `node.address` (an automatic address). It asks the
+/// kernel's own mesh configuration check, the one a network start runs when it builds the outbound, and starts
+/// nothing. While that check refuses a blank address this is `false`, and a blank address stays `address_missing`.
 pub fn auto_address_accepted() -> bool {
     static ACCEPTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ACCEPTED.get_or_init(|| accepts_auto_address(ENABLED))
+    *ACCEPTED.get_or_init(|| kernel_accepts(None))
 }
 
-/// [`auto_address_accepted`] with the gate as a value, as [`runs_mesh`].
-pub(super) fn accepts_auto_address(open: bool) -> bool {
+/// Whether the kernel's mesh configuration check passes a minimal `legacy` network with `address` (`None`: none).
+pub(super) fn kernel_accepts(address: Option<&str>) -> bool {
+    let mut node = json!({ "role": "access" });
+    if let Some(address) = address {
+        node["address"] = json!(address);
+    }
     let probe = json!({
         "config_version": 1,
         "network": { "name": "probe", "secret": "probe", "kind": "legacy", "secure_mode": false },
-        "node": { "role": "access" },
+        "node": node,
         "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }],
     });
-    let networks = [SavedNetwork {
-        name: "probe".to_string(),
-        joined: true,
-        config: probe,
-    }];
-    only_profile(&outbounds(&networks)).is_some_and(|mut profile| {
-        set_allow_mesh(&mut profile, open);
-        engine_embedded::config::RuntimeConfig::from_json(profile.to_string().as_bytes()).is_ok()
-    })
+    serde_json::from_value::<outbound_mesh::MeshConfig>(probe)
+        .is_ok_and(|config| config.validate().is_ok())
 }
 
 /// Whether `config` has no `node.address` and is not asking for an automatic one. The kernel gives an automatic
