@@ -787,6 +787,7 @@
     <string name="code_preferences_saved">設定已儲存</string>
     <string name="code_proxy_not_managed">本 App 沒有改過系統代理設定</string>
     <string name="code_proxy_restored">已依本 App 儲存的快照還原系統代理</string>
+    <string name="code_proxy_winhttp_restored">已將舊版本遺留的 WinHTTP 代理 {address} 還原為記錄的值</string>
     <string name="code_quic_allowed">已允許 QUIC</string>
     <string name="code_quic_blocked">已阻擋 QUIC</string>
     <string name="code_redirects_applied">重新導向已儲存並生效</string>
@@ -998,6 +999,14 @@
     <string name="mesh_mark_refused">已拒絕</string>
     <string name="mesh_stage_connecting">正在連線對端</string>
     <string name="mesh_stage_address">正在取得虛擬位址</string>
+    <string name="mesh_acquire_settings">網路設定</string>
+    <string name="mesh_acquire_need_range">尚無成員可用於推斷網段，請在網路設定中指定網段。</string>
+    <string name="mesh_acquire_ambiguous_range">成員使用了多個網段，請在網路設定中指定網段。</string>
+    <string name="mesh_acquire_exhausted">網段內沒有可用位址，請在網路設定中更換網段。</string>
+    <string name="mesh_acquire_initial_sync">正在同步成員資訊。</string>
+    <string name="mesh_acquire_conflict">位址與其他成員衝突，正在重新選擇。</string>
+    <string name="mesh_acquire_save_failed">無法儲存選定的位址。</string>
+    <string name="mesh_acquire_unavailable">此裝置或網路設定無法自動分配位址。</string>
     <string name="mesh_stage_regions">正在測量延遲以確定地區</string>
     <string name="mesh_failure_unencrypted">已丟棄對端傳來的未加密資料。</string>
     <string name="mesh_failure_secret">加入失敗：網路名稱或網路金鑰與對端不一致。</string>
@@ -1066,7 +1075,11 @@
     <string name="mesh_add_secret">網路金鑰</string>
     <string name="mesh_add_peers">對端位址</string>
     <string name="mesh_add_peers_hint">每行一個位址，可帶 tcp:// 或 udp://，預設連接埠 11010。</string>
-    <string name="mesh_add_address_hint">必填，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_address_hint">留空自動分配，或填寫固定位址，如 192.0.2.5/24。</string>
+    <string name="mesh_add_address_hint_required">必填，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_range">網段（選填）</string>
+    <string name="mesh_add_range_hint">僅自動分配時使用。尚無成員可推斷網段時須填寫，如 10.88.0.0/24。</string>
+    <string name="mesh_add_dns">內網網域名稱</string>
     <string name="mesh_add_standard">標準</string>
     <string name="mesh_add_standard_note">標準模式未啟用前向保密。</string>
     <string name="mesh_add_duplicate">已存在同名網路。</string>
@@ -1076,7 +1089,11 @@
     <string name="mesh_add_problem_peer">對端位址無效：%1$s</string>
     <string name="mesh_add_problem_address">虛擬位址無效，格式如 192.0.2.5/24。</string>
     <string name="mesh_add_problem_address_missing">須填寫虛擬位址，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_problem_range">網段無效，須是私有位址範圍內的網段，如 10.88.0.0/24。</string>
+    <string name="mesh_add_problem_range_with_address">已填寫虛擬位址時無需填寫網段。</string>
+    <string name="mesh_add_problem_auto_needs_standard">前向保密網路須填寫虛擬位址；自動分配僅適用於標準加密模式。</string>
     <string name="mesh_add_problem_encryption_missing">須選擇加密模式。</string>
+    <string name="mesh_add_failed">無法產生網路設定。</string>
     <string name="mesh_remove_network">移除網路</string>
     <string name="mesh_remove_confirm">移除網路「%1$s」？</string>
     <string name="mesh_remove_message">本機退出該網路並刪除其金鑰。</string>

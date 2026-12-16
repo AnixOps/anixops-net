@@ -2,6 +2,7 @@ package io.anixops.net.core
 
 import java.io.File
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -169,6 +170,32 @@ class ViewModelsTest {
             .mapNotNull { it["args"]?.jsonObject?.get("status") as? JsonObject }
             .map { Envelope.json.decodeFromJsonElement(MeshStatusHead.serializer(), it) }
         assertTrue(heads.any { it.network != null && it.own != null && it.regions.isNotEmpty() })
+    }
+
+    /** The address plan and the banner of a device waiting for its address decode from the shared samples. */
+    @Test
+    fun addressPlanAndAcquiringAnswersDecode() {
+        val plans = answers("view.address_plan").map { Envelope.json.decodeFromJsonElement(MeshAddressPlan.serializer(), it) }
+        assertTrue("no view.address_plan samples", plans.isNotEmpty())
+        assertTrue(plans.any { it.mode == "auto" && it.address == null && it.range == "10.9.0.0/24" && it.autoAddress })
+        assertTrue(plans.any { it.mode == "fixed" && it.address == "10.9.0.5/24" && it.problem == null })
+        assertEquals(
+            setOf("range", "address", "range_with_address", "auto_needs_standard"),
+            plans.mapNotNull { it.problem }.toSet(),
+        )
+        // The hint says whether the kernel assigns an address: the two always agree.
+        assertTrue(plans.all { (it.hintId == "mesh.add.address_hint") == it.autoAddress })
+        val banners = answers("view.address_acquiring").map {
+            Envelope.json.decodeFromJsonElement(MeshAcquiring.serializer().nullable, it)
+        }
+        assertTrue(banners.any { it == null })
+        val shown = banners.filterNotNull()
+        assertTrue(shown.all { it.id == "mesh.joining.assigning_address" })
+        assertEquals(
+            setOf("mesh.acquire.need_range", "mesh.acquire.ambiguous_range", "mesh.acquire.exhausted"),
+            shown.filter { it.action == "network_settings" }.mapNotNull { it.reasonId }.toSet(),
+        )
+        assertTrue(shown.any { it.reasonId == null && it.action == null })
     }
 
     @Test

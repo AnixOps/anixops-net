@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import io.anixops.net.core.MeshAcquiring
 import io.anixops.net.core.MeshAdvertiser
 import io.anixops.net.core.MeshContains
 import io.anixops.net.core.MeshCustomPath
@@ -316,4 +317,20 @@ internal object MeshFixtures {
         )
         return state.copy(page = page.copy(members = list, notices = emptyList(), region = null))
     }
+
+    /**
+     * The same network while this device still waits for its address (nobody shows the range yet): the banner names
+     * the reason and offers 网络设置, which needs a network the client may edit.
+     */
+    val acquiringState = MeshState(
+        page = page.copy(
+            status = Json.parseToJsonElement(
+                """{"statusVersion":1,"available":true,"network":{"id":"office","canEdit":true},"members":[]}""",
+            ),
+            head = head.copy(own = head.own?.copy(address = null)),
+            notices = emptyList(),
+            acquiring = MeshAcquiring("mesh.joining.assigning_address", "mesh.acquire.need_range", "network_settings"),
+        ),
+        saved = saved,
+    )
 }

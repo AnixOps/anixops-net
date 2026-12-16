@@ -5,6 +5,10 @@ import SwiftUI
 /// A path to a subnet names who advertises it. Kernel 0.5.
 struct MeshPathSheet: View {
     let status: [String: Any]?
+    /// `MeshModel.bidirectional`: whether the engine takes the 「双向」 option, and the notes that go with it.
+    let bidirectional: MeshObject
+    /// The edited path's bidirectional state, for the results per destination (the Mac's inspector).
+    let state: MeshBidirectionalLines?
     let save: (MeshPaths.Draft) async -> Bool
     @Environment(\.brand) private var brand
     @Environment(\.dismiss) private var dismiss
@@ -15,17 +19,28 @@ struct MeshPathSheet: View {
     @State private var isMember: Bool
     @State private var target: String
     @State private var via: [String]
+    @State private var isBidirectional: Bool
     @State private var error: String?
     @State private var saving = false
 
-    init(status: [String: Any]?, editing: MeshPaths.Draft? = nil, inline: Bool = false, save: @escaping (MeshPaths.Draft) async -> Bool) {
+    init(
+        status: [String: Any]?,
+        bidirectional: MeshObject = MeshObject(nil),
+        state: MeshBidirectionalLines? = nil,
+        editing: MeshPaths.Draft? = nil,
+        inline: Bool = false,
+        save: @escaping (MeshPaths.Draft) async -> Bool
+    ) {
         self.status = status
+        self.bidirectional = bidirectional
+        self.state = state
         self.editing = editing
         self.inline = inline
         self.save = save
         _isMember = State(initialValue: editing?.isMember ?? true)
         _target = State(initialValue: editing?.target ?? "")
         _via = State(initialValue: editing?.via ?? [])
+        _isBidirectional = State(initialValue: editing?.bidirectional ?? false)
     }
 
     /// Members other than this device, by id: name.
@@ -54,6 +69,7 @@ struct MeshPathSheet: View {
     private var dirty: Bool {
         let initial = editing ?? MeshPaths.Draft(isMember: true, target: "", via: [])
         return isMember != initial.isMember || target != initial.target || via != initial.via
+            || isBidirectional != initial.bidirectional
     }
 
     private var preview: String {
@@ -133,6 +149,7 @@ struct MeshPathSheet: View {
                         .foregroundStyle(brand.text2)
                 }
                 .listRowBackground(brand.surface)
+                bidirectionalSection
                 if let error {
                     Section {
                         Label(error, systemImage: "exclamationmark.circle.fill")
@@ -291,6 +308,8 @@ struct MeshPathSheet: View {
             .accessibilityIdentifier("row-path-preview")
         }
         .listRowBackground(brand.surface)
+        bidirectionalSection
+        destinationResults
         if let error {
             Section {
                 Label {
@@ -341,6 +360,59 @@ private func waypointRow(index: Int, id: String) -> some View {
     }
     #endif
 
+    /// 双向: the switch (native, off by default) and, under it, what the peer sees and what happens to large packets
+    /// (`MeshBidirectional.view`). A path that is already bidirectional on an engine without the feature keeps the
+    /// option and says why it cannot be changed. Without the feature and without such a path nothing is shown.
+    @ViewBuilder
+    private var bidirectionalSection: some View {
+        let canEdit = bidirectional.bool("canEdit")
+        if canEdit || isBidirectional {
+            let bridge = !isMember && MeshBidirectional.isBehindBridge(status: status, target: target)
+            Section {
+                if canEdit {
+                    Toggle("双向", isOn: $isBidirectional)
+                        #if os(macOS)
+                        .toggleStyle(.switch)
+                        #endif
+                        .accessibilityIdentifier("row-path-bidirectional")
+                } else {
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_locked"))
+                        .foregroundStyle(brand.text2)
+                        .accessibilityIdentifier("row-path-bidirectional-locked")
+                }
+            } footer: {
+                // The explanation is shown whether or not the engine can change the option: source, bridge, reply, MTU.
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_source"))
+                    if bridge {
+                        Text(MeshText.bidirectional("mesh.path.bidirectional_bridge"))
+                    }
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_reply"))
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_mtu"))
+                }
+                .foregroundStyle(brand.text2)
+                .accessibilityIdentifier("row-path-bidirectional-notes")
+            }
+            .listRowBackground(brand.surface)
+        }
+    }
+
+    /// The results per destination of a path confirmed per destination, with the reason and what becomes of new
+    /// connections; the hint is the help text of the section.
+    @ViewBuilder
+    private var destinationResults: some View {
+        if let state, !state.destinations.isEmpty {
+            Section("双向") {
+                ForEach(Array(state.destinations.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .foregroundStyle(brand.text2)
+                }
+            }
+            .listRowBackground(brand.surface)
+            .accessibilityIdentifier("row-path-destinations")
+        }
+    }
+
     private func submit() {
         if target.isEmpty {
             error = String(localized: "选择目标。")
@@ -353,7 +425,7 @@ private func waypointRow(index: Int, id: String) -> some View {
         error = nil
         saving = true
         Task {
-            let saved = await save(MeshPaths.Draft(isMember: isMember, target: target, via: via))
+            let saved = await save(MeshPaths.Draft(isMember: isMember, target: target, via: via, bidirectional: isBidirectional))
             saving = false
             if saved {
                 if !inline {
