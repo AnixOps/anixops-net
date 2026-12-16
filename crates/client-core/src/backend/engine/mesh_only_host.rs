@@ -394,8 +394,8 @@ impl MeshOnly {
 }
 
 /// The statuses the adapter's addresses are worked out from: `status` and the answer for each of its other networks
-/// (`read` takes the network's id). `None` while `status` has no `tunnel` object (the engine is not up, or refuses or
-/// does not say) or another network's answer could not be read: the round is skipped, so a poll that fails never
+/// (`read` takes the network's id). `None` while `status`, or another network's answer, has no `tunnel` object (the
+/// engine is not up, or refuses or does not say) or could not be read: the round is skipped, so a poll that fails never
 /// withdraws an address. An answer with a `tunnel` whose address list is empty is a real answer and does withdraw.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn statuses_of_networks(
@@ -405,7 +405,9 @@ fn statuses_of_networks(
     status.get("tunnel").filter(|tunnel| tunnel.is_object())?;
     let mut statuses = vec![status.clone()];
     for id in super::super::mesh_only::other_network_ids(status) {
-        statuses.push(read(&id)?);
+        let other = read(&id)?;
+        other.get("tunnel").filter(|tunnel| tunnel.is_object())?;
+        statuses.push(other);
     }
     Some(statuses)
 }
@@ -591,6 +593,7 @@ mod fixture_tests {
         let ids = super::super::super::mesh_only::other_network_ids(&first);
         assert_eq!(ids, vec!["net-b".to_string()]);
         assert!(statuses_of_networks(&first, |_| None).is_none());
+        assert!(statuses_of_networks(&first, |_| Some(refused.clone())).is_none());
         let statuses =
             statuses_of_networks(&first, |_| Some(joined("net-b", "203.0.113.7"))).unwrap();
         assert_eq!(statuses.len(), 2);
