@@ -496,7 +496,9 @@ public sealed partial class MeshPage
             var at = index;
             var grant = waypoint.Grants[index];
             var line = OwnLine();
-            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            // A pair of lines is centred by its ink, from the top of the first line's glyphs: a name without ascenders (ams-gw) starts
+            // lower than one with them (fra-border). One point under the middle of the box puts both within the tolerance (G6).
+            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
             text.Children.Add(new TextBlock { Text = grant.Name, Style = Look("MeshCell"), TextTrimming = TextTrimming.CharacterEllipsis });
             text.Children.Add(new TextBlock { Text = grant.Target, Style = Look("MeshNote") });
             AutomationProperties.SetAutomationId(line, "Mesh.Own.Waypoint.Grant." + at);
@@ -549,7 +551,9 @@ public sealed partial class MeshPage
             line.Padding = new Thickness(16, 8, 16, 8);
             var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(name);
-            var explanation = new TextBlock { Text = note, Style = Look("MeshParagraphNote") };
+            // The full line box under the last line is room for descenders that this text does not need: trimmed to the baseline,
+            // the block of the two texts is as high as its ink and sits in the middle of the row (G6, G9).
+            var explanation = new TextBlock { Text = note, Style = Look("MeshParagraphNote"), TextLineBounds = TextLineBounds.TrimToBaseline };
             AutomationProperties.SetAutomationId(explanation, id + ".Note");
             text.Children.Add(explanation);
             line.Children.Add(text);
