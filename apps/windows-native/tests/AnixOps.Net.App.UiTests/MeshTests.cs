@@ -505,7 +505,8 @@ public sealed class MeshTests
         using var app = AppSession.Start("--language", "zh", "--theme", "dark", "--page", Sections.Mesh,
             "--demo-mesh", "--mesh-variant", "edit-no-listen", "--pipe", service.PipeName);
         OpenNetworkEditor(app, strings);
-        app.ResizeWidth(480);
+        // The least size the window allows (WindowLimits): a 480 wide window is not reachable any more, the dialog is narrowest here.
+        app.ResizeToLeast();
         app.WaitUntilGone("Mesh.Edit.Listen");
         AssertEncryptionSelected(app, strings, "Standard", "mesh.add.standard");
         app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);

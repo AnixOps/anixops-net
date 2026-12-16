@@ -157,11 +157,16 @@
 
         <Grid Grid.Row="4" Margin="0,12,0,0">
             <!-- My rules: the table and the hit counts, and the inspector of the rule that is chosen. -->
-            <Grid x:Name="MinePane" ColumnSpacing="0">
+            <Grid x:Name="MinePane" ColumnSpacing="0" SizeChanged="OnMinePaneSized">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition x:Name="InspectorColumn" Width="300" />
                 </Grid.ColumnDefinitions>
+                <!-- Under the table instead of beside it when the pane is narrow (RulesPage.Layout.cs). -->
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition x:Name="InspectorRow" Height="0" />
+                </Grid.RowDefinitions>
                 <Grid Grid.Column="0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -316,7 +321,7 @@
                 </Grid>
 
                 <!-- The inspector of the chosen rule: its type, value and policy, its hits, and the button that removes it. -->
-                <Border Grid.Column="1" Style="{StaticResource MacInspectorStyle}">
+                <Border x:Name="InspectorPane" Grid.Column="1" Style="{StaticResource MacInspectorStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12">
                         <TextBlock
@@ -441,11 +446,11 @@
                     Padding="{StaticResource MacTableCellPadding}"
                     ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="90" />
                         <ColumnDefinition Width="80" />
                         <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SetColName" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
                     <TextBlock x:Name="SetColSource" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
@@ -477,11 +482,11 @@
                         <DataTemplate x:DataType="p:RuleSetRow">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
                                     <ColumnDefinition Width="90" />
                                     <ColumnDefinition Width="80" />
                                     <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Source}" TextTrimming="CharacterEllipsis" />

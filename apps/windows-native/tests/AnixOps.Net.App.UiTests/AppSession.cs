@@ -12,7 +12,7 @@ using System.Windows.Automation;
 namespace AnixOps.Net.App.UiTests;
 
 /// <summary>One run of the built app, seen through UI Automation.</summary>
-public sealed class AppSession : IDisposable
+public sealed partial class AppSession : IDisposable
 {
     /// <summary>The app's executable: named by ANIXOPS_NET_APP_EXE, or the one this solution built.</summary>
     public const string ExecutableVariable = "ANIXOPS_NET_APP_EXE";
@@ -262,19 +262,6 @@ public sealed class AppSession : IDisposable
     /// <summary>Every element under the window, in tree order.</summary>
     public IReadOnlyList<AutomationElement> Elements() =>
         Windows().SelectMany(window => window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()).ToList();
-
-    public void ResizeWidth(int width)
-    {
-        var handle = new IntPtr(mainHandle);
-        var pixels = (int)Math.Round(width * GetDpiForWindow(handle) / 96.0);
-        var height = (int)Window.Current.BoundingRectangle.Height;
-        const uint noZOrder = 0x0004;
-        if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, pixels, height, NoMove | noZOrder | NoActivate))
-        {
-            throw new InvalidOperationException("the test window could not be resized");
-        }
-        Wait(() => Math.Abs(Window.Current.BoundingRectangle.Width - pixels) <= 1, $"the test window did not resize to {pixels} px");
-    }
 
     /// <summary>
     /// Saves a picture of the window as <paramref name="name"/>.png, if a screenshot directory is set, and the layout of
