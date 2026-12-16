@@ -870,10 +870,16 @@ struct MeshCustomPathRow: View {
                     .font(.caption)
                     .foregroundStyle(brand.text2)
             }
+            // Source, reply and MTU of a bidirectional path in visible text; a phone has no hover (the Mac's help text).
+            if let bidirectional {
+                Text(bidirectional.hint)
+                    .font(.caption2)
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("row-path-bidirectional-notes")
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(bidirectional?.hint ?? "")
     }
 
     private var warns: Bool {

@@ -381,17 +381,17 @@ private func waypointRow(index: Int, id: String) -> some View {
                         .accessibilityIdentifier("row-path-bidirectional-locked")
                 }
             } footer: {
-                if canEdit {
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        Text(MeshText.bidirectional("mesh.path.bidirectional_source"))
-                        if bridge {
-                            Text(MeshText.bidirectional("mesh.path.bidirectional_bridge"))
-                        }
-                        Text(MeshText.bidirectional("mesh.path.bidirectional_mtu"))
+                // The explanation is shown whether or not the engine can change the option: source, bridge, reply, MTU.
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_source"))
+                    if bridge {
+                        Text(MeshText.bidirectional("mesh.path.bidirectional_bridge"))
                     }
-                    .foregroundStyle(brand.text2)
-                    .accessibilityIdentifier("row-path-bidirectional-notes")
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_reply"))
+                    Text(MeshText.bidirectional("mesh.path.bidirectional_mtu"))
                 }
+                .foregroundStyle(brand.text2)
+                .accessibilityIdentifier("row-path-bidirectional-notes")
             }
             .listRowBackground(brand.surface)
         }
@@ -402,7 +402,7 @@ private func waypointRow(index: Int, id: String) -> some View {
     @ViewBuilder
     private var destinationResults: some View {
         if let state, !state.destinations.isEmpty {
-            Section("双向状态") {
+            Section("双向") {
                 ForEach(Array(state.destinations.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .foregroundStyle(brand.text2)

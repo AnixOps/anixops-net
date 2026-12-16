@@ -76,6 +76,8 @@ private struct MacMeshValueCell: View {
     var applies = true
     var monospaced = false
     var truncation = Text.TruncationMode.tail
+    /// The help text when it is not the value itself.
+    var help: String?
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -92,7 +94,7 @@ private struct MacMeshValueCell: View {
                 .monospaced(monospaced)
                 .lineLimit(1)
                 .truncationMode(truncation)
-                .help(value)
+                .help(help ?? value)
         }
     }
 }
@@ -1154,6 +1156,8 @@ struct MacMeshPathLine: Identifiable {
     let status: String
     /// The status dot's state.
     let dot: String
+    /// The help text of the status: source, reply and MTU of a bidirectional path (`MeshBidirectionalLines.hint`).
+    let hint: String?
 
     /// The path's own words, or, for a bidirectional path, the answer's (`MeshBidirectional.view`): 「双向」 follows the
     /// route, the state word and the reason replace the plain ones, which do not know the bidirectional reasons.
@@ -1164,9 +1168,17 @@ struct MacMeshPathLine: Identifiable {
         if let bidirectional {
             route = hops + " · " + String(localized: "双向")
             status = bidirectional.summary.joined(separator: " · ")
-            dot = bidirectional.warns ? "partial" : (path.string("state") == "pending" ? "joining" : "online")
+            // Only a path in effect shows online; pending, per-destination and unknown states do not.
+            switch path.string("state") {
+            case "active": dot = bidirectional.warns ? "partial" : "online"
+            case "pending": dot = "joining"
+            case "fallback", "first_hop_only": dot = "partial"
+            default: dot = "unknown"
+            }
+            hint = bidirectional.hint
             return
         }
+        hint = nil
         route = hops
         status = ([MeshCustomPathRow.stateText(path)] + MeshCustomPathRow.reasonParts(path)).joined(separator: " · ")
         switch path.string("state") {
@@ -1236,7 +1248,7 @@ struct MacMeshCustomPaths: View {
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
                 TableCellContent(identifier: "cell-mesh-custom-path-state-\(line.id)") {
-                    MacMeshValueCell(value: line.status)
+                    MacMeshValueCell(value: line.status, help: line.hint.map { line.status + "\n" + $0 })
                 }
             }
             .width(min: 80, ideal: 120, max: 200)
