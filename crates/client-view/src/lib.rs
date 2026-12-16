@@ -194,6 +194,11 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         "mesh_form" => mesh_form::review(args),
         "mesh_peer_lines" => json!(mesh_form::peer_lines(&args["peers"])),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
+        "mesh_bidirectional" => mesh::bidirectional::view(
+            args.get("status").unwrap_or(&Value::Null),
+            args.get("capabilities"),
+            args.get("target").and_then(Value::as_str),
+        ),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
         "mesh_region" => mesh_relay::narrow_region(
             mesh::region_with_capabilities(

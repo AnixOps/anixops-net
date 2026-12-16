@@ -610,6 +610,28 @@
 - 拒绝的用词：`invalid_argument` 的 `detail` 含 `waypoint_relay` 时答 `relay_waypoint_on`（`mesh.failure.relay_waypoint_on`：网络配置已开启途经点中转，须先在网络配置中关闭），
   含 `do not relay` 时答 `relay_not_full`；配置开启 `node.waypoint_relay` 时关闭在询问引擎之前就以 `relay_waypoint_on` 拒绝。其余码照旧。
 
+## 双向路径与双向途经点
+
+内核 0.6 的双向路径（core `docs/protocols/intranet-mesh.md` §17.2.7、§17.2.9，状态字段见 core `docs/architecture/mesh-status.md`「双向路径快照与客户端显示」）由共享层处理，平台只画界面。
+
+- 能力：`capabilities.mesh_features` 列出 `mesh_path_bidirectional`，且 `mesh_commands` 列出 `mesh_set_paths`，才可保存带「双向」的路径列表；途经点设置另需 `mesh_set_bidirectional_waypoint`。
+  不按版本号推断。规则写在 `client-view` 的 `mesh::bidirectional::capability`，`client-core` 保存前用同一函数。
+- 保存路径列表（`client-core` 的 `mesh::prepare_paths`，在 `save_routing` 之前）：列表含 `bidirectional: true`，或已保存的网络已有双向路径，而引擎没有该能力时，整份不发送，
+  答 `bidirectional_unsupported`，不发送省略该选项的替代列表。`bidirectional` 不是布尔值，或双向条目没有途经点，答 `bidirectional_invalid`。
+  条目省略 `bidirectional` 时沿用已保存的同目标条目的取值：不显示该选项的窗口（Apple、Android 在补上之前）重建列表也不会把双向路径改成单向；显示该选项的窗口每次都明确写出 `true` 或 `false`。
+- 显示：`view.mesh_bidirectional`（参数 `status`、`capabilities`、可选 `target`）给出每条双向路径的状态词、原因和后果（均为字典键，原因附成员名）、按网关汇总的目的结果（`scoped`、`mixed`）、
+  能力、`target` 是否位于外部桥接之后，以及途经点设置。窗口按路径 `id` 与 `view.mesh_paths` 的行对应。状态词：`active` 为「双向已生效」，`fallback` 为「双向不可用」，`first_hop_only` 沿用
+  「仅首跳生效」（与 #680 一致，不显示为生效），`scoped`、`mixed` 不显示整段生效，未知状态为「状态未知」且不提示回落。`bidirectional_capacity` 的后果是「新连接被拒，已有映射继续使用」，其余回落为「新连接改用默认路径」。
+  样例在 `crates/client-view/fixtures/mesh_bidirectional.json`（不放进 `cases.json`：Apple 的 `MeshView` 镜像逐条比对该文件的 `view.mesh_*` 样例，本命令只有 Rust 端）。
+- 途经点设置：`mesh_set_bidirectional_waypoint`（`network`、`bidirectional_waypoint`：`enabled`、`grants[{ member_key, to_peer | to_subnet }]`，整体替换）。设置存进已保存网络的
+  `node.bidirectional_waypoint`（`mesh::save_waypoint`，与 `save_relay` 同样先问引擎、再写文件，写不进去时发回旧设置，答 `waypoint_not_saved`，旧设置也发不回答 `waypoint_not_restored`）。
+  开启须为安全模式的完整节点且 `node.relay`、`node.waypoint_relay` 已开，缺哪项答 `waypoint_not_secure`、`waypoint_not_full`、`waypoint_relay_off`、`waypoint_forward_off`；保存不改这两项。
+  授权的 `member_key` 须为 32 字节的标准 base64（`members[].authenticatedStaticKey`），`to_peer` 为一个地址且不是本机，`to_subnet` 为规范写法且不与本网络网段重叠，否则 `waypoint_invalid`；地址范围由内核再校验。
+  没有该能力时只有默认设置（关闭、无授权）作为空操作通过，其余答 `waypoint_unsupported`。设备管理的网络由引擎答 `managed_owner_conflict`，配置文件网络不是本机保存的网络（`mesh.not_found`），界面均只读。
+- 快照：`mesh_status` 经 `mark_saved` 为本机保存的网络加 `network.waypoint`（`enabled`、`grants[{ memberKey, kind, target }]`、`secure`、`fullNode`、`relay`、`waypointRelay`），内核快照不回传授权名单。
+- 窗口规则：成员选择器只列出带 `authenticatedStaticKey` 的成员，缺少已验证身份的成员不可选，不按名称、地址或路由自报值授权。开启「双向」的保存前显示对端来源说明（`mesh.path.bidirectional_source`，
+  目的在外部桥接之后再加 `mesh.path.bidirectional_bridge`），详情另写回包路径（`mesh.path.bidirectional_reply`）与 MTU 说明（`mesh.path.bidirectional_mtu`）。
+
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计

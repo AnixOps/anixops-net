@@ -18,6 +18,7 @@ pub(super) fn mark(network: &mut Value, saved: Option<&SavedNetwork>) {
     let plain = saved.is_some_and(unencrypted);
     network["savedHere"] = json!(saved.is_some());
     network["canEdit"] = json!(saved.is_some() && !managed && !plain);
+    network["waypoint"] = super::bidirectional::summary(saved);
     if let Some(fields) = network.as_object_mut() {
         fields.remove("editRefusal");
     }

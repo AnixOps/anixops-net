@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+mod bidirectional;
 pub(crate) mod edit;
 mod listen;
 #[cfg(test)]
@@ -35,8 +36,14 @@ mod tests_gate;
 #[cfg(test)]
 #[path = "mesh/tests/relay.rs"]
 mod tests_relay;
+#[cfg(test)]
+#[path = "mesh/tests/bidirectional.rs"]
+mod tests_bidirectional;
 
 use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
+pub use self::bidirectional::{
+    prepare_paths, save_waypoint, waypoint_edit, WaypointEdit, UNSUPPORTED as BIDIRECTIONAL_UNSUPPORTED,
+};
 pub use self::relay::{relay_edit, save_relay, saved_relay, RelayEdit};
 pub use self::status::*;
 
