@@ -89,6 +89,7 @@ class CodeTexts(private val context: Context) : CoreTexts {
             "preferences.saved" to R.string.code_preferences_saved,
             "proxy.not_managed" to R.string.code_proxy_not_managed,
             "proxy.restored" to R.string.code_proxy_restored,
+            "proxy.winhttp_restored" to R.string.code_proxy_winhttp_restored,
             "quic.allowed" to R.string.code_quic_allowed,
             "quic.blocked" to R.string.code_quic_blocked,
             "redirects.applied" to R.string.code_redirects_applied,

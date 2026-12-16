@@ -826,6 +826,7 @@
     <string name="code_preferences_saved">Settings saved.</string>
     <string name="code_proxy_not_managed">This app has not changed the system proxy settings.</string>
     <string name="code_proxy_restored">System proxy restored from the snapshot this app saved.</string>
+    <string name="code_proxy_winhttp_restored">The WinHTTP proxy {address} left by an earlier version was restored to its recorded value.</string>
     <string name="code_quic_allowed">QUIC is allowed.</string>
     <string name="code_quic_blocked">QUIC is blocked.</string>
     <string name="code_redirects_applied">Redirects saved and applied.</string>
