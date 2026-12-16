@@ -14,7 +14,7 @@ PLATFORMS = {
     "rust": {"rust-linux", "rust-deps"},
     "windows": {"windows"},
     "windows_native": {"windows-native"},
-    "linux_native": {"linux-native"},
+    "linux_native": {"linux-native", "linux-mesh-paths"},
     "android_native": {"android-native", "android-native-smoke"},
     "apple": COMPILE,
 }

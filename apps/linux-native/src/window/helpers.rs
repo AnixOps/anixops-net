@@ -39,15 +39,18 @@ pub(super) fn ask_mesh(
     } else {
         None
     };
-    let (snapshot, capabilities) = if demo {
+    let (mut snapshot, capabilities) = if demo {
         (
             mesh::demo::status(language, variant),
             json!({ "capabilities": {
                 "mesh": true,
-                "mesh_features": ["mesh_region_requests", "mesh_region_request_state"],
+                "mesh_features": [
+                    "mesh_region_requests", "mesh_region_request_state", "mesh_path_bidirectional",
+                ],
                 "mesh_commands": [
                     "mesh_set_paths", "mesh_set_policy", "mesh_set_relay",
                     "mesh_set_host_mode", "mesh_advertise", "mesh_withdraw",
+                    "mesh_set_bidirectional_waypoint",
                 ],
             } }),
         )
@@ -61,6 +64,11 @@ pub(super) fn ask_mesh(
             Err(_) => return MeshReply::Failed,
         }
     };
+    // The shared layer's answer about bidirectional paths and the waypoint setting travels with the snapshot.
+    mesh::bidirectional::attach(
+        &mut snapshot,
+        (!capabilities.is_null()).then_some(&capabilities),
+    );
     let status = mesh::Status::read(&snapshot);
     if !status.available {
         return MeshReply::Unavailable;

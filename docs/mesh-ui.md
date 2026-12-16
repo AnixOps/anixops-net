@@ -23,7 +23,10 @@
 | 子网 | Subnet | 成员通告的局域网网段 |
 | 设备 | Device | 子网里手动命名的地址（打印机、NAS 等） |
 | 路径 | Path | 到一个成员或子网经过的成员序列 |
-| 途经点 | Waypoint | 自定义路径必须经过的成员 |
+| 途经点 | Waypoint | 自定义路径必须经过的成员；在双向路径里，也指代为转换来源、让回包经本机返回的成员（本机开启「作为双向途经点」时即是） |
+| 双向 | Bidirectional | 自定义路径的一个选项：目的端的回包沿原路径返回；回包要求途经点开启「作为双向途经点」并授权；内核不支持时不显示 |
+| 授权 | Grant | 本机作为双向途经点时，允许一个已验证身份的成员经本机访问的一个成员地址或子网；动作是「添加授权」「移除授权」，不用「许可」「白名单」 |
+| 作为双向途经点 | Serve as a bidirectional waypoint | 本机页的开关：本机为获授权的成员转换流量并接收回包；关闭或收回授权会中断相关连接 |
 | 转发 | Forward | 本机为同一网络中无法直连的成员中转流量；桌面完整节点的开关「为其他成员转发」，默认关闭 |
 | 内网域名 | Internal domain name | 成员、虚拟机、设备在组网内的域名 |
 | 组地址段 | Group address range | 宿主组的地址段，由网关通告 |
@@ -118,6 +121,7 @@
 - 搜索同时匹配域名。
 - 网络设置里有「内网域名」分区：解析开关（即时生效）和后缀（默认 `mesh.internal`，改动需保存）。
 - 「内网域名」开关按网络保存（即时生效，同时写入该网络保存的配置 `dns.enabled`，下次启动保持）：用户自行添加的网络默认打开，添加表单里有同名的原生开关；面板管理的网络沿用面板下发的取值。各平台的系统域名解析接入只取内核给出的分流域（`tunnel.dns.matchDomains` 与 `searchDomains`），客户端不自行推算；开启后可直接 `ping 主机名`。
+- 引擎自己的两个隧道 DNS 地址（`198.18.0.2`、`fd00::53`）按主机路由（`/32`、`/128`）装到组网网卡，不参与「本机其他网卡已有该网段」的重叠判断（Windows 的 `overlapping`、Linux 的 `conflicting`）：它们必须路由进隧道，局域网使用 `fd00::/64` 时也不能因为地址落在该网段内而被丢掉。其余路由的重叠判断不变，日志里「other adapters checked for」只列被检查的网段，不含这两条主机路由。
 - 同一地区内主机名重复时，两行都带「重名」标记，详情里写明与哪台重名；域名解析返回全部同名成员的地址。另一个网络也应答这个名字、隧道会把两边的地址合并应答时（快照 `names[].duplicateNetworks`），该行同样带「重名」标记，详情里列出那些网络。操作是「重命名」（本机）或无操作（其他成员）。
 - 「地址未受管」（客户端 1.2）：`network.kind` 为 `managed` 的快照明确给出 `addressManaged: false` 时，该行带「地址未受管」标记，
   接入端和角色未知的成员同样适用。字段缺失、空值或非布尔值均视为未知。详情里写明地址可能变化、内网域名可能随之失效。
@@ -234,6 +238,8 @@
 - 展示：`view.mesh_members` 的回答在有监测节点时多一个 `monitors`：`{ count, matched, open, rows }`，没有时不带该字段。分组标题写「监测节点」与 `count`；展开后各行与其他成员行相同。默认 `open` 为 `false`；有搜索词或筛选时，没有命中的分组不显示，有命中的自动展开。
 - 统计：监测节点不计入成员数量（`total`、`matched`）、在线数量（入口的 `online`、`total`）和连接统计，也不参与提示与路径。
 - 兼容：旧版客户端不认识 `monitors` 时忽略该字段，监测节点不出现在列表里。
+- Windows 与 Linux：分组画在表格最后（区域或角色分组之后），标题为「监测节点」，数量用 `mesh.count`（如「1 台」），折叠状态与其他分组一样由用户的点按记住；标题行的无障碍名称是「监测节点 1 台」，状态读作已折叠或已展开。成员数量、列表上方的计数和滚动时固定在上方的分组标题都不含它（它没有固定标题）；只有监测节点时表格仍然显示，不写「暂无成员」。点按监测节点的行同样打开详情。文案为 `mesh.monitors`。
+- 演示：`--demo-mesh --mesh-variant monitors` 在共用演示快照之外多一个监测节点（无虚拟地址、`connection` 为 `relay`），只在 Windows 与 Linux 的演示变体里加，不改共用的 `mesh-demo.json`，以免改变 Apple 的截图基线；Linux 另有 `monitors-open`，启动时已展开。截图为 `mesh-monitors-folded-*` 与 `mesh-monitors-open-*`（Windows），`mesh-monitors-*` 与 `mesh-monitors-open-*`（Linux）。
 
 ### 直连与中转
 
@@ -244,6 +250,28 @@
 - 「原因」行只出现在 `backoff`、`disabled`、`not_attempted`，并且 `reason` 有对应的句子：`peer_disable_p2p` 对方不接受直连、`symmetric_nat` 双方都在对称 NAT 后、`punch_failed` 打洞失败、`no_candidates` 对方没有可用地址、`nat_unknown` 本机 NAT 类型未知、`on_demand_idle` 没有流量时不尝试直连（受管网络与接入端只对近 60 秒有流量的成员尝试，这是正常状态）。其余的原因（`all_candidates_failed`、`rpc_failed`、`connection_ended` 等）没有人可以据此操作，不显示。
 - 经中继可达而直连在等待重试不是故障，所以这两行不用警告色、不进入提示条，也不发通知。
 - 「NAT 类型」的值：`open` 公网、`cone` 锥形、`symmetric` 对称、`unknown` 未知。
+
+共用层判定（`view.mesh_direct`，`crates/client-view/src/mesh_direct.rs`）：上面的取舍只在共用层写一次，窗口不再各自解析 `direct` 与 `nat`，只按答复里的编号选文案。参数 `member`（快照里的一个成员）与 `status`（整个快照，读 `self.nat.type`），都可省略。答复 `{ "direct": …, "nat": … }`：
+
+- `direct` 为 `null`（不显示「直连」与「原因」两行）或 `{ "state": 编号, "failures": 次数（只在 `backoff` 时给出）, "reason": 编号或 null }`。
+- `state` 编号与文案键 `mesh.direct.<编号>` 一一对应：`connected`、`connected_listener`（`method` 为 `listener`）、`connected_punch`（`method` 为 `punch`，`method` 缺失或不认识时是 `connected`）、`trying`、`backoff`（`failures` ≥ 1）、`backoff_wait`（`failures` 为 0、缺失、负数或不是数字）、`disabled`、`not_attempted`。`method` 只在 `connected` 时有意义，`failures` 只在 `backoff` 时有意义。
+- `reason` 只在 `backoff`、`backoff_wait`、`disabled`、`not_attempted` 时给出，且只取上面六个有句子的原因；其余原因与 `connected`、`trying` 下的 `reason` 一律为 `null`。
+- `nat` 为 `open`、`cone`、`symmetric`、`unknown`，缺失或不认识时为 `null`；文案键 `mesh.nat.<编号>`。
+
+样例：
+
+| 参数 | 答复 |
+|---|---|
+| `member.direct = {"state":"connected","method":"punch"}` | `{"direct":{"state":"connected_punch","reason":null},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":3,"reason":"punch_failed"}` | `{"direct":{"state":"backoff","failures":3,"reason":"punch_failed"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":0,"reason":"no_candidates"}` | `{"direct":{"state":"backoff_wait","reason":"no_candidates"},"nat":null}` |
+| `member.direct = {"state":"backoff","failures":1,"reason":"rpc_failed"}` | `{"direct":{"state":"backoff","failures":1,"reason":null},"nat":null}` |
+| `member.direct = {"state":"teleporting"}` | `{"direct":null,"nat":null}` |
+| `status.self.nat.type = "cone"`，无 `member` | `{"direct":null,"nat":"cone"}` |
+
+完整样例在 `crates/client-view/fixtures/mesh_direct.json`，与 `fixtures/cases.json` 分开存放；Swift 的镜像仍只读 `cases.json`，所以这个命令不改变它的比对。
+
+保存标记（`view.mesh_mark_saved`）：参数 `status`（快照）与 `savedNames`（本机已保存的网络名数组）；答复是原快照，`network.savedHere` 写为 `network.id` 是否在 `savedNames` 里，没有 `network` 或 `network.id` 不是文字时原样返回。`canEdit`、`deviceManaged` 依赖已保存的配置内容，由 `client-core` 在此之上另加。样例同在 `mesh_direct.json`。
 
 ### 子网（紧凑档）
 
@@ -275,10 +303,15 @@ Windows 与 Linux 的自定义路径均占两行，各条目的高度相同。�
 
 来自配置文件的网络（引擎在运行，但网络不在本机已保存的网络里，状态里 `network.savedHere` 为 false；它来自用户自己写或导入的、带 `"type":"mesh"` 出站的配置）：修改没有地方保存，路径页与设备管理的网络一样只读，页内一句说明「此网络来自配置文件，选路策略与自定义路径需在配置文件中修改。」。两者同时成立时只显示设备管理那一句。`savedHere` 缺失按 true。
 
+双向自定义路径（目标内核 0.6，能力 `mesh_path_bidirectional`，桌面 Windows、Linux 与 Android 已实现，Apple 随后）：添加与编辑路径时有「双向」开关（原生开关，默认关闭），开关下写明：对端看到的来源地址是最后一个途经点的地址，回包经同一途经点按默认选路返回；目标是外部网络内的子网时另写明外部主机看到的是桥接的地址；并写明超过路径 MTU 的包会被丢弃（IPv4 即使允许分片也一样），请按提示的 MTU 减小报文。路径行在目标详情后标「双向」，状态为「双向已生效」「双向不可用」（后跟原因）、「仅首跳生效」「按目的确认」「不同目的状态不一」「尚未确认目的」；回落时写明新连接走默认路径，因容量被拒时写明「新连接被拒，已有映射继续使用」。按目的确认的路径逐个网关列出结果，每条结果写「双向不可用」、原因和新连接的处理。路径行的提示（详情）写明来源、回包和 MTU 说明，目标在桥接之后时另写桥接说明。内核不支持时没有「双向」开关；已是双向的路径保留，并写「当前内核不支持双向路径」，保存路径列表时一律带回该标记，不会因编辑别的路径而丢掉它。判断都在共享层（`view.mesh_bidirectional`）。
+
+Android 的双向路径（手机，目标内核 0.6）：添加自定义路径的页面在目标与途经点之后、路径预览之前有「双向」原生开关（能力不满足时不显示），开关下写明来源、（目标在外部桥接之后时）桥接、回包与 MTU 说明；Android 没有编辑路径页，再次添加同一目标的路径即替换原路径，开关初始为关闭。自定义路径行的状态词、颜色和原因均取自 `view.mesh_bidirectional`：行内「双向」标记、状态词、原因、新连接的处理、按网关汇总的结果各占一行，行内「说明」展开来源、回包和 MTU 说明（手机没有悬停提示）。内核不支持时已是双向的路径保留并写「当前内核不支持双向路径」。手机是接入端，共享层只在本机是完整节点时给出途经点设置（`waypoint.offered`），因此手机上通常不显示；显示时它在页面状态卡片之后：总开关单独成组，其下「授权」组（标题行右侧「添加授权」，空时写「暂无授权」），每条授权在同一行写成员名与等宽字体的目标，行尾「移除授权」，超过五条折叠；移除授权后页面顶部写「已移除 成员 的授权：目标。」与「撤销」，8 秒后消失；「添加授权」对话框只列出已验证身份的成员，有输入时取消先问「放弃更改？」。
+
 ### 本机（宽松档，仅桌面）
 
 - 身份：名称、虚拟地址、地区与归属依据、「申请变更」（申请后显示「待批准」或「已拒绝」，见「地区」）。
 - 角色：「为其他成员转发」开关（桌面的完整节点，默认关闭，带一行说明；手机没有）、「宿主模式」开关及虚拟机清单。
+- 作为双向途经点（完整节点、安全模式，且已开启「为其他成员转发」与途经点转发时可用；开关即时生效）：总开关单独成组（N27），其下另起一组「授权」，标题行右侧是「添加授权」（空列表时写「暂无授权」）；每条授权是一个已验证身份的成员（按握手验证过的公钥识别，成员名只作显示）和它可经本机访问的一个成员地址或一个子网，成员名与目标在同一行，目标用等宽字体（Windows、Linux 一致，P5、N11），行尾是「移除授权」；超过五条折叠，其后是「显示全部（N）」与「收起」（N26）；「添加授权」只列出已验证的成员。关闭或收回授权会中断相关连接，所以组末写明；移除授权可撤销（T0）：授权立即移除，页面顶部写「已移除 成员 的授权：目标。」与「撤销」，8 秒后消失，撤销把该授权放回原位（已有同一成员与目标时不重复添加）；演示模式下与路径一样不发送，授权保留并写演示说明。设备管理的网络与来自配置文件的网络只读，并写明原因；修改写回已保存的网络配置（`node.bidirectional_waypoint`），写回失败时发回原设置撤销。
 - 通告子网：已通告的网段；自动发现的本机局域网网段列为建议，逐条「通告」；公网网段写明不可通告。
 - 运行：后台服务状态、监听端口、NAT 类型（内核给出时）、系统 IP 转发状态。
 
@@ -383,6 +416,8 @@ Linux 的「网络设置」按钮打开网络设置对话框（路由策略、�
 - 编辑网络：虚拟地址与网段两栏与添加表单一致，留空地址即改为自动分配，改回固定地址时网段一并清除。
 - 桌面端（Windows、Linux）的表单：地址栏下的说明取自 `view.address_plan` 的 `hintId`：内核接受空地址时是「留空自动分配，或填写固定地址，如 192.0.2.5/24。」（`mesh.add.address_hint`），尚不接受时是「必填，格式如 192.0.2.5/24。」（`mesh.add.address_hint_required`），不再用输入框内的示例文字；网段栏（附说明 `mesh.add.range_hint`）只在前一种时出现，「必填」时没有网段栏（固定内核下的 Windows 界面测试与 Linux 演示都是后一种）；添加表单最下是原生开关「内网域名」（默认打开，`mesh.add.dns`，Windows 控件 `Mesh.Add.Dns`，Linux 控件 `mesh-add-dns`），编辑表单没有这个开关，已保存网络的开关在「网络设置」。地址与网段两栏每次变动都向共享层询问（`view.address_plan`），客户端自己不判断；问题（地址无效、网段无效、地址与网段同时填写、前向保密须填地址）与加密模式一起写在对话框的错误条里，询问有结果前「加入」不可用。编辑表单提交地址或网段之一时，两栏一并提交（核心按保存的文件补全没有提交的一栏，旧网段会与新地址冲突）。网络设置里的「内网域名」开关发送 `mesh_set_dns` 时带上当前网络（`network`），核心把选择写入该网络保存的配置；不是本机保存的网络（面板下发或用户自己的 profile）不经保存，请求原样交给引擎。
 - 「正在取得虚拟地址」提示条（Windows、Linux）：标题与原因取自 `view.address_acquiring`，原因写在标题下一行；需要用户指定网段时（`action` 为 `network_settings`）提示条带按钮「网络设置」，按钮打开编辑网络（网络不可编辑时打开网络设置）。网络处于离线占位时不显示。`--mesh-variant acquiring`（Windows、Linux）给出这种快照，截图为 `mesh-acquiring-*`。
+- Apple（macOS、iOS，1.4.0）：地址与网段两栏按共享层同一规则读取，由 Swift 镜像 `MeshAddressPlan`（`NetworkCoreBridge/MeshAddressPlan.swift`）实现，共享样例 `address_plan.json` 与 `cases.json` 的 `view.address_plan`、`view.address_acquiring` 在 `MeshAddressPlanTests` 里逐条核对；T9b-2 切到共享层后删除（`docs/compat-register.md`）。固定内核尚不接受空地址（`MeshAddressPlan.kernelAcceptsAutoAddress` 为 `false`），因此地址栏下是「必填，格式如 192.0.2.5/24。」、没有网段栏，空地址是缺少地址，已保存的空地址网络继续报 `address_missing`（`MeshNetwork.addressMissing`，只对 `legacy` 网络且内核接受时才不算缺失）。内核接受后同一份代码显示留空说明与网段栏（标识 `mesh.add.range`，编辑表单 `mesh.edit.range`），不再发版。添加表单有原生开关「内网域名」（macOS 为 `.toggleStyle(.switch)`，标识 `mesh.add.dns`，默认打开，写入保存的配置 `dns.enabled`），编辑表单没有这个开关。
+- Apple 的「正在取得虚拟地址」提示条：与其他提示同列，排在最前，第一行是标题，第二行是原因（`self.addressAcquisition`，原因缺失或不认识时只有标题）；需要网段时带按钮「编辑网络」，打开该网络的编辑表单。快照里没有 `addressAcquisition` 时不显示。网络取得地址后重新提交隧道设置（iOS、macOS 的 `setTunnelNetworkSettings`）随内核接入自动地址一起做，本次只做表单与提示条。演示变体 `-AnixOpsMeshVariant acquiring`，截图 `mesh-overview-acquiring`（macOS）、`mesh-members-acquiring`（iOS）。
 - 加密模式：添加表单打开时没有选中任何一项，也不自动选择、不探测对端的模式、不设回退或降级；两项并列显示（Apple 与 Android 用分段控件，Windows 和 Linux 用单选项），保持无选中。没有选择时「加入」不可用，并写「须选择加密模式。」，显示方式与「须填写虚拟地址」相同：前面的字段都有效后，才在对话框的错误条里（Windows、Linux、macOS）或表单下（手机）写出。已保存的网络保持各自存储的加密模式不变。
 - 监听端口。桌面用户自行添加网络时默认使用完整节点，监听 TCP 和 UDP 的同一端口。从 11010 起选择首个两种传输均可用的端口，避开其他已加入网络的端口，选定后保存。
   桌面端自动迁移旧表单建立且未配置监听的接入端网络；macOS 在加载或保存已加入的网络时写明 `role: full`、`relay: false` 与监听端口并写回配置。显式监听设置（含空列表）、中转设置、选路策略和自定义路径均保留。
@@ -441,7 +476,7 @@ Linux 的「网络设置」按钮打开网络设置对话框（路由策略、�
   宽度小于 900sp 时详情栏盖在表格之上，而不是并排；所选的行带令牌高亮底色。
   内容与 Windows 一致：状态、内网域名与虚拟地址（等宽、常规字重、可复制，复制后按钮短暂写「已复制」）、角色、地区与归属依据、当前路径、逐跳路径、虚拟机或通告子网。
   长值放在名称下方，只在窗格确实放不下时从中间截断，完整值是工具提示和复制的内容。
-- 截图 `mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`（浅色、深色）按内容高度取窗口高度，最底部的内容不被截断；详情图用 1600 宽的窗口，让详情栏并排。
+- 截图 `mesh-monitors-*`、`mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`（浅色、深色）按内容高度取窗口高度，最底部的内容不被截断；详情图用 1600 宽的窗口，让详情栏并排。
   路径图包含待确认、仅首跳生效、已回落和生效四条自定义路径。
 - L3（`mesh_own.rs` 给出参数与展示并有单元测试，`mesh_own_page.rs`、`mesh_dialogs.rs` 与 `mesh_page.rs` 绘制，内容与上面 Windows 一节一致，用 libadwaita 的原生控件）：
   - 本机分段五部分，各一张圆角卡片：身份（名称、内网域名、虚拟地址，域名与地址等宽并可复制）、地区（当前地区与依据，行尾只有一个操作：可申请或已拒绝时是「申请变更」，待批准时是「撤回申请」，位置固定在地区行；下一行是申请状态与拒绝原因）、角色（`AdwSwitchRow` 两个开关，随按随生效，被拒绝时整段按内核所说重画，开关回到原状态）、通告子网（「通告」「停止通告」，公网网段只写说明）、运行（监听端口、系统 IP 转发、骨干链路）。本机分段显示时页头卡片不再重复域名、地址、地区三行。
@@ -481,9 +516,9 @@ Linux 的「网络设置」按钮打开网络设置对话框（路由策略、�
   - 添加网络：网络名称、网络密钥、对端（每行一个，可带 `tcp://`、`udp://`，默认端口 11010）、虚拟地址（必填，IPv4 加前缀 /8 至 /30）与加密（前向保密或标准，不预选）；地址为空或无效、未选择加密模式时「加入」不可用，原因写在对话框内，重名不提交。
   - 添加和编辑时，IPv6 对端可带十进制作用域编号（0–4294967295），保留编号原文。表单变化时由共享层校验，校验请求只说明是否输入密钥，不传密钥。添加和编辑时均在表单内显示校验返回的首个无效对端行。校验无有效响应时保留输入及未保存状态，提示错误并禁止提交。
   - 编辑网络时，服务提供可编辑的监听端口才显示该栏。端口范围为 1–65535，留空保留原值。无实际改动时禁用「保存」，关闭时不询问放弃更改。保存期间禁用输入、保存和取消，阻止关闭。拒绝后恢复操作，保留输入并在表单内说明原因。
-  - 移除网络：问题点名网络，按钮重复动词；不要求输入网络名称，确认键一开始就可用，取消键是默认键并取得焦点（D6），确认键用危险色填充（E4）；移除成功后页面顶部显示点名的提示「已移除网络“…”。」（D8），8 秒后消失。添加网络、编辑网络、地区申请、编辑路径四个对话框在有改动时按取消或 Esc，会先问「放弃更改？」（C4）：「放弃」用危险按钮，「继续编辑」是默认键，选后回到原对话框，改动保留；没有改动时直接关闭。本机页内容宽度与其他分段一致（不设上限）。
+  - 移除网络：问题点名网络，按钮重复动词；不要求输入网络名称，确认键一开始就可用，取消键是默认键并取得焦点（D6），确认键用危险色填充（E4）；移除成功后页面顶部显示点名的提示「已移除网络“…”。」（D8），8 秒后消失。添加网络、编辑网络、地区申请、编辑路径、添加授权五个对话框在有改动时按取消或 Esc，会先问「放弃更改？」（C4）：「放弃」用危险按钮，「继续编辑」是默认键，选后回到原对话框，改动保留；没有改动时直接关闭。本机页内容宽度与其他分段一致（不设上限）。
 - 侧栏「组网」入口：`view.mesh_entry` 的 `attention` 为真时，入口名称之后有一个点（InfoBadge，紧跟名称，不在行的最右端），无障碍名称「有提示」（`mesh.entry.attention`，自动化 id `Nav.Mesh.Attention`）；建议、已拒绝的申请与不可达的宿主组不算。演示模式下问的也是服务，快照用内置的。
-- 演示模式：除窄窗保存失败示例另有提示外，所有改动命令（地区申请、角色、通告、路径、网络设置、添加、编辑与移除网络）都不发送，页面或对话框写「演示模式下无法更改。请连接核心服务后再试。」（`mesh.failure.demo_change`），控件回到原状；加入开关保持可用，按下后不发送任何请求，开关保持原状，页面显示「演示模式下无法加入或退出。」（`mesh.failure.demo`）；不使用灰显的开关，已加入而灰显会被读成故障。`--demo-mesh --mesh-variant paths` 给出两条跨区链路和四条自定义路径，用于路径分段的截图；截图为 `mesh-members-*`、`mesh-members-loading-*`、`mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`、`mesh-own-*`（`--mesh-variant rejected` 为 `mesh-own-rejected-*`，`pending` 为 `mesh-own-pending-*`）、`mesh-settings-*`、`mesh-add-*`、`mesh-edit-*`（`edit` 覆盖中文浅色、深色和英文浅色，`edit-no-listen` 在窄窗中显示标准模式说明、隐藏端口并模拟保存失败）、`mesh-path-edit-*`（编辑路径对话框）、`mesh-remove-*`（移除网络对话框）。
+- 演示模式：除窄窗保存失败示例另有提示外，所有改动命令（地区申请、角色、通告、路径、网络设置、添加、编辑与移除网络）都不发送，页面或对话框写「演示模式下无法更改。请连接核心服务后再试。」（`mesh.failure.demo_change`），控件回到原状；加入开关保持可用，按下后不发送任何请求，开关保持原状，页面显示「演示模式下无法加入或退出。」（`mesh.failure.demo`）；不使用灰显的开关，已加入而灰显会被读成故障。`--demo-mesh --mesh-variant paths` 给出两条跨区链路和四条自定义路径，用于路径分段的截图；截图为 `mesh-members-*`、`mesh-members-loading-*`、`mesh-subnets-*`、`mesh-paths-*`、`mesh-detail-*`、`mesh-own-*`（`--mesh-variant rejected` 为 `mesh-own-rejected-*`，`pending` 为 `mesh-own-pending-*`）、`mesh-settings-*`、`mesh-add-*`、`mesh-edit-*`（`edit` 覆盖中文浅色、深色和英文浅色，`edit-no-listen` 在窄窗中显示标准模式说明、隐藏端口并模拟保存失败）、`mesh-path-edit-*`（编辑路径对话框）、`mesh-remove-*`（移除网络对话框）。`--mesh-variant bidirectional`（仅 Windows、Linux 的演示数据，不进入共享的演示文件）给出一条已生效和一条回落（双向不可用）的双向路径，以及开启的途经点设置和两条授权，截图为 `mesh-bidirectional-paths-*`、`mesh-bidirectional-own-*`、`mesh-bidirectional-empty-*`（`--mesh-variant bidirectional-empty`：途经点已开启、授权列表为空）和 `mesh-grant-*`（添加授权对话框，Linux 用 `--mesh-dialog grant`）。Linux 本机页保持标准截图高度，用 `--mesh-scroll mesh-own-waypoint-part` 滚动到途经点分组后截图。
 
 ## 系统改动
 

@@ -54,12 +54,15 @@ pub fn strip_v04(status: &mut Value) {
 /// (`view.mesh_paths`, `notSaved`). The saved file is left unmarked when it cannot be read: a window then offers the
 /// edit and the write reports why it failed. The network's `canEdit` and `deviceManaged` are set with it ([`edit::mark`]).
 pub fn mark_saved(dir: &Path, status: &mut Value) {
-    let Some(id) = status["network"]["id"].as_str() else {
+    let Some(id) = status["network"]["id"].as_str().map(str::to_owned) else {
         return;
     };
     let Ok(networks) = load(dir) else {
         return;
     };
+    // Whether the network is saved is the shared rule (`view.mesh_mark_saved`); the file's content decides the rest.
+    let names: Vec<&str> = networks.iter().map(|entry| entry.name.as_str()).collect();
+    *status = client_view::mesh_direct::mark_saved(status, &names);
     let saved = networks.iter().find(|entry| entry.name == id);
     edit::mark(&mut status["network"], saved);
 }
@@ -269,6 +272,7 @@ pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mu
     if conflict {
         network["deviceManaged"] = json!(true);
     }
+    network["savedHere"] = json!(true);
     edit::mark(network, Some(entry));
 }
 

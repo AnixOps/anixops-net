@@ -21,6 +21,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ fun MeshPathScreen(
     save: (MeshRouting.Draft) -> Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    behindBridge: suspend (String) -> Boolean = { false },
 ) {
     val members = remember(page.status) { members(page) }
     val subnets = page.subnets.rows.filter { it.state != "refused" }
@@ -65,6 +67,11 @@ fun MeshPathScreen(
     var target by rememberSaveable { mutableStateOf("") }
     val via = remember { mutableStateListOf<String>() }
     var problem by rememberSaveable { mutableStateOf<Int?>(null) }
+    // 「双向」: offered while the engine takes it (the shared layer's answer); a new path starts one-way.
+    val canBidirectional = page.bidirectional?.canEdit == true
+    var bidirectional by rememberSaveable { mutableStateOf(false) }
+    var bridge by remember { mutableStateOf(false) }
+    LaunchedEffect(target, member) { bridge = !member && target.isNotEmpty() && behindBridge(target) }
     fun name(id: String) = members.firstOrNull { it.first == id }?.second ?: id
     BackTo(onBack)
     Page(stringResource(R.string.mesh_add_path), modifier, onBack = onBack) {
@@ -134,13 +141,14 @@ fun MeshPathScreen(
         }
         val end = if (member) target.takeIf { it.isNotEmpty() }?.let(::name) else target.takeIf { it.isNotEmpty() }
         Note((listOf(stringResource(R.string.mesh_self)) + via.map(::name) + listOfNotNull(end)).joinToString(" → "))
+        if (canBidirectional) BidirectionalOption(bidirectional, bridge) { bidirectional = it }
         problem?.let { Text(stringResource(it), color = LocalBrandPalette.current.danger) }
         Button(
             onClick = {
                 problem = when {
                     target.isEmpty() -> R.string.mesh_path_problem_target
                     via.isEmpty() -> R.string.mesh_path_problem_via
-                    !save(MeshRouting.Draft(member, target, via.toList())) -> R.string.mesh_path_problem_address
+                    !save(MeshRouting.Draft(member, target, via.toList(), canBidirectional && bidirectional)) -> R.string.mesh_path_problem_address
                     else -> null
                 }
             },
@@ -154,7 +162,7 @@ fun MeshPathScreen(
 
 /** A choice from [options] (value to label) in a menu, shown as an outlined button with its [label] and [value]. */
 @Composable
-private fun Picker(
+internal fun Picker(
     label: String?,
     value: String,
     options: List<Pair<String, String>>,

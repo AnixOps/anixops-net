@@ -408,7 +408,12 @@ pub struct Members {
     pub groups: Vec<Group>,
     /// This device's domain, when only the list knows it.
     pub own_domain: Option<String>,
+    /// The monitor instances (监测节点): a group of their own that no count includes; `None` when there are none.
+    pub monitors: Option<Group>,
 }
+
+/// What the page remembers the monitor group folded or unfolded by (no region code or role has this form).
+pub const MONITORS_KEY: &str = "~monitors";
 
 impl Members {
     /// The shared question; the arguments are those of [`Query::args`].
@@ -466,6 +471,17 @@ impl Members {
             group_by: text(answer, "groupBy").unwrap_or_else(|| "none".to_owned()),
             groups,
             own_domain: text(answer, "ownDomain"),
+            monitors: member(answer, "monitors")
+                .filter(|monitors| monitors.is_object())
+                .map(|monitors| Group {
+                    key: Some(MONITORS_KEY.to_owned()),
+                    count: int(monitors, "count").unwrap_or(0),
+                    open: member(monitors, "open") == Some(&Value::Bool(true)),
+                    worst: None,
+                    link: None,
+                    summary: None,
+                    rows: list(monitors, "rows").iter().map(read_row).collect(),
+                }),
         }
     }
 }
@@ -625,6 +641,8 @@ pub struct GroupShown {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MembersShown {
     pub groups: Vec<GroupShown>,
+    /// The group 「监测节点」, drawn after the others and counted nowhere; `None` when there is none.
+    pub monitors: Option<GroupShown>,
     /// Why there is nothing to list, or `None`.
     pub empty: Option<String>,
     /// The network is still being joined and has no members to list yet: the page draws skeleton rows in their
@@ -640,6 +658,7 @@ impl MembersShown {
     pub fn failed(text: String) -> Self {
         Self {
             groups: Vec::new(),
+            monitors: None,
             empty: None,
             loading: false,
             failure: Some(text),
@@ -875,6 +894,7 @@ pub fn shown(
         paths: match (&answers.paths, answers.failed.paths) {
             (Some(paths), _) => {
                 let mut shown = paths_shown(&words, paths);
+                bidirectional::apply(&words, &mut shown, &status.raw);
                 shown.can_edit = answers
                     .region
                     .as_ref()
@@ -897,7 +917,11 @@ pub fn shown(
             Own::read(&status.raw).as_ref(),
             answers.region.as_ref(),
             answers.members.own_domain.as_deref(),
-        ),
+        )
+        .map(|mut own| {
+            own.waypoint = crate::mesh_own::waypoint_shown(&words, &status.raw);
+            own
+        }),
         forms: Forms::new(
             status,
             answers.region.as_ref(),
@@ -1025,7 +1049,17 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
         .iter()
         .map(|group| group_shown(words, &members.group_by, group))
         .collect();
-    let empty = groups.is_empty().then(|| {
+    // The monitor instances stand in a group of their own after the others, folded unless a search or filter found one.
+    let monitors = members.monitors.as_ref().map(|group| GroupShown {
+        key: MONITORS_KEY.to_owned(),
+        title: Some(words.get("mesh.monitors")),
+        count: Some(words.fmt("mesh.count", &[&group.count.to_string()])),
+        detail: None,
+        open: group.open,
+        summary: None,
+        rows: group.rows.iter().map(|row| row_shown(words, row)).collect(),
+    });
+    let empty = (groups.is_empty() && monitors.is_none()).then(|| {
         words.get(if query.narrowed() {
             "mesh.members.no_match"
         } else {
@@ -1034,6 +1068,7 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
     });
     MembersShown {
         groups,
+        monitors,
         empty,
         loading: false,
         failure: None,
@@ -1229,6 +1264,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
 // The subnets (`view.mesh_subnets`), the paths (`view.mesh_paths`) and the detail pane.
 
 mod acquiring;
+pub mod bidirectional;
 mod detail;
 mod paths;
 mod subnets;

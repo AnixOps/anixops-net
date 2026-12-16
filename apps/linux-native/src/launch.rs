@@ -1,8 +1,8 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
 //! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
-//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit|edit-hidden|edit-error`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
-//! `--mesh-dialog settings|add|edit|region|path-edit|remove`. What is not understood is ignored.
+//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|bidirectional|bidirectional-empty|offline|edit|edit-hidden|edit-error|acquiring|monitors|monitors-open`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>`, `--mesh-scroll <widget name>` and
+//! `--mesh-dialog settings|add|edit|region|path-edit|grant|remove`. What is not understood is ignored.
 
 use std::path::PathBuf;
 
@@ -58,8 +58,11 @@ pub struct Launch {
     pub mesh_view: Option<&'static str>,
     /// The member (by name) or the subnet whose details open at the side of the mesh page (`--mesh-select`).
     pub mesh_select: Option<String>,
+    /// The part of the page of this device (by widget name, such as `mesh-own-waypoint-part`) that is scrolled to the top of
+    /// the window, so that a picture of a long page shows it at the standard height (`--mesh-scroll`).
+    pub mesh_scroll: Option<String>,
     /// The form of the mesh page that opens as soon as the page has what it needs: `settings`, `add`, `edit`, `region`,
-    /// `path-edit` (the first custom path) or `remove` (`--mesh-dialog`). For the screenshots.
+    /// `path-edit` (the first custom path), `grant` (adding a waypoint grant) or `remove` (`--mesh-dialog`). For the screenshots.
     pub mesh_dialog: Option<&'static str>,
     /// Show made-up rules, hits and rule sets and send nothing that changes state (`--demo-rules`): the screenshots of
     /// the rules page, since the CI core has no engine running.
@@ -92,6 +95,7 @@ impl Default for Launch {
             mesh_variant: None,
             mesh_view: None,
             mesh_select: None,
+            mesh_scroll: None,
             mesh_dialog: None,
             demo_rules: false,
             rules_tab: None,
@@ -143,6 +147,7 @@ impl Launch {
                     | "--mesh-variant"
                     | "--mesh-view"
                     | "--mesh-select"
+                    | "--mesh-scroll"
                     | "--mesh-dialog"
                     | "--rules-tab"
                     | "--settings-tab"
@@ -206,11 +211,19 @@ impl Launch {
                     }
                 }
                 "--mesh-select" if !value.is_empty() => launch.mesh_select = Some(value),
+                "--mesh-scroll" if !value.is_empty() => launch.mesh_scroll = Some(value),
                 "--mesh-dialog" => {
-                    if let Some(dialog) =
-                        ["settings", "add", "edit", "region", "path-edit", "remove"]
-                            .into_iter()
-                            .find(|dialog| *dialog == value)
+                    if let Some(dialog) = [
+                        "settings",
+                        "add",
+                        "edit",
+                        "region",
+                        "path-edit",
+                        "grant",
+                        "remove",
+                    ]
+                    .into_iter()
+                    .find(|dialog| *dialog == value)
                     {
                         launch.mesh_dialog = Some(dialog);
                     }
@@ -320,6 +333,13 @@ mod tests {
         assert_eq!(launch.mesh_select.as_deref(), Some("10.0.0.0/24"));
         assert_eq!(Launch::parse(["--mesh-view", "elsewhere"]).mesh_view, None);
         assert_eq!(Launch::parse(["--mesh-select", ""]).mesh_select, None);
+        assert_eq!(
+            Launch::parse(["--mesh-scroll", "mesh-own-waypoint-part"])
+                .mesh_scroll
+                .as_deref(),
+            Some("mesh-own-waypoint-part")
+        );
+        assert_eq!(Launch::parse(["--mesh-scroll", ""]).mesh_scroll, None);
         assert_eq!(Launch::default().mesh_view, None);
     }
 
@@ -338,6 +358,10 @@ mod tests {
         assert_eq!(edit.mesh_variant, Some("edit"));
         assert_eq!(edit.mesh_dialog, Some("edit"));
         assert_eq!(Launch::parse(["--mesh-dialog", "other"]).mesh_dialog, None);
+        assert_eq!(
+            Launch::parse(["--mesh-dialog", "grant"]).mesh_dialog,
+            Some("grant")
+        );
     }
 
     #[test]
