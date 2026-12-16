@@ -728,6 +728,8 @@
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |
 | `view.mesh_latency_tone` | `latencyMs`、`unreachable`（可省略，默认 false） | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`；没有测量值时，不可达是 `timeout`，否则是 `none`（未测量，如中继成员，内核不测，写「—」） |
+| `view.mesh_direct` | `member`（快照里的一个成员）、`status`（整个快照，读 `self.nat.type`），两者都可省略 | `{ direct, nat }`：`direct` 为 `null`（成员没有 `direct`、`direct` 不是对象、没有 `state` 或 `state` 不认识）或 `{ state, failures?, reason }`；`state` 取 `connected`、`connected_listener`、`connected_punch`、`trying`、`backoff`（带 `failures` ≥ 1）、`backoff_wait`、`disabled`、`not_attempted`，也是文案键 `mesh.direct.<state>` 的后缀；`reason` 为 `null` 或有句子的原因（`mesh.direct.reason.<reason>`），只在 `backoff`、`backoff_wait`、`disabled`、`not_attempted` 时给出；`nat` 为 `open`、`cone`、`symmetric`、`unknown`（文案 `mesh.nat.<nat>`）或 `null`。规则见 `mesh-ui.md`「直连与中转」，样例在 `fixtures/mesh_direct.json` |
+| `view.mesh_mark_saved` | `status`、`savedNames`（本机已保存的网络名数组） | 原快照，`network.savedHere` 写为 `network.id` 是否在 `savedNames` 里；没有 `network` 或 `network.id` 不是文字时原样返回。只写 `savedHere`，`canEdit`、`deviceManaged` 由读配置文件的 `client-core` 另行加；样例同在 `fixtures/mesh_direct.json` |
 
 macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧栏「组网」可展开，子页概览、成员、子网、路径、本机（`MacMeshSection`，
 本机只在 `MeshSupport.showsV04` 为真时出现）各为一页，共用 `MeshPage` 的 `fixed` 参数选页；概览由 `MacMeshOverview` 画，数据只来自 `MeshModel` 与共用层的

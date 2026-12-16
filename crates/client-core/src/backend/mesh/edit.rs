@@ -13,10 +13,11 @@ fn managed(network: &Value) -> bool {
     network["deviceManaged"] == true || network["failure"]["code"] == OWNER_CONFLICT
 }
 
+/// Sets `canEdit`, `deviceManaged` and the refusal from the saved file; `savedHere` is set by the caller
+/// (`view.mesh_mark_saved`).
 pub(super) fn mark(network: &mut Value, saved: Option<&SavedNetwork>) {
     let managed = managed(network);
     let plain = saved.is_some_and(unencrypted);
-    network["savedHere"] = json!(saved.is_some());
     network["canEdit"] = json!(saved.is_some() && !managed && !plain);
     if let Some(fields) = network.as_object_mut() {
         fields.remove("editRefusal");
