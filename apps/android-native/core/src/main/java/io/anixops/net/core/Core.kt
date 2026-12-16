@@ -155,9 +155,26 @@ class Core(
                 it
             }
         }
+        // A core without the command leaves it out: no 「双向」 option and no waypoint setting.
+        val bidirectional = orNull {
+            call(
+                "view.mesh_bidirectional",
+                MeshBidirectional.serializer(),
+                args("status" to status, "capabilities" to (capabilities ?: JsonNull)),
+            )
+        }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        return MeshPage(status, head, entry, members, subnets, paths, notices, region)
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region, bidirectional)
     }
+
+    /** Whether the subnet [target] holds an external network behind a bridge (the shared layer's answer); false when it cannot be asked. */
+    suspend fun meshBehindBridge(status: JsonElement, target: String): Boolean = orNull {
+        call(
+            "view.mesh_bidirectional",
+            MeshBidirectional.serializer(),
+            args("status" to status, "capabilities" to JsonNull, "target" to JsonPrimitive(target)),
+        ).bridge
+    } ?: false
 
     /** The networks saved on this device, without their secrets. */
     suspend fun meshNetworks(): List<MeshSavedNetwork> =
@@ -280,6 +297,15 @@ class Core(
             put("cmd", "mesh_set_paths")
             put("network", network)
             put("paths", paths)
+        },
+    )
+
+    /** The waypoint setting 「作为双向途经点」, the whole of it ([MeshWaypointEdit.setting]); the core checks it and saves it with the network. */
+    suspend fun setMeshWaypoint(network: String, setting: JsonObject): MeshRefusal? = meshCommand(
+        buildJsonObject {
+            put("cmd", "mesh_set_bidirectional_waypoint")
+            put("network", network)
+            put("bidirectional_waypoint", setting)
         },
     )
 
