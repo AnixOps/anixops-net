@@ -29,23 +29,25 @@ fi
 # `allowMesh = true`, `withAllowMesh(true)`, `withAllowMesh(dict, open: true)`, `set_allow_mesh(x, true)`,
 # `allow_mesh_text(x, true)`, `Value::Bool(true)` on the insert line, `["allow_mesh"] = true` and an escaped
 # `\"allow_mesh\":true`. The helpers that take a value are also refused when called with it spelled `true` on a line of
-# their own (`prepared_start`, `start_gated`, `through_proxy_gated`, `runs_mesh`, `joined_into`). That only sees the literal
+# their own (`prepared_start`, `start_gated`, `through_proxy_gated`, `runs_mesh`, `accepts_auto_address`, `joined_into`). That only sees the literal
 # written on one line; a value passed in a variable, `!false`, a constant, a macro, a multi-line `insert` or a renamed
 # serde field gets past it. So the writers are also counted below: a new call to one of them in non-test code, which is
 # how a new start path would get the gate open, changes a count and fails until this script is updated with it.
 forbidden='[aA]llow_?[mM]esh.*(^|[^[:alnum:]_])true([^[:alnum:]_]|$)'
-helpers='(prepared_start|start_gated|through_proxy_gated|runs_mesh|joined_into|settingAllowMesh|available)\(([^)]*[^[:alnum:]_])?true([^[:alnum:]_]|$)'
+helpers='(prepared_start|start_gated|through_proxy_gated|runs_mesh|accepts_auto_address|joined_into|settingAllowMesh|available)\(([^)]*[^[:alnum:]_])?true([^[:alnum:]_]|$)'
 # The writers and how many calls of each the non-test code has, in every file together (a call is the name followed by
 # `(`, its own `fn`/`func` line not counted): exactly, not at least.
+# `accepts_auto_address` is a parse-only probe like `runs_mesh`: its one call is `auto_address_accepted`, with ENABLED.
 writers=(
     "allow_mesh_text|3"
-    "set_allow_mesh|4"
+    "set_allow_mesh|5"
     "prepared_start|2"
     "start_envelope|1"
     "start_gated|1"
     "through_proxy_gated|1"
     "joined_into|1"
     "runs_mesh|1"
+    "accepts_auto_address|1"
     "check_envelope|6"
     "with_allow_mesh|0"
     "with_allow_mesh_text|1"
@@ -315,6 +317,8 @@ checks=(
     "crates/client-core/src/backend/mesh.rs|prepared_start|allow_mesh_text(envelope, open)|1"
     "crates/client-core/src/backend/mesh/status.rs|engine_runs_mesh|runs_mesh(ENABLED)|1"
     "crates/client-core/src/backend/mesh/status.rs|runs_mesh|set_allow_mesh(&mut profile, open)|1"
+    "crates/client-core/src/backend/mesh/status.rs|auto_address_accepted|accepts_auto_address(ENABLED)|1"
+    "crates/client-core/src/backend/mesh/status.rs|accepts_auto_address|set_allow_mesh(&mut profile, open)|1"
     "crates/client-core/src/backend/mesh/edit.rs|save|gate_for(ENABLED)?|1"
     "crates/client-core/src/backend/mesh/edit.rs|save|check_envelope(&profile.to_string(),|1"
     "crates/client-core/src/backend/mod.rs|save_my_rules|mesh::check_envelope(|1"

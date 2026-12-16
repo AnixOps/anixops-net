@@ -198,8 +198,15 @@ impl Edit {
             let text = |value: Option<String>, key: &str| {
                 value.unwrap_or_else(|| node[key].as_str().unwrap_or_default().to_owned())
             };
+            // A fixed address replaces the saved range (the range only belongs to an automatic address); an edit
+            // that sends both a fixed address and a range is still refused by the plan.
+            let fixed = self.address.as_deref().is_some_and(|value| !value.trim().is_empty());
             let address = text(self.address, "address");
-            let range = text(self.range, "auto_network");
+            let range = if fixed && self.range.is_none() {
+                String::new()
+            } else {
+                text(self.range, "auto_network")
+            };
             let plan = mesh_address::plan(&address, &range, Some(standard(&config["network"])))
                 .ok()?;
             if !config["node"].is_object() {
