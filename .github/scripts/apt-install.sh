@@ -14,10 +14,11 @@ set -euo pipefail
 disabled=/etc/apt/sources.list.d.disabled
 for file in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
   [ -f "${file}" ] || continue
-  # Keep a file only if every repository it names is an Ubuntu archive (or the fallback mirror below, which a
-  # previous call in the same job may have switched to).
-  if grep -E '^[[:space:]]*(deb|deb-src|URIs:)[[:space:]]' "${file}" |
-      grep -Eqv '(archive|security|ports)\.ubuntu\.com|mirrors\.edge\.kernel\.org/ubuntu'; then
+  # Disable a file when it names any http(s) repository outside Ubuntu's archives (or the fallback mirror below,
+  # which a previous call in the same job may have switched to). Other URI forms are kept: the runner's own
+  # ubuntu.sources points at `mirror+file:/etc/apt/apt-mirrors.txt`, a list of Ubuntu mirrors.
+  if grep -E '^[[:space:]]*(deb|deb-src|URIs:)[[:space:]]' "${file}" | grep -oE 'https?://[^/[:space:]]+' |
+      grep -Eqv '^https?://([a-z0-9-]+\.)*ubuntu\.com$|^https?://mirrors\.edge\.kernel\.org$'; then
     echo "Disabling third-party apt source ${file}"
     sudo mkdir -p "${disabled}"
     sudo mv "${file}" "${disabled}/"
