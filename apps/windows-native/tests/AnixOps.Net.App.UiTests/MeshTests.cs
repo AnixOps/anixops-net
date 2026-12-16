@@ -349,6 +349,7 @@ public sealed class MeshTests
         app.Find("Mesh.More.Settings");
         app.Find("Mesh.More.Add");
         app.Find("Mesh.More.Remove");
+        app.WaitUntilGone("Mesh.More.Edit");
         var ids = app.Elements().Select(element => element.Current.AutomationId).ToList();
         Assert.True(ids.IndexOf("Mesh.More.Settings") < ids.IndexOf("Mesh.More.Add") && ids.IndexOf("Mesh.More.Add") < ids.IndexOf("Mesh.More.Remove"));
         app.Select("Mesh.More.Remove");
@@ -383,9 +384,11 @@ public sealed class MeshTests
 
     [Theory]
     [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
     [InlineData("en", "light")]
     public void TheFormOfAddingANetworkIsPictured(string language, string theme)
     {
+        var strings = Strings.For(language);
         using var service = ServiceProcess.Start();
         using var app = AppSession.Start(
             "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
@@ -398,7 +401,222 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Peers");
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
+        // The service here is the real one, and the pinned kernel does not take a blank address yet (the shared layer's
+        // autoAddress is false): the note says the address is required, and the range field, which belongs to the blank
+        // address, is not there. The switch for internal domain names is the platform's own, on at first.
+        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the note is mesh.add.address_hint and the
+        // range field with mesh.add.range_hint is there.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Add.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Add.Range");
+        app.WaitUntilGone("Mesh.Add.RangeHint");
+        var dns = app.Find("Mesh.Add.Dns");
+        Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
+        Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
         app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void AnAddressThatIsStillBeingAcquiredSaysWhyAndOpensTheEditorForTheRange(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "acquiring", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The banner is the shared layer's (view.address_acquiring): the title and the reason, and the button 「网络设置」 for the range.
+        string? action = null;
+        app.WaitUntil(() => (action = app.Elements().Select(element => element.Current.AutomationId)
+            .FirstOrDefault(id => id.StartsWith("Mesh.Notice.", StringComparison.Ordinal) && id.EndsWith(".Range", StringComparison.Ordinal))) is not null,
+            "the banner of the address that is being acquired offered no button for the range");
+        Assert.Equal(strings["mesh.action.network_settings"], app.Find(action!).Current.Name);
+        app.Screenshot($"mesh-acquiring-{theme}-{language}");
+        app.Select(action!);
+        app.Find("Mesh.Edit.Dialog");
+        // The real service says autoAddress is false with the pinned kernel: the address is required and there is no range
+        // field. TODO(kalijerry, flip when pinned kernel accepts blank addresses): then mesh.add.address_hint and the range.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Edit.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Edit.Range");
+    }
+
+    [Fact]
+    public void AddingANetworkReportsAnInvalidPeerBeforeTheOtherFieldsAreFilled()
+    {
+        var strings = Strings.For("en");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", "en", "--theme", "light", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.Find("Mesh.Add.Dialog");
+        var join = app.Find("PrimaryButton");
+
+        const string firstPeer = "udp://192.0.2.10:11010";
+        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
+        var peerError = strings.Format("mesh.add.problem_peer", invalidPeer);
+        app.SetText("Mesh.Add.Peers", firstPeer + "\r\n" + invalidPeer);
+        app.WaitForName("Mesh.Add.Error", peerError);
+        Assert.False(join.Current.IsEnabled);
+
+        const string scopedPeer = "udp://[2001:db8::1%3]:11010";
+        app.SetText("Mesh.Add.Peers", firstPeer + "\r\n" + scopedPeer);
+        app.WaitUntil(() => app.Elements().All(element =>
+            element.Current.AutomationId != "Mesh.Add.Error" || element.Current.Name != peerError),
+            "the peer error stayed after the scope was corrected");
+        Assert.False(join.Current.IsEnabled);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheNetworkEditorPrefillsTheProfileAndAllowsAnEmptySecret(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        var name = (ValuePattern)app.Find("Mesh.Edit.Name").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.True(name.Current.IsReadOnly);
+        Assert.Equal("office", name.Current.Value);
+        var peers = (ValuePattern)app.Find("Mesh.Edit.Peers").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("udp://192.0.2.10:11010", peers.Current.Value);
+        var address = (ValuePattern)app.Find("Mesh.Edit.Address").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("192.0.2.5/24", address.Current.Value);
+        var listen = (ValuePattern)app.Find("Mesh.Edit.Listen").GetCurrentPattern(ValuePattern.Pattern);
+        Assert.Equal("11010", listen.Current.Value);
+        Assert.True(app.Find("Mesh.Edit.Secret").Current.IsPassword);
+        AssertEncryptionSelected(app, strings, "ForwardSecrecy", "mesh.security.forward_secrecy");
+        var save = app.Find("PrimaryButton");
+        Assert.Equal(strings["action.save"], save.Current.Name);
+        app.Screenshot($"mesh-edit-{theme}-{language}", form: true);
+        Assert.False(save.Current.IsEnabled);
+
+        if (language == "zh" && theme == "light")
+        {
+            CheckEditValidationAndRefusal(app, strings, save, listen, peers);
+        }
+    }
+
+    private static void CheckEditValidationAndRefusal(AppSession app, Strings strings, AutomationElement save,
+        ValuePattern listen, ValuePattern peers)
+    {
+        listen.SetValue("11011");
+        app.WaitUntil(() => save.Current.IsEnabled, "changing only the listen port did not enable Save");
+        listen.SetValue("11010");
+        app.WaitUntil(() => !save.Current.IsEnabled, "restoring the original port did not disable Save");
+        listen.SetValue("");
+        Assert.Equal("", listen.Current.Value);
+        Assert.False(save.Current.IsEnabled);
+        listen.SetValue("65536");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.add.problem_port"]);
+        Assert.False(save.Current.IsEnabled);
+        listen.SetValue("11011");
+
+        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
+        peers.SetValue(invalidPeer);
+        app.WaitForName("Mesh.Edit.Error", strings.Format("mesh.add.problem_peer", invalidPeer));
+        app.WaitUntil(() => !save.Current.IsEnabled, "an invalid IPv6 scope did not disable Save");
+        const string scopedPeer = "udp://[2001:db8::1%3]:11010";
+        peers.SetValue(scopedPeer);
+        app.WaitUntil(() => save.Current.IsEnabled, "a valid IPv6 scope did not enable Save");
+
+        app.Select("PrimaryButton");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.demo_change"]);
+        app.WaitUntil(() => app.Find("CloseButton").Current.IsEnabled, "Cancel stayed disabled after the edit was refused");
+        Assert.Equal("11011", listen.Current.Value);
+        Assert.Equal(scopedPeer, peers.Current.Value);
+        Assert.True(save.Current.IsEnabled);
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
+    }
+
+    [Fact]
+    public void TheNarrowEditorShowsTheStandardExplanationAndTheSaveRefusalWithoutAListenPort()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "dark", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit-no-listen", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        // The least size the window allows (WindowLimits): a 480 wide window is not reachable any more, the dialog is narrowest here.
+        app.ResizeToLeast();
+        app.WaitUntilGone("Mesh.Edit.Listen");
+        AssertEncryptionSelected(app, strings, "Standard", "mesh.add.standard");
+        app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
+        // The dialog scrolls the explanation into view itself; the test does not scroll for it.
+        var note = app.Find("Mesh.Edit.StandardNote");
+        app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        var save = app.Find("PrimaryButton");
+        Assert.False(save.Current.IsEnabled);
+        app.Screenshot("mesh-edit-narrow-dark-zh", form: true);
+
+        const string changedAddress = "192.0.2.6/24";
+        var address = (ValuePattern)app.Find("Mesh.Edit.Address").GetCurrentPattern(ValuePattern.Pattern);
+        address.SetValue(changedAddress);
+        app.WaitUntil(() => save.Current.IsEnabled, "changing the address did not enable Save");
+        app.Select("PrimaryButton");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.edit_not_saved"]);
+        app.WaitUntil(() => !app.Find("Mesh.Edit.Error").Current.IsOffscreen, "the save refusal is outside the viewport");
+        app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
+        Assert.Equal(changedAddress, address.Current.Value);
+        app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);
+    }
+
+    [Fact]
+    public void TypingAnInvalidListenPortAtTheLeastSizeKeepsTheScrolledFormInPlace()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "light", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        app.ResizeToLeast();
+        var listen = app.Find("Mesh.Edit.Listen");
+        // Setup, not the behaviour under test: scroll the lowest field into view, as a person does to reach it. The error bar
+        // lies at the top of the form, so a scroll that follows the error would now move the form away from this field.
+        if (listen.Current.IsOffscreen)
+        {
+            Assert.True(listen.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll), "the Listen field cannot be scrolled into view");
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !listen.Current.IsOffscreen, "the Listen field is outside the viewport before typing");
+        // The form really scrolled: the field at the top is out of the viewport, otherwise nothing below could be moved.
+        var name = app.Find("Mesh.Edit.Name");
+        app.WaitUntil(() => name.Current.IsOffscreen, "the form did not scroll: the Name field is still in the viewport");
+        var value = (ValuePattern)listen.GetCurrentPattern(ValuePattern.Pattern);
+        listen.SetFocus();
+        // An invalid port: the validation message opens in the error bar at the top while the field has the focus.
+        value.SetValue("99999x");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.add.problem_port"]);
+        // Give the dialog's deferred scroll time to run; neither the field being typed in nor the form's offset may change.
+        System.Threading.Thread.Sleep(600);
+        Assert.False(app.Find("Mesh.Edit.Listen").Current.IsOffscreen, "the validation message scrolled the Listen field out of the viewport");
+        Assert.True(app.Find("Mesh.Edit.Name").Current.IsOffscreen, "the validation message scrolled the form back to the top");
+    }
+
+    private static void OpenNetworkEditor(AppSession app, Strings strings)
+    {
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        Assert.Equal(strings["mesh.network.edit"], app.Find("Mesh.More.Edit").Current.Name);
+        app.Select("Mesh.More.Edit");
+        var dialog = app.Find("Mesh.Edit.Dialog");
+        var title = strings.Format("mesh.edit.title", "office");
+        app.WaitUntil(() => dialog.Current.Name == title || dialog.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, title)) is not null, "the edit title did not name the network");
+    }
+
+    private static void AssertEncryptionSelected(AppSession app, Strings strings, string option, string label)
+    {
+        var radio = app.Find("Mesh.Edit.Security." + option);
+        Assert.Equal(strings[label], radio.Current.Name);
+        Assert.Equal(ControlType.RadioButton, radio.Current.ControlType);
+        Assert.True(((SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
     }
 
     [Theory]

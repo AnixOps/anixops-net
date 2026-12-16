@@ -2,9 +2,16 @@ package io.anixops.net.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.anixops.net.R
 import io.anixops.net.core.CaptureBody
 import io.anixops.net.core.CaptureChunk
 import io.anixops.net.core.CaptureConnection
@@ -17,10 +24,14 @@ import io.anixops.net.core.DataSource
 import io.anixops.net.core.DecryptHost
 import io.anixops.net.core.Delay
 import io.anixops.net.core.DnsText
+import io.anixops.net.core.Envelope
 import io.anixops.net.core.FilterError
 import io.anixops.net.core.FrameLog
 import io.anixops.net.core.H2Frame
 import io.anixops.net.core.MessageLog
+import io.anixops.net.core.MeshNetworkDraft
+import io.anixops.net.core.MeshNetworkReview
+import io.anixops.net.core.MeshRefusal
 import io.anixops.net.core.StreamMessage
 import io.anixops.net.core.StreamMessages
 import io.anixops.net.core.TimelineEntry
@@ -49,6 +60,7 @@ import io.anixops.net.core.TrafficStatsView
 import io.anixops.net.ui.theme.AnixTheme
 import java.io.File
 import java.util.TimeZone
+import kotlinx.serialization.json.jsonArray
 import io.anixops.net.ui.UiFixtures.connectedState
 import io.anixops.net.ui.UiFixtures.decryptingState
 import io.anixops.net.ui.UiFixtures.extensionsState
@@ -625,6 +637,62 @@ class ScreenshotTest {
     @Test
     fun meshSubnetsPhoneLightEn() = captureMesh("mesh-subnets-phone-light-en", PHONE, "en", dark = false, MeshTab.Subnets)
 
+    @Test
+    fun meshEditPhoneLightZh() = captureMeshEdit("mesh-edit-phone-light-zh", PHONE, "zh-rCN", dark = false)
+
+    @Test
+    fun meshEditPhoneDarkZh() = captureMeshEdit("mesh-edit-phone-dark-zh", PHONE, "zh-rCN", dark = true)
+
+    @Test
+    fun meshEditPhoneLightEn() = captureMeshEdit("mesh-edit-phone-light-en", PHONE, "en", dark = false)
+
+    @Test
+    fun meshEditNarrowDarkZh() = captureMeshEdit("mesh-edit-narrow-dark-zh", NARROW_PHONE, "zh-rCN", dark = true)
+
+    @Test
+    fun meshEditRefusedNarrowDarkZh() = captureMeshEdit(
+        "mesh-edit-refused-narrow-dark-zh", NARROW_PHONE, "zh-rCN", dark = true, refused = true,
+    )
+
+    private fun captureMeshEdit(name: String, device: String, locale: String, dark: Boolean, refused: Boolean = false) {
+        RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
+        val initial = MeshNetworkDraft(
+            name = "orchard",
+            peers = "udp://192.0.2.10:11010\nudp://[2001:db8::2%0003]:443",
+            address = "192.0.2.5/24",
+            forwardSecrecy = device != NARROW_PHONE,
+        )
+        val editor = MeshNetworkEdit(
+            network = initial.name,
+            initial = initial,
+            draft = if (refused) initial.copy(address = "192.0.2.6/24") else initial,
+            review = MeshNetworkReview(
+                changed = refused,
+                fields = if (refused) listOf("address") else emptyList(),
+                peers = Envelope.json.parseToJsonElement(
+                    """[{"server":"192.0.2.10","port":11010,"transport":"udp"},""" +
+                        """{"server":"2001:db8::2%0003","port":443,"transport":"udp"}]""",
+                ).jsonArray,
+            ),
+            loading = false,
+            refusal = if (refused) MeshRefusal("not_allowed") else null,
+        )
+        shoot(name, locale, dark, form = true, verify = {
+            val save = compose.onNodeWithTag(MESH_EDIT_SAVE_TAG)
+            if (refused) {
+                save.assertIsDisplayed().assertIsEnabled()
+                val reason = RuntimeEnvironment.getApplication().getString(R.string.mesh_edit_not_allowed)
+                compose.onNodeWithText(reason).assertIsDisplayed()
+            } else {
+                save.assertIsNotEnabled()
+            }
+        }) {
+            AnixTheme {
+                Surface { MeshEditNetworkScreen(editor, MeshActions()) }
+            }
+        }
+    }
+
     private fun captureMesh(name: String, device: String, locale: String, dark: Boolean, tab: MeshTab) =
         capture(name, device, locale, dark, mesh = MeshFixtures.state, meshTab = tab)
 
@@ -717,14 +785,18 @@ class ScreenshotTest {
      * (LayoutDump, read by .github/scripts/ui_geometry.py), that activity is closed, then Roborazzi composes it again and
      * records the picture, so the committed pictures do not depend on the dump. The two share the device qualifiers set
      * before; the checker looks the dump up in the picture's pixels (its calibration) and the sizes are compared here.
-     * [form] is true for a page that is a form sent with a button (a dialog or sheet), where a checkbox is allowed;
-     * no shot is one yet.
+     * [form] is true for a page that is a form sent with a button, where a checkbox is allowed. [verify] can
+     * assert that controls and messages appear in the first composition before writing the layout.
      */
-    private fun shoot(name: String, language: String, dark: Boolean, form: Boolean = false, content: @Composable () -> Unit) {
+    private fun shoot(
+        name: String, language: String, dark: Boolean, form: Boolean = false, verify: () -> Unit = {},
+        content: @Composable () -> Unit,
+    ) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val size = try {
             controller.get().setContent { content() }
             compose.waitForIdle()
+            verify()
             LayoutDump.write(compose, name, language, dark, form)
         } finally {
             controller.pause().stop().destroy()
@@ -739,6 +811,7 @@ class ScreenshotTest {
 
     private companion object {
         const val PHONE = "w411dp-h891dp"
+        const val NARROW_PHONE = "w320dp-h1100dp"
         const val TABLET = "w1280dp-h800dp"
         const val TALL_PHONE = "w411dp-h3000dp"
 

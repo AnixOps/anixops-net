@@ -1,4 +1,4 @@
-//! The forms of the mesh page: the request to change the region, the network settings, 添加网络, the editor of a
+//! The forms of the mesh page: the request to change the region, the network settings, 添加网络, 编辑网络 (the same form, filled in), the editor of a
 //! custom path and the question that comes before removing a network. Each is a libadwaita dialog made of groups of
 //! rows; what it sends is the page's ([`Submit`]: a change and what to do with the reason it was refused, or
 //! `None`), so that demo mode, the link and the refusals are dealt with in one place. What a sentence says is the
@@ -10,14 +10,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::glib;
 
 use crate::mesh::{self, region_name, Words};
-use crate::mesh_own::{
-    self, Change, Forms, NetworkForm, PathDraft, PathSlot, RegionTarget, Settings,
-};
+use crate::mesh_own::{self, Change, Forms, PathDraft, PathSlot, RegionTarget, Settings};
 use crate::Language;
 
 /// What is done with the reason a change was refused, or `None` when it was taken.
@@ -25,6 +24,40 @@ pub type Done = Box<dyn FnOnce(Option<String>)>;
 
 /// Sends a change. The page works out the command, sends it (nothing in demo mode) and calls `Done` when it knows.
 pub type Submit = Rc<dyn Fn(Change, Done)>;
+
+/// 编辑操作的显示时序。锁由调用方立即设置，并在完成回调中释放。
+pub(crate) fn edit_progress(show: impl Fn(bool) + 'static) -> impl FnOnce(Box<dyn FnOnce()>) {
+    let shown = Rc::new(Cell::new(None::<Instant>));
+    let show = Rc::new(show);
+    let timers = [(300, false), (2000, true)].map(|(delay, detailed)| {
+        let id = Rc::new(Cell::new(None));
+        let (timer, shown, show) = (id.clone(), shown.clone(), show.clone());
+        id.set(Some(glib::timeout_add_local_once(
+            Duration::from_millis(delay),
+            move || {
+                let _ = timer.take();
+                if shown.get().is_none() {
+                    shown.set(Some(Instant::now()));
+                }
+                show(detailed);
+            },
+        )));
+        id
+    });
+    move |finish| {
+        for id in timers.into_iter().filter_map(|timer| timer.take()) {
+            id.remove();
+        }
+        let remaining = shown.get().map_or(Duration::ZERO, |at| {
+            Duration::from_millis(400).saturating_sub(at.elapsed())
+        });
+        if remaining.is_zero() {
+            finish();
+        } else {
+            glib::timeout_add_local_once(remaining + Duration::from_millis(1), finish);
+        }
+    }
+}
 
 /// The answers of the question that comes before leaving a form with edits, and before removing a network.
 const KEEP: &str = "keep";
@@ -90,8 +123,11 @@ struct Frame {
     body: Option<gtk::Box>,
     errors: adw::PreferencesGroup,
     error: gtk::Label,
+    close: gtk::Button,
     primary: Option<gtk::Button>,
     spinner: gtk::Spinner,
+    progress: gtk::Label,
+    saving: Rc<Cell<bool>>,
 }
 
 impl Frame {
@@ -121,9 +157,14 @@ impl Frame {
 
         let spinner = gtk::Spinner::new();
         spinner.set_visible(false);
-        spinner.update_property(&[gtk::accessible::Property::Label(
-            words.get("checkup.running").as_str(),
-        )]);
+        let progress = note(&words.get("mesh.edit.saving"));
+        progress.set_visible(false);
+        let running = if name == "mesh-edit" {
+            "mesh.edit.saving"
+        } else {
+            "checkup.running"
+        };
+        spinner.update_property(&[gtk::accessible::Property::Label(&words.get(running))]);
         let close = gtk::Button::with_label(cancel);
         close.set_widget_name(&format!("{name}-cancel"));
         let primary = primary.map(|label| {
@@ -142,6 +183,9 @@ impl Frame {
         let header = adw::HeaderBar::new();
         match &primary {
             Some(button) => {
+                if name == "mesh-edit" {
+                    footer.append(&progress);
+                }
                 footer.append(&spinner);
                 footer.append(&close);
                 footer.append(button);
@@ -166,6 +210,12 @@ impl Frame {
             Some(body) => view.set_content(Some(body)),
             None => view.set_content(Some(&page)),
         }
+        // 编辑表单可滚动，拒绝原因须始终与保存按钮一同可见。
+        if name == "mesh-edit" {
+            errors.set_margin_start(12);
+            errors.set_margin_end(12);
+            view.add_bottom_bar(&errors);
+        }
         if primary.is_some() {
             view.add_bottom_bar(&footer);
         }
@@ -179,7 +229,14 @@ impl Frame {
         }
         // Closing is asked about: the dialog does not close by itself, whatever closes it asks first.
         dialog.set_can_close(false);
+        let cancel_button = close.downgrade();
         dialog.connect_close_attempt(move |dialog| {
+            if cancel_button
+                .upgrade()
+                .is_some_and(|button| !button.is_sensitive())
+            {
+                return;
+            }
             if dirty.as_ref().is_some_and(|dirty| dirty()) {
                 discard(language, dialog);
             } else {
@@ -198,8 +255,11 @@ impl Frame {
             body,
             errors,
             error,
+            close,
             primary,
             spinner,
+            progress,
+            saving: Rc::new(Cell::new(false)),
         }
     }
 
@@ -220,21 +280,56 @@ impl Frame {
 
     /// Sends a change. A refusal is said in the dialog, which stays; a change that was taken closes it.
     fn send(&self, words: Words, submit: &Submit, change: Change) {
+        let editing = matches!(&change, Change::Edit { .. });
+        if editing && self.saving.replace(true) {
+            return;
+        }
         self.say(None);
-        self.busy(true);
+        let progress = if editing {
+            self.close.set_sensitive(false);
+            self.page.set_sensitive(false);
+            if let Some(button) = &self.primary {
+                button.set_sensitive(false);
+            }
+            let frame = self.clone();
+            Some(edit_progress(move |detailed| {
+                frame.spinner.set_visible(true);
+                frame.spinner.start();
+                frame.progress.set_visible(detailed);
+            }))
+        } else {
+            self.busy(true);
+            None
+        };
         let frame = self.clone();
         submit(
             change,
             Box::new(move |code| {
-                frame.busy(false);
-                match code {
-                    None => frame.dialog.force_close(),
-                    Some(code) => {
-                        frame.say(Some(mesh::failure(&words, Some(code.as_str())).as_str()))
-                    }
+                let finish = move || frame.finish_send(words, code, editing);
+                match progress {
+                    Some(progress) => progress(Box::new(finish)),
+                    None => finish(),
                 }
             }),
         );
+    }
+
+    fn finish_send(&self, words: Words, code: Option<String>, editing: bool) {
+        self.busy(false);
+        if editing {
+            self.saving.set(false);
+            self.progress.set_visible(false);
+            self.page.set_sensitive(true);
+            self.close.set_sensitive(true);
+        }
+        match code.as_deref() {
+            None => self.dialog.force_close(),
+            Some("not_found") if editing => {
+                self.say(Some(&words.get("mesh.failure.edit_switched")))
+            }
+            Some("other") if editing => self.say(Some(&words.get("mesh.failure.edit_save_failed"))),
+            Some(code) => self.say(Some(&mesh::failure(&words, Some(code)))),
+        }
     }
 
     /// Makes the groups the dialog shows: the ones of the form, then the place of the errors.
@@ -250,7 +345,9 @@ impl Frame {
                 for group in groups {
                     self.page.add(*group);
                 }
-                self.page.add(&self.errors);
+                if self.errors.parent().is_none() {
+                    self.page.add(&self.errors);
+                }
             }
         }
     }
@@ -656,172 +753,6 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
     }
     let refs: Vec<&adw::PreferencesGroup> = groups.iter().collect();
     frame.fill(&refs);
-    frame.dialog
-}
-
-/// 添加网络: name, secret, peers, virtual address, listening port and encryption. The region is the network's to assign. `taken`
-/// are the names a new network cannot have: the saved ones.
-pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialog {
-    let words = Words(language);
-
-    let name = adw::EntryRow::new();
-    name.set_widget_name("mesh-add-name");
-    name.set_title(&markup(&words.get("mesh.add.name")));
-    let secret = adw::PasswordEntryRow::new();
-    secret.set_widget_name("mesh-add-secret");
-    secret.set_title(&markup(&words.get("mesh.add.secret")));
-    let identity = group(None);
-    identity.add(&name);
-    identity.add(&secret);
-
-    let peers_group = group(Some(&words.get("mesh.add.peers")));
-    peers_group.set_description(Some(&markup(&words.get("mesh.add.peers_hint"))));
-    let (scroller, peers) = text_box("mesh-add-peers", &words.get("mesh.add.peers"), None);
-    peers_group.add(&scroller);
-
-    let address = adw::EntryRow::new();
-    address.set_widget_name("mesh-add-address");
-    address.set_title(&markup(&words.get("mesh.address")));
-    // The note is a row of the same card, under the field: outside the card it read as a field of its own.
-    let address_group = group(None);
-    address_group.add(&address);
-    let hint = adw::ActionRow::new();
-    hint.set_widget_name("mesh-add-address-hint");
-    hint.set_title(&markup(&words.get("mesh.add.address_hint")));
-    hint.set_activatable(false);
-    hint.set_selectable(false);
-    hint.add_css_class("mesh-quiet");
-    address_group.add(&hint);
-    // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
-    // keeps the core's default, which its title says.
-    let listen = adw::EntryRow::new();
-    listen.set_widget_name("mesh-add-listen");
-    listen.set_title(&markup(&words.get("mesh.add.listen")));
-    listen.set_input_purpose(gtk::InputPurpose::Digits);
-    address_group.add(&listen);
-
-    // Forward secrecy or the standard mode: two ways, one chosen by the user. Neither radio is active at first.
-    let security = group(Some(&words.get("mesh.security")));
-    let (secure_row, secure) = radio_row(
-        &words.get("mesh.security.forward_secrecy"),
-        "mesh-add-security-forward-secrecy",
-        None,
-    );
-    let (standard_row, standard) = radio_row(
-        &words.get("mesh.add.standard"),
-        "mesh-add-security-standard",
-        Some(&secure),
-    );
-    security.add(&secure_row);
-    security.add(&standard_row);
-    standard.connect_toggled({
-        let security = security.clone();
-        move |standard| {
-            let note = standard
-                .is_active()
-                .then(|| markup(&words.get("mesh.add.standard_note")));
-            security.set_description(note.as_deref());
-        }
-    });
-
-    let form = {
-        let (name, secret, address, listen, peers, secure, standard) = (
-            name.clone(),
-            secret.clone(),
-            address.clone(),
-            listen.clone(),
-            peers.clone(),
-            secure.clone(),
-            standard.clone(),
-        );
-        move || NetworkForm {
-            name: name.text().to_string(),
-            secret: secret.text().to_string(),
-            peers: typed(&peers),
-            address: address.text().to_string(),
-            listen: listen.text().to_string(),
-            standard: if standard.is_active() {
-                Some(true)
-            } else if secure.is_active() {
-                Some(false)
-            } else {
-                None
-            },
-        }
-    };
-    let blank = form();
-    let dirty: Rc<dyn Fn() -> bool> = {
-        let form = form.clone();
-        Rc::new(move || form() != blank)
-    };
-    let frame = Frame::new(
-        language,
-        "mesh-add",
-        &words.get("mesh.network.add"),
-        Some(&words.get("mesh.join")),
-        &words.get("action.cancel"),
-        // As high as its groups, like the settings: a guessed height left the second encryption choice under the
-        // footer once the listening port row was added.
-        -1,
-        Some(dirty),
-    );
-    frame.fill(&[&identity, &peers_group, &address_group, &security]);
-    // The form joins only when the kernel takes it: the button stays off until every field is valid. The address is the
-    // field that can be the last one wrong, so its problem is said at once, and so is the encryption mode left unchosen;
-    // the others are said on pressing the button.
-    if let Some(button) = &frame.primary {
-        let refresh: Rc<dyn Fn()> = Rc::new({
-            let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
-            move || {
-                let problem = form().problem();
-                button.set_sensitive(problem.is_none());
-                match problem {
-                    Some(
-                        problem @ (mesh_own::FormProblem::AddressMissing
-                        | mesh_own::FormProblem::Address
-                        | mesh_own::FormProblem::EncryptionMissing),
-                    ) => frame.say(Some(NetworkForm::problem_text(&words, &problem).as_str())),
-                    _ => frame.say(None),
-                }
-            }
-        });
-        for entry in [
-            name.upcast_ref::<gtk::Editable>(),
-            secret.upcast_ref::<gtk::Editable>(),
-            address.upcast_ref::<gtk::Editable>(),
-            listen.upcast_ref::<gtk::Editable>(),
-        ] {
-            let refresh = refresh.clone();
-            entry.connect_changed(move |_| refresh());
-        }
-        let again = refresh.clone();
-        peers.buffer().connect_changed(move |_| again());
-        for radio in [&secure, &standard] {
-            let again = refresh.clone();
-            radio.connect_toggled(move |_| again());
-        }
-        refresh();
-    }
-    if let Some(button) = &frame.primary {
-        button.connect_clicked({
-            let frame = frame.clone();
-            move |_| {
-                let form = form();
-                if let Some(problem) = form.problem() {
-                    frame.say(Some(NetworkForm::problem_text(&words, &problem).as_str()));
-                    return;
-                }
-                if taken.iter().any(|known| known == form.trimmed_name()) {
-                    frame.say(Some(words.get("mesh.add.taken").as_str()));
-                    return;
-                }
-                match form.config() {
-                    Some(config) => frame.send(words, &submit, Change::Save(config)),
-                    None => frame.say(Some(words.get("mesh.add.failed").as_str())),
-                }
-            }
-        });
-    }
     frame.dialog
 }
 
@@ -1292,3 +1223,9 @@ pub fn remove(
     });
     question
 }
+
+mod network;
+pub use network::network;
+
+#[cfg(test)]
+mod tests;

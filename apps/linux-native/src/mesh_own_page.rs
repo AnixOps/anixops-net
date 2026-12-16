@@ -282,13 +282,24 @@ fn region_card(
     list
 }
 
-/// A role is a native switch that takes effect at once: a press sends it, and a refusal puts it back.
-fn role_row(label: &str, name: &str, on: bool, act: &Act, what: fn(bool) -> Do) -> adw::SwitchRow {
+/// A role is a native switch that takes effect at once: a press sends it, and a refusal puts it back. A role that
+/// needs a word of explanation has it under its name, in the row's secondary line.
+fn role_row(
+    label: &str,
+    note: Option<&str>,
+    name: &str,
+    on: bool,
+    act: &Act,
+    what: fn(bool) -> Do,
+) -> adw::SwitchRow {
     let row = adw::SwitchRow::new();
     row.set_widget_name(name);
     row.add_css_class("mesh-switch-row");
     row.set_use_markup(false);
     row.set_title(label);
+    if let Some(note) = note {
+        row.set_subtitle(note);
+    }
     row.set_active(on);
     row.connect_active_notify({
         let act = Rc::clone(act);
@@ -302,6 +313,7 @@ fn roles_card(words: &Words, title: &str, roles: &RolesShown, act: &Act) -> gtk:
     if let Some(relay) = roles.relay {
         list.append(&role_row(
             &words.get("mesh.role.relay"),
+            Some(&words.get("mesh.role.relay_note")),
             "mesh-own-relay",
             relay,
             act,
@@ -311,6 +323,7 @@ fn roles_card(words: &Words, title: &str, roles: &RolesShown, act: &Act) -> gtk:
     if let Some(host) = roles.host_mode {
         list.append(&role_row(
             &words.get("mesh.role.host_mode"),
+            None,
             "mesh-own-host-mode",
             host,
             act,

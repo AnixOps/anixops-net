@@ -113,6 +113,7 @@ public struct TunnelMeshStatus: Codable {
     /// What the extension did with the joined networks at start; absent from an older extension's reply, and nil
     /// while every joined network went in.
     public let meshOutcome: TunnelMeshOutcome?
+    public var automaticPorts: [String: UInt16]?
 
     public init(status: Data, capabilities: Data? = nil, meshOutcome: TunnelMeshOutcome? = nil) {
         self.status = status

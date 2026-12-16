@@ -2,7 +2,7 @@
 //!
 //! WinHTTP is what Windows services, games and launchers read; a value left in it (`127.0.0.1:7890`) cuts all of
 //! them off from the network, and the native client never writes it (`docs/architecture/desktop-native.md`). It
-//! was left by an earlier client: the Tauri one, which set it through version 0.x and (as a leftover of such a
+//! was left by an earlier client: the older desktop one, which set it through version 0.x and (as a leftover of such a
 //! session) later, or a portable 0.3 beta that had no way back at all. That client puts its own settings back
 //! itself, but not once the user has moved to this one, so the service does it (on start, on "restore network
 //! settings" and at removal).
@@ -39,8 +39,10 @@ pub const BOOT_GRACE: Duration = Duration::from_secs(5 * 60);
 /// value the user is changing, is not mistaken for a leftover.
 pub const RECHECK_AFTER: Duration = Duration::from_secs(60);
 
-/// How long a connect to a local port may take before it is taken as "something is there".
-const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a connect to a local port may take before it is taken as "something is there". Windows answers a
+/// connect to a closed local port only after it has retried the refused attempt (about two seconds), so the limit
+/// is well above that: a shorter one reads an empty port as a listener.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the WinHTTP proxy says, in the shape of `WINHTTP_PROXY_INFO`.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AnixOps.Net.App.Controls;
 using AnixOps.Net.Presentation;
 using Microsoft.UI.Xaml;
@@ -64,15 +65,37 @@ internal static class MeshDialogs
         return heading;
     }
 
-    /// <summary>A line of explanation under a field: the size of the values, in label 2.</summary>
+    /// <summary>A line of explanation under a field: the size of the values, in label 2. The style carries the brush as a ThemeResource, so
+/// that it follows the theme of the dialog (a brush looked up in the application's resources stayed dark on a dark dialog).</summary>
     public static TextBlock Note(string text, string? id = null)
     {
-        var note = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"], Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SecondaryBodyTextStyle"], TextWrapping = TextWrapping.Wrap };
         if (id is not null)
         {
             AutomationProperties.SetAutomationId(note, id);
         }
         return note;
+    }
+
+    /// <summary>A line with a label and the platform's own switch at its end (an instant-effect or form setting is a switch, never a check box).</summary>
+    public static (Grid Row, ToggleSwitch Switch) SwitchRow(string label, string id, bool on)
+    {
+        var row = new Grid { ColumnSpacing = 16 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new TextBlock
+        {
+            Text = label,
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var toggle = new ToggleSwitch { IsOn = on, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
+        AutomationProperties.SetAutomationId(toggle, id);
+        AutomationProperties.SetName(toggle, label);
+        Grid.SetColumn(toggle, 1);
+        row.Children.Add(toggle);
+        return (row, toggle);
     }
 
     /// <summary>Where a refusal or a mistake of the form is said, in the dialog itself.</summary>
@@ -89,11 +112,46 @@ internal static class MeshDialogs
         bar.IsOpen = message is not null;
     }
 
+    public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)
+    {
+        var delay = Task.Delay(300);
+        if (await Task.WhenAny(operation, delay) == operation || operation.IsCompleted)
+        {
+            return await operation;
+        }
+
+        var minimum = Task.Delay(400);
+        progress.Visibility = Visibility.Visible;
+        ring.IsActive = true;
+        ring.StartBringIntoView();
+        try
+        {
+            // The first 300 ms precede the indicator.
+            if (await Task.WhenAny(operation, Task.Delay(1700)) != operation && !operation.IsCompleted)
+            {
+                label.Text = message;
+                label.Visibility = Visibility.Visible;
+                if (FrameworkElementAutomationPeer.CreatePeerForElement(label) is { } peer)
+                {
+                    peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            }
+            return await operation;
+        }
+        finally
+        {
+            await minimum;
+            ring.IsActive = false;
+            progress.Visibility = label.Visibility = Visibility.Collapsed;
+        }
+    }
+
     /// <summary>
     /// Makes the primary button wait for what it sends: the button is off meanwhile, a refusal keeps the dialog open and is said in
     /// the dialog's bar, and a success closes it.
     /// </summary>
-    public static void OnPrimary(ContentDialog dialog, InfoBar bar, Strings strings, Func<string?> check, Func<Task<string?>> send)
+    public static void OnPrimary(ContentDialog dialog, InfoBar bar, Strings strings, Func<string?> check, Func<Task<string?>> send,
+        Func<bool>? canRetry = null)
     {
         dialog.PrimaryButtonClick += async (_, args) =>
         {
@@ -113,11 +171,16 @@ internal static class MeshDialogs
                 {
                     args.Cancel = true;
                     Say(bar, MeshText.Failure(strings, problem));
+                    if (dialog is MeshNetworkDialog network)
+                    {
+                        AutomationProperties.SetName(bar, bar.Message);
+                        network.RevealRefusal();
+                    }
                 }
             }
             finally
             {
-                dialog.IsPrimaryButtonEnabled = true;
+                dialog.IsPrimaryButtonEnabled = canRetry?.Invoke() ?? true;
                 deferral.Complete();
             }
         };
@@ -198,27 +261,33 @@ internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
     }
 }
 
-/// <summary>添加网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
+/// <summary>添加或编辑网络: name, secret, peers, virtual address (blank is automatic), the range of an automatic address, encryption, and (add only) the switch 内网域名. The region is the network's to assign.</summary>
 internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
-    private Func<string> state = () => "";
-    private string initial = "";
+    private readonly Func<bool> dirty;
+    public bool IsDirty => dirty();
+    /// <summary>Scrolls the form to the refusal once the bar shows it.</summary>
+    public Action RevealRefusal { get; private set; } = () => { };
 
-    public bool IsDirty => state() != initial;
-
-    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> join)
+    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
+        Func<JsonElement, Task<JsonElement>> reviewForm, Func<JsonElement, Task<JsonElement>> planForm,
+        Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
     {
-        MeshDialogs.Prepare(this, strings, strings["mesh.network.add"], "Mesh.Add.Dialog");
-        PrimaryButtonText = strings["mesh.join"];
+        var submission = new MeshNetworkSubmission(prefill);
+        var editing = prefill is not null;
+        var id = editing ? "Mesh.Edit." : "Mesh.Add.";
+        var title = editing ? strings.Format("mesh.edit.title", prefill!.Name) : strings["mesh.network.add"];
+        MeshDialogs.Prepare(this, strings, title, id + "Dialog");
+        PrimaryButtonText = strings[editing ? "action.save" : "mesh.join"];
         CloseButtonText = strings["action.cancel"];
         DefaultButton = ContentDialogButton.Primary;
-        var column = MeshDialogs.Column(440);
+        var column = new StackPanel { MaxWidth = 440, Spacing = 16 };
 
-        var name = new TextBox { Header = strings["mesh.add.name"], IsSpellCheckEnabled = false };
-        AutomationProperties.SetAutomationId(name, "Mesh.Add.Name");
+        var name = new TextBox { Header = strings["mesh.add.name"], Text = prefill?.Name ?? "", IsReadOnly = editing, IsSpellCheckEnabled = false };
+        AutomationProperties.SetAutomationId(name, id + "Name");
         AutomationProperties.SetName(name, strings["mesh.add.name"]);
-        var secret = new PasswordBox { Header = strings["mesh.add.secret"] };
-        AutomationProperties.SetAutomationId(secret, "Mesh.Add.Secret");
+        var secret = new PasswordBox { Header = strings["mesh.add.secret"], PlaceholderText = editing ? strings["mesh.edit.keep_secret"] : "" };
+        AutomationProperties.SetAutomationId(secret, id + "Secret");
         AutomationProperties.SetName(secret, strings["mesh.add.secret"]);
         var peers = new TextBox
         {
@@ -229,77 +298,351 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             MinHeight = 76,
             IsSpellCheckEnabled = false,
         };
-        AutomationProperties.SetAutomationId(peers, "Mesh.Add.Peers");
+        peers.Text = prefill?.Peers ?? "";
+        AutomationProperties.SetAutomationId(peers, id + "Peers");
         AutomationProperties.SetName(peers, strings["mesh.add.peers"]);
-        var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = "10.144.144.5/24", IsSpellCheckEnabled = false };
-        AutomationProperties.SetAutomationId(address, "Mesh.Add.Address");
+        // The example is the catalogue's (a documentation range); the hint says that blank is automatic.
+        var address = new TextBox { Header = strings["mesh.address"], IsSpellCheckEnabled = false };
+        address.Text = prefill?.Address ?? "";
+        AutomationProperties.SetAutomationId(address, id + "Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
-        var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
-        security.Items.Add(strings["mesh.security.forward_secrecy"]);
-        security.Items.Add(strings["mesh.add.standard"]);
-        // No selection until the user picks a mode: nothing is preselected.
-        security.SelectedIndex = -1;
-        AutomationProperties.SetAutomationId(security, "Mesh.Add.Security");
+        var range = new TextBox { Header = strings["mesh.add.range"], IsSpellCheckEnabled = false };
+        range.Text = prefill?.Range ?? "";
+        AutomationProperties.SetAutomationId(range, id + "Range");
+        AutomationProperties.SetName(range, strings["mesh.add.range"]);
+        // 内网域名: on at first for a network of one's own (1.4.0); a saved network's switch is in its settings.
+        var (dnsRow, dns) = MeshDialogs.SwitchRow(strings["mesh.add.dns"], id + "Dns", true);
+        var security = new RadioButtons { Header = strings["mesh.security"], MaxColumns = 1 };
+        // No selection until the user picks a mode (add): nothing is preselected.
+        var forwardSecrecy = new RadioButton { Content = strings["mesh.security.forward_secrecy"] };
+        var standard = new RadioButton { Content = strings["mesh.add.standard"] };
+        AutomationProperties.SetAutomationId(forwardSecrecy, id + "Security.ForwardSecrecy");
+        AutomationProperties.SetAutomationId(standard, id + "Security.Standard");
+        security.Items.Add(forwardSecrecy);
+        security.Items.Add(standard);
+        security.SelectedIndex = prefill?.Standard switch { true => 1, false => 0, _ => -1 };
+        AutomationProperties.SetAutomationId(security, id + "Security");
         AutomationProperties.SetName(security, strings["mesh.security"]);
-        var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], "Mesh.Add.StandardNote");
-        standardNote.Visibility = Visibility.Collapsed;
-        security.SelectionChanged += (_, _) => standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        var bar = MeshDialogs.ErrorBar("Mesh.Add.Error");
+        var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], id + "StandardNote");
+        var bar = MeshDialogs.ErrorBar(id + "Error");
+        var retry = new Button { Content = strings["mesh.retry"] };
+        AutomationProperties.SetAutomationId(retry, id + "Retry");
+        var ring = new ProgressRing { Width = 16, Height = 16 };
+        AutomationProperties.SetAutomationId(ring, id + "Saving");
+        AutomationProperties.SetName(ring, strings["mesh.edit.saving"]);
+        var saving = MeshDialogs.Note("");
+        saving.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(saving, AutomationLiveSetting.Polite);
+        var progress = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+        progress.Children.Add(ring);
+        progress.Children.Add(saving);
 
+        // The bar is the first thing of the form: a narrow dialog scrolls, and a refusal or a mistake said at the end of the form was
+        // outside the viewport (the dialog opens at its top, and the scroll viewer is moved back there to say it).
+        column.Children.Add(bar);
         column.Children.Add(name);
         column.Children.Add(secret);
         var peerBlock = new StackPanel { Spacing = 4 };
         peerBlock.Children.Add(peers);
-        peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], "Mesh.Add.PeersHint"));
+        peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], id + "PeersHint"));
         column.Children.Add(peerBlock);
-        column.Children.Add(address);
+        var addressBlock = new StackPanel { Spacing = 4 };
+        addressBlock.Children.Add(address);
+        // Until the shared layer has answered, the note is the required one and there is no range field; its answer replaces both.
+        var addressHint = MeshDialogs.Note(strings[MeshAddressPlan.DefaultHint], id + "AddressHint");
+        addressBlock.Children.Add(addressHint);
+        column.Children.Add(addressBlock);
+        var rangeBlock = new StackPanel { Spacing = 4 };
+        rangeBlock.Children.Add(range);
+        rangeBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.range_hint"], id + "RangeHint"));
+        rangeBlock.Visibility = Visibility.Collapsed;
+        column.Children.Add(rangeBlock);
+        TextBox? listen = null;
+        if (prefill?.Listen is { } port)
+        {
+            listen = new TextBox { Header = strings["mesh.edit.listen"], Text = port, IsSpellCheckEnabled = false };
+            AutomationProperties.SetAutomationId(listen, id + "Listen");
+            AutomationProperties.SetName(listen, strings["mesh.edit.listen"]);
+            column.Children.Add(listen);
+        }
         var securityBlock = new StackPanel { Spacing = 4 };
         securityBlock.Children.Add(security);
         securityBlock.Children.Add(standardNote);
         column.Children.Add(securityBlock);
-        column.Children.Add(bar);
-        Content = column;
+        if (!editing)
+        {
+            column.Children.Add(dnsRow);
+        }
+        if (editing)
+        {
+            column.Children.Add(MeshDialogs.Note(strings["mesh.edit.reconnect"], id + "Reconnect"));
+        }
+        if (editing)
+        {
+            column.Children.Add(progress);
+        }
+        // In a window of the least height the form is taller than the dialog may be: the form scrolls in a scroll area of its own whose
+        // height follows the window (the dialog's title and buttons stay in view), and what the user needs to read is scrolled to
+        // explicitly after the layout pass: the refusal when there is one, else the explanation of the chosen encryption mode.
+        // The system's scroll-into-view request did not move a dialog's own scroll area reliably, so it is not used here.
+        var scroller = new ScrollViewer
+        {
+            Content = column,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Auto,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        Content = scroller;
+        // What a dialog spends outside its content, measured on the default ContentDialog template: the title row (about 64), the
+        // button row with its paddings (about 88), the dialog's own paddings (about 24) and the margin between the dialog and the
+        // window (about 56). An empirical allowance: the scroll area never needs more than the window's height minus this.
+        const double chrome = 232;
+        void FitToWindow()
+        {
+            if (XamlRoot is { } root)
+            {
+                scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
+            }
+        }
+        void ShowWhatMatters()
+        {
+            FrameworkElement? target = bar.IsOpen ? bar
+                : security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible ? standardNote : null;
+            if (target is null)
+            {
+                return;
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                scroller.UpdateLayout();
+                var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                var bottom = top + target.ActualHeight;
+                var offset = scroller.VerticalOffset;
+                var viewport = scroller.ViewportHeight;
+                var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
+                if (Math.Abs(wanted - offset) > 0.5)
+                {
+                    scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                }
+            });
+        }
+        void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
+        XamlRoot? watched = null;
+        Opened += (_, _) =>
+        {
+            FitToWindow();
+            if (XamlRoot is { } root && !ReferenceEquals(watched, root))
+            {
+                if (watched is not null)
+                {
+                    watched.Changed -= OnRootChanged;
+                }
+                watched = root;
+                root.Changed += OnRootChanged;
+            }
+            ShowWhatMatters();
+        };
+        Closed += (_, _) =>
+        {
+            if (watched is not null)
+            {
+                watched.Changed -= OnRootChanged;
+                watched = null;
+            }
+        };
+        // Not on the height of the form (column.SizeChanged): the error bar also carries the live validation, so it opens, closes
+        // and wraps while the user types, and every such change would scroll the field being typed in out of the viewport.
+        // The scroll happens when the dialog opens, when the viewport changes, when the encryption is chosen and when a refusal is shown.
+        scroller.SizeChanged += (_, _) => ShowWhatMatters();
+        // The bar lies above every field: when it opens, closes or wraps while the form is scrolled, the fields below it move by the
+        // bar's height at an unchanged offset, and a field just above the viewport comes into it while the one being typed in
+        // slides away. The offset follows the bar so that the fields stay where the user left them; at the top nothing is moved.
+        bar.SizeChanged += (_, args) =>
+        {
+            var change = args.NewSize.Height - args.PreviousSize.Height;
+            // The column's spacing lies between the bar and the field below it only while the bar is shown.
+            change += (args.NewSize.Height > 0 ? 1 : 0) * column.Spacing - (args.PreviousSize.Height > 0 ? 1 : 0) * column.Spacing;
+            var offset = scroller.VerticalOffset;
+            if (offset > 0 && Math.Abs(change) > 0.5)
+            {
+                scroller.ChangeView(null, Math.Max(0, offset + change), null, disableAnimation: true);
+            }
+        };
+        security.SelectionChanged += (_, _) => ShowWhatMatters();
+        RevealRefusal = ShowWhatMatters;
 
         MeshNetworkForm Form() => new(
             name.Text,
             secret.Password,
             peers.Text,
             address.Text,
-            security.SelectedIndex switch { 0 => false, 1 => true, _ => null });
-        state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
-        initial = state();
+            security.SelectedIndex switch { 0 => false, 1 => true, _ => null })
+        {
+            Listen = listen?.Text,
+            Range = range.Text,
+            Dns = dns.IsOn,
+        };
+        var initial = Form();
+        var changed = false;
+        var submitting = false;
+        var canSubmit = false;
+        var revision = 0;
+        var checking = Task.CompletedTask;
+        dirty = () => editing ? changed : Form() != initial;
+        Closing += async (_, args) =>
+        {
+            if (submitting)
+            {
+                args.Cancel = true;
+            }
+            else if (!checking.IsCompleted)
+            {
+                var deferral = args.GetDeferral();
+                try { await checking; }
+                finally { deferral.Complete(); }
+            }
+        };
 
-        // Joining needs a form the kernel takes: the button stays off until every field is valid. The address and the
-        // encryption mode are the last fields of the form that can keep it off, so their problems are said at once; the
-        // others are said on pressing the button.
+        void Busy(bool pending)
+        {
+            name.IsEnabled = secret.IsEnabled = peers.IsEnabled = address.IsEnabled = range.IsEnabled = security.IsEnabled = dns.IsEnabled = !pending;
+            if (listen is not null)
+            {
+                listen.IsEnabled = !pending;
+            }
+            if (GetTemplateChild("CloseButton") is Button cancel)
+            {
+                cancel.IsEnabled = !pending;
+            }
+        }
+
+        // The button stays off until the shared layer's review says the form is valid (and, for an edit, changed). The
+        // address, the range and the encryption mode are the last fields that can keep it off, so their problems are said at once;
+        // the others are said on pressing the button.
         void Refresh()
         {
-            var problem = Form().Problem;
-            IsPrimaryButtonEnabled = problem is null;
-            var said = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing;
-            MeshDialogs.Say(bar, said ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
+            if (submitting)
+            {
+                return;
+            }
+            retry.IsEnabled = canSubmit = IsPrimaryButtonEnabled = false;
+            standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            checking = ReviewAsync(++revision);
+        }
+
+        async Task ReviewAsync(int version)
+        {
+            var form = Form();
+            try
+            {
+                // Every change asks the shared layer about the address and range: a short pause lets a typed word be one question.
+                await Task.Delay(75);
+                if (version != revision)
+                {
+                    return;
+                }
+                form = await submission.CheckAsync(form, reviewForm, planForm);
+            }
+            catch (Exception error) when (CoreCompat.Caught(error))
+            {
+                if (version == revision)
+                {
+                    changed = submission.IsDirty(form);
+                    ShowRetry();
+                    MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
+                    AutomationProperties.SetName(bar, bar.Message);
+                    RevealRefusal();
+                }
+                return;
+            }
+            if (version != revision || submitting)
+            {
+                return;
+            }
+            if (form.Plan is { } plan)
+            {
+                addressHint.Text = strings[plan.HintId];
+                rangeBlock.Visibility = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+            }
+            changed = submission.IsDirty(form);
+            canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
+            bar.ActionButton = null;
+            string? message = null;
+            if (!editing && form.Review?.InvalidPeer is { } invalidPeer)
+            {
+                message = MeshNetworkForm.Text(strings, MeshFormProblem.Peer, invalidPeer);
+            }
+            else if (problem is { } issue
+                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.Range
+                    or MeshFormProblem.RangeWithAddress or MeshFormProblem.AutoNeedsStandard or MeshFormProblem.EncryptionMissing))
+            {
+                message = MeshNetworkForm.Text(strings, issue, line);
+            }
+            MeshDialogs.Say(bar, message);
+            AutomationProperties.SetName(bar, bar.Message);
+        }
+
+        void ShowRetry()
+        {
+            retry.IsEnabled = true;
+            bar.ActionButton = retry;
+        }
+
+        async Task<string?> SaveAsync()
+        {
+            if (submitting || !canSubmit)
+            {
+                return "invalid_argument";
+            }
+            submitting = true;
+            try
+            {
+                Busy(true);
+                var save = submission.SendAsync(Form(), reviewForm, planForm, submit, static _ => { });
+                var problem = editing
+                    ? await MeshDialogs.WithProgressAsync(save, progress, ring, saving, strings["mesh.edit.saving"])
+                    : await save;
+                if (submission.ReviewFailed)
+                {
+                    canSubmit = false;
+                    ShowRetry();
+                    return "edit_validation";
+                }
+                return (editing, problem) switch
+                {
+                    (true, "not_found") => "edit_switched",
+                    (true, "other") => "edit_save_failed",
+                    _ => problem,
+                };
+            }
+            finally
+            {
+                Busy(false);
+                submitting = false;
+            }
         }
         name.TextChanged += (_, _) => Refresh();
         secret.PasswordChanged += (_, _) => Refresh();
         peers.TextChanged += (_, _) => Refresh();
         address.TextChanged += (_, _) => Refresh();
+        range.TextChanged += (_, _) => Refresh();
+        dns.Toggled += (_, _) => Refresh();
+        if (listen is not null)
+        {
+            listen.TextChanged += (_, _) => Refresh();
+        }
         security.SelectionChanged += (_, _) => Refresh();
+        retry.Click += (_, _) => Refresh();
         Refresh();
 
         MeshDialogs.OnPrimary(
             this,
             bar,
             strings,
-            () =>
-            {
-                var form = Form();
-                if (form.Problem is { } problem)
-                {
-                    return MeshNetworkForm.Text(strings, problem, form.ProblemLine);
-                }
-                return taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
-            },
-            () => join(Form()));
+            () => !editing && taken.Contains(Form().TrimmedName) ? strings["mesh.add.taken"] : null,
+            SaveAsync,
+            () => canSubmit && !submitting);
     }
 }
 

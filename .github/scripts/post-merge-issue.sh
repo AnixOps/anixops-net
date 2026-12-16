@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# After a run of ci.yml on main (push, schedule, manual): opens, updates or closes the issue for the post-merge Apple
-# jobs (docs/release-strategy.md, 三层 CI).
-#   - A post-merge job failed: open an issue labelled `post-merge-failure` that names the pull request(s) merged
+# After a full run of ci.yml on main (nightly schedule, release-candidate push, manual release validation): opens,
+# updates or closes the issue for the Apple compile jobs and the post-merge Apple jobs (docs/release-strategy.md).
+# macOS never runs before the merge, so this is where a break from the last day's pull requests shows up.
+#   - A watched job failed: open an issue labelled `post-merge-failure` that names the pull request(s) merged
 #     since the last green run of those jobs and the rule "当天修根因"; when one is already open, comment on it.
 #   - All of them passed: comment on and close every open `post-merge-failure` issue.
 #   - They did not run (documentation-only push) or the run is only partly known: nothing changes.
@@ -11,7 +12,8 @@
 #                    would close the other's issue)
 #   LABEL_DESC       description of that label when it is created
 #   WORKFLOW_FILE    workflow whose earlier green runs bound the suspects (default ci.yml)
-#   WATCHED_JOBS     lines "<job id>=<title>" of the jobs that count (default: the post-merge Apple jobs)
+#   WATCHED_JOBS     lines "<job id>=<title>" of the jobs that count (default: the Apple compile and post-merge jobs)
+#   POST_VERIFIED    "true" when the run skipped the post-merge jobs because the commit already passed them (nightly)
 #   CHECKS_NAME      what the jobs are called in the issue text (default: 后置检查（Apple UI 测试和截图比对）)
 #   FIX_HINT, GREEN_TEXT  two phrases of the issue text (defaults: the screenshot confirmation advice; 后置检查全绿的运行)
 #   GREEN_RUN        "jobs" (default): a run is green when require-post-merge.sh check-jobs accepts its jobs;
@@ -21,14 +23,19 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 label="${ISSUE_LABEL:-post-merge-failure}"
-label_desc="${LABEL_DESC:-main 上的后置检查（Apple UI 测试、截图比对）失败}"
+label_desc="${LABEL_DESC:-main 上的 Apple 检查（编译、UI 测试、截图比对）失败}"
 workflow_file="${WORKFLOW_FILE:-ci.yml}"
-checks_name="${CHECKS_NAME:-后置检查（Apple UI 测试和截图比对）}"
+checks_name="${CHECKS_NAME:-Apple 检查（编译、UI 测试和截图比对）}"
 green_run="${GREEN_RUN:-jobs}"
 green_job_prefix="${GREEN_JOB_PREFIX:-}"
 fix_hint="${FIX_HINT:-截图变化未确认时，在对应 PR 的描述里补 \`界面变化：\` 行后重跑失败的 job。}"
-green_text="${GREEN_TEXT:-后置检查全绿的运行}"
-watched_jobs="${WATCHED_JOBS:-apple-mac-ui-tests=macOS UI tests and accessibility audit
+green_text="${GREEN_TEXT:-Apple 检查全绿的运行（含夜间运行）}"
+watched_jobs="${WATCHED_JOBS:-swift=Swift package build and test
+apple-ios-runtime=iOS runtime libraries
+ios-xcode-build=iOS and macOS Xcode build
+apple-release-compile=iOS and macOS Release compile
+apple-mac-ui-tests=macOS UI tests and accessibility audit
+apple-mac-sidebar=macOS sidebar geometry
 apple-mac-screenshots=macOS screenshots and comparison with main
 apple-ios-screenshots-shoot=iOS screenshots (shoot)
 apple-ios-screenshots=iOS screenshots
@@ -50,6 +57,7 @@ for job in "${post_jobs[@]}"; do
     case "${result}" in
         failure | cancelled) failed+=("${title_of[${job}]} (${result})") ;;
         success) successes=$((successes + 1)) ;;
+        skipped) [ "${POST_VERIFIED:-false}" = true ] && [[ "${job}" != swift && "${job}" != apple-ios-runtime && "${job}" != ios-xcode-build && "${job}" != apple-release-compile ]] && successes=$((successes + 1)) ;;
     esac
 done
 
@@ -72,10 +80,11 @@ if [ "${#failed[@]}" -eq 0 ]; then
     exit 0
 fi
 
-# Pull requests merged since the last run of ci.yml on main in which all the post-merge jobs were green.
+# Pull requests merged since the last run of ci.yml on main in which all the watched jobs were green. A nightly run
+# that skipped the post-merge jobs as already verified counts when its compile jobs passed.
 created="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.created_at')"
 last_green=""
-while read -r id head; do
+while read -r id head event; do
     [ -n "${id}" ] || continue
     gh api --method GET "repos/${REPO}/actions/runs/${id}/jobs" -f filter=latest -f per_page=100 > "${RUNNER_TEMP:-/tmp}/pm-jobs.json"
     if [ "${green_run}" = run ]; then
@@ -84,7 +93,12 @@ while read -r id head; do
             "${RUNNER_TEMP:-/tmp}/pm-jobs.json" > /dev/null && green=true
     else
         green=false
-        bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" > /dev/null && green=true
+        bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" \
+            "${here}/post-merge-jobs.txt" "${here}/nightly-compile-jobs.txt" > /dev/null && green=true
+        if [ "${green}" = false ] && [ "${event}" = schedule ]; then
+            bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" \
+                "${here}/nightly-compile-jobs.txt" > /dev/null && green=true
+        fi
     fi
     if [ "${green}" = true ]; then
         last_green="${head}"
@@ -94,7 +108,7 @@ done < <(gh api --method GET "repos/${REPO}/actions/workflows/${workflow_file}/r
     | jq -r --arg created "${created}" --argjson self "${RUN_ID}" '
         [.workflow_runs[] | select(.id != $self and .created_at < $created and .conclusion == "success"
             and (.event == "push" or .event == "workflow_dispatch" or .event == "schedule"))]
-        | sort_by(.created_at) | reverse | .[:15][] | "\(.id) \(.head_sha)"')
+        | sort_by(.created_at) | reverse | .[:15][] | "\(.id) \(.head_sha) \(.event)"')
 
 if [ -n "${last_green}" ]; then
     commits="$(gh api --method GET "repos/${REPO}/compare/${last_green}...${SHA}" --jq '.commits[].sha' || true)"

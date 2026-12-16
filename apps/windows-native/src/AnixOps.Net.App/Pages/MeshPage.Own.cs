@@ -34,6 +34,7 @@ public sealed partial class MeshPage
     private ContentDialog? openDialog;
     private DialogLife? dialogLife;
     private bool dialogLeaving;
+    private bool readingEdit;
 
     // The custom paths show five rows until the person asks for all of them (N26).
     private const int PathsFolded = 5;
@@ -50,6 +51,8 @@ public sealed partial class MeshPage
         var any = network ? Visibility.Visible : Visibility.Collapsed;
         MoreButton.Visibility = network || none ? Visibility.Visible : Visibility.Collapsed;
         MoreSettings.Visibility = any;
+        MoreEdit.Text = strings!["mesh.network.edit"];
+        MoreEdit.Visibility = network && CanEditNetwork ? Visibility.Visible : Visibility.Collapsed;
         MoreSeparator.Visibility = any;
         MoreRemove.Visibility = any;
         AddButton.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
@@ -163,7 +166,7 @@ public sealed partial class MeshPage
         await ShowDialogAsync(new MeshSettingsDialog(
             strings,
             settings,
-            (enabled, suffix) => SendAsync("runtime_control", MeshControl.SetDns(enabled, suffix)),
+            (enabled, suffix) => network is null ? Task.FromResult<string?>("other") : SendAsync("runtime_control", MeshControl.SetDns(network.Id, enabled, suffix)),
             policy => network is null ? Task.FromResult<string?>("other") : SendAsync("runtime_control", MeshControl.SetPolicy(network.Id, policy))));
     }
 
@@ -174,7 +177,99 @@ public sealed partial class MeshPage
             return;
         }
         var taken = await TakenAsync();
-        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, JoinAsync));
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, ReviewFormAsync, PlanFormAsync, JoinAsync));
+    }
+
+    private Task<JsonElement> ReviewFormAsync(JsonElement args) =>
+        core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
+            : core.AskAsync(MeshControl.ReviewCommand, args, patience: AskPatience);
+
+    private Task<JsonElement> PlanFormAsync(JsonElement args) =>
+        core is null ? Task.FromException<JsonElement>(new System.IO.IOException())
+            : core.AskAsync(MeshControl.PlanCommand, args, patience: AskPatience);
+
+    private bool CanEditNetwork => Connected && answers?.Status.Network is { CanEdit: true };
+
+    private async void OnEditNetwork(object sender, RoutedEventArgs e)
+    {
+        if (readingEdit || openDialog is not null || !CanEditNetwork || core is null || strings is null
+            || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+
+        var from = era;
+        var args = JsonSerializer.SerializeToElement(new { network = network.Id });
+        var loading = strings["mesh.edit.loading"];
+        readingEdit = true;
+        MoreButton.IsEnabled = false;
+        refusal = null;
+        Draw(force: true);
+        AutomationProperties.SetName(EditLoadingRing, loading);
+        MeshNetworkForm initial;
+        try
+        {
+            var answer = demo ? MeshDemo.EditFormFor(variant) : await MeshDialogs.WithProgressAsync(
+                core.AskAsync(MeshControl.FormCommand, args, patience: AskPatience),
+                EditLoadingProgress, EditLoadingRing, EditLoadingLabel, loading);
+            if (from != era || !active)
+            {
+                return;
+            }
+            if (answers?.Status.Network?.Id != network.Id)
+            {
+                refusal = "edit_switched";
+                return;
+            }
+            if (!CanEditNetwork)
+            {
+                refusal = "not_allowed";
+                return;
+            }
+            if (MeshNetworkForm.EditRefusal(answer) is { } problem)
+            {
+                refusal = problem == "other" ? "edit_load_failed" : problem;
+                return;
+            }
+            initial = MeshNetworkForm.Prefill(answer);
+            if (initial.Name != network.Id)
+            {
+                refusal = "edit_load_failed";
+                return;
+            }
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            if (from == era && active)
+            {
+                refusal = "edit_load_failed";
+            }
+            return;
+        }
+        finally
+        {
+            readingEdit = false;
+            MoreButton.IsEnabled = true;
+            if (from == era && active && refusal is not null)
+            {
+                Draw(force: true);
+            }
+        }
+
+        Task<string?> SubmitAsync(MeshNetworkForm form)
+        {
+            if (answers?.Status.Network?.Id != network.Id || from != era)
+            {
+                return Task.FromResult<string?>("edit_switched");
+            }
+            if (!CanEditNetwork)
+            {
+                return Task.FromResult<string?>("not_allowed");
+            }
+            return demo && variant == "edit-no-listen" ? Task.FromResult<string?>("edit_not_saved")
+                : SendAsync(MeshControl.EditCommand, MeshControl.Edit(network.Id, form));
+        }
+        await ShowDialogAsync(new MeshNetworkDialog(strings, Array.Empty<string>(), ReviewFormAsync, PlanFormAsync, SubmitAsync, initial));
     }
 
     // The names a new network cannot have: the saved ones.
@@ -375,20 +470,35 @@ public sealed partial class MeshPage
         var lines = new List<FrameworkElement>();
         if (roles.Relay is { } relay)
         {
-            lines.Add(RoleLine(strings!["mesh.role.relay"], "Mesh.Own.Relay", relay, wanted => ChangeAsync("relay", network => MeshControl.SetRelay(network.Id, wanted))));
+            lines.Add(RoleLine(strings!["mesh.role.relay"], strings["mesh.role.relay_note"], "Mesh.Own.Relay", relay, wanted => ChangeAsync("relay", network => MeshControl.SetRelay(network.Id, wanted))));
         }
         if (roles.HostMode is { } host)
         {
-            lines.Add(RoleLine(strings!["mesh.role.host_mode"], "Mesh.Own.HostMode", host, wanted => ChangeAsync("host", network => MeshControl.SetHostMode(network.Id, wanted))));
+            lines.Add(RoleLine(strings!["mesh.role.host_mode"], null, "Mesh.Own.HostMode", host, wanted => ChangeAsync("host", network => MeshControl.SetHostMode(network.Id, wanted))));
         }
         return Card(lines);
     }
 
-    // A role: its name and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
-    private Grid RoleLine(string label, string id, bool on, Func<bool, Task> change)
+    // A role: its name (and a word of explanation under it) and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
+    private Grid RoleLine(string label, string? note, string id, bool on, Func<bool, Task> change)
     {
         var line = OwnLine();
-        line.Children.Add(new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap });
+        var name = new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap };
+        if (note is null)
+        {
+            line.Children.Add(name);
+        }
+        else
+        {
+            // Two lines of text take more room than one: the row's padding is that of a paragraph.
+            line.Padding = new Thickness(16, 8, 16, 8);
+            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(name);
+            var explanation = new TextBlock { Text = note, Style = Look("MeshParagraphNote") };
+            AutomationProperties.SetAutomationId(explanation, id + ".Note");
+            text.Children.Add(explanation);
+            line.Children.Add(text);
+        }
         var toggle = new ToggleSwitch
         {
             IsOn = on,

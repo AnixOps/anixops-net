@@ -1,6 +1,5 @@
-//! Shared client backend: saved state, the embedded engine,
-//! the desktop's proxy settings and the autostart entry. The window layer (`app.rs`) only moves values in and
-//! out and does network fetches and delay tests outside the lock.
+//! 客户端后端管理保存的状态、嵌入式引擎、系统代理与自动启动。
+//! 窗口层传递数据，在锁外执行网络请求和延迟测试。
 
 pub mod agent;
 pub mod cli;
@@ -16,8 +15,10 @@ pub mod lan_share;
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub mod mesh_adapter_drive;
+#[cfg(windows)]
+pub mod mesh_adapter_drive_windows;
 #[cfg(target_os = "linux")]
 pub mod mesh_adapter_linux;
 #[cfg(windows)]
@@ -30,6 +31,9 @@ pub mod mesh_device;
 pub mod mesh_dns;
 pub mod mesh_firewall;
 pub mod mesh_only;
+pub mod mesh_proxy;
+#[cfg(any(target_os = "linux", windows))]
+mod mesh_sockets;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]
@@ -429,8 +433,7 @@ pub struct Backend {
     store: Store,
     state: SavedState,
     engine: Engine,
-    /// The engine for the mesh alone, while the proxy is off (Android, `Client::close_tunnel`; Windows,
-    /// [`Backend::settle_mesh_only`]).
+    /// 代理关闭时的仅组网引擎。
     mesh_only: engine::MeshOnly,
     /// When the engine for the mesh alone is started again after a start failed or it ended by itself (Windows).
     #[cfg(any(target_os = "linux", windows))]
@@ -439,8 +442,7 @@ pub struct Backend {
     /// by [`Backend::settle_mesh_only`] under its own, so that no engine starts after the stop.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: bool,
-    /// What the saved mesh networks say that is asked for every two seconds (a joined one, the listen ports), kept
-    /// while their file is unchanged ([`mesh_only::JoinedCache`]).
+    /// 按保存文件的变更缓存加入状态与监听端口。
     mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
     /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
     /// away ([`mesh::with_refusals`]); the engine reports such a network as absent or joining.
@@ -448,8 +450,9 @@ pub struct Backend {
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
-    /// The Linux daemon runs the engine for the mesh alone beside a local proxy ([`Backend::init_mesh_adapter`]).
-    #[cfg(target_os = "linux")]
+    /// The Linux daemon and the Windows service run the engine for the mesh alone beside a local proxy
+    /// ([`Backend::init_mesh_adapter`]).
+    #[cfg(any(target_os = "linux", windows))]
     mesh_coexist: bool,
     /// Nodes of the selected source.
     nodes: Vec<NodeDescriptor>,
@@ -563,7 +566,7 @@ impl Backend {
             mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             mesh_coexist: false,
             nodes: Vec::new(),
             routed_profile: None,
@@ -841,9 +844,9 @@ impl Backend {
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
         self.apply_lan_share();
-        // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
-        // remembers a network the user left while it ran (the same as the engine for the mesh alone).
+        // 隧道接手的引擎可能记得用户上次退出的网络，须重新发送加入命令。
         if mesh::supported() && self.engine.carries_mesh() {
+            self.engine.mesh_proxy.mark_join_sent();
             match mesh::load(self.store.dir()) {
                 Ok(networks) => self.rejoin_saved(&networks, "proxy", |request| {
                     Some(self.engine.request(&request).unwrap_or_else(|error| {
@@ -1059,13 +1062,27 @@ impl Backend {
         // What an earlier run left changed goes back first, so its backup is not mistaken for this connection's.
         self.settle_pending_restore();
         // The proxy's engine carries the joined networks itself in TUN mode, on the adapter the one for the mesh
-        // alone holds, and the local proxy carries none: either way the one for the mesh alone gives way.
-        #[cfg(windows)]
-        self.stop_mesh_only();
-        #[cfg(target_os = "linux")]
+        // alone holds, so the one for the mesh alone gives way (its block stays until the TUN has the routes). A
+        // local proxy carries none: where the service or the daemon runs the mesh beside it, it stays; elsewhere
+        // it gives way too.
+        #[cfg(any(target_os = "linux", windows))]
         let tun_mode = self.make_way_for_proxy();
-        let (label, address) = self.launch()?;
-        #[cfg(target_os = "linux")]
+        // A mesh engine that runs gives up its socket protector before the proxy's engine opens its first socket: the
+        // protector is process-wide, and the proxy's direct connections to mesh members must follow the routing table
+        // (mesh_sockets). A start that fails puts it back.
+        #[cfg(any(target_os = "linux", windows))]
+        let beside_early = !tun_mode && self.mesh_coexists() && self.mesh_only.is_running();
+        #[cfg(any(target_os = "linux", windows))]
+        if beside_early {
+            self.mesh_only.set_local_proxy(true);
+        }
+        let launched = self.launch();
+        #[cfg(any(target_os = "linux", windows))]
+        if beside_early && launched.is_err() {
+            self.mesh_only.set_local_proxy(false);
+        }
+        let (label, address) = launched?;
+        #[cfg(any(target_os = "linux", windows))]
         {
             if tun_mode {
                 self.mesh_only.tun_took_over();

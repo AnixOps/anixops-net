@@ -3,7 +3,8 @@ use super::*;
 impl Backend {
     /// Live traffic and connections from the running engine. A mesh network's custom paths and default policy
     /// (`mesh_set_paths`, `mesh_set_policy`) are also written to the saved network, which every start injects into
-    /// the profile ([`mesh::save_routing`]); an engine that took the change but a file that did not is undone.
+    /// the profile ([`mesh::save_routing`]); an engine that took the change but a file that did not is undone. The
+    /// switch for relaying (`mesh_set_relay`) is kept the same way ([`mesh::save_relay`]).
     pub fn runtime_control(
         &self,
         request: &serde_json::Value,
@@ -14,23 +15,24 @@ impl Backend {
                 &edit.network,
                 edit.paths,
                 edit.policy.as_deref(),
-                |request| {
-                    // With no engine running the saved network is all there is to change.
-                    if !self.engine.is_running() && !self.mesh_only.is_running() {
-                        return None;
-                    }
-                    Some(self.engine_control(&request).unwrap_or_else(|error| {
-                        serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
-                    }))
-                },
+                |request| self.edit_engine(&request),
             );
-            // An edit the engine took ends an earlier refusal of this network.
-            if answer
-                .as_ref()
-                .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
-            {
-                self.mesh_refusals().remove(&edit.network);
-            }
+            self.end_refusal_after(&edit.network, &answer);
+            return answer;
+        }
+        if let Some(edit) = mesh::relay_edit(request) {
+            let answer =
+                mesh::save_relay(self.store.dir(), &edit.network, edit.enabled, |request| {
+                    self.edit_engine(&request)
+                });
+            self.end_refusal_after(&edit.network, &answer);
+            return answer;
+        }
+        if let Some(edit) = mesh::dns_edit(request) {
+            let answer = mesh::save_dns(self.store.dir(), &edit, |request| {
+                self.edit_engine(&request)
+            });
+            self.end_refusal_after(&edit.network, &answer);
             return answer;
         }
         let mut answer = self.engine_control(request)?;
@@ -45,44 +47,70 @@ impl Backend {
         Ok(answer)
     }
 
+    /// What a saved network's edit asks the running engine; `None` with no engine running, as only the saved network
+    /// is there to change then.
+    fn edit_engine(&self, request: &serde_json::Value) -> Option<serde_json::Value> {
+        if !self.engine.is_running() && !self.mesh_only.is_running() {
+            return None;
+        }
+        Some(self.engine_control(request).unwrap_or_else(|error| {
+            serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+        }))
+    }
+
+    /// An edit the engine took ends an earlier refusal of this network.
+    fn end_refusal_after(&self, network: &str, answer: &Result<serde_json::Value, String>) {
+        if answer
+            .as_ref()
+            .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+        {
+            self.mesh_refusals().remove(network);
+        }
+    }
+
     /// [`Self::runtime_control`] without the saved network: the request goes to the engine that runs.
     fn engine_control(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         if !self.engine.is_running() {
             if let Some(answer) = self.mesh_control(request) {
                 return answer;
             }
-        } else if !self.engine.carries_mesh()
-            && request
-                .get("cmd")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|command| command.starts_with("mesh_"))
-        {
-            // The Linux daemon runs the engine for the mesh alone beside the proxy: the request goes there.
-            if self.mesh_beside_proxy() {
-                if let Some(answer) = self.mesh_control(request) {
-                    return answer;
+        } else if !self.engine.carries_mesh() {
+            let command = request["cmd"].as_str().unwrap_or_default();
+            if command.starts_with("mesh_") {
+                // The Linux daemon runs the engine for the mesh alone beside the proxy: the request goes there.
+                if self.mesh_beside_proxy() {
+                    if let Some(answer) = self.mesh_control(request) {
+                        return answer;
+                    }
                 }
-            }
-            // A running local proxy carries no mesh. `mesh_status` with a joined saved network says the mesh is paused
-            // by the proxy ([`mesh_only::paused_status`]); every other `mesh_*` request is answered `unsupported` here,
-            // the same code the engine itself gives, without asking it. Pinned by
-            // `a_running_local_proxy_answers_mesh_commands_unsupported`.
-            if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status")
-                && mesh::supported()
-            {
-                if let Some(paused) = mesh::load(self.store.dir())
-                    .ok()
-                    .and_then(|networks| mesh_only::paused_status(&networks))
-                {
-                    return Ok(paused);
+                let caps = self.mesh_proxy_capabilities();
+                if let Some(caps) = &caps {
+                    if command == "mesh_status" {
+                        return self.proxy_mesh_status(caps, request);
+                    }
+                    return caps.dispatch(request, |request| self.engine.control(request));
                 }
+                if command == "mesh_status" {
+                    return Ok(self.legacy_proxy_status());
+                }
+                return Ok(mesh_proxy::unsupported());
             }
-            return Ok(serde_json::json!({ "ok": false, "error": { "code": "unsupported" } }));
         }
         self.engine.control(request)
     }
 
-    /// A mesh page's status and capability answers from a single running tunnel.
+    /// 未声明共存能力时，沿用已加入网络的暂停提示，不授予运行时命令。
+    fn legacy_proxy_status(&self) -> Value {
+        if !mesh::supported() {
+            return mesh_proxy::unsupported();
+        }
+        mesh::load(self.store.dir())
+            .ok()
+            .and_then(|saved| mesh_only::paused_status(&saved))
+            .unwrap_or_else(mesh_proxy::unsupported)
+    }
+
+    /// 组网页的状态和能力须来自同一运行实例。
     pub(crate) fn mesh_status_with_capabilities(
         &self,
     ) -> Result<mesh::StatusWithCapabilities, String> {
@@ -118,6 +146,13 @@ impl Backend {
                 } else {
                     None
                 };
+                // The Linux daemon and the Windows service run the mesh beside a local proxy.
+                #[cfg(any(target_os = "linux", windows))]
+                let capabilities = if self.mesh_coexists() {
+                    mesh_only::with_local_proxy_feature(capabilities)
+                } else {
+                    capabilities
+                };
                 if !tunnel.is_running() {
                     return Err("the engine is not running".to_string());
                 }
@@ -126,6 +161,18 @@ impl Backend {
                     capabilities,
                 });
             }
+        }
+        if self.engine.is_running() && !self.engine.carries_mesh() {
+            if let Some(caps) = self.mesh_proxy_capabilities() {
+                return self.proxy_mesh_page(&caps, &request);
+            }
+            let mut status = self.legacy_proxy_status();
+            mesh::mark_saved(self.store.dir(), &mut status);
+            self.with_mesh_refusals(&mut status);
+            return Ok(mesh::StatusWithCapabilities {
+                status,
+                capabilities: None,
+            });
         }
         let status = self.runtime_control(&request)?;
         Ok(mesh::StatusWithCapabilities {
@@ -170,8 +217,14 @@ impl Backend {
     /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
     /// Android with the engine's refusal of the configuration.
     fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
+        // The controller's fault names why the adapter does not carry the mesh, when it does not.
         #[cfg(any(target_os = "linux", windows))]
-        let failure = self.mesh_retry.failure();
+        let failure = self.mesh_retry.failure().map(|retry| {
+            self.mesh_only
+                .adapter_snapshot()
+                .fault
+                .map_or(retry, |fault| fault.as_str())
+        });
         // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
         #[cfg(target_os = "android")]
         let failure = self.mesh_only.rejected();

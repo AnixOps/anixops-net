@@ -23,7 +23,11 @@ pub mod decrypt;
 pub mod groups;
 pub mod logs;
 pub mod mesh;
+pub mod mesh_adapter;
+pub mod mesh_address;
 pub mod mesh_connection;
+pub mod mesh_form;
+pub mod mesh_relay;
 pub mod nodes;
 pub mod overview;
 pub mod proxies;
@@ -174,6 +178,7 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         ),
         "decrypt_setup" => decrypt::decrypt_setup(args),
         "checkup" => checkup::checkup(args.get("answer").unwrap_or(&Value::Null)),
+        "mesh_adapter" => mesh_adapter::display(&args["status"]),
         "mesh_entry" => mesh::entry(args.get("status").unwrap_or(&Value::Null)),
         "mesh_members" => mesh::members(
             args.get("status").unwrap_or(&Value::Null),
@@ -187,11 +192,19 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             args.get("status").unwrap_or(&Value::Null),
             text(args, "query"),
         ),
+        "mesh_form" => mesh_form::review(args),
+        "mesh_peer_lines" => json!(mesh_form::peer_lines(&args["peers"])),
+        "address_plan" => mesh_address::address_plan(args),
+        "address_acquiring" => mesh_address::acquiring(args.get("status").unwrap_or(&Value::Null)),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
-        "mesh_region" => mesh::region_with_capabilities(
+        "mesh_region" => mesh_relay::narrow_region(
+            mesh::region_with_capabilities(
+                args.get("status").unwrap_or(&Value::Null),
+                args.get("capabilities"),
+            ),
             args.get("status").unwrap_or(&Value::Null),
-            args.get("capabilities"),
+            args.get("platform").and_then(Value::as_str),
         ),
         "mesh_latency_tone" => json!(mesh::latency_tone(
             args.get("latencyMs").and_then(Value::as_u64),
@@ -253,9 +266,14 @@ mod tests {
             "decrypt_hosts",
             "decrypt_setup",
             "checkup",
+            "mesh_adapter",
             "mesh_entry",
             "mesh_members",
             "mesh_subnets",
+            "mesh_form",
+            "mesh_peer_lines",
+            "address_plan",
+            "address_acquiring",
             "mesh_paths",
             "mesh_notices",
             "mesh_region",

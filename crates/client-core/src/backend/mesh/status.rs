@@ -52,19 +52,16 @@ pub fn strip_v04(status: &mut Value) {
 /// networks under `dir`. A network that runs but is not saved here came from the user's own profile (a
 /// `{"type":"mesh"}` outbound); its configuration is the profile's, so a window shows its path settings read-only
 /// (`view.mesh_paths`, `notSaved`). The saved file is left unmarked when it cannot be read: a window then offers the
-/// edit and the write reports why it failed.
+/// edit and the write reports why it failed. The network's `canEdit` and `deviceManaged` are set with it ([`edit::mark`]).
 pub fn mark_saved(dir: &Path, status: &mut Value) {
-    let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) else {
-        return;
-    };
-    let Some(id) = network.get("id").and_then(Value::as_str) else {
+    let Some(id) = status["network"]["id"].as_str() else {
         return;
     };
     let Ok(networks) = load(dir) else {
         return;
     };
-    let saved = networks.iter().any(|network| network.name == id);
-    network.insert("savedHere".to_string(), Value::Bool(saved));
+    let saved = networks.iter().find(|entry| entry.name == id);
+    edit::mark(&mut status["network"], saved);
 }
 
 /// A `mesh_status` answer as a window may see it: without the 0.4 fields while [`V04_ENABLED`] is off.
@@ -106,15 +103,41 @@ pub(super) fn runs_mesh(open: bool) -> bool {
     })
 }
 
-/// Whether `config` has no `node.address`. The kernel requires it for every network; a panel's
-/// `address_allocations` are display evidence only and do not stand in for it. Such a network never starts,
-/// whatever the engine says, so the page names it at once (`address_missing`).
+/// Whether this build's kernel takes a `legacy` network with no `node.address` (an automatic address). It asks the
+/// kernel's own mesh configuration check, the one a network start runs when it builds the outbound, and starts
+/// nothing. While that check refuses a blank address this is `false`, and a blank address stays `address_missing`.
+pub fn auto_address_accepted() -> bool {
+    static ACCEPTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ACCEPTED.get_or_init(|| kernel_accepts(None))
+}
+
+/// Whether the kernel's mesh configuration check passes a minimal `legacy` network with `address` (`None`: none).
+pub(super) fn kernel_accepts(address: Option<&str>) -> bool {
+    let mut node = json!({ "role": "access" });
+    if let Some(address) = address {
+        node["address"] = json!(address);
+    }
+    let probe = json!({
+        "config_version": 1,
+        "network": { "name": "probe", "secret": "probe", "kind": "legacy", "secure_mode": false },
+        "node": node,
+        "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }],
+    });
+    serde_json::from_value::<outbound_mesh::MeshConfig>(probe)
+        .is_ok_and(|config| config.validate().is_ok())
+}
+
+/// Whether `config` has no `node.address` and is not asking for an automatic one. The kernel gives an automatic
+/// address only to a `legacy` network ([`auto_address_accepted`]); a panel's `address_allocations` are display
+/// evidence only and do not stand in for an address. Such a network never starts, whatever the engine says, so the
+/// page names it at once (`address_missing`).
 pub fn address_missing(config: &Value) -> bool {
-    !config
+    let blank = !config
         .get("node")
         .and_then(|node| node.get("address"))
         .and_then(Value::as_str)
-        .is_some_and(|address| !address.trim().is_empty())
+        .is_some_and(|address| !address.trim().is_empty());
+    blank && !(config["network"]["kind"] == "legacy" && auto_address_accepted())
 }
 
 /// The snapshot a window shows while no engine runs, on a build whose engine runs mesh networks: the joined
@@ -161,7 +184,8 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
 pub type Refused = std::collections::BTreeMap<String, String>;
 
 /// The failure codes an engine answer may already carry that the page words itself.
-const KNOWN_FAILURES: [&str; 8] = [
+const KNOWN_FAILURES: [&str; 9] = [
+    edit::OWNER_CONFLICT,
     "address_missing",
     "config_rejected",
     "security_mismatch",
@@ -196,73 +220,56 @@ pub fn refusal_code(answer: &Value) -> Option<String> {
 /// says `address_missing`. The engine's own failure, and a network it runs (`joined`, `partial`), are kept; the
 /// latter also ends the refusal. A status without a network shows the first failing saved one. As the Apple
 /// clients' `TunnelMeshOutcome.merged`.
+/// A refusal for an ownership conflict ([`edit::OWNER_CONFLICT`]) outranks a missing address, keeps the network
+/// shown as device-managed and is not cleared by a same-name instance that runs.
 pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mut Refused) {
     if refused.is_empty() || !status.is_object() || status.get("ok") == Some(&Value::Bool(false)) {
         return;
     }
-    let running = status
-        .get("network")
-        .and_then(Value::as_object)
-        .and_then(|network| {
-            let id = network.get("id").and_then(Value::as_str)?;
-            let state = network.get("state").and_then(Value::as_str)?;
-            Some((id.to_string(), state.to_string()))
-        });
-    if let Some((id, state)) = &running {
-        if state == "joined" || state == "partial" {
-            refused.remove(id);
-        }
+    let shown = &status["network"];
+    let absent = shown.as_object().is_none_or(Map::is_empty);
+    let id = shown["id"].as_str().unwrap_or_default();
+    let state = shown["state"].as_str().unwrap_or_default();
+    // A same-name managed instance can be running while the local record is refused.
+    let owner_conflict = refused.get(id).map(String::as_str) == Some(edit::OWNER_CONFLICT);
+    let running = matches!(state, "joined" | "partial");
+    if running && (!owner_conflict || shown["deviceManaged"] == false) {
+        refused.remove(id);
+        return;
     }
-    let failing: Vec<(&SavedNetwork, String)> = networks
-        .iter()
-        .filter(|network| refused.contains_key(&network.name))
-        .map(|network| {
-            let code = if address_missing(&network.config) {
-                "address_missing".to_string()
-            } else {
-                refused[&network.name].clone()
-            };
-            (network, code)
-        })
-        .collect();
-    let Some((first, first_code)) = failing.first() else {
+    let Some((entry, code)) = networks.iter().find_map(|entry| {
+        if !absent && entry.name != id {
+            return None;
+        }
+        refused.get(&entry.name).map(|code| (entry, code.as_str()))
+    }) else {
         return;
     };
-    let failure = |code: &str| json!({ "code": code, "detail": null });
-    let shown = status
-        .get("network")
-        .and_then(Value::as_object)
-        .filter(|network| !network.is_empty());
-    let Some(shown) = shown else {
-        let security = summaries(std::slice::from_ref(*first))
-            .first()
-            .map(|summary| summary.security);
+    let conflict = code == edit::OWNER_CONFLICT;
+    let code = if !conflict && address_missing(&entry.config) {
+        "address_missing"
+    } else {
+        code
+    };
+    let pending = matches!(state, "joining" | "not_joined");
+    let failed = absent || (pending && shown["failure"].is_null());
+    if absent {
+        let summary = summaries(std::slice::from_ref(entry));
         status["network"] = json!({
-            "id": first.name,
-            "name": first.name,
-            "state": "failed",
-            "failure": failure(first_code),
-            "security": security,
-            "savedHere": true,
+            "id": entry.name,
+            "name": entry.name,
+            "security": summary[0].security,
         });
-        return;
-    };
-    let id = shown.get("id").and_then(Value::as_str).unwrap_or_default();
-    let state = shown
-        .get("state")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let own_failure = shown.get("failure").is_some_and(|value| !value.is_null());
-    let Some((_, code)) = failing.iter().find(|(network, _)| network.name == id) else {
-        return;
-    };
-    if (state == "joining" || state == "not_joined") && !own_failure {
-        let code = failure(code);
-        if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
-            network.insert("state".into(), json!("failed"));
-            network.insert("failure".into(), code);
-        }
     }
+    let network = &mut status["network"];
+    if failed {
+        network["state"] = json!("failed");
+        network["failure"] = json!({"code": code, "detail": null});
+    }
+    if conflict {
+        network["deviceManaged"] = json!(true);
+    }
+    edit::mark(network, Some(entry));
 }
 
 /// The `tunnel` section of a `mesh_status` answer (mesh-status.md, 隧道生命周期): the networks the tunnel carries

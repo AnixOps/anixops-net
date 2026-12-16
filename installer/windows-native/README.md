@@ -31,7 +31,7 @@ What it does:
 While the service stops it has the open window put the user's proxy settings back; only then are the windows
 closed (`apps/windows-service/src/cleanup.rs`).
 
-Machine-wide WinHTTP proxy: the native client never writes it. An earlier (Tauri) client may have left it on a
+Machine-wide WinHTTP proxy: the native client never writes it. An earlier (older desktop) client may have left it on a
 local address such as `127.0.0.1:7890`, which cuts off every program that reads WinHTTP (Windows Update, games).
 The service looks at it when it starts and `anixops-net-service --purge` does on removal: a value the earlier
 client recorded is put back as recorded, and a local address that nothing listens on is reset to direct (at service start only after the machine has been

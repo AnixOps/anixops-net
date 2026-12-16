@@ -25,14 +25,17 @@ final class EmbeddedRuntimeSession {
         )
     }
 
-    private let packetFlow: NEPacketTunnelFlow
+    private let output: PacketWriter
     private let lock = NSLock()
     private var handle: OpaquePointer?
     private var running = false
     private var writer: Unmanaged<PacketWriter>?
+    #if os(macOS)
+    var meshIngress: MeshIngress { output.meshIngress }
+    #endif
 
     init(config: Data, packetFlow: NEPacketTunnelFlow) throws {
-        self.packetFlow = packetFlow
+        output = PacketWriter(packetFlow: packetFlow)
         var created: OpaquePointer?
         let code = config.withUnsafeBytes { raw -> Int32 in
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else {
@@ -59,7 +62,7 @@ final class EmbeddedRuntimeSession {
         guard let handle = handle, !running else {
             throw Failure(code: NetworkCoreRuntimeFFI.Code.invalidArgument)
         }
-        let writer = Unmanaged.passRetained(PacketWriter(packetFlow: packetFlow))
+        let writer = Unmanaged.passRetained(output)
         // Batched writer (feature set 4): one callback and one writePackets call per burst of packets.
         let code = networkcore_ios_runtime_start_tunnel_batched(handle, { context, packets, count in
             guard let context = context, let packets = packets, count > 0 else {
@@ -176,6 +179,9 @@ final class EmbeddedRuntimeSession {
 /// Writer context handed to the runtime. Retained while the tunnel runs.
 private final class PacketWriter {
     private let packetFlow: NEPacketTunnelFlow
+    #if os(macOS)
+    let meshIngress = MeshIngress()
+    #endif
     private let ipv4 = NSNumber(value: AF_INET)
     private let ipv6 = NSNumber(value: AF_INET6)
 
@@ -193,10 +199,18 @@ private final class PacketWriter {
             var families: [NSNumber] = []
             datas.reserveCapacity(packets.count)
             families.reserveCapacity(packets.count)
+            #if os(macOS)
+            let ports = meshIngress.ports
+            #endif
             for packet in packets {
                 guard let pointer = packet.ptr, packet.len > 0 else {
                     continue
                 }
+                #if os(macOS)
+                if !ports.isEmpty, MeshIngress.blocks(UnsafeBufferPointer(start: pointer, count: packet.len), ports: ports) {
+                    continue
+                }
+                #endif
                 families.append((pointer.pointee >> 4) == 6 ? ipv6 : ipv4)
                 datas.append(Data(bytes: pointer, count: packet.len))
             }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens the unsigned debug build of the macOS app with demo data and saves one picture per page.
 # Usage: mac-screenshots.sh <path to AnixOps Net.app> <output directory> [language, default zh-Hans]
+#        mac-screenshots.sh --with-environment <diagnostics directory> <command> [arguments ...]
 set -euo pipefail
 
 app="$1"
@@ -81,12 +82,13 @@ shoot() {
     # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
-    # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
+    # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `edit`, `path-add`), and names the picture after it.
     # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
     # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets`, `dns` and `tools` for 规则. The demo then has a subscription with
     # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
-    # inspector open.
+    # inspector open. A seventh argument overrides the language for that picture and adds it to the file name.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
+    local shot_language="${7:-${language}}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
@@ -115,7 +117,11 @@ shoot() {
         import) show_import=YES ;;
         # The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`): the empty state, no subscription.
         home-empty) demo_variant=unconfigured ;;
+        mesh-sync-failed|mesh-write-failed) demo_variant="${overlay}" ;;
     esac
+    if [ -n "${7:-}" ]; then
+        file="${file%.png}-${shot_language}.png"
+    fi
     # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md); so does the
     # path `lon-host` of 路径 (the `edit` variant, which opens its editor in the inspector).
     local select=""
@@ -124,10 +130,9 @@ shoot() {
         mesh-subnets-*) select="192.168.20.0/24" ;;
         mesh-paths-edit) select="lon-host" ;;
     esac
-    # The sheets of 组网 over the page (添加网络, 添加自定义路径) are pictured with the window's rectangle, as the import
-    # sheet is: a sheet is a window of its own.
+    # These sheets of 组网 are pictured using the window's rectangle, so the sheet appears over the page.
     case "${section}-${subpage}" in
-        mesh-network | mesh-path-add) sheet=YES ;;
+        mesh-network | mesh-edit | mesh-path-add) sheet=YES ;;
     esac
     local accepted="${terms}"
     if [ "${section}" = terms ]; then
@@ -152,7 +157,7 @@ shoot() {
     local launched
     launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${shot_language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -243,11 +248,16 @@ PY
         pkill -x "${name}" || true
         exit 1
     fi
-    local matched=""
+    local matched="" layout
     for _ in $(seq 1 100); do
         while IFS= read -r folder; do
-            if [ -f "${folder}/${shot}.layout.json" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${folder}/${shot}.layout.json"; then
-                matched=yes
+            layout="${folder}/${shot}.layout.json"
+            if [ -f "${layout}" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${layout}"; then
+                # The edit layout must include the Save control of the sheet ready to be photographed.
+                if [ "${section}-${subpage}" = mesh-edit ] && ! grep -q '"name" *: *"mesh-edit-save"' "${layout}"; then
+                    continue
+                fi
+                matched="${layout}"
                 break
             fi
         done < <(layout_folders)
@@ -262,6 +272,11 @@ PY
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
+    fi
+    if [ "${section}-${subpage}" = mesh-edit ] && [ -z "${rect}" ]; then
+        echo "::error::no main window rectangle for ${shot}; cannot capture the edit sheet over the page" >&2
+        pkill -x "${name}" || true
+        exit 1
     fi
     if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Opening the path inspector can leave the native dark toolbar in
@@ -288,18 +303,7 @@ PY
         # A picture of the whole screen cannot be compared with a window (screenshot-compare.sh).
         touch "${out}/.incomplete"
     fi
-    local found=""
-    while IFS= read -r folder; do
-        if [ -f "${folder}/${shot}.layout.json" ]; then
-            cp "${folder}/${shot}.layout.json" "${out}/${shot}.layout.json"
-            found=yes
-            break
-        fi
-    done < <(layout_folders)
-    if [ -z "${found}" ]; then
-        # ui_geometry.py fails on a picture without a layout, naming it.
-        echo "::warning::no layout was written for ${shot}" >&2
-    fi
+    cp "${matched}" "${out}/${shot}.layout.json"
     pkill -x "${name}" || true
     sleep 1
 }
@@ -370,6 +374,25 @@ let readyFile = CommandLine.arguments[1]
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
+if let width = ProcessInfo.processInfo.environment["MAC_SCREENSHOT_MIN_WIDTH"].flatMap(Int.init) {
+    let display = CGMainDisplayID()
+    if (NSScreen.main?.visibleFrame.width ?? 0) < CGFloat(width) {
+        let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+        let mode = modes.filter { $0.width >= width && $0.height >= 720 }
+            .min { ($0.width, $0.height, $0.pixelWidth) < ($1.width, $1.height, $1.pixelWidth) }
+        if let mode {
+            let result = CGDisplaySetDisplayMode(display, mode, nil)
+            print("desktop mode request: \(mode.width) × \(mode.height) pt, result \(result.rawValue)")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+    }
+    guard let screen = NSScreen.main, screen.visibleFrame.width >= CGFloat(width), screen.visibleFrame.height >= 674 else {
+        FileHandle.standardError.write(Data("desktop does not fit a \(width) × 674 pt window\n".utf8))
+        exit(1)
+    }
+    print("desktop: \(screen.frame) at \(screen.backingScaleFactor)x")
+}
+
 var windows: [NSWindow] = []
 for screen in NSScreen.screens {
     let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
@@ -428,6 +451,12 @@ mkdir -p "${out}/capture-diagnostics"
 sleep 1
 screencapture -x "${out}/capture-diagnostics/desktop-before-app.png" || echo "::warning::could not save the desktop diagnostic" >&2
 
+# The sidebar matrix uses the same WindowServer setup and keeps the backdrop for the duration of its test.
+if [ "${app}" = --with-environment ]; then
+    "${@:3}"
+    exit
+fi
+
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
 shoot home light
@@ -475,9 +504,12 @@ shoot mesh dark proxy "" paths edit
 shoot mesh light proxy "" own
 shoot mesh light proxy "" region
 shoot mesh dark proxy "" region
-# The sheets of a new network and of a new path, over the page.
+# The sheets to add or edit a network or add a path, over the page.
 shoot mesh light proxy "" network
 shoot mesh dark proxy "" network
+shoot mesh light proxy "" edit
+shoot mesh dark proxy "" edit
+shoot mesh light proxy "" edit "" en
 shoot mesh light proxy "" path-add
 shoot mesh dark proxy "" path-add
 shoot mesh light proxy "" own rejected
@@ -497,6 +529,10 @@ shoot home light proxy palette
 # subscription.
 shoot home light proxy home-empty
 shoot home dark proxy home-empty
+shoot home light proxy mesh-sync-failed
+shoot home dark proxy mesh-sync-failed
+shoot home light proxy mesh-write-failed
+shoot home dark proxy mesh-write-failed
 # The import sheet over the overview: in dark mode a sheet must stand apart from the black window behind it.
 shoot home light proxy import
 shoot home dark proxy import

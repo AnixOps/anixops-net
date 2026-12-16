@@ -91,7 +91,7 @@ pub(super) fn ask_mesh(
         .map(|answer| mesh::Members::read(&answer));
     let region = ask(
         MeshRegion::COMMAND,
-        json!({ "status": &status.raw, "capabilities": &capabilities }),
+        MeshRegion::args(&status.raw, &capabilities),
     )
     .ok()
     .map(|answer| {
@@ -131,26 +131,24 @@ pub(super) fn ask_mesh(
     }))
 }
 
-/// What the mesh page sends to the core. A request that changes the network is not sent in demo mode (the page is
-/// told so, as the core's refusal); the others are asked on another thread, and the page is told what came of it on
-/// this one. A change that was taken makes the window ask for the network as it is now.
+/// Handles requests from the mesh page. Demo mode refuses changes and answers reads locally.
+/// Otherwise the request runs on another thread, and the page receives the answer on this one.
+/// When a change is answered, the window asks for the current network.
 pub(super) fn mesh_sender(
     link: Arc<CoreLink>,
-    demo: bool,
+    state: &MeshState,
     sender: ComponentSender<Shell>,
 ) -> impl Fn(MeshRequest, Box<dyn FnOnce(Outcome)>) + 'static {
+    let (demo, variant) = (state.demo, state.variant);
     move |request, answered| {
         if demo {
-            let outcome = if request.changes {
-                Outcome {
-                    code: Some("demo_change".to_owned()),
-                    answer: Value::Null,
-                }
-            } else {
-                Outcome {
-                    code: None,
-                    answer: json!([]),
-                }
+            let outcome = Outcome {
+                code: request.changes.then(|| "demo_change".to_owned()),
+                answer: if request.changes {
+                    Value::Null
+                } else {
+                    mesh::demo::form_answer(request.command, variant)
+                },
             };
             answered(outcome);
             return;

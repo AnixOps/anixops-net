@@ -36,14 +36,12 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::mesh::{
-    self, filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeShown, PageKind,
-    Query, RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
+    self, filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeAction, NoticeShown,
+    PageKind, Query, RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
 };
 use crate::mesh_detail::DetailPane;
 use crate::mesh_dialogs::{self, Done, Submit};
-use crate::mesh_own::{
-    networks_request, saved_names, Change, Forms, Outcome, OwnShown, PathDraft, Request,
-};
+use crate::mesh_own::{Change, Forms, Outcome, OwnShown, PathDraft, Request};
 use crate::mesh_own_page::{self, Act, Do, TOOL};
 use crate::mesh_paths_page::{self, PathTable, Sort};
 use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
@@ -55,6 +53,7 @@ mod inner_columns;
 mod inner_forms;
 mod inner_head;
 mod inner_tables;
+mod network;
 mod rows;
 
 pub(crate) use self::cells::*;
@@ -314,7 +313,7 @@ struct Inner {
     banner_action: BannerAction,
     banner_generation: Cell<u32>,
     /// The menu of the network, and the button that adds a network where there is none.
-    more: gtk::MenuButton,
+    more: network::NetworkMenu,
     add_button: gtk::Button,
     /// All the custom paths are shown, not the first few.
     custom_all: Cell<bool>,
@@ -417,9 +416,9 @@ impl MeshPage {
         name.set_selectable(true);
         name.add_css_class("title-2");
         name.set_hexpand(true);
-        // The menu of the network (its settings, adding one, removing this one) is at the end of the name's row.
-        let more = menu_button(words.get("mesh.menu").as_str(), "mesh-more");
-        more.set_visible(false);
+        // The menu of the network (its settings, editing and adding one, removing this one) is at the end of the name's row.
+        let more = network::NetworkMenu::new(words);
+        more.button.set_visible(false);
         // The button is centred in the row and not in the line, which is moved to centre the glyphs of the name.
         name.set_margin_end(TOOL + 12);
         let name_line = line();
@@ -430,7 +429,7 @@ impl MeshPage {
             &[],
             false,
             TITLE_HEIGHT,
-            Some(more.upcast_ref()),
+            Some(more.button.upcast_ref()),
         );
         name_row.set_focusable(false);
 
@@ -694,6 +693,7 @@ impl MeshPage {
         // The notices are what is wrong with the network: at the top of the page, over what they are about.
         network.append(&notices);
         network.append(&card);
+        network.append(&more.progress);
         network.append(&refusal);
         network.append(&change_error);
         network.append(&segments);
@@ -882,7 +882,7 @@ impl MeshPage {
         *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
     }
 
-    /// Opens the form with this name (`settings`, `add`, `region`, `path-edit`, `remove`) as soon as the page has
+    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
         self.inner.dialog_wanted.set(Some(name));
@@ -942,6 +942,11 @@ impl MeshPage {
             .add_button
             .set_visible(shown.kind == PageKind::NoNetwork && shown.demo.is_none());
 
+        let editable = |page: &Shown| page.forms.as_ref().is_some_and(Forms::can_edit);
+        let was_editable = inner.state.borrow().shown.as_ref().is_some_and(editable);
+        if editable(shown) != was_editable {
+            inner.network_menu(editable(shown));
+        }
         let sorting = inner.sorting.get();
         let (members, subnets, paths) = {
             let mut state = inner.state.borrow_mut();

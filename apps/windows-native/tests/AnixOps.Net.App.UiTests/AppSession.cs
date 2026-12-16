@@ -12,7 +12,7 @@ using System.Windows.Automation;
 namespace AnixOps.Net.App.UiTests;
 
 /// <summary>One run of the built app, seen through UI Automation.</summary>
-public sealed class AppSession : IDisposable
+public sealed partial class AppSession : IDisposable
 {
     /// <summary>The app's executable: named by ANIXOPS_NET_APP_EXE, or the one this solution built.</summary>
     public const string ExecutableVariable = "ANIXOPS_NET_APP_EXE";
@@ -208,9 +208,43 @@ public sealed class AppSession : IDisposable
         try
         {
             process.Refresh();
-            return process.HasExited ? $" (the app has exited with code {process.ExitCode})" : " (the app is running)";
+            return process.HasExited ? $" (the app has exited with code {process.ExitCode}){CrashRecord()}" : " (the app is running)";
         }
         catch (InvalidOperationException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>The newest crash and runtime records Windows wrote for the app (the module that failed, the exception code and its
+    /// offset), so that a crash with no managed exception can be read from the log of the run. Empty when none can be read.</summary>
+    private static string CrashRecord()
+    {
+        try
+        {
+            var query = new ProcessStartInfo("wevtutil.exe")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                CreateNoWindow = true,
+            };
+            foreach (var argument in new[]
+            {
+                "qe", "Application", "/c:3", "/rd:true", "/f:text",
+                "/q:*[System[Provider[@Name='Application Error' or @Name='.NET Runtime' or @Name='Windows Error Reporting'] and TimeCreated[timediff(@SystemTime) <= 120000]]]",
+            })
+            {
+                query.ArgumentList.Add(argument);
+            }
+            using var reader = Process.Start(query);
+            if (reader is null)
+            {
+                return "";
+            }
+            var text = reader.StandardOutput.ReadToEnd();
+            return reader.WaitForExit(10_000) && text.Trim().Length > 0 ? Environment.NewLine + text.Trim() : "";
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             return "";
         }

@@ -433,10 +433,10 @@ pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> 
     serde_json::to_vec(request).map_err(|error| error.to_string())
 }
 
-/// The engine that runs for the mesh alone while the proxy is off (mesh-status.md, 只开组网): on Android's kept TUN
-/// descriptor, on Windows on an adapter of its own that routes only the mesh, on the Linux desktop on a TUN device of its
-/// own (the daemon makes it, as root). Apart from [`Engine`], so that nothing that asks whether the proxy is connected
-/// sees it.
+/// The engine that runs for the mesh alone while the proxy is off, and beside a local proxy (mesh-status.md, 只开组网;
+/// 1.4 coexistence): on Android's kept TUN descriptor, on Windows on an adapter of its own that routes only the mesh,
+/// on the Linux desktop on a TUN device of its own (the service and the daemon make them, as LocalSystem and root).
+/// Apart from [`Engine`], so that nothing that asks whether the proxy is connected sees it.
 #[derive(Default)]
 pub struct MeshOnly {
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -463,54 +463,44 @@ pub struct MeshOnly {
     /// What went wrong applying the routes, so that it is logged once and tried again after a growing wait.
     #[cfg(any(target_os = "linux", windows))]
     route_errors: super::mesh_only::ErrorBackoff,
-    /// The mesh's routes left off because another adapter has the range, and when they were looked for
-    /// ([`MeshOnly::without_overlaps`], Windows).
-    #[cfg(windows)]
-    overlaps: OverlapCheck,
     /// Why the mesh's own addresses could not be put on the adapter, so that it is logged once (Windows).
     #[cfg(windows)]
     address_error: Option<(Vec<(std::net::IpAddr, u8)>, String)>,
-    /// The adapter the engine runs on (Linux): the controller that opens the device, the firewall, the routes and the
-    /// names, and keeps the block on the mesh's scope ([`super::mesh_adapter_drive`]). Set when the daemon starts.
-    #[cfg(target_os = "linux")]
+    /// The adapter the engine runs on (Linux and Windows): the controller that opens the device, the firewall, the
+    /// routes and the names, and keeps the block on the mesh's scope ([`super::mesh_adapter_drive`]). Set when the
+    /// daemon or the service starts.
+    #[cfg(any(target_os = "linux", windows))]
     adapter: Option<super::mesh_adapter_drive::Adapter>,
-    /// A local proxy runs beside the engine (Linux), which makes its adapter's mode local proxy plus mesh.
-    #[cfg(target_os = "linux")]
+    /// A local proxy runs beside the engine, which makes its adapter's mode local proxy plus mesh.
+    #[cfg(any(target_os = "linux", windows))]
     local_proxy: bool,
     /// The routes left out for overlapping the machine's own that were logged, so that each set is logged once.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     overlap_logged: Vec<String>,
+    /// The opening of the adapter that the caller does before the start, with the backend let go (Windows).
+    #[cfg(windows)]
+    opening: Option<super::mesh_adapter_drive::AdapterOpen>,
 }
-
-/// What the last look at the machine's other adapters found for the routes the engine named (Windows).
-#[cfg(windows)]
-#[derive(Default)]
-struct OverlapCheck {
-    /// The routes asked about, as the engine named them.
-    asked: Vec<String>,
-    /// When the other adapters were last read.
-    at: Option<std::time::Instant>,
-    /// Those of `asked` that overlap another adapter's range.
-    found: Vec<super::mesh_only::OverlapNote>,
-    /// What was logged, so that each change is logged once.
-    logged: Vec<super::mesh_only::OverlapNote>,
-}
-
-/// How long a look at the machine's other adapters is good for while the routes asked about stay the same: a program
-/// that comes or goes (Tailscale signing in) is noticed within this time.
-#[cfg(windows)]
-const OVERLAP_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl MeshOnly {
-    /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor (Windows: on a new adapter that routes
-    /// nothing yet), after stopping one that runs.
+    /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor (Linux and Windows: on the adapter the
+    /// controller opens, which routes nothing yet), after stopping one that runs.
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     pub fn start(&mut self, envelope: &str) -> Result<(), String> {
         // A refused start still stops the one that runs: no stale engine stays behind the error. A block that stands
-        // stays (Linux): only the user's stop lifts it.
+        // stays (Linux and Windows): only the user's stop lifts it.
+        #[cfg(windows)]
+        if self.adapter_opened_ahead() {
+            // The adapter was opened with the backend let go ([`MeshOnly::adapter_open`]) and is the one this start uses:
+            // closing it would drop its firewall rules, which the kernel removes in the background and refuses to add
+            // again meanwhile.
+            self.stop_engine();
+        } else {
+            self.stop_keeping_block();
+        }
         #[cfg(target_os = "linux")]
         self.stop_keeping_block();
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows)))]
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
         let envelope = super::mesh::start_envelope(envelope)?;
@@ -522,22 +512,11 @@ impl MeshOnly {
             self.route_errors = super::mesh_only::ErrorBackoff::default();
             #[cfg(windows)]
             {
-                self.overlaps = OverlapCheck::default();
                 self.address_error = None;
             }
-            #[cfg(target_os = "linux")]
             self.overlap_logged.clear();
             self.failure = None;
-            #[cfg(windows)]
-            let started = TunEngine::start_mesh_only(&envelope).map_err(|error| {
-                // A start that failed for no system reason while the engine refuses the configuration itself:
-                // the page words it as a rejected configuration, not as a join that has not finished.
-                self.failure = Some(start_failure_code(error.code, &envelope));
-                super::mesh::map_kernel_refusal(error.message)
-            });
-            #[cfg(target_os = "linux")]
-            let started = self.start_on_adapter(&envelope);
-            started
+            self.start_on_adapter(&envelope)
         };
         #[cfg(target_os = "android")]
         let tunnel = {
@@ -572,13 +551,13 @@ impl MeshOnly {
     pub fn stop(&mut self) -> bool {
         let ran = self.stop_engine();
         // The mesh stops for good: the adapter goes and so does the block on its scope.
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         self.shutdown_adapter();
         ran
     }
 
-    /// The engine alone stops; on Linux the adapter is closed and a block that stands stays.
-    #[cfg(target_os = "linux")]
+    /// The engine alone stops; the adapter is closed and a block that stands stays (Linux and Windows).
+    #[cfg(any(target_os = "linux", windows))]
     pub fn stop_keeping_block(&mut self) -> bool {
         let ran = self.stop_engine();
         self.release_adapter();
@@ -636,17 +615,17 @@ fn start_failure_code(code: &'static str, envelope: &str) -> &'static str {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod mesh_only_adapter;
 #[cfg(any(target_os = "linux", windows))]
 mod mesh_only_host;
 #[cfg(any(target_os = "linux", windows))]
 pub use self::mesh_only_host::{DnsWork, RouteWork};
 
-/// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
-/// desktop in TUN mode the device the polkit helper made ([`super::tun_helper`]).
+/// 当前运行的本地代理或隧道引擎。
 #[derive(Default)]
 pub struct Engine {
+    pub(super) mesh_proxy: super::mesh_proxy::Generation,
     #[cfg(not(target_os = "android"))]
     proxy: Option<LocalProxy>,
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -725,6 +704,7 @@ impl Engine {
     }
 
     fn stop_runtime(&mut self) {
+        self.mesh_proxy.restart();
         #[cfg(not(target_os = "android"))]
         if let Some(mut proxy) = self.proxy.take() {
             proxy.stop();
@@ -735,8 +715,7 @@ impl Engine {
         }
     }
 
-    /// Stops the engine; a kept TUN descriptor is closed too, which takes the interface (and on the Linux
-    /// desktop its routes) down.
+    /// 停止引擎并关闭保留的隧道描述符，随之移除网卡和相应路由。
     pub fn stop(&mut self) {
         self.stop_runtime();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -766,8 +745,7 @@ impl Engine {
         false
     }
 
-    /// Whether the running engine carries mesh networks: one on a TUN interface does, the local proxy never does (its
-    /// `capabilities.mesh` is false and it answers every `mesh_*` command with `unsupported`).
+    /// 隧道直接承载组网，本地代理须另查共存能力。
     pub fn carries_mesh(&self) -> bool {
         self.tunnel_running()
     }
@@ -828,16 +806,17 @@ impl Engine {
         Err("the engine is not running".to_string())
     }
 
-    /// Answers one activity page request (see [`activity_request`]) while the engine runs.
-    /// A `mesh_status` answer loses the kernel 0.4 fields while that gate is closed
-    /// ([`crate::backend::mesh::gate_status`]).
+    /// 通用入口不得绕过本地代理的加入和退出协调。
     pub fn control(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
-        let status = request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status");
+        let command = request["cmd"].as_str();
+        if self.proxy_running() && super::mesh_proxy::membership_command(command) {
+            return Ok(super::mesh_proxy::unsupported());
+        }
         let request = activity_request(request)?;
         let answer = self.control_bytes(&request)?;
         let mut answer: serde_json::Value =
             serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
-        if status {
+        if command == Some("mesh_status") {
             crate::backend::mesh::gate_status(&mut answer);
         }
         Ok(answer)
@@ -1045,60 +1024,8 @@ pub fn fastest_node(nodes: &[NodeDescriptor], url: &str) -> Option<(String, Dura
 mod tests {
     use super::*;
 
-    #[cfg(windows)]
-    #[test]
-    fn the_engine_names_the_mesh_routes_the_adapter_carries() {
-        use platform_windows::tun::CaptureRoute;
-        let (routes, left_out) = mesh_routes(
-            &[
-                "10.144.144.5/24".to_string(),
-                "198.18.0.2".to_string(),
-                "not a route".to_string(),
-                "10.0.0.0/8".to_string(),
-                "fc00::/7".to_string(),
-                "1.1.1.1/32".to_string(),
-            ],
-            &["198.18.0.2".to_string()],
-        );
-        assert_eq!(
-            routes,
-            [
-                CaptureRoute::V4("10.0.0.0".parse().unwrap(), 8),
-                CaptureRoute::V4("10.144.144.0".parse().unwrap(), 24),
-                CaptureRoute::V4("198.18.0.2".parse().unwrap(), 32),
-                CaptureRoute::V6("fc00::".parse().unwrap(), 7),
-            ]
-        );
-        assert_eq!(left_out, ["1.1.1.1/32", "not a route"]);
-    }
-
-    /// Whatever the engine names, the adapter for the mesh alone never takes the machine's traffic: no default
-    /// route, none of its halves, nothing wider than a mesh.
-    #[cfg(windows)]
-    #[test]
-    fn the_adapter_for_the_mesh_alone_never_carries_a_default_route_or_its_halves() {
-        let wide = [
-            "0.0.0.0/0",
-            "0.0.0.0/1",
-            "128.0.0.0/1",
-            "0.0.0.0/7",
-            "::/0",
-            "::/1",
-            "8000::/1",
-            "2000::/3",
-            "fc00::/6",
-        ]
-        .map(String::from);
-        let (routes, mut left_out) = mesh_routes(&wide, &[]);
-        assert!(routes.is_empty(), "{routes:?}");
-        left_out.sort();
-        let mut expected = wide.to_vec();
-        expected.sort();
-        assert_eq!(left_out, expected);
-    }
-
-    /// The device for the mesh alone (Linux) takes the same routes as the Windows adapter, as CIDR text.
-    #[cfg(target_os = "linux")]
+    /// The adapter for the mesh alone takes the engine's routes as CIDR text.
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn the_engine_names_the_mesh_routes_the_device_carries() {
         let (routes, left_out) = mesh_routes(
@@ -1120,8 +1047,8 @@ mod tests {
         assert_eq!(left_out, ["0.0.0.0/1", "1.1.1.1/32", "not a route"]);
     }
 
-    /// Whatever the engine names, the device for the mesh alone never takes the machine's traffic (Linux).
-    #[cfg(target_os = "linux")]
+    /// Whatever the engine names, the device for the mesh alone never takes the machine's traffic.
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn the_device_for_the_mesh_alone_never_carries_a_default_route_or_its_halves() {
         let wide = [

@@ -5,7 +5,7 @@ use engine_embedded::config::RuntimeConfig;
 const LINK: &str =
     "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@82.47.34.99:11111#HK";
 
-fn backend(name: &str) -> (Backend, PathBuf) {
+pub(super) fn backend(name: &str) -> (Backend, PathBuf) {
     let dir =
         std::env::temp_dir().join(format!("anixops-net-backend-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -377,11 +377,11 @@ fn https_decryption_adds_the_root_and_plugins_to_the_envelope() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn saved_mesh_network(backend: &Backend, name: &str) {
+pub(super) fn saved_mesh_network(backend: &Backend, name: &str) {
     let config = serde_json::json!({
         "config_version": 1,
         "network": { "name": name, "secret": "s", "kind": "managed", "secure_mode": true },
-        "node": { "role": "access" },
+        "node": { "role": "access", "address": "192.0.2.5/24" },
         "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
     });
     mesh::save_network(backend.store.dir(), config, |_| None).unwrap();
@@ -472,6 +472,200 @@ fn a_running_local_proxy_answers_mesh_commands_unsupported() {
         .runtime_control(&json!({ "cmd": "capture" }))
         .unwrap();
     assert!(status.get("enabled").is_some(), "{status}");
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn legacy_proxy_keeps_the_paused_snapshot_on_both_status_paths() {
+    let (mut backend, dir) = backend("proxy-paused-status");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
+    saved_mesh_network(&backend, "orchard");
+    let mut saved = mesh::load(backend.store.dir()).unwrap();
+    saved[0].config["node"]["address"] = serde_json::json!("192.0.2.6");
+    mesh::store(backend.store.dir(), &saved).unwrap();
+    let request = serde_json::json!({"cmd":"mesh_status"});
+    let status = backend.runtime_control(&request).unwrap();
+    let page = backend.mesh_status_with_capabilities().unwrap();
+    assert_eq!(page.status, status);
+    assert!(page.capabilities.is_none());
+    if mesh::supported() {
+        assert_eq!(status["network"]["failure"]["code"], "paused_local_proxy");
+        assert_eq!(status["network"]["savedHere"], true);
+    } else {
+        assert_eq!(status, mesh_proxy::unsupported());
+    }
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn contradictory_proxy_leave_cannot_clear_saved_membership() {
+    use serde_json::json;
+
+    let (mut backend, dir) = backend("proxy-leave-confirmation");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
+    saved_mesh_network(&backend, "orchard");
+    let caps = mesh_proxy::Capabilities::parse(&json!({"capabilities":{
+        "mesh":true, "mesh_commands":["mesh_status","mesh_leave"], "mesh_features":[],
+        "mesh_local_proxy":true, "mesh_local_proxy_features":[],
+        "mesh_adapter":{"state":"ready"}
+    }}))
+    .unwrap();
+    let paused = backend
+        .set_mesh_joined_with_proxy_request("orchard", false, Some(&caps), |_, _| unreachable!())
+        .unwrap();
+    assert_eq!(paused, mesh_proxy::unsupported());
+    assert!(mesh::load(backend.store.dir()).unwrap()[0].joined);
+    backend.enable_mesh_proxy_host();
+    backend.engine.mesh_proxy.defer_leave("orchard");
+    backend.engine.mesh_proxy.defer_leave("grove");
+    for (ok, code, departed) in [
+        (true, "not_allowed", false),
+        (true, "not_found", false),
+        (false, "not_allowed", false),
+        (false, "not_found", true),
+    ] {
+        let reply = backend
+            .set_mesh_joined_with_proxy_request("orchard", false, Some(&caps), |_, request| {
+                assert_eq!(*request, json!({"cmd":"mesh_leave","network":"orchard"}));
+                Ok(json!({"ok":ok,"error":{"code":code}}))
+            })
+            .unwrap();
+        assert_eq!(reply["ok"], departed);
+        assert_eq!(
+            mesh::load(backend.store.dir()).unwrap()[0].joined,
+            !departed
+        );
+        assert_eq!(backend.mesh_join_cleanup_pending("orchard"), !departed);
+        assert!(backend.mesh_join_cleanup_pending("grove"));
+    }
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn settings_must_come_from_the_current_preparation() {
+    let (mut backend, dir) = backend("proxy-old-settings");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
+    backend.enable_mesh_proxy_host();
+    saved_mesh_network(&backend, "orchard");
+    let now = std::time::Instant::now();
+    let old = backend.prepare_staged_join().unwrap().unwrap();
+    let prepared = old.plan(&[], &[], &[]).unwrap();
+    let mut saved = mesh::load(backend.store.dir()).unwrap();
+    saved[0].config["node"]["address"] = serde_json::json!("192.0.2.7/24");
+    mesh::store(backend.store.dir(), &saved).unwrap();
+    let replaced = backend.prepare_staged_join().unwrap().unwrap();
+    let current = backend.prepare_staged_join().unwrap().unwrap();
+    let pending = backend.pending_mesh_join("orchard");
+    assert!(pending.begin(prepared, now).is_none());
+    let late = replaced.plan(&[], &[], &[]).unwrap();
+    assert!(pending.begin(late, now).is_none());
+    let fresh = current.plan(&[], &[], &[]).unwrap();
+    assert!(pending.begin(fresh, now).is_some());
+    pending.cancel();
+    let before_restart = backend.prepare_staged_join().unwrap().unwrap();
+    backend.engine.stop();
+    // 文档网段只用于暂存快照，不能作为内核的组网接口地址。
+    let envelope = engine::direct_envelope();
+    backend.engine.start(&envelope, "direct", 0).unwrap();
+    let new = backend.prepare_staged_join().unwrap().unwrap();
+    assert!(new.network() == before_restart.network());
+    let pending = backend.pending_mesh_join("orchard");
+    let stale = before_restart.plan(&[], &[], &[]).unwrap();
+    assert!(pending.begin(stale, now).is_none());
+    let fresh = new.plan(&[], &[], &[]).unwrap();
+    assert!(pending.begin(fresh, now).is_some());
+    backend.engine.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn cancelling_a_pending_join_persists_before_invalidating_only_its_attempt() {
+    use super::mesh_proxy::{Capabilities, StagedJoin};
+    use std::time::Instant;
+
+    let caps = |state: &str| {
+        let mut answer = serde_json::json!({"capabilities":{
+            "mesh":false, "mesh_commands":[], "mesh_features":[],
+            "mesh_local_proxy":true, "mesh_local_proxy_features":[],
+            "mesh_adapter":{"state":state}
+        }});
+        if state == "failed" {
+            answer["capabilities"]["mesh_adapter"]["error_code"] =
+                serde_json::json!("route_failed");
+        }
+        Capabilities::parse(&answer).unwrap()
+    };
+    let (mut backend, dir) = backend("proxy-mesh-cancel");
+    backend.set_direct_egress(true).unwrap();
+    backend.state.listen_port = 0;
+    backend.connect().unwrap();
+    backend.enable_mesh_proxy_host();
+    saved_mesh_network(&backend, "orchard");
+    saved_mesh_network(&backend, "grove");
+    let saved = mesh::load(backend.store.dir()).unwrap();
+    let now = Instant::now();
+    let settings = |s: &StagedJoin| s.plan(&[], &[], &[]).unwrap();
+    let staged = backend.prepare_staged_join().unwrap().unwrap();
+    let other = backend
+        .pending_mesh_join("grove")
+        .begin(settings(&staged), now)
+        .unwrap();
+    // 未找到保存记录时取消失败，不能提前丢弃候选。
+    mesh::store(backend.store.dir(), &saved[..1]).unwrap();
+    assert!(backend
+        .set_mesh_joined_with_adapter("grove", false, Some(&caps("starting")))
+        .is_err());
+    mesh::store(backend.store.dir(), &saved).unwrap();
+    backend
+        .set_mesh_joined_with_adapter("orchard", false, Some(&caps("starting")))
+        .unwrap();
+    let pending = backend.pending_mesh_join("grove");
+    let result = pending.finish(&other, Err("route_failed"), now, || unreachable!());
+    assert_eq!(result, Some(Err("route_failed")));
+    assert!(pending.begin(settings(&staged), now).is_none());
+    backend
+        .set_mesh_joined_with_adapter("grove", false, Some(&caps("failed")))
+        .unwrap();
+    let pending = backend.pending_mesh_join("grove");
+    let cancelled = pending.begin(settings(&staged), now);
+    assert!(cancelled.is_none());
+    backend
+        .set_mesh_joined_with_adapter("grove", true, Some(&caps("starting")))
+        .unwrap();
+    let staged = backend.prepare_staged_join().unwrap().unwrap();
+    let pending = backend.pending_mesh_join("grove");
+    let retry = pending.begin(settings(&staged), now);
+    assert!(retry.is_some());
+    for state in ["idle", "starting", "failed"] {
+        backend
+            .set_mesh_joined_with_adapter("orchard", true, Some(&caps(state)))
+            .unwrap();
+        let staged = backend.prepare_staged_join().unwrap().unwrap();
+        let attempt = backend
+            .pending_mesh_join("orchard")
+            .begin(settings(&staged), now)
+            .unwrap();
+        // 当前固定的代理拒绝运行时退出。只有待加入路径可以在此保存取消操作。
+        let result = backend
+            .set_mesh_joined_with_adapter("orchard", false, Some(&caps(state)))
+            .unwrap();
+        assert_eq!(result["ok"], true);
+        let networks = mesh::load(backend.store.dir()).unwrap();
+        assert!(networks.iter().all(|n| !n.joined));
+        let pending = backend.pending_mesh_join("orchard");
+        let stale = pending.finish(&attempt, Err("route_failed"), now, || unreachable!());
+        assert!(stale.is_none());
+    }
+    assert!(backend.engine.is_running());
     backend.engine.stop();
     let _ = std::fs::remove_dir_all(dir);
 }

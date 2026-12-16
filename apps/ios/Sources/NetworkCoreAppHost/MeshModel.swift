@@ -76,6 +76,8 @@ final class MeshModel {
     /// How many requests hold `busy`: `sendRouting` holds it across its engine, store and tunnel steps, and each `send`
     /// inside it holds it too, so the controls stay off until the whole edit (and any undo) is over.
     private var busyDepth = 0
+    private var editingNetwork = false
+    private var managedEditNames: Set<String> = []
     /// The networks saved on this device (`MeshNetworkLibrary`).
     private(set) var saved = MeshNetworkLibrary.load()
     /// Counts the engine's answers to the capabilities probe (`MeshSupport.availabilityDidChange`): `shown` reads it, so
@@ -168,7 +170,7 @@ final class MeshModel {
     /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
     /// targets, whether a request can be made or withdrawn, and the backbone. Empty while there is no snapshot.
     var region: MeshObject {
-        MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities))
+        MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities, platform: MeshRelay.platform))
     }
 
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
@@ -191,6 +193,20 @@ final class MeshModel {
     /// tree (`JSONSerialization` output, then `markSaved` / `stripV04`: dictionaries, arrays, strings, numbers, bools,
     /// null), so `NSDictionary.isEqual` compares it by value, deeply and order-independently.
     private func store(_ new: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?) {
+        let live = MeshObject(new?.status["network"])
+        var managed = managedEditNames
+        if let id = live.string("id") {
+            if live.bool("deviceManaged") || live.object("failure")?.string("code") == "managed_owner_conflict" {
+                managed.insert(id)
+            } else if live.raw["deviceManaged"] as? Bool == false,
+                      ["joined", "partial"].contains(live.string("state") ?? "") {
+                managed.remove(id)
+            }
+        }
+        for (id, reason) in outcome?.refused ?? [:] where reason == "managed_owner_conflict" {
+            managed.insert(id)
+        }
+        if managed != managedEditNames { managedEditNames = managed }
         switch (snapshot, new) {
         case (nil, nil):
             return
@@ -242,7 +258,7 @@ final class MeshModel {
     /// Joins or leaves the network the snapshot names. Joining and leaving do not touch the proxy (R23); the saved
     /// network and the profile follow once the engine took it.
     func setJoined(_ joined: Bool, tunnel: TunnelController) async {
-        guard !joined || MeshSupport.enabled, let id = network?.string("id"),
+        guard !editingNetwork, !joined || MeshSupport.enabled, let id = network?.string("id"),
               let removalToken = tunnel.vpnRemovalToken
         else {
             return
@@ -269,7 +285,7 @@ final class MeshModel {
     /// for the next start. False when the secret could not be saved; the engine's refusal shows on the page.
     func addNetwork(_ added: MeshNetwork, secret: String, tunnel: TunnelController) async -> Bool {
         // The release gate holds here too, not only at the entry (`MeshSupport.enabled`).
-        guard MeshSupport.enabled, let removalToken = tunnel.vpnRemovalToken else {
+        guard !editingNetwork, MeshSupport.enabled, let removalToken = tunnel.vpnRemovalToken else {
             return false
         }
         do {
@@ -279,7 +295,9 @@ final class MeshModel {
         }
         saved = MeshNetworkLibrary.load()
         // Once saved, keep the configuration even if removal interrupts the join.
-        if tunnel.vpnConnection == .connected, let config = added.runtimeConfigJSON(secret: secret) {
+        if tunnel.vpnConnection == .connected,
+           let config = saved.first(where: { $0.name == added.name })?.runtimeConfigJSON(secret: secret)
+        {
             if let current = network, let id = current.string("id"), id != added.name,
                ["joined", "joining", "partial"].contains(current.string("state") ?? "")
             {
@@ -299,16 +317,191 @@ final class MeshModel {
         return true
     }
 
+    var editableNetwork: MeshNetwork? {
+        #if DEBUG
+        if TunnelController.isDemo {
+            return MeshNetwork(name: "office", config: """
+                {"config_version":1,"network":{"name":"office","kind":"managed","secure_mode":true},
+                 "node":{"address":"192.0.2.5/24","role":"access"},
+                 "peers":[{"server":"192.0.2.10","transport":"udp"}]}
+                """, joined: true)
+        }
+        #endif
+        guard MeshSupport.enabled, let id = network?.string("id"), editAccessError(id) == nil,
+              let target = saved.first(where: { $0.name == id }), target.editDraft != nil
+        else { return nil }
+        return target
+    }
+
+    private func editAccessError(_ id: String) -> String? {
+        if managedEditNames.contains(id) { return editFailure("managed_owner_conflict") }
+        let live = MeshObject(status?["network"])
+        guard live.string("id") == id else { return nil }
+        if live.raw["fieldEdits"] as? Bool == false { return editFailure("unsupported") }
+        if live.string("security") == "none" { return editFailure("edit_unencrypted") }
+        if !live.bool("savedHere") || live.raw["canEdit"] as? Bool == false {
+            return editFailure("not_found")
+        }
+        return nil
+    }
+
+    /// Save only the draft's changes. Restore joined networks omitted from the running engine at startup.
+    func editNetwork(_ original: MeshNetwork, draft: MeshNetworkDraft, tunnel: TunnelController) async -> String? {
+        #if DEBUG
+        if TunnelController.isDemo {
+            return String(localized: "演示模式下无法更改。请连接核心服务后再试。")
+        }
+        #endif
+        guard !busy else { return String(localized: "正在保存网络更改。请稍候。") }
+        guard MeshSupport.enabled else { return editFailure("unsupported") }
+        guard let removalToken = tunnel.vpnRemovalToken else { return editFailure("not_found") }
+        let id = original.name
+        guard network?.string("id") == id,
+              let latest = MeshNetworkLibrary.load().first(where: { $0.name == id })
+        else { return editFailure("not_found") }
+        if let error = editAccessError(id) { return error }
+        guard let initial = original.editDraft, let updated = draft.applying(to: latest, from: initial) else {
+            return editFailure("config_rejected")
+        }
+        guard updated != latest || !draft.secret.isEmpty else { return nil }
+        let connected = tunnel.vpnConnection == .connected
+        guard connected ? status != nil : [.disconnected, .invalid].contains(tunnel.vpnConnection) else {
+            return MeshText.failure("engine_unavailable")
+        }
+        let runtime = MeshEditTransaction.RuntimeState(
+            connected: connected, liveNetwork: MeshObject(status?["network"]).string("id"), saved: latest
+        )
+        let account = MeshNetworkLibrary.secretAccount(id)
+        let unreadable = String(localized: "无法读取网络密钥。请稍后重试。")
+        let oldSecret: String?
+        do {
+            oldSecret = try NodeSecretStore.value(account: account)
+        } catch {
+            return unreadable
+        }
+        let newSecret = draft.secret.isEmpty ? oldSecret : draft.secret
+        guard let newSecret, runtime != .present || oldSecret != nil else { return unreadable }
+
+        editingNetwork = true
+        busy = true
+        defer {
+            editingNetwork = false
+            busy = false
+        }
+        let failure = await MeshEditTransaction.apply(
+            network: updated, secret: newSecret, previous: latest, previousSecret: oldSecret, runtime: runtime,
+            selectedNetwork: {
+                removalToken == tunnel.vpnRemovalToken ? self.network?.string("id") : nil
+            },
+            control: { command in
+                // The removal can invalidate this edit while an engine request is in flight.
+                guard removalToken == tunnel.vpnRemovalToken else { return nil }
+                let answer = await tunnel.control(command)
+                if RuntimeControl.Refusal.from(answer)?.code == "managed_owner_conflict" {
+                    self.managedEditNames.insert(id)
+                }
+                return answer
+            },
+            persist: {
+                guard removalToken == tunnel.vpnRemovalToken else { return self.editFailure("not_found") }
+                return await self.storeNetworkEdit(
+                    latest, updated: updated, newSecret: draft.secret, oldSecret: oldSecret, tunnel: tunnel
+                )
+            }
+        )
+        switch failure {
+        case nil:
+            if removalToken == tunnel.vpnRemovalToken { await refresh(tunnel) }
+            return nil
+        case let .engine(code)?:
+            return editFailure(code)
+        case let .persistence(error)?:
+            return error
+        case .restorationFailed?:
+            return editRestoreError
+        }
+    }
+
+    private var editRestoreError: String {
+        String(localized: "未能确认原设置已恢复。请重新启动组网并核对网络设置。")
+    }
+
+    private func editFailure(_ code: String) -> String {
+        switch code {
+        case "unsupported":
+            return String(localized: "当前内核不支持编辑网络。请更新应用后再试。")
+        case "managed_owner_conflict":
+            return String(localized: "此网络由设备配置管理。请在管理端修改。")
+        case "edit_unencrypted":
+            return String(localized: "此网络未加密，无法在此表单中编辑。")
+        case "not_found", "not_allowed":
+            return String(localized: "网络设置已变更。请重新打开编辑窗口后再试。")
+        case "invalid_argument", "config_rejected", "address_missing":
+            return String(localized: "网络配置无效。请核对虚拟地址、对端和加密模式后再试。")
+        case "address_in_use", "route_overlap", "secret_mismatch", "security_mismatch", "port_in_use", "tun_in_use":
+            return MeshText.failure(code)
+        default:
+            return String(localized: "无法确认保存结果。请重新打开网络，核对设置后再试。")
+        }
+    }
+
+    private func storeNetworkEdit(
+        _ original: MeshNetwork, updated: MeshNetwork, newSecret: String, oldSecret: String?, tunnel: TunnelController
+    ) async -> String? {
+        guard network?.string("id") == original.name, MeshNetworkLibrary.load().contains(original) else {
+            return editFailure("not_found")
+        }
+        if let error = editAccessError(original.name) { return error }
+        let account = MeshNetworkLibrary.secretAccount(original.name)
+        func restoreSecret() -> Bool {
+            guard !newSecret.isEmpty else { return true }
+            do {
+                if let oldSecret { _ = try NodeSecretStore.save(oldSecret, account: account) }
+                else { try NodeSecretStore.delete(account: account) }
+                return true
+            } catch {
+                // A keychain update can succeed even if reading its persistent reference fails.
+                return (try? NodeSecretStore.value(account: account)) == oldSecret && oldSecret != nil
+            }
+        }
+        do {
+            if !newSecret.isEmpty { _ = try NodeSecretStore.save(newSecret, account: account) }
+        } catch {
+            return restoreSecret()
+                ? String(localized: "无法把网络密钥保存到钥匙串。请稍后重试。")
+                : editRestoreError
+        }
+        if replaceSavedNetwork(original, with: updated), await tunnel.applyMeshNetworks() { return nil }
+
+        let secretRestored = restoreSecret()
+        let recordRestored = replaceSavedNetwork(updated, with: original) || MeshNetworkLibrary.load().contains(original)
+        let profileRestored = await tunnel.applyMeshNetworks()
+        if recordRestored, secretRestored, profileRestored {
+            return String(localized: "未能保存，已恢复原设置并保留输入。请检查 VPN 配置权限后重试。")
+        }
+        return editRestoreError
+    }
+
+    private func replaceSavedNetwork(_ previous: MeshNetwork, with replacement: MeshNetwork) -> Bool {
+        var records = MeshNetworkLibrary.load()
+        guard let index = records.firstIndex(of: previous) else { return false }
+        records[index] = replacement
+        MeshNetworkLibrary.store(records)
+        saved = MeshNetworkLibrary.load()
+        return saved == records
+    }
+
     /// Removes the network the snapshot names: from the running engine, the saved networks, the Keychain and the
     /// profile.
     func removeNetwork(tunnel: TunnelController) async {
-        guard let id = network?.string("id") else {
+        guard !editingNetwork, let id = network?.string("id") else {
             return
         }
         if status != nil {
             await send(.meshRemoveNetwork(network: id), tunnel: tunnel)
         }
         MeshNetworkLibrary.remove(id)
+        managedEditNames.remove(id)
         saved = MeshNetworkLibrary.load()
         _ = await tunnel.applyMeshNetworks()
         await tunnel.meshJoinedChanged()
@@ -353,12 +546,41 @@ final class MeshModel {
         }
     }
 
-    /// Relaying for other members on or off (full nodes, kernel 0.4).
+    /// Relaying for other members on or off (a Mac's full node; `canSetRelay` is false elsewhere). The engine goes
+    /// first and its refusal stays in `refusal` (the two reasons the user can act on get words of their own); then the
+    /// choice is saved in the network, which every start hands to the engine, and the profile is applied. When the
+    /// saved copy or the profile cannot take it, the old value is sent back and the failure shows in `refusal`.
     func setRelay(_ enabled: Bool, tunnel: TunnelController) async {
-        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+        guard MeshSupport.v04Enabled, region.bool("canSetRelay"), let id = network?.string("id"),
+              let before = MeshNetworkLibrary.load().first(where: { $0.name == id })
+        else {
+            return
+        }
+        if !enabled, before.waypointRelay {
+            refusal = RuntimeControl.Refusal(code: "relay_waypoint_on", detail: nil)
             return
         }
         await send(.meshSetRelay(network: id, enabled: enabled), tunnel: tunnel)
+        if let failed = refusal {
+            refusal = RuntimeControl.Refusal(
+                code: MeshRelay.refusalCode(failed.code, detail: failed.detail),
+                detail: failed.detail
+            )
+            return
+        }
+        let saves = MeshNetworkLibrary.setRelay(id, enabled)
+        saved = MeshNetworkLibrary.load()
+        if saves, await tunnel.applyMeshNetworks() {
+            return
+        }
+        if saves {
+            MeshNetworkLibrary.setRelay(id, before.relay)
+            saved = MeshNetworkLibrary.load()
+        }
+        await send(.meshSetRelay(network: id, enabled: before.relay), tunnel: tunnel)
+        refusal = refusal == nil
+            ? RuntimeControl.Refusal(code: "relay_not_saved", detail: nil)
+            : RuntimeControl.Refusal(code: "relay_not_restored", detail: nil)
     }
 
     func setHostMode(_ enabled: Bool, tunnel: TunnelController) async {
@@ -445,6 +667,7 @@ final class MeshModel {
         policy: String? = nil,
         tunnel: TunnelController
     ) async {
+        guard !editingNetwork else { return }
         busyDepth += 1
         busy = true
         defer {
@@ -521,6 +744,7 @@ final class MeshModel {
     }
 
     private func send(_ command: RuntimeControl, tunnel: TunnelController) async {
+        guard !editingNetwork else { return }
         busyDepth += 1
         busy = true
         defer {
@@ -872,6 +1096,14 @@ enum MeshText {
             return String(localized: "选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。")
         case "routing_not_saved":
             return String(localized: "选路设置未能保存，已恢复原设置。")
+        case "relay_waypoint_on":
+            return String(localized: "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。")
+        case "relay_not_full":
+            return String(localized: "操作未完成：本机是接入端，不能为其他成员转发。")
+        case "relay_not_restored":
+            return String(localized: "转发设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。")
+        case "relay_not_saved":
+            return String(localized: "转发设置未能保存，已恢复原设置。")
         case "instance_id_changed":
             return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
         case "engine_unavailable":

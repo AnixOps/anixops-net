@@ -19,7 +19,14 @@ enum MacScreenshotReady {
     /// The size of the main window in every picture (points). The window opens at its default size clamped to what the
     /// screen leaves it (1240 x 800 on the 1024 x 768 runner), and while the screen settles the clamp came out a few
     /// points off (mesh-overview-dark was 1024 x 677). The size is set here and the picture waits for it.
-    static let windowSize = CGSize(width: 1024, height: 674)
+    private static var requestedWidth: Int? {
+        let width = UserDefaults.standard.integer(forKey: "AnixOpsSidebarTestWidth")
+        return [900, 1024, 1280, 1440].contains(width) ? width : nil
+    }
+
+    static var windowSize: CGSize {
+        CGSize(width: CGFloat(requestedWidth ?? 1024), height: 674)
+    }
 
     /// `light` or `dark`: the appearance a window or the app is drawn in, from `effectiveAppearance`.
     private static func name(of appearance: NSAppearance) -> String {
@@ -73,6 +80,18 @@ enum MacScreenshotReady {
             }
             let width = window.frame.width
             return wantsSettings ? (width > 400 && width < 800) : width >= 800
+        }
+    }
+
+    private static func editIsVisible(in sheet: NSWindow) -> Bool {
+        guard sheet.isVisible, sheet.isKeyWindow, sheet.alphaValue > 0.01 else {
+            return false
+        }
+        return GeometryRegistry.shared.all.contains { marker in
+            guard marker.name == "mesh-edit-save", let view = marker.view else {
+                return false
+            }
+            return view.window === sheet && !view.isHiddenOrHasHiddenAncestor && !view.bounds.isEmpty
         }
     }
 
@@ -238,6 +257,8 @@ enum MacScreenshotReady {
         var stableSince: Date?
         var previousSignature: String?
         var last: [String: Any]?
+        let wantsEdit = MeshPage.Segment.launchSheet == "edit"
+        let windowSize = Self.windowSize
         // Up to 30 s: the window and, for a Settings tab or a sheet, the second window are opened by other tasks.
         for _ in 0..<150 {
             try? await Task.sleep(for: .milliseconds(200))
@@ -259,6 +280,10 @@ enum MacScreenshotReady {
                 var frame = window.frame
                 frame.origin.y += frame.height - windowSize.height
                 frame.size = windowSize
+                if requestedWidth != nil, let screen = window.screen {
+                    let visible = screen.visibleFrame
+                    frame.origin = CGPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2)
+                }
                 window.setFrame(frame, display: true)
                 stableSince = nil
                 previousSignature = nil
@@ -281,18 +306,29 @@ enum MacScreenshotReady {
             // polls: neither the scroll offsets nor the appearance nor the window's frame.
             let scroll = scrollState(of: window)
             let accent = accentHex(in: window.effectiveAppearance)
-            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)"
+            let editSheet = wantsEdit ? window.attachedSheet : nil
+            let editReady = !wantsEdit || editSheet.map(editIsVisible) == true
+            if let editSheet, editReady,
+               let editor = editSheet.firstResponder as? NSTextView, editor.isFieldEditor {
+                // The secret field takes focus on entry. End editing so its system suggestions
+                // dismiss before the stability interval and leave the form visible in the capture.
+                editSheet.makeFirstResponder(nil)
+                stableSince = nil
+                continue
+            }
+            let editOffsets = editSheet.map { scrollState(of: $0).offsets } ?? []
+            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)|\(editSheet?.frame ?? .zero)|\(editOffsets)"
             let moving = previousSignature != nil && previousSignature != signature
             previousSignature = signature
             last = [
                 "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": sizeOK,
                 "appearance": windowAppearance, "appAppearance": appAppearance,
-                "accent": accent,
+                "accent": accent, "editReady": editReady,
                 "scrollOffsets": scroll.offsets.map { Double($0) }, "scrollViews": scroll.details,
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),
             ]
-            guard scroll.atRest, sizeOK, appearanceOK, !moving else {
+            guard scroll.atRest, sizeOK, appearanceOK, editReady, !moving else {
                 stableSince = nil
                 continue
             }

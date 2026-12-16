@@ -4,18 +4,22 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
+## macOS 组网入站验收
+
+在已签名的系统扩展上分别验证仅组网和代理共用隧道。确认新建及升级后的网络默认不替其他成员中转，另一成员可经物理接口向选定端口发起 TCP、UDP 直连，经本扩展虚拟接口访问同一端口则被拦截。切换网络后复查，并验证手动选路仍生效。记录系统防火墙是否允许入站。其他虚拟接口的限制见[默认监听](architecture/mesh-client.md#默认监听)。
+
 ## 合并队列与 Apple 检查
 
 三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：
 
 - 仓库 Settings > General > Pull Requests：勾选 "Allow auto-merge"。
-- 创建标签 `ci:apple`（给 PR 加上后，Apple 的 UI 测试和截图比对在 PR 上提前运行，仅供参考）；标签 `post-merge-failure` 由 CI 在第一次失败时自动创建。
+- 标签 `post-merge-failure` 由 CI 在第一次失败时自动创建（夜间或发布验证里 Apple 检查失败时）。不再需要 `ci:apple` 标签，已有的可以删除。
 - `main` 的 ruleset：
   - 添加 "Require status checks to pass"，检查项 `CI summary`（来源 GitHub Actions）。
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- main 的非纯文档 push 运行全部 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
+- macOS 只在每天 02:17 UTC 的 `schedule` 和发布验证（main 或 `release/**` 的 `workflow_dispatch`、发布候选的 push 到 main、`release/**` 的 push）里运行，没有标签或手动触发能在白天运行；Apple 缓存由夜间运行刷新（各 `save-if` 同时允许 push 和 schedule）。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列和普通 push 的运行里 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## release/* 分支规则集
 
@@ -28,10 +32,24 @@
 - [ ] 不设 bypass 名单；如果要保留管理员应急通道，只给 Repository admin 角色的 `Always allow` 并在使用后记录。
 - [ ] 设好后再向 `release/1.3` 开一个回补 PR，确认 `CI summary` 被要求、直接推送被拒绝。
 
+## 本地代理模式下组网共存（1.4 T11，Windows 与 Linux）真机补测
+
+CI 没有第二个节点，以下需要两台设备或一个已部署的接入点：
+
+- [ ] Windows 与 Linux：加入网络后连接本地代理（非 TUN），对一个成员 `ping`、对其开放的 TCP 端口连接、解析该成员的内部域名（网络打开「内网域名」时）均成功，同时经代理监听口访问外网正常；断开代理、切换 TUN 再切回后仍可 ping 通。
+- [ ] 本地代理模式下组网页显示正常状态，不出现「本地代理模式下组网已暂停」；退出网络后到该网段的访问不再走组网网卡，也不被阻断。
+- [ ] Windows：用 Tailscale 同时在线时再做一次上一条，确认重叠范围按「保留本地」处理且代理不受影响。
+- [ ] Windows：`netsh wfp show filters` 在正常运行时没有本程序的阻断过滤器；构造路由写入失败时出现并使到该网段的连接立即失败，恢复后撤销。
+
 ## Windows 组网与其他组网软件共存（内核钉版）
 
 - [ ] 本分支用到内核新增的 `engine_embedded::mesh_host`（`claim_own_interface`、`route_conflicts`）与 `subnets[].overlapSource`：内核 PR 合并进内核 `main` 后，把根 `Cargo.toml`（6 处）与 `Cargo.lock`（31 处）里的 `rev` 升到合并提交，CI 才能编译本分支；升级时按 `docs/architecture/mesh-client.md` 的说明对照 `tun.rs` 核对网卡 GUID。
 - [ ] 真机用 Tailscale 实测一次：登录后加入一个网段落在 `100.64.0.0/10` 内的网络，组网页显示「与网卡 Tailscale 的路由 … 重叠，保留本地，未经组网转发」，Tailscale 的连通不受影响，退出网络后其路由与地址不变。
+
+## 组网「编辑网络」真机验收
+
+- [ ] Windows 用 Narrator、Linux 用 Orca 各走一遍「更多」菜单的「编辑网络」：对话框标题念出网络名称，名称只读，密钥栏念出「留空保留原密钥」，保存按钮在没有改动时念作不可用，保存被拒后错误条被念出且输入保留。CI 只有 UI Automation 和 AT-SPI 用例，不含读屏器朗读。
+- [ ] 真机上编辑一个已加入的网络（改虚拟地址或对端），确认保存后网络按提示重新连接；在 Android 的系统 VPN 宿主上同样确认（见 #690）。
 
 ## 桌面功能对等闸门（docs/release-gate-parity.md）
 
@@ -584,6 +602,10 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 - [ ] 代理页“导入订阅”点“扫码”：第一次询问相机权限；允许后出现取景框，扫订阅链接或 `vless://` 等分享链接的二维码，链接填进输入框，点“导入”后节点出现。
 - [ ] 扫码时点“取消”回到页面；拒绝相机权限时提示去系统设置打开。
 
+## Android 编辑网络无障碍验收
+
+- [ ] 用 Android 屏幕阅读器及外接键盘从组网页「更多」打开「编辑网络」，检查表单和放弃确认的焦点顺序、加密选中状态及错误提示的播报。
+
 ## 流量重定向真机验收（T6）
 
 - [ ] Windows 打开 TUN 模式、Android 连接 VPN 后，在“流量重定向”新建一条（例如游戏服务器 IP → 开发服务器 `IP:端口`，协议选 UDP），游戏或 `nc -u` 的流量到达开发服务器，UDP 回包正常。
@@ -639,11 +661,11 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
   PowerShell 里 `netsh winhttp set proxy 127.0.0.1:7890 "<local>"`（没有任何程序监听 7890），重启服务（`Restart-Service AnixOpsNetCore`）：
   等开机满 5 分钟再加约 1 分钟（刚开机时重启服务则从开机算起；服务已运行超过 5 分钟时重启后约 1 分钟）`netsh winhttp show proxy` 为直连，服务日志有 “had no listener and was reset to direct”，窗口连上后弹“网络设置已恢复”通知（三种语言各看一遍）。
   再核对不该动的情况，每次设好后重启服务、`netsh winhttp show proxy` 都不变：①代理指向别的机器（`10.0.0.2:8080`）；
-  ②指向本机且有程序在监听（例如 Clash 或 `python -m http.server 7890` 开着）；③原生版已连接、本机代理端口就是它设的值。
-  然后核对旧版记录：用旧 Tauri 版（1.0.4 或更早）连接后强杀进程，WinHTTP 若被它写成本机端口，原生版服务启动后应放回
+  ②指向本机且有程序在监听（例如另一个本机代理程序或任意监听 7890 端口的程序开着）；③原生版已连接、本机代理端口就是它设的值。
+  然后核对旧版记录：用旧版客户端（1.0.4 或更早）连接后强杀进程，WinHTTP 若被它写成本机端口，原生版服务启动后应放回
   `%ProgramData%\AnixOps\NetworkCore\owned-proxy.json`（或 `desktop-state.json` 的 `proxy_snapshot`）记录的原值，旧目录里的文件不变（比较修改时间和哈希）；
   旧版仍在运行时不动。设置页“恢复网络设置”在没有别的要恢复时也能清掉遗留的 WinHTTP 代理。最后在遗留状态下从“应用和功能”卸载，
-  卸载后 `netsh winhttp show proxy` 不是死掉的本机地址。开机竞态：在装有 Clash 等开机自启代理工具、WinHTTP 指向它的机器上重启电脑，确认服务不会在工具起来之前清掉这个值（5 分钟宽限加 60 秒复查）；
+  卸载后 `netsh winhttp show proxy` 不是死掉的本机地址。开机竞态：在装有开机自启代理软件、WinHTTP 指向它的机器上重启电脑，确认服务不会在工具起来之前清掉这个值（5 分钟宽限加 60 秒复查）；
   复查的 60 秒内手动启动监听该端口的程序，值不被清掉；关机或停止服务时不会卡在等待里。点“恢复网络设置”和卸载仍然立即处理。CI 只测决策函数、记录解析和探测。
 - [ ] Windows 原生版 MSI 的真机核对（预览版发布后）：CI 的 runner 是管理员账号，测不到普通用户。在 Windows 10 和 11 上
   用标准用户账号（非管理员）登录，由管理员装好 MSI 后：窗口启动不弹 UAC，标题栏显示“核心服务 <版本>”；连接后浏览器走
@@ -1164,8 +1186,14 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - [ ] iOS 的 `settings.restore_network` 不提供：iOS 没有系统代理网络设置可恢复，沿用已登记的例外 `X-no-system-proxy`。
 - [ ] macOS 根证书“移除信任”（E1，`extensions.root_remove`）：信任后点“移除信任…”，输入登录密码后状态回到“未信任”，钥匙串里该证书被删除，之后可再次“信任证书…”。
 
+## macOS：组网默认监听的真机验收（1.4 T12a）
+
+- [ ] 在 Mac 上新添加一个组网网络后，系统扩展在所选端口（默认 11010，TCP 与 UDP）监听；macOS 应用防火墙开启时，确认是否弹出「是否允许接受传入连接」提示、
+  选择「拒绝」或防火墙阻止时的表现（页面应仍显示组网，连接经中转），并确认「本机」页「为其他成员转发」开关出现且可切换。
+  此前保存的 `role: access` 网络保持接入端（不监听、无开关），删除后重新添加才成为完整节点。
+
 ## Windows：组网范围阻断（1.4 共存 C3b）的真机核对
 
 - [ ] `mesh_block_windows` 的 WFP 过滤器只在 Windows 的 CI 里做单元测试（假后端），没有真系统验证。需要在 Windows 真机（管理员）上确认：阻断后向组网范围内的地址发起 TCP 连接立即失败（不是超时）、
   `ping` 与 UDP 不通；扩大范围期间没有空窗；结束服务后再启动能读到遗留的过滤器并在适配器就绪后撤掉；`netsh wfp show filters` 里只有本程序的 provider 与 sublayer。
-  卸载程序目前不会清理遗留的持久过滤器（阻断撤销只在服务内发生），接线时需在卸载流程里补一次移除。
+  卸载（`--purge`）现在会调用 `mesh_block_windows::remove_leftover` 删除持久过滤器、sublayer 与 provider：需在真机上让阻断存在（例如临时让路由写入失败）后卸载，确认 `netsh wfp show filters` 里不再有本程序的条目；升级不清理，新服务启动后应接管。

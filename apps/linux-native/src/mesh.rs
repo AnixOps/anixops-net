@@ -664,6 +664,9 @@ pub struct NoticeShown {
 pub enum NoticeAction {
     /// 「网络设置」: the network's settings.
     NetworkSettings,
+    /// 「网络设置」 of a device that waits for the range of its automatic address: the editor of the network, where
+    /// the range is written (`view.address_acquiring`).
+    Range,
 }
 
 impl NoticeAction {
@@ -679,7 +682,7 @@ impl NoticeAction {
     /// The id of the button's label in the catalogue.
     pub fn label_id(self) -> &'static str {
         match self {
-            Self::NetworkSettings => "mesh.action.network_settings",
+            Self::NetworkSettings | Self::Range => "mesh.action.network_settings",
         }
     }
 }
@@ -805,6 +808,18 @@ pub fn shown(
             action: NoticeAction::read(notice.action.as_deref()),
         })
         .collect();
+    // A device with no virtual address yet says why, and where the range is set when that is what is missing.
+    if !offline {
+        notices.extend(acquiring::notice(&words, &status.raw));
+    }
+    if let Some(code) = status.raw["network"]["editRefusal"].as_str() {
+        notices.push(NoticeShown {
+            key: "mesh.editRefusal".to_owned(),
+            text: failure(&words, Some(code)),
+            detail: None,
+            action: None,
+        });
+    }
     // A paused local proxy run has its own notice; the generic offline one would repeat it.
     let paused = answers
         .notices
@@ -1213,6 +1228,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
 // ---------------------------------------------------------------------------------------------------------------
 // The subnets (`view.mesh_subnets`), the paths (`view.mesh_paths`) and the detail pane.
 
+mod acquiring;
 mod detail;
 mod paths;
 mod subnets;
@@ -1231,6 +1247,7 @@ pub use self::words::*;
 /// waiting or was refused. It replaces the core's answer to `mesh_status` only; the shared `view.mesh_*` questions
 /// are still answered by the service.
 pub mod demo;
+mod edit;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reading JSON by hand: a missing or null member reads as absent.

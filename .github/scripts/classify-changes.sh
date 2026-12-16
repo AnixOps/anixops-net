@@ -23,7 +23,8 @@ while IFS= read -r path; do
     # platforms, used by a release workflow, or called by another script (the iOS runtime build chain, the
     # screenshot comparison, ui_geometry.py, the Windows shims, apt-install.sh) stay in the run-everything rule.
     # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
-    .github/scripts/linux-native-a11y.py | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
+    .github/scripts/linux-native-a11y.py | .github/scripts/linux_native_mesh_dialogs.py \
+      | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
       | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py \
       | .github/scripts/linux_native_a11y_parts/__init__.py | .github/scripts/linux_native_a11y_parts/common.py \
       | .github/scripts/linux_native_a11y_parts/network_proxies.py | .github/scripts/linux_native_a11y_parts/subscriptions_groups.py \
@@ -31,7 +32,7 @@ while IFS= read -r path; do
       linux_native=true ;;
     .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;
     # The Apple jobs (macOS screenshots and UI tests, iOS screenshots and UI tests, Swift package job).
-    .github/scripts/mac-screenshots.sh | .github/scripts/mac-ui-tests.sh | .github/scripts/mac-ui-shards.sh | .github/scripts/ios-screenshots.sh \
+    .github/scripts/mac-screenshots.sh | .github/scripts/mac-sidebar-screenshots.py | .github/scripts/mac-ui-tests.sh | .github/scripts/mac-ui-shards.sh | .github/scripts/ios-screenshots.sh \
       | .github/scripts/ios-ui-tests.sh | .github/scripts/ios-sim-quiet.sh | .github/scripts/merge-group-prs.sh \
       | .github/scripts/verify-ios-package-manifest.sh | .github/scripts/appcast-tamper-check.sh \
       | .github/scripts/appcast-anixkit-interop.sh)

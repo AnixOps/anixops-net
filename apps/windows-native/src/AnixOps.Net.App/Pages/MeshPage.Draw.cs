@@ -48,6 +48,7 @@ public sealed partial class MeshPage
             busyTimer.Stop();
         }
         var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{ownBusy}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        DrawMore(shown.Kind);
         if (!force && print == lastDrawn)
         {
             return;
@@ -72,7 +73,6 @@ public sealed partial class MeshPage
                 }
             }
         }
-        DrawMore(shown.Kind);
         RefusalBar.Message = shown.Refusal ?? "";
         RefusalBar.IsOpen = shown.Refusal is not null;
 
@@ -394,6 +394,24 @@ public sealed partial class MeshPage
                 var action = new Button { Content = actionText };
                 AutomationProperties.SetAutomationId(action, "Mesh.Notice." + index + ".Settings");
                 action.Click += OnOpenSettings;
+                bar.ActionButton = action;
+            }
+            else if (notice.Action == MeshAcquiring.RangeAction && notice.ActionText is { } rangeText)
+            {
+                // The range of an automatic address is written in the editor of the network; one that cannot be edited has the settings only.
+                var action = new Button { Content = rangeText };
+                AutomationProperties.SetAutomationId(action, "Mesh.Notice." + index + ".Range");
+                action.Click += (sender, args) =>
+                {
+                    if (CanEditNetwork)
+                    {
+                        OnEditNetwork(sender, args);
+                    }
+                    else
+                    {
+                        OnOpenSettings(sender, args);
+                    }
+                };
                 bar.ActionButton = action;
             }
             NoticeStack.Children.Add(bar);

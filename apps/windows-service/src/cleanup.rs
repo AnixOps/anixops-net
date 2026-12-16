@@ -7,7 +7,8 @@
 //! - `--purge` (removal): the same, and then removes the entry that starts the window after login from every
 //!   signed-in user's settings, the HTTPS decryption roots those users trusted out of their own certificate
 //!   stores, the changes the mesh left in the machine (the name resolution rules for its internal domain names
-//!   and the inbound firewall rules of its networks, which only a crash leaves behind, and the forwarding that gateway
+//!   and the inbound firewall rules of its networks, which only a crash leaves behind, the filters that block the mesh's
+//!   range while its adapter does not carry it, which outlast the service on purpose, and the forwarding that gateway
 //!   mode set on the interfaces, likewise), and the TUN mode's driver
 //!   (Wintun) from the machine unless another program still uses it. The machine's WinHTTP proxy goes too when an
 //!   earlier client left it on a local port nobody listens on, or back to what that client recorded
@@ -112,8 +113,9 @@ fn remove_login_entries(users: &[String], folder: &Path, problems: &mut Vec<Stri
 
 /// Takes what the mesh changed in the machine out of it: the name resolution rules that send its internal domain
 /// names to its DNS server (only the ones with this program's comment, and the connection suffix kept for its
-/// adapter), and the inbound firewall rules of its networks. The service stops them itself when it stops; a crash
-/// leaves them for the next start, which a removal does not get.
+/// adapter), the inbound firewall rules of its networks and the WFP filters that block the mesh's range (persistent: a
+/// crash or a stop with the adapter failed leaves them in place, and a removal must not). The service stops the rules
+/// itself when it stops; a crash leaves them for the next start, which a removal does not get.
 fn remove_mesh_host_changes(problems: &mut Vec<String>) {
     use client_core::backend::{mesh_dns, mesh_firewall};
 
@@ -124,6 +126,9 @@ fn remove_mesh_host_changes(problems: &mut Vec<String>) {
         problems.push(format!(
             "the mesh's firewall rules could not be removed: {error}"
         ));
+    }
+    if let Err(error) = client_core::backend::mesh_block_windows::remove_leftover() {
+        problems.push(error);
     }
 }
 

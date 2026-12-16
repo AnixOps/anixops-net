@@ -50,7 +50,8 @@ public sealed record MeshTag(string Text, MeshTone Tone);
 /// <param name="JoiningStage">While joining: `connecting`, `assigning_address` or `measuring_regions`.</param>
 /// <param name="PeersConnected">While joining: the peers connected so far.</param>
 /// <param name="EngineRunning">False when the snapshot is the core's placeholder for "no engine runs" (<c>engineRunning: false</c>): the saved network without members, not a live answer. Missing means running.</param>
-public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected, bool EngineRunning = true);
+/// <param name="CanEdit">The core allows editing the saved network configuration.</param>
+public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected, bool EngineRunning = true, bool CanEdit = false);
 
 /// <summary>This device in the snapshot.</summary>
 public sealed record MeshSelf(string? Name, string? Domain, string? Address, string? Region, string? RegionState, string? RegionBorder);
@@ -98,7 +99,8 @@ public sealed record MeshStatus(bool Available, MeshNetwork? Network, MeshSelf? 
                 MeshJson.Text(found, "security"),
                 joining is { } stage ? MeshJson.Text(stage, "stage") : null,
                 joining is { } peers ? MeshJson.Int(peers, "peersConnected") : null,
-                MeshJson.Member(found, "engineRunning") is not { ValueKind: JsonValueKind.False });
+                MeshJson.Member(found, "engineRunning") is not { ValueKind: JsonValueKind.False },
+                MeshJson.Member(found, "canEdit") is { ValueKind: JsonValueKind.True });
         }
         MeshSelf? self = null;
         if (MeshJson.Member(answer, "self") is { ValueKind: JsonValueKind.Object } own)
@@ -369,6 +371,7 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 /// <param name="Subnets">The list of subnets, or null when it was not asked for.</param>
 /// <param name="Paths">The paths, or null when they were not asked for.</param>
 /// <param name="Region">The region of this device, or null when it was not asked for.</param>
+/// <param name="Acquiring">Why the device has no virtual address yet (<c>view.address_acquiring</c>), or null while it has one.</param>
 public sealed record MeshAnswers(
     MeshStatus Status,
     MeshEntry Entry,
@@ -376,7 +379,8 @@ public sealed record MeshAnswers(
     IReadOnlyList<MeshNotice> Notices,
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
-    MeshRegion? Region = null);
+    MeshRegion? Region = null,
+    MeshAcquiring? Acquiring = null);
 
 // What is drawn, every sentence ready.
 
@@ -565,6 +569,15 @@ public sealed record MeshShown(
                 notice.Action == "network_settings" ? notice.Action : null,
                 notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
+        // A device with no virtual address yet says why, and where the range is set when that is what is missing.
+        if (!offline && answers.Acquiring is { } acquiring)
+        {
+            notices.Add(acquiring.Shown(strings));
+        }
+        if (MeshJson.Member(status.Raw, "network") is { } raw && MeshJson.Text(raw, "editRefusal") is { } reason)
+        {
+            notices.Add(new MeshNoticeShown(reason, MeshText.Failure(strings, reason), null));
+        }
         // A paused local proxy run has its own notice; the generic offline one would repeat it.
         if (offline && !answers.Notices.Any(notice => notice.Id == "mesh.notice.paused_local_proxy"))
         {
@@ -999,7 +1012,15 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
+
+    public static JsonElement EditForm { get; } = Parse(
+        """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
+
+    public static JsonElement EditFormFor(string? variant) => variant == "edit-no-listen" ? EditFormWithoutListen : EditForm;
+
+    private static JsonElement EditFormWithoutListen { get; } = Parse(
+        """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","standard":true}""");
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -1016,7 +1037,17 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
-        if (variant == "joining" || variant == "offline")
+        if (variant is "edit" or "edit-no-listen")
+        {
+            var network = root["network"]!.AsObject();
+            network["canEdit"] = true;
+            if (variant == "edit-no-listen")
+            {
+                network["security"] = "standard";
+            }
+            return Parse(root.ToJsonString());
+        }
+        if (variant is "joining" or "offline" or "acquiring")
         {
             // A network that is being joined and has no members yet (the page's loading state): before the first member
             // list the device has no address, no region and no members, so the page shows the dash and skeleton rows.
@@ -1032,6 +1063,13 @@ public static class MeshDemo
             foreach (var key in new[] { "self", "members", "regions", "subnets", "links" })
             {
                 root.Remove(key);
+            }
+            if (variant == "acquiring")
+            {
+                // A network of one's own with a blank address and no member to read the range from: the banner says why and
+                // offers 「网络设置」 (mesh-acquiring-*).
+                network["canEdit"] = true;
+                root["self"] = JsonNode.Parse("""{"addressAcquisition": {"state": "acquiring", "reason": "need_range"}}""");
             }
             return Parse(root.ToJsonString());
         }
