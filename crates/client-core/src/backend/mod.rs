@@ -50,6 +50,7 @@ pub mod tun;
 pub mod tun;
 #[cfg(all(target_os = "linux", not(target_os = "android")))]
 pub mod tun_helper;
+pub mod winhttp_leftover;
 
 mod impl_control;
 mod impl_diagnostics;
@@ -60,8 +61,11 @@ mod impl_notices;
 mod impl_routing;
 mod impl_snapshot;
 mod impl_subscriptions;
+mod impl_winhttp;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod winhttp_tests;
 
 // What belongs to the signed-in user's session lives in `client-session`, so a window that only talks to a
 // background core links it without the engine. The paths here stay as they were.
@@ -372,6 +376,17 @@ fn done(code: &'static str, message: impl Into<String>) -> Result<OperationResul
     Ok(OperationResult::coded(code, message))
 }
 
+/// The result of "restore network settings" that put the machine's WinHTTP proxy right.
+fn winhttp_result(outcome: &winhttp_leftover::Outcome) -> OperationResult {
+    match outcome {
+        winhttp_leftover::Outcome::Restored { from } => OperationResult::coded(
+            "proxy.winhttp_restored",
+            format!("The WinHTTP proxy {from} an earlier client left was put back to its recorded value"),
+        )
+        .with("address", from.as_str()),
+    }
+}
+
 /// The refusal of DNS text: a server written with a host name while Fake-IP is on is coded
 /// (`error.dns_fake_ip_hostname`, with its line and server name) for a window to word in its language; any other
 /// stays the English `parse` wrote.
@@ -453,6 +468,15 @@ pub struct Backend {
     /// A backup of the desktop's proxy settings a previous run left and could not put back yet: no user session
     /// was there to ask when the client opened. The first session that arrives puts them back.
     proxy_restore_pending: bool,
+    /// Windows service: looks for a machine WinHTTP proxy an earlier client left behind (`impl_winhttp`); off until
+    /// the service asks.
+    winhttp: Option<winhttp_leftover::Watch>,
+    /// What to tell the user, kept until a window is there to show it.
+    held_notices: Vec<Notice>,
+    /// What the next [`Backend::take_notices`] posts besides the engine's.
+    pending_notices: Vec<Notice>,
+    /// A window has connected since the client opened.
+    window_seen: bool,
     /// Seven days of traffic by hour, host and policy (`traffic_stats`).
     traffic: TrafficStats,
     traffic_counter: TrafficCounter,
@@ -549,6 +573,10 @@ impl Backend {
             configuration_error: None,
             state_blocked,
             proxy_restore_pending: false,
+            winhttp: None,
+            held_notices: Vec::new(),
+            pending_notices: Vec::new(),
+            window_seen: false,
             traffic: TrafficStats::default(),
             traffic_counter: TrafficCounter::default(),
             traffic_saved_at: now(),
@@ -1123,6 +1151,8 @@ impl Backend {
     /// when it started: a service that connects at boot has no window to ask until the user signs in.
     /// Also puts back proxy settings an earlier run left changed, when no session was there to do it at start.
     pub fn session_arrived(&mut self) {
+        self.window_seen = true;
+        self.pending_notices.append(&mut self.held_notices);
         self.settle_pending_restore();
         self.apply_saved_login_entry();
         let Some(address) = self.engine.address() else {
@@ -1217,16 +1247,48 @@ impl Backend {
         restored
     }
 
-    pub fn restore_network_settings(&mut self) -> Result<OperationResult, String> {
+    /// `winhttp` is the look at the machine's WinHTTP proxy the caller made before taking the lock (it probes ports,
+    /// which takes seconds); `None` where there is none. It is acted on here after the engine and the value were
+    /// checked again.
+    pub fn restore_network_settings(
+        &mut self,
+        winhttp: Option<Result<Option<winhttp_leftover::Look>, String>>,
+    ) -> Result<OperationResult, String> {
+        // Windows: a machine WinHTTP proxy an earlier client left behind (the native client never writes it).
+        let winhttp = match winhttp {
+            Some(looked) => self.winhttp_apply(looked, false),
+            None => Ok(None),
+        };
         if self.state.proxy_backup.is_none() {
-            return done(
-                "proxy.not_managed",
-                "The system proxy settings are not changed by this app",
-            );
+            return match winhttp? {
+                Some(outcome) => Ok(winhttp_result(&outcome)),
+                None => done(
+                    "proxy.not_managed",
+                    "The system proxy settings are not changed by this app",
+                ),
+            };
         }
         self.restore_proxy()?;
         self.proxy_restore_pending = false;
-        done("proxy.restored", "System proxy settings restored")
+        let result = OperationResult::coded("proxy.restored", "System proxy settings restored");
+        // The machine's WinHTTP proxy is told as well, so that it is not changed without the user seeing it.
+        Ok(match winhttp {
+            Ok(Some(winhttp_leftover::Outcome::Restored { from })) => {
+                let message = format!(
+                    "{}; the WinHTTP proxy {from} an earlier client left was put back to its recorded value",
+                    result.message
+                );
+                OperationResult { message, ..result }.with("winhttp_address", from)
+            }
+            Err(error) => {
+                let message = format!(
+                    "{}; the WinHTTP proxy could not be put back",
+                    result.message
+                );
+                OperationResult { message, ..result }.with("winhttp_error", error)
+            }
+            Ok(None) => result,
+        })
     }
 
     /// Rebuilds the engine's connections after a network change or a wake; nothing while it is stopped.
