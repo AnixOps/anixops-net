@@ -568,7 +568,7 @@ public sealed class MeshTests
     }
 
     [Fact]
-    public void TypingAnInvalidPeerAtTheLeastSizeKeepsThePeersFieldInView()
+    public void TypingAnInvalidListenPortAtTheLeastSizeKeepsTheScrolledFormInPlace()
     {
         var strings = Strings.For("zh");
         using var service = ServiceProcess.Start();
@@ -576,17 +576,27 @@ public sealed class MeshTests
             "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
         OpenNetworkEditor(app, strings);
         app.ResizeToLeast();
-        var peers = app.Find("Mesh.Edit.Peers");
-        app.WaitUntil(() => !peers.Current.IsOffscreen, "the Peers field is outside the viewport before typing");
-        var value = (ValuePattern)peers.GetCurrentPattern(ValuePattern.Pattern);
-        peers.SetFocus();
-        // An invalid address: the validation message opens in the error bar while the field has the focus.
-        const string invalidPeer = "udp://[2001:db8::1%invalid]:11010";
-        value.SetValue(invalidPeer);
-        app.WaitForName("Mesh.Edit.Error", strings.Format("mesh.add.problem_peer", invalidPeer));
-        // Give the dialog's deferred scroll time to run; the field being typed in must stay where it was.
+        var listen = app.Find("Mesh.Edit.Listen");
+        // Setup, not the behaviour under test: scroll the lowest field into view, as a person does to reach it. The error bar
+        // lies at the top of the form, so a scroll that follows the error would now move the form away from this field.
+        if (listen.Current.IsOffscreen)
+        {
+            Assert.True(listen.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll), "the Listen field cannot be scrolled into view");
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !listen.Current.IsOffscreen, "the Listen field is outside the viewport before typing");
+        // The form really scrolled: the field at the top is out of the viewport, otherwise nothing below could be moved.
+        var name = app.Find("Mesh.Edit.Name");
+        app.WaitUntil(() => name.Current.IsOffscreen, "the form did not scroll: the Name field is still in the viewport");
+        var value = (ValuePattern)listen.GetCurrentPattern(ValuePattern.Pattern);
+        listen.SetFocus();
+        // An invalid port: the validation message opens in the error bar at the top while the field has the focus.
+        value.SetValue("99999x");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.add.problem_port"]);
+        // Give the dialog's deferred scroll time to run; neither the field being typed in nor the form's offset may change.
         System.Threading.Thread.Sleep(600);
-        Assert.False(app.Find("Mesh.Edit.Peers").Current.IsOffscreen, "the validation message scrolled the Peers field out of the viewport");
+        Assert.False(app.Find("Mesh.Edit.Listen").Current.IsOffscreen, "the validation message scrolled the Listen field out of the viewport");
+        Assert.True(app.Find("Mesh.Edit.Name").Current.IsOffscreen, "the validation message scrolled the form back to the top");
     }
 
     private static void OpenNetworkEditor(AppSession app, Strings strings)
