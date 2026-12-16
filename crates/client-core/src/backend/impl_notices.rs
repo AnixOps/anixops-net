@@ -28,6 +28,12 @@ impl Backend {
     /// What to notify since the last call: an unexpected stop of the engine, and what scripts posted. Called
     /// every few seconds.
     pub fn take_notices(&mut self) -> Vec<Notice> {
+        let mut notices = std::mem::take(&mut self.pending_notices);
+        notices.extend(self.engine_notices());
+        notices
+    }
+
+    fn engine_notices(&mut self) -> Vec<Notice> {
         let running = self.engine.is_running();
         if self.disconnect_watch.stopped_unexpectedly(running) {
             self.log(LogLevel::Error, "the connection stopped unexpectedly");

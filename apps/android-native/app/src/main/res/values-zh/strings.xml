@@ -790,6 +790,7 @@
     <string name="code_preferences_saved">设置已保存</string>
     <string name="code_proxy_not_managed">本应用没有改过系统代理设置</string>
     <string name="code_proxy_restored">已按本应用保存的快照恢复系统代理</string>
+    <string name="code_proxy_winhttp_restored">已将旧版本遗留的 WinHTTP 代理 {address} 恢复为记录的值</string>
     <string name="code_quic_allowed">已允许 QUIC</string>
     <string name="code_quic_blocked">已阻止 QUIC</string>
     <string name="code_redirects_applied">重定向已保存并生效</string>
@@ -1000,6 +1001,14 @@
     <string name="mesh_mark_refused">已拒绝</string>
     <string name="mesh_stage_connecting">正在连接对端</string>
     <string name="mesh_stage_address">正在取得虚拟地址</string>
+    <string name="mesh_acquire_settings">网络设置</string>
+    <string name="mesh_acquire_need_range">尚无成员可用于推断网段，请在网络设置中指定网段。</string>
+    <string name="mesh_acquire_ambiguous_range">成员使用了多个网段，请在网络设置中指定网段。</string>
+    <string name="mesh_acquire_exhausted">网段内没有可用地址，请在网络设置中更换网段。</string>
+    <string name="mesh_acquire_initial_sync">正在同步成员信息。</string>
+    <string name="mesh_acquire_conflict">地址与其他成员冲突，正在重新选择。</string>
+    <string name="mesh_acquire_save_failed">无法保存选定的地址。</string>
+    <string name="mesh_acquire_unavailable">此设备或网络配置无法自动分配地址。</string>
     <string name="mesh_stage_regions">正在测量延迟以确定地区</string>
     <string name="mesh_failure_unencrypted">已丢弃对端发来的未加密数据。</string>
     <string name="mesh_failure_secret">加入失败：网络名称或网络密钥与对端不一致。</string>
@@ -1068,7 +1077,11 @@
     <string name="mesh_add_secret">网络密钥</string>
     <string name="mesh_add_peers">对端地址</string>
     <string name="mesh_add_peers_hint">每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。</string>
-    <string name="mesh_add_address_hint">必填，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_address_hint">留空自动分配，或填写固定地址，如 192.0.2.5/24。</string>
+    <string name="mesh_add_address_hint_required">必填，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_range">网段（可选）</string>
+    <string name="mesh_add_range_hint">仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。</string>
+    <string name="mesh_add_dns">内网域名</string>
     <string name="mesh_add_standard">标准</string>
     <string name="mesh_add_standard_note">标准模式未启用前向保密。</string>
     <string name="mesh_add_duplicate">已存在同名网络。</string>
@@ -1078,7 +1091,11 @@
     <string name="mesh_add_problem_peer">对端地址无效：%1$s</string>
     <string name="mesh_add_problem_address">虚拟地址无效，格式如 192.0.2.5/24。</string>
     <string name="mesh_add_problem_address_missing">须填写虚拟地址，格式如 192.0.2.5/24。</string>
+    <string name="mesh_add_problem_range">网段无效，须是私有地址范围内的网段，如 10.88.0.0/24。</string>
+    <string name="mesh_add_problem_range_with_address">已填写虚拟地址时无需填写网段。</string>
+    <string name="mesh_add_problem_auto_needs_standard">前向保密网络须填写虚拟地址；自动分配仅适用于标准加密模式。</string>
     <string name="mesh_add_problem_encryption_missing">须选择加密模式。</string>
+    <string name="mesh_add_failed">无法生成网络配置。</string>
     <string name="mesh_remove_network">移除网络</string>
     <string name="mesh_remove_confirm">移除网络“%1$s”？</string>
     <string name="mesh_remove_message">本机退出该网络并删除其密钥。</string>

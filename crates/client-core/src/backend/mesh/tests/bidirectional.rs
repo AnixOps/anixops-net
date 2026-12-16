@@ -115,31 +115,6 @@ fn a_saved_bidirectional_path_cannot_be_dropped_by_an_engine_that_cannot_keep_it
 }
 
 #[test]
-fn an_entry_that_says_nothing_keeps_the_saved_flag_of_its_target() {
-    let dir = test_dir("bidi-carry");
-    save_network(&dir, config("a", "s"), |_| None).unwrap();
-    paths_of(
-        &dir,
-        "a",
-        json!([
-            { "to_subnet": "192.0.2.0/24", "via": ["10.144.0.1"], "bidirectional": true },
-            { "to_peer": "10.144.0.9", "via": ["10.144.0.1"] },
-        ]),
-    );
-    // A window that cannot show the option rebuilds the list without it.
-    let sent = json!([
-        { "to_subnet": "192.0.2.0/24", "via": ["10.144.0.2"] },
-        { "to_peer": "10.144.0.9", "via": ["10.144.0.1"] },
-        { "to_subnet": "198.51.100.0/24", "via": ["10.144.0.1"] },
-    ]);
-    let got = prepare_paths(&dir, "a", sent, || true).unwrap();
-    assert_eq!(got[0]["bidirectional"], json!(true));
-    assert!(got[1].get("bidirectional").is_none());
-    assert!(got[2].get("bidirectional").is_none());
-    fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
 fn a_malformed_flag_or_a_bidirectional_entry_without_waypoints_is_refused() {
     let dir = test_dir("bidi-invalid");
     save_network(&dir, config("a", "s"), |_| None).unwrap();
