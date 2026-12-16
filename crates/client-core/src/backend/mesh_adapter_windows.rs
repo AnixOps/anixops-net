@@ -488,8 +488,14 @@ impl<S: AdapterSystem, B: FilterBackend> AdapterHost for WindowsAdapterHost<S, B
         wanted.sort_by(|left, right| left.0.cmp(&right.0));
         wanted.dedup_by(|left, right| left.0 == right.0);
         let desired: Vec<String> = wanted.iter().map(|(text, _)| text.clone()).collect();
-        // The machine's other adapters' ranges are not taken from them; a route left off is not a fault.
-        let overlapping = self.system.overlapping(&desired);
+        // The machine's other adapters' ranges are not taken from them; a route left off is not a fault. The engine's
+        // own DNS host routes are not asked about: a LAN's range around `fd00::53` must not keep them off.
+        let asked: Vec<String> = desired
+            .iter()
+            .filter(|text| !super::mesh_dns::is_tunnel_dns_host_route(text))
+            .cloned()
+            .collect();
+        let overlapping = self.system.overlapping(&asked);
         self.left_out = overlapping.clone();
         let carried: Vec<CaptureRoute> = wanted
             .iter()
@@ -581,6 +587,7 @@ mod tests {
         policy_override: bool,
         firewall_error: Option<String>,
         overlapping: Vec<String>,
+        asked: Vec<Vec<String>>,
         routes: Vec<Vec<CaptureRoute>>,
         plans: Vec<Option<Plan>>,
         address_fault: Option<SystemFault>,
@@ -597,6 +604,7 @@ mod tests {
                 policy_override: false,
                 firewall_error: None,
                 overlapping: Vec::new(),
+                asked: Vec::new(),
                 routes: Vec::new(),
                 plans: Vec::new(),
                 address_fault: None,
@@ -640,6 +648,7 @@ mod tests {
         }
 
         fn overlapping(&mut self, routes: &[String]) -> Vec<String> {
+            self.asked.push(routes.to_vec());
             routes
                 .iter()
                 .filter(|route| self.overlapping.contains(route))
@@ -965,6 +974,35 @@ mod tests {
             host.system_ref().routes[0],
             [CaptureRoute::V6("2001:db8::".parse().unwrap(), 32)]
         );
+    }
+
+    #[test]
+    fn the_tunnel_dns_host_routes_stay_on_the_adapter_next_to_an_fd00_lan() {
+        // A LAN of fd00::/64 holds fd00::53 inside its range, so the machine's overlap check would name it.
+        let log = Log::default();
+        let mut host = host(&log);
+        host.system.overlapping = vec![
+            "2001:db8::/32".into(),
+            "198.18.0.2/32".into(),
+            "fd00::53/128".into(),
+        ];
+        host.open(1).unwrap();
+        let routes: Vec<IpNet> = ["2001:db8::/32", "192.0.2.0/24", "198.18.0.2/32", "fd00::53/128"]
+            .iter()
+            .map(|text| IpNet::parse(text).unwrap())
+            .collect();
+        host.set_routes(&routes).unwrap();
+        // They are not asked about, so only the range another adapter has is left out...
+        assert_eq!(
+            host.system_ref().asked,
+            [vec!["192.0.2.0/24".to_string(), "2001:db8::/32".to_string()]]
+        );
+        assert_eq!(host.left_out_routes(), ["2001:db8::/32"]);
+        // ...and both DNS host routes are on the adapter.
+        let put = &host.system_ref().routes[0];
+        assert!(put.contains(&CaptureRoute::V4("198.18.0.2".parse().unwrap(), 32)));
+        assert!(put.contains(&CaptureRoute::V6("fd00::53".parse().unwrap(), 128)));
+        assert_eq!(put.len(), 3);
     }
 
     #[test]

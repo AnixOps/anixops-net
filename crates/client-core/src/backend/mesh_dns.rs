@@ -260,6 +260,21 @@ pub fn dns_server_allowed(address: IpAddr) -> bool {
             if (u32::from(v4) ^ TUNNEL_DNS_V4.0) >> (32 - TUNNEL_DNS_V4.1) == 0)
 }
 
+/// The engine's own tunnel DNS addresses (the kernel's `TUNNEL_DNS_SERVERS`), as the host routes the mesh alone puts
+/// on its adapter.
+const TUNNEL_DNS_HOSTS: [&str; 2] = ["198.18.0.2/32", "fd00::53/128"];
+
+/// Whether `route` (CIDR text) is the host route of one of the engine's own tunnel DNS addresses. Such a route must
+/// reach the tunnel whatever else the machine has: `fd00::53` lies inside an `fd00::/64` LAN's range, yet nothing of
+/// the LAN's is at that address (mesh-status.md `tunnel.dns`: both addresses route into the tunnel). The overlap
+/// check, which keeps a range the machine already has off the adapter, therefore never applies to them.
+pub fn is_tunnel_dns_host_route(route: &str) -> bool {
+    let route = route.trim();
+    TUNNEL_DNS_HOSTS
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(route))
+}
+
 /// `domain` as a reverse zone the engine named (core#375): a plain name under `in-addr.arpa` with one to four
 /// decimal labels of 0–255 (an IPv4 prefix of /8 or longer), or under `ip6.arpa` with two to 32 single hexadecimal
 /// labels (an IPv6 prefix of /7 or longer, which the kernel spreads over the zones of /8). The trees themselves
@@ -1060,6 +1075,24 @@ mod tests {
                 json!({ "code": "suffix_refused", "detail": "com, local" }),
             ]
         );
+    }
+
+    #[test]
+    fn only_the_two_tunnel_dns_addresses_have_an_exempt_host_route() {
+        for route in ["198.18.0.2/32", "fd00::53/128", " FD00::53/128 "] {
+            assert!(is_tunnel_dns_host_route(route), "{route}");
+        }
+        for route in [
+            "198.18.0.2",
+            "198.18.0.3/32",
+            "198.18.0.0/15",
+            "fd00::53/64",
+            "fd00::54/128",
+            "fd00::/64",
+            "192.0.2.53/32",
+        ] {
+            assert!(!is_tunnel_dns_host_route(route), "{route}");
+        }
     }
 
     #[test]

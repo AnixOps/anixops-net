@@ -32,6 +32,9 @@ public sealed class MeshCoexistTests
     private const string FreeSubnet = "10.144.145.0/24";
     private const string OverlappingNetwork = "ci-coexist-overlap";
     private const string OverlappingSubnet = "100.70.0.0/24";
+    // The tunnel's own DNS addresses, routed into the mesh adapter as host routes (mesh-status.md tunnel.dns).
+    private const string DnsRoute4 = "198.18.0.2/32";
+    private const string DnsRoute6 = "fd00::53/128";
 
     private static bool Set(string variable) => Environment.GetEnvironmentVariable(variable) == "1";
 
@@ -111,6 +114,14 @@ public sealed class MeshCoexistTests
     /// <summary>The destination prefixes of an adapter's IPv4 routes.</summary>
     private static async Task<IReadOnlyList<string>> PrefixesAsync(string alias) =>
         (await RoutesAsync(alias)).Select(line => line.Split(' ')[0]).ToList();
+
+    /// <summary>The destination prefixes of an adapter's IPv6 routes.</summary>
+    private static async Task<IReadOnlyList<string>> PrefixesV6Async(string alias)
+    {
+        var lines = await PowerShellAsync(
+            $"Get-NetRoute -InterfaceAlias '{alias}' -AddressFamily IPv6 -ErrorAction SilentlyContinue | ForEach-Object {{ $_.DestinationPrefix }}");
+        return lines.Order(StringComparer.Ordinal).ToList();
+    }
 
     /// <summary>The machine's IPv4 default routes (any adapter) as <c>adapter next-hop metric</c>, sorted.</summary>
     private static async Task<IReadOnlyList<string>> DefaultRoutesAsync()
@@ -243,16 +254,29 @@ public sealed class MeshCoexistTests
                 () => $"{FreeSubnet} is not routed to the mesh adapter; its routes: [{string.Join(", ", routes)}]; {serviceState()}",
                 TimeSpan.FromSeconds(60));
 
+            // ...and so are the tunnel's own DNS addresses, as host routes of both families: an address lying in
+            // another adapter's range (an fd00::/64 LAN holds fd00::53) never keeps them off.
+            IReadOnlyList<string> routes6 = Array.Empty<string>();
+            await MeshOnlyTests.PollAsync(
+                async () =>
+                {
+                    routes = await PrefixesAsync(MeshAdapter);
+                    routes6 = await PrefixesV6Async(MeshAdapter);
+                    return routes.Contains(DnsRoute4) && routes6.Contains(DnsRoute6);
+                },
+                () => $"the DNS host routes are not on the mesh adapter; IPv4: [{string.Join(", ", routes)}]; IPv6: [{string.Join(", ", routes6)}]; {serviceState()}",
+                TimeSpan.FromSeconds(60));
+
             // ...then the network inside the other overlay's range replaces it.
             await SaveAsync(link, OverlappingNetwork, "100.70.0.5/24");
 
             // ...the one inside the other overlay's range is not. The service applies the engine's routes on its own
             // round (every 2 s, after the firewall's slow calls), so the test waits until that round has looked at
-            // the other adapters for the new range (its log line; the list starts with the network's range and goes on
-            // with the mesh's own DNS addresses), then reads the routing table: a late route would
+            // the other adapters for the new range (its log line, which lists the network's range alone: the DNS host
+            // routes are not asked about), then reads the routing table: a late route would
             // show there.
             await MeshOnlyTests.PollAsync(
-                () => Task.FromResult(serviceLog().Contains($"other adapters checked for [{OverlappingSubnet}", StringComparison.Ordinal)),
+                () => Task.FromResult(serviceLog().Contains($"other adapters checked for [{OverlappingSubnet}]", StringComparison.Ordinal)),
                 () => $"the service did not look at the other adapters for {OverlappingSubnet}:\n{serviceLog()}",
                 TimeSpan.FromSeconds(60));
             await Task.Delay(TimeSpan.FromSeconds(4));
@@ -262,6 +286,9 @@ public sealed class MeshCoexistTests
             Assert.DoesNotContain("0.0.0.0/0", routes);
             Assert.DoesNotContain("0.0.0.0/1", routes);
             Assert.DoesNotContain("128.0.0.0/1", routes);
+            // The DNS host routes stay although the range is left out.
+            Assert.Contains(DnsRoute4, routes);
+            Assert.Contains(DnsRoute6, await PrefixesV6Async(MeshAdapter));
             // Nothing wider than a /24 was added by the client: every prefix on the adapter is the adapter's own (host and on-link routes of its addresses, multicast, broadcast).
             foreach (var prefix in routes)
             {
