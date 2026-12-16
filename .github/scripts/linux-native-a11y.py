@@ -469,10 +469,12 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             app = start("--mesh-dialog", "add")
             until("the form that adds a network", lambda: showing(app, text("mesh.add.peers")))
             until("its button that joins", lambda: showing(app, text("mesh.join"), buttons))
-            # A blank address is the automatic one, the range belongs to it, and internal domain names are a switch.
-            until("the note that a blank address is assigned", lambda: showing(app, text("mesh.add.address_hint")))
-            until("the field of the range of an automatic address", lambda: showing(app, text("mesh.add.range"), ("label", "text")))
-            until("the note about the range", lambda: showing(app, text("mesh.add.range_hint")))
+            # The demo answers as the pinned kernel does, which needs an address: the note says so and there is no range field;
+            # internal domain names are a switch.
+            # TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the blank-address note and the range field.
+            until("the note that an address is required", lambda: showing(app, text("mesh.add.address_hint_required")))
+            if showing(app, text("mesh.add.range"), ("label", "text")) or showing(app, text("mesh.add.range_hint")):
+                fail("the range of an automatic address is shown although the kernel needs an address")
             until("the switch of the internal domain names", lambda: showing(app, text("mesh.add.dns")))
             # Nothing was typed: cancelling closes it at once, without the question about discarding.
             press(app, text("action.cancel"), buttons)

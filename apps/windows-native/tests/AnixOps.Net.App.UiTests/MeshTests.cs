@@ -401,17 +401,14 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Peers");
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
-        // A blank address is the automatic one, and the range belongs to it (1.4.0): both fields say so, with the example of
-        // a documentation range. The switch for internal domain names is the platform's own, on at first.
-        // The shared layer says which of the two the kernel allows (a blank address, or one that is required), and the range
-        // field is there only with the first; the note and the field have to agree.
-        var hint = app.Find("Mesh.Add.AddressHint").Current.Name;
-        Assert.Contains(hint, new[] { strings["mesh.add.address_hint"], strings["mesh.add.address_hint_required"] });
-        if (hint == strings["mesh.add.address_hint"])
-        {
-            app.Find("Mesh.Add.Range");
-            Assert.Equal(strings["mesh.add.range_hint"], app.Find("Mesh.Add.RangeHint").Current.Name);
-        }
+        // The service here is the real one, and the pinned kernel does not take a blank address yet (the shared layer's
+        // autoAddress is false): the note says the address is required, and the range field, which belongs to the blank
+        // address, is not there. The switch for internal domain names is the platform's own, on at first.
+        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the note is mesh.add.address_hint and the
+        // range field with mesh.add.range_hint is there.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Add.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Add.Range");
+        app.WaitUntilGone("Mesh.Add.RangeHint");
         var dns = app.Find("Mesh.Add.Dns");
         Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
         Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
@@ -438,13 +435,10 @@ public sealed class MeshTests
         app.Screenshot($"mesh-acquiring-{theme}-{language}");
         app.Select(action!);
         app.Find("Mesh.Edit.Dialog");
-        // The range field is there only when the kernel accepts a blank address (the shared layer's answer); the note says which.
-        var hint = app.Find("Mesh.Edit.AddressHint").Current.Name;
-        Assert.Contains(hint, new[] { strings["mesh.add.address_hint"], strings["mesh.add.address_hint_required"] });
-        if (hint == strings["mesh.add.address_hint"])
-        {
-            app.Find("Mesh.Edit.Range");
-        }
+        // The real service says autoAddress is false with the pinned kernel: the address is required and there is no range
+        // field. TODO(kalijerry, flip when pinned kernel accepts blank addresses): then mesh.add.address_hint and the range.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Edit.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Edit.Range");
     }
 
     [Fact]
@@ -569,12 +563,7 @@ public sealed class MeshTests
         app.WaitUntil(() => save.Current.IsEnabled, "changing the address did not enable Save");
         app.Select("PrimaryButton");
         app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.edit_not_saved"]);
-        var refusal = app.Find("Mesh.Edit.Error");
-        if (refusal.Current.IsOffscreen && refusal.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var reveal))
-        {
-            ((ScrollItemPattern)reveal).ScrollIntoView();
-        }
-        app.WaitUntil(() => !refusal.Current.IsOffscreen, "the save refusal is outside the viewport");
+        app.WaitUntil(() => !app.Find("Mesh.Edit.Error").Current.IsOffscreen, "the save refusal is outside the viewport");
         app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
         Assert.Equal(changedAddress, address.Current.Value);
         app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);

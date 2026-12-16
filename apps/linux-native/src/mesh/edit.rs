@@ -159,6 +159,8 @@ mod tests {
         answer["address"] = json!("");
         answer["range"] = json!("10.9.0.0/24");
         answer["standard"] = json!(true);
+        // The range belongs to a kernel that takes a blank address; the demo one does not yet.
+        answer["autoAddress"] = json!(true);
         let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
         assert_eq!(
             (initial.address.as_str(), initial.range.as_str()),

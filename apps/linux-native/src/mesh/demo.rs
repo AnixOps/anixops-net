@@ -138,10 +138,12 @@ pub fn answer(command: &str) -> Value {
     match command {
         "mesh_network_form" => json!({
             "name": "office", "fieldEdits": true, "peers": "udp://192.0.2.10:11010",
-            "address": "192.0.2.5/24", "listen": "11010", "standard": false, "autoAddress": true
+            "address": "192.0.2.5/24", "listen": "11010", "standard": false, "autoAddress": false
         }),
-        // The demo kernel takes a blank address, as a kernel that does not would leave the form nothing to show.
-        "view.address_plan" => json!({"autoAddress": true}),
+        // The demo answers as the pinned kernel does, which does not take a blank address yet: the address is required and
+        // there is no range field, as the Windows tests find with the real service.
+        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then "autoAddress" is true here and above.
+        "view.address_plan" => json!({"autoAddress": false}),
         _ => json!([]),
     }
 }

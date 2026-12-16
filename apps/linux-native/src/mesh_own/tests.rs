@@ -700,6 +700,9 @@ fn the_service_answer_decides_whether_a_blank_address_is_offered() {
     assert_eq!(auto_address_request().command, "view.address_plan");
     let mut answer = crate::mesh::demo::answer("mesh_network_form");
     let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(!prefill.auto_address);
+    answer["autoAddress"] = json!(true);
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
     assert!(prefill.auto_address);
     answer.as_object_mut().unwrap().remove("autoAddress");
     let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
