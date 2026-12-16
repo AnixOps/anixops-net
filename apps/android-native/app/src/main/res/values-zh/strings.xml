@@ -790,6 +790,7 @@
     <string name="code_preferences_saved">设置已保存</string>
     <string name="code_proxy_not_managed">本应用没有改过系统代理设置</string>
     <string name="code_proxy_restored">已按本应用保存的快照恢复系统代理</string>
+    <string name="code_proxy_winhttp_restored">已将旧版本遗留的 WinHTTP 代理 {address} 恢复为记录的值</string>
     <string name="code_quic_allowed">已允许 QUIC</string>
     <string name="code_quic_blocked">已阻止 QUIC</string>
     <string name="code_redirects_applied">重定向已保存并生效</string>

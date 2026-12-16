@@ -787,6 +787,7 @@
     <string name="code_preferences_saved">設定已儲存</string>
     <string name="code_proxy_not_managed">本 App 沒有改過系統代理設定</string>
     <string name="code_proxy_restored">已依本 App 儲存的快照還原系統代理</string>
+    <string name="code_proxy_winhttp_restored">已將舊版本遺留的 WinHTTP 代理 {address} 還原為記錄的值</string>
     <string name="code_quic_allowed">已允許 QUIC</string>
     <string name="code_quic_blocked">已阻擋 QUIC</string>
     <string name="code_redirects_applied">重新導向已儲存並生效</string>
