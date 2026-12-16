@@ -17,11 +17,11 @@ class MeshNetworksTest {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "10.144.144.5/24",
+        address: String = "192.0.2.5/24",
         forwardSecrecy: Boolean? = true,
     ) = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
 
-    private val fixed = MeshAddressPlan(mode = "fixed", address = "10.144.144.5/24")
+    private val fixed = MeshAddressPlan(mode = "fixed", address = "192.0.2.5/24")
     private val missing = MeshAddressPlan(mode = "auto", problem = "address_missing")
 
     @Test
@@ -74,7 +74,7 @@ class MeshNetworksTest {
             name = " office ",
             secret = "s3cret",
             peers = "203.0.113.10\n\nudp://[2001:db8::1]:11011",
-            address = "10.144.144.5/24",
+            address = "192.0.2.5/24",
             forwardSecrecy = false,
         ).config(fixed)!!
         assertEquals(1, config["config_version"]!!.jsonPrimitive.int)
@@ -85,7 +85,7 @@ class MeshNetworksTest {
         assertEquals(false, network["secure_mode"]!!.jsonPrimitive.boolean)
         val node = config["node"]!!.jsonObject
         assertEquals("access", node["role"]!!.jsonPrimitive.content)
-        assertEquals("10.144.144.5/24", node["address"]!!.jsonPrimitive.content)
+        assertEquals("192.0.2.5/24", node["address"]!!.jsonPrimitive.content)
         val peers = config["peers"]!!.jsonArray
         assertEquals(2, peers.size)
         assertEquals(
@@ -102,7 +102,7 @@ class MeshNetworksTest {
         val managed = draft().config(fixed)!!
         assertEquals("managed", managed["network"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
         assertEquals(true, managed["network"]!!.jsonObject["secure_mode"]!!.jsonPrimitive.boolean)
-        assertEquals("10.144.144.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
+        assertEquals("192.0.2.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
         assertNull(draft(secret = "").config(fixed))
         // Nothing is saved before the shared view has read the fields, or when it found a problem in them.
         assertNull(draft().config(null))

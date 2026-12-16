@@ -711,6 +711,7 @@ class ScreenshotTest {
             address = "192.0.2.5/24",
             forwardSecrecy = device != NARROW_PHONE,
         )
+        val draftAddress = if (refused) "192.0.2.6/24" else initial.address
         val editor = MeshNetworkEdit(
             network = initial.name,
             initial = initial,
@@ -718,6 +719,8 @@ class ScreenshotTest {
             review = MeshNetworkReview(
                 changed = refused,
                 fields = if (refused) listOf("address") else emptyList(),
+                // The shared view's reading of the address: 保存 stays off until it has answered.
+                plan = MeshAddressPlan(mode = "fixed", address = draftAddress),
                 peers = Envelope.json.parseToJsonElement(
                     """[{"server":"192.0.2.10","port":11010,"transport":"udp"},""" +
                         """{"server":"2001:db8::2%0003","port":443,"transport":"udp"}]""",
