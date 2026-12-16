@@ -508,6 +508,9 @@ impl SimpleComponent for Shell {
         if let Some(wanted) = &launch.mesh_select {
             mesh.select_on_show(wanted);
         }
+        if launch.mesh_variant == Some("monitors-open") {
+            mesh.open_monitors_on_show();
+        }
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }

@@ -5,8 +5,9 @@ const BASE: &str =
     include_str!("../../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
 /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
-/// advertises custom paths without entries (the base snapshot omits the field).
-pub const VARIANTS: [&str; 10] = [
+/// advertises custom paths without entries (the base snapshot omits the field); `monitors` adds one monitor
+/// instance (the group 「监测节点」, folded) and `monitors-open` the same with the group unfolded.
+pub const VARIANTS: [&str; 12] = [
     "pending",
     "rejected",
     "joining",
@@ -17,6 +18,8 @@ pub const VARIANTS: [&str; 10] = [
     "edit-hidden",
     "edit-error",
     "acquiring",
+    "monitors",
+    "monitors-open",
 ];
 
 /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
@@ -40,6 +43,19 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
     let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
         return root;
     };
+    if matches!(variant, "monitors" | "monitors-open") {
+        // No virtual address and reachable only through a relay: what the shared layer takes for a monitor instance.
+        // The shared demo file has none, so that the Apple clients' pictures stay as they are.
+        if let Some(members) = root.get_mut("members").and_then(Value::as_array_mut) {
+            members.push(json!({
+                "id": "m-9", "name": "HealthCheckNode", "hostname": "HealthCheckNode", "role": "member",
+                "region": "eu", "state": "online", "connection": "relay", "hops": 1, "transport": "udp",
+                "latencyMs": 58, "path": ["m-1", "m-9"], "pathState": "auto", "subnets": [], "vms": [],
+                "duplicateOf": []
+            }));
+        }
+        return root;
+    }
     if matches!(variant, "edit" | "edit-hidden" | "edit-error") {
         root["network"]["canEdit"] = json!(true);
         if variant == "edit-hidden" {

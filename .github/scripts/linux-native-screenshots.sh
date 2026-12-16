@@ -102,6 +102,12 @@ if [[ -n "${daemon}" ]]; then
     # more than 720 px, and a group that runs on past the picture's bottom has no bottom to measure.
     shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
   done
+  # The group 「监测节点」 (one monitor instance among the members), folded as it opens and unfolded: `mesh-monitors-<theme>`
+  # and `mesh-monitors-open-<theme>`. The window is as tall as the members' picture.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-monitors-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant monitors --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-monitors-open-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant monitors-open --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
+  done
   # The segments of the subnets and the paths, and the details of a member at the side (a gateway: it has VMs and
   # advertised subnets). The wider window keeps the pane beside the table instead of over it.
   for theme in "${themes[@]}"; do
@@ -173,7 +179,7 @@ files = sorted(out.glob("*.png"))
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
-        "members", "members-loading", "subnets", "paths", "detail",
+        "members", "members-loading", "monitors", "monitors-open", "subnets", "paths", "detail",
         "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "acquiring", "offline",
     )
     for theme in ("light", "dark")
@@ -187,7 +193,7 @@ if mesh:
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
-if len(files) != expected or len(mesh) not in (0, 32) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 36) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [
@@ -230,6 +236,7 @@ MARGIN = 24
 asked = {
     "activity-": (1080, int(os.environ["ACTIVITY_HEIGHT"])),
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
+    "mesh-monitors-": (1080, int(os.environ["MESH_HEIGHT"])),
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),

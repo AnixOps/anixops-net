@@ -882,6 +882,15 @@ impl MeshPage {
         *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
     }
 
+    /// Unfolds the monitor group before the first drawing. For the screenshots (`--mesh-variant monitors-open`).
+    pub fn open_monitors_on_show(&self) {
+        self.inner
+            .state
+            .borrow_mut()
+            .open
+            .insert(format!("g:{}", crate::mesh::MONITORS_KEY), true);
+    }
+
     /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
