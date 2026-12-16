@@ -290,6 +290,11 @@ class Checker:
                         x = round(row.x0 + share * row.frame[2])
                         if not (0 <= x < width and 0 <= mid < height):
                             continue
+                        # The highlight has rounded corners (up to 8 pt): a column inside them is shorter than the row, so
+                        # the edges found there are not the row's. The row of a collapsed sidebar is only 24 pt wide, and
+                        # a share of its width can lie in the corner.
+                        if min(x - row.x0, row.x1 - x) < CORNER_PT * scale:
+                            continue
                         colour = self.page.image.getpixel((x, mid))
                         free = all(
                             delta_e(self.page.image.getpixel((x, y)), colour) < SAME_COLOUR
@@ -821,7 +826,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), switch_px (adds a switch to the first row, this wide and high in px, centred on the text), style
     (the layout's `style`), section_name (the section's name), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
-    highlighted), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
+    highlighted), highlight_radius (its corner, px), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
     """
     scale = 2.0
     width, height = 800, 600
@@ -856,7 +861,11 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     for index, h in enumerate(heights):
         rid = f"r{index}"
         if options.get("selected") == index:
-            draw.rectangle((margin, y, width - margin - 1, y + h - 1), fill=(220, 220, 222))
+            box = (margin, y, width - margin - 1, y + h - 1)
+            if options.get("highlight_radius"):
+                draw.rounded_rectangle(box, radius=options["highlight_radius"], fill=(220, 220, 222))
+            else:
+                draw.rectangle(box, fill=(220, 220, 222))
         nodes.append({"id": rid, "parent": "s", "role": "row", "name": options.get("row_names", ["row"] * 3)[index],
                       "label": f"Row {index}",
                       "frame": [margin, y, width - 2 * margin, h]})
@@ -1032,6 +1041,7 @@ def self_test() -> int:
     expect("G4 full-width band", rules(margin=0), {"G3", "G4"})
     expect("chrome section is exempt from G3 and G4", rules(margin=0, radius=0, chrome=True), set())
     expect("a selected sidebar row is where its frame is", rules(margin=0, radius=0, chrome=True, selected=1), set())
+    expect("a narrow selected sidebar row with rounded corners", rules(margin=365, radius=0, chrome=True, selected=1, highlight_radius=16), set())
     expect("a layout lower than the picture", rules(dump_dy=8), {"dump-calibration"})
     expect("a sidebar highlight lower than its frame", rules(margin=0, radius=0, chrome=True, selected=1, dump_dy=8),
            {"dump-calibration"})
