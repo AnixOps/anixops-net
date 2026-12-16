@@ -34,6 +34,7 @@ pub mod mesh_only;
 pub mod mesh_proxy;
 #[cfg(any(target_os = "linux", windows))]
 mod mesh_sockets;
+pub mod state_dir;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]

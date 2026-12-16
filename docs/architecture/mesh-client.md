@@ -759,8 +759,8 @@
 客户端侧：
 
 - `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
-- 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置，该接入是否在这两个平台生效以各平台的验证为准；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
-- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。当前各平台尚未提供目录，传 `None`。
+- 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置。Android 的接入：只开组网的 VPN 由 `watch_mesh_routes` 每 2 秒读一次引擎的 `tunnel`，地址、路由或 DNS 变化即按新的集合重开 VPN（新描述符换到运行中的引擎上）；一次读取没有 `tunnel` 段（`mesh_status` 失败或引擎未答）时跳过本轮，不重开 VPN，路由与已装的自动地址原样保留，只有答复里有 `tunnel` 而地址为空时才撤回地址。Android 上两者因此不对等：自动地址上网卡，固定地址不上；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。Android 在只开组网的启动路径上提供目录：`Platform::mesh_state_dir`（`meshStateDir`，应用的 `noBackupFilesDir/mesh-state`，不进入备份，由引擎创建为仅应用可访问）经 `backend::state_dir` 交给 `start_envelope`；其他平台与代理、VPN 启动路径暂传 `None`。
 
 ## 共用的界面逻辑
 

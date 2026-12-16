@@ -258,6 +258,13 @@ pub trait Platform: Send + Sync + 'static {
         Err("this platform keeps the mesh networks file key itself".to_string())
     }
 
+    /// The absolute path of the directory where the engine keeps the address it chose for itself (`mesh_state_dir`):
+    /// private to the app and kept out of backups (Android: `noBackupFilesDir/mesh-state`). The engine makes it. An error:
+    /// this platform has none (yet), and the engine then starts without one.
+    fn mesh_state_dir(&self) -> Result<String, String> {
+        Err("this platform has no directory for the mesh state".to_string())
+    }
+
     /// The network the device is on, for the Wi-Fi rules; `ask` asks for the permission that reveals the
     /// Wi-Fi name when it is withheld. `None` where the platform does not read it (Linux desktop).
     fn current_network(&self, ask: bool) -> Option<Network> {
@@ -471,6 +478,12 @@ impl Client {
                     desktop_mitm::sessions::Protection::Keystore,
                 )
             }));
+        }
+        // Android keeps the address the engine chose for itself in the app's no-backup storage.
+        #[cfg(target_os = "android")]
+        {
+            let platform = platform.clone();
+            crate::backend::state_dir::set_source(Arc::new(move || platform.mesh_state_dir()));
         }
         let backend = Backend::open(Store::new(dir), session);
         let gateway_dir = backend.lan_share_dir();

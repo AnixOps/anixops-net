@@ -505,7 +505,10 @@ impl MeshOnly {
         #[cfg(not(any(target_os = "linux", windows)))]
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
-        let envelope = super::mesh::start_envelope(envelope, None)?;
+        // The directory is where the engine keeps the address it chose; without one it holds no automatic address, and
+        // the start goes on (the mesh page shows the network as unavailable).
+        let state_dir = super::state_dir::current().ok().flatten();
+        let envelope = super::mesh::start_envelope(envelope, state_dir.as_deref())?;
         #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock

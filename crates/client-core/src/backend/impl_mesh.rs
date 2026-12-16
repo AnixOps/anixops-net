@@ -224,6 +224,14 @@ impl Backend {
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
+        // The engine starts without a directory for its own address when the platform has none; said once per start.
+        #[cfg(target_os = "android")]
+        if let Err(error) = super::state_dir::current() {
+            self.log(
+                LogLevel::Warn,
+                &format!("mesh only: no directory for the engine's own address: {error}"),
+            );
+        }
         let started = self.mesh_only.start(&envelope);
         if started.is_ok() {
             self.engine.mesh_proxy.mark_join_sent();
