@@ -352,19 +352,30 @@ public sealed class MeshLocalProxyTests
 
     /// <summary>
     /// The TUN phase itself (the proxy's engine carries the mesh on the adapter, which also carries the proxy's own
-    /// routes, so a default route there is expected): the mesh's subnet is routed to the adapter, the node's own address
-    /// is on it and answers a ping, and what a node that accepts direct connections stands on is in place.
+    /// routes, so a default route there is expected): the system routes the mesh's subnet to the adapter, the node's
+    /// own address is on it and answers a ping, and what a node that accepts direct connections stands on is in place.
+    /// The proxy's adapter carries the mesh through its capture routes (<c>0.0.0.0/1</c> and <c>128.0.0.0/1</c>, which
+    /// nothing excludes), so the subnet has no route of its own there, unlike the mesh alone, whose adapter lists it.
+    /// What matters is where a packet for a member goes, so the check asks the routing table for the best route to the
+    /// member's address and requires the adapter, not a listed prefix.
     /// </summary>
     private static async Task AssertMeshStandsInTunModeAsync(CoreLink link, Func<string> serviceState)
     {
+        var bestInterface = string.Empty;
         IReadOnlyList<string> routes = Array.Empty<string>();
         await MeshOnlyTests.PollAsync(
             async () =>
             {
+                bestInterface = await MeshOnlyTests.BestRouteInterfaceAsync(MemberAddress);
+                if (string.Equals(bestInterface, MeshOnlyTests.AdapterName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
                 routes = await MeshOnlyTests.AdapterRoutesAsync();
-                return routes.Contains(MeshOnlyTests.Subnet);
+                return false;
             },
-            () => $"{MeshOnlyTests.Subnet} is not routed to the adapter in TUN mode; its routes: [{string.Join(", ", routes)}]; {serviceState()}",
+            () => $"the best route to {MemberAddress} (inside {MeshOnlyTests.Subnet}) leaves through '{bestInterface}', not the adapter '{MeshOnlyTests.AdapterName}', in TUN mode; the adapter's routes: [{string.Join(", ", routes)}]; {serviceState()}",
             TimeSpan.FromSeconds(90));
         await MeshOnlyTests.PollAsync(
             () => Task.FromResult(MeshOnlyTests.AdapterAddresses().Contains(OwnMeshAddress)),
