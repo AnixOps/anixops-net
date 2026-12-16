@@ -176,7 +176,11 @@ fn a_suffix_the_kernel_refuses_is_refused_with_no_engine_and_saves_nothing() {
             enabled: true,
             suffix: Some(good.into()),
         };
-        assert_eq!(save_dns(&dir, &edit, |_| None).unwrap()["ok"], true, "{good}");
+        assert_eq!(
+            save_dns(&dir, &edit, |_| None).unwrap()["ok"],
+            true,
+            "{good}"
+        );
     }
     fs::remove_dir_all(&dir).unwrap();
 }

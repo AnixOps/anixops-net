@@ -245,7 +245,11 @@ mod tests {
     fn a_blank_address_is_missing_while_the_kernel_does_not_take_it() {
         let off = |address, range, standard| plan(address, range, standard, false);
         for standard in [None, Some(true), Some(false)] {
-            assert_eq!(off("", "", standard), Err("address_missing"), "{standard:?}");
+            assert_eq!(
+                off("", "", standard),
+                Err("address_missing"),
+                "{standard:?}"
+            );
             assert_eq!(off("  ", "10.9.0.0/24", standard), Err("address_missing"));
         }
         // A fixed address is unaffected.
@@ -273,7 +277,10 @@ mod tests {
             address_plan(&args)
         };
         let on = ask("", Some(true));
-        assert_eq!((on["mode"].as_str(), on["problem"].clone()), (Some("auto"), Value::Null));
+        assert_eq!(
+            (on["mode"].as_str(), on["problem"].clone()),
+            (Some("auto"), Value::Null)
+        );
         assert_eq!(on["hintId"], "mesh.add.address_hint");
         let off = ask(" ", Some(false));
         assert_eq!(off["problem"], "address_missing");
@@ -313,10 +320,19 @@ mod tests {
     fn the_flag_samples_are_answered_as_written() {
         let samples: Vec<Value> =
             serde_json::from_str(include_str!("../fixtures/address_plan.json")).unwrap();
-        assert!(samples.iter().any(|sample| sample["args"]["autoAddress"] == true));
-        assert!(samples.iter().any(|sample| sample["args"]["autoAddress"] == false));
+        assert!(samples
+            .iter()
+            .any(|sample| sample["args"]["autoAddress"] == true));
+        assert!(samples
+            .iter()
+            .any(|sample| sample["args"]["autoAddress"] == false));
         for sample in samples {
-            assert_eq!(address_plan(&sample["args"]), sample["answer"], "{}", sample["args"]);
+            assert_eq!(
+                address_plan(&sample["args"]),
+                sample["answer"],
+                "{}",
+                sample["args"]
+            );
         }
     }
 }

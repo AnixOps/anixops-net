@@ -609,7 +609,7 @@ fn a_blank_address_is_missing_unless_the_kernel_gives_a_legacy_network_an_automa
         network
     };
     // The probe is only a fair question when the kernel takes the same network with an address.
-    assert!(kernel_accepts(Some("192.0.2.5/24")));
+    assert!(kernel_accepts(Some("10.0.0.5/24")));
     // The pinned kernel's mesh configuration check still refuses a blank address (the network cannot start without
     // one). TODO(kalijerry, remove when the pinned kernel accepts blank addresses): this flips to `true`
     // then; update it with the pin and drop the compat-register entry.
