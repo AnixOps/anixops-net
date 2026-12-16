@@ -228,7 +228,7 @@ mod tests {
         ));
         let save = Change::Edit {
             current: form,
-            initial,
+            initial: Box::new(initial),
         }
         .request(&forms)
         .unwrap();

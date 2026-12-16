@@ -266,7 +266,7 @@ pub fn network(
                         &submit,
                         Change::Edit {
                             current: form,
-                            initial: initial.clone(),
+                            initial: Box::new(initial.clone()),
                         },
                     );
                 }
