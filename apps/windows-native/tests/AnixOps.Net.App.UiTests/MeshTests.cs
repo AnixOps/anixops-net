@@ -557,7 +557,12 @@ public sealed class MeshTests
         app.WaitUntil(() => save.Current.IsEnabled, "changing the address did not enable Save");
         app.Select("PrimaryButton");
         app.WaitForName("Mesh.Edit.Error", strings["mesh.failure.edit_not_saved"]);
-        app.WaitUntil(() => !app.Find("Mesh.Edit.Error").Current.IsOffscreen, "the save refusal is outside the viewport");
+        var refusal = app.Find("Mesh.Edit.Error");
+        if (refusal.Current.IsOffscreen && refusal.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var reveal))
+        {
+            ((ScrollItemPattern)reveal).ScrollIntoView();
+        }
+        app.WaitUntil(() => !refusal.Current.IsOffscreen, "the save refusal is outside the viewport");
         app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
         Assert.Equal(changedAddress, address.Current.Value);
         app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);

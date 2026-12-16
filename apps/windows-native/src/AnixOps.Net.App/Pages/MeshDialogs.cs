@@ -112,6 +112,13 @@ internal static class MeshDialogs
         bar.IsOpen = message is not null;
     }
 
+    /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).</summary>
+    public static void Reveal(InfoBar bar)
+    {
+        bar.StartBringIntoView();
+        bar.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => bar.StartBringIntoView());
+    }
+
     public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)
     {
         var delay = Task.Delay(300);
@@ -174,7 +181,7 @@ internal static class MeshDialogs
                     if (dialog is MeshNetworkDialog)
                     {
                         AutomationProperties.SetName(bar, bar.Message);
-                        bar.StartBringIntoView();
+                        Reveal(bar);
                     }
                 }
             }
@@ -456,7 +463,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                     ShowRetry();
                     MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
                     AutomationProperties.SetName(bar, bar.Message);
-                    bar.StartBringIntoView();
+                    MeshDialogs.Reveal(bar);
                 }
                 return;
             }
