@@ -376,6 +376,9 @@
     与 Linux 一样，DNS 后缀不被阻断。
   - CI：`MeshLocalProxyTests`（Windows）：加入网络后连接本地代理，网卡索引、子网路由与节点自己的地址不变，对自己的组网地址 ping 通，页面没有 `paused_local_proxy` 且声明 `mesh_local_proxy`，经代理监听口取页面成功，
     切到 TUN 模式再切回、断开代理后组网仍在。Linux 的 `linux-mesh-only-e2e.py` 在同一场景里让代理经 SOCKS5 CONNECT 转发到本地回显服务。
+    此外，`MeshLocalProxyTests` 在代理旁、TUN 阶段和切回之后都核对「接受直连」的本机条件：编辑表单读出的监听端口，防火墙规则组 `AnixOps Mesh` 里放行该端口的 TCP 与 UDP 入站和拦截其余入站的规则，范围阻断的过滤器不在，页面没有适配器、防火墙、路由、名称解析的故障码；TUN 阶段另核对组网子网路由与节点自己的地址仍在网卡上（该网卡同时带代理的路由，不再断言没有默认路由）。
+    Linux 的 `linux-mesh-only-e2e.py` 在仅组网和代理旁两个阶段核对节点的监听端口在 TCP 与 UDP 上都有监听（成员据此不再显示「对方不接受直连」；成员一侧的显示需要第二个节点，列入人工补测）。
+    范围阻断本身由 Windows Rust 任务的 `mesh_block_windows` 真实过滤器测试覆盖：被阻断的文档范围（IPv4、IPv6）连接立即以访问错误失败，系统的过滤器列表里有它，第二个读取者把它当作上次遗留的阻断读出，撤销后连接恢复，列表里不再有它。
     CI 没有第二个节点：ping 成员、到成员的 TCP 与内部域名解析尚未覆盖，列入 `docs/manual-intervention.md` 的人工补测。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
@@ -764,6 +767,8 @@
 - `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
 - 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置，该接入是否在这两个平台生效以各平台的验证为准；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
 - `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。各平台提供的目录见各自平台的条目，未提供的传 `None`。
+- Android 的接入：只开组网的 VPN 由 `watch_mesh_routes` 每 2 秒读一次引擎的 `tunnel`，地址、路由或 DNS 变化即按新的集合重开 VPN（新描述符换到运行中的引擎上）；一次读取没有 `tunnel` 段（`mesh_status` 失败或引擎未答）时跳过本轮，不重开 VPN，路由与已装的自动地址原样保留，只有答复里有 `tunnel` 而地址为空时才撤回地址。Android 上两者不对等：自动地址上网卡，固定地址不上；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- Android 在只开组网的启动路径上提供目录：`Platform::mesh_state_dir`（`meshStateDir`，应用的 `noBackupFilesDir/mesh-state`，不进入备份，由引擎创建为仅应用可访问）在 `Client::open_mesh_only` 里每次启动读一次，作为参数交给 `Backend::start_mesh_only`，再传给 `MeshOnly::start` 与 `start_envelope`；没有进程级的目录来源。读取失败或不是绝对路径时记一条警告，引擎不带目录启动。代理与 VPN 启动路径暂传 `None`。
 
 ## 共用的界面逻辑
 

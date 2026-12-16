@@ -480,11 +480,7 @@ class AnxVpnService : VpnService() {
         NotificationManagerCompat.from(this).notify(FAILURE_NOTICE_TAG, FAILURE_NOTICE_ID, notification)
     }
 
-    private fun cidr(value: String): Pair<String, Int> {
-        val slash = value.lastIndexOf('/')
-        require(slash > 0) { "Not a CIDR range: $value" }
-        return Pair(value.substring(0, slash), value.substring(slash + 1).toInt())
-    }
+    private fun cidr(value: String): Pair<String, Int> = TunnelCidr.parse(value)
 
     /**
      * The system started the service itself: the user set this app as the always-on VPN (系统设置 › VPN), at boot
