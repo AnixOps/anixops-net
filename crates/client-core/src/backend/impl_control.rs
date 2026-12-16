@@ -29,7 +29,9 @@ impl Backend {
             return answer;
         }
         if let Some(edit) = mesh::dns_edit(request) {
-            let answer = mesh::save_dns(self.store.dir(), &edit, |request| self.edit_engine(&request));
+            let answer = mesh::save_dns(self.store.dir(), &edit, |request| {
+                self.edit_engine(&request)
+            });
             self.end_refusal_after(&edit.network, &answer);
             return answer;
         }

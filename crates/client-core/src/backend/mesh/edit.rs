@@ -200,15 +200,18 @@ impl Edit {
             };
             // A fixed address replaces the saved range (the range only belongs to an automatic address); an edit
             // that sends both a fixed address and a range is still refused by the plan.
-            let fixed = self.address.as_deref().is_some_and(|value| !value.trim().is_empty());
+            let fixed = self
+                .address
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty());
             let address = text(self.address, "address");
             let range = if fixed && self.range.is_none() {
                 String::new()
             } else {
                 text(self.range, "auto_network")
             };
-            let plan = mesh_address::plan(&address, &range, Some(standard(&config["network"])))
-                .ok()?;
+            let plan =
+                mesh_address::plan(&address, &range, Some(standard(&config["network"]))).ok()?;
             if !config["node"].is_object() {
                 config["node"] = json!({});
             }
@@ -403,10 +406,14 @@ mod tests {
         assert!(config["node"].get("address").is_none());
         assert_eq!(config["node"]["auto_network"], "10.9.0.0/24");
         let prefill = form(&dir, &status, "orchard").unwrap();
-        assert_eq!((prefill["address"].as_str(), prefill["range"].as_str()), (Some(""), Some("10.9.0.0/24")));
+        assert_eq!(
+            (prefill["address"].as_str(), prefill["range"].as_str()),
+            (Some(""), Some("10.9.0.0/24"))
+        );
         // A fixed address again drops the range.
         let fixed: Edit =
-            serde_json::from_value(json!({"network": "orchard", "address": "192.0.2.9/24"})).unwrap();
+            serde_json::from_value(json!({"network": "orchard", "address": "192.0.2.9/24"}))
+                .unwrap();
         assert_eq!(save(&dir, &status, fixed, |_| None).unwrap()["ok"], true);
         let config = load(&dir).unwrap().remove(0).config;
         assert_eq!(config["node"]["address"], "192.0.2.9/24");
@@ -429,7 +436,10 @@ mod tests {
             json!({"address": "192.0.2.5/24", "range": "192.0.2.0/24"}),
             json!({"address": "192.0.2.5/31"}),
         ] {
-            let result = save(&dir, &status, edit(fields), |_| panic!("unexpected request")).unwrap();
+            let result = save(&dir, &status, edit(fields), |_| {
+                panic!("unexpected request")
+            })
+            .unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
         }
         // Advertising a subnet or relaying for waypoints needs a fixed address.
@@ -445,7 +455,15 @@ mod tests {
             let blank = edit(json!({"address": ""}));
             let result = save(&dir, &status, blank, |_| panic!("unexpected request")).unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
-            store(&dir, &[SavedNetwork { name: "orchard".into(), joined: true, config: original.clone() }]).unwrap();
+            store(
+                &dir,
+                &[SavedNetwork {
+                    name: "orchard".into(),
+                    joined: true,
+                    config: original.clone(),
+                }],
+            )
+            .unwrap();
         }
         assert!(load(&dir).unwrap()[0].config == original);
         fs::remove_dir_all(dir).unwrap();

@@ -192,22 +192,29 @@ mod tests {
         assert_eq!(plan("", "10.9.0.1/24", Some(true)), Err("range"));
         assert_eq!(plan("", "192.0.2.0/24", None), Err("range"));
         assert_eq!(plan("10.9.0.5/31", "", None), Err("address"));
-        assert_eq!(plan("10.9.0.5/24", "10.9.0.0/24", None), Err("range_with_address"));
+        assert_eq!(
+            plan("10.9.0.5/24", "10.9.0.0/24", None),
+            Err("range_with_address")
+        );
         // The address is judged before the range.
         assert_eq!(plan("10.9.0.5/31", "10.9.0.0/24", None), Err("address"));
         // Only the standard mode (the kernel's legacy kind) is given an automatic address.
         assert_eq!(plan("", "", Some(false)), Err("auto_needs_standard"));
-        assert_eq!(plan("", "10.9.0.0/24", Some(false)), Err("auto_needs_standard"));
+        assert_eq!(
+            plan("", "10.9.0.0/24", Some(false)),
+            Err("auto_needs_standard")
+        );
     }
 
     #[test]
     fn acquisition_names_the_reason_only_while_acquiring() {
-        let status = |state: &str, reason: Value| {
-            json!({"self": {"addressAcquisition": {"state": state, "reason": reason}}})
-        };
+        let status = |state: &str, reason: Value| json!({"self": {"addressAcquisition": {"state": state, "reason": reason}}});
         assert_eq!(acquiring(&json!({})), Value::Null);
         assert_eq!(acquiring(&json!({"self": {}})), Value::Null);
-        assert_eq!(acquiring(&json!({"self": {"addressAcquisition": 1}})), Value::Null);
+        assert_eq!(
+            acquiring(&json!({"self": {"addressAcquisition": 1}})),
+            Value::Null
+        );
         assert_eq!(acquiring(&status("ready", Value::Null)), Value::Null);
         assert_eq!(acquiring(&status("other", json!("conflict"))), Value::Null);
         let waiting = acquiring(&status("acquiring", json!("need_range")));

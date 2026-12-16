@@ -611,9 +611,15 @@ fn a_blank_address_is_missing_unless_the_kernel_gives_a_legacy_network_an_automa
     // A forward-secrecy network never gets an automatic address.
     assert!(address_missing(&blank("managed")));
     // The standard mode does exactly when this build's kernel takes a blank address.
-    assert_eq!(address_missing(&blank("legacy")), !accepts_auto_address(true));
+    assert_eq!(
+        address_missing(&blank("legacy")),
+        !accepts_auto_address(true)
+    );
     assert_eq!(auto_address_accepted(), accepts_auto_address(true));
     // A closed gate runs no mesh network at all.
     assert!(!accepts_auto_address(false));
-    assert!(!address_missing(&with_address(blank("legacy"), "10.0.0.2/24")));
+    assert!(!address_missing(&with_address(
+        blank("legacy"),
+        "10.0.0.2/24"
+    )));
 }

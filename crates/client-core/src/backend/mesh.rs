@@ -20,12 +20,12 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+mod dns;
 pub(crate) mod edit;
 mod listen;
 #[cfg(test)]
 #[path = "mesh_listen_tests.rs"]
 mod mesh_listen_tests;
-mod dns;
 mod relay;
 mod status;
 #[cfg(test)]
@@ -41,8 +41,8 @@ mod tests_relay;
 #[path = "mesh/tests/dns.rs"]
 mod tests_dns;
 
-use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 pub use self::dns::{dns_edit, save_dns, saved_dns, with_default_dns, DnsEdit};
+use self::listen::{default_listen, port_is_free, taken_ports, with_default_listen};
 pub use self::relay::{relay_edit, save_relay, saved_relay, RelayEdit};
 pub use self::status::*;
 
