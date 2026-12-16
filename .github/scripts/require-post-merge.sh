@@ -2,8 +2,10 @@
 # A release tag needs the post-merge Apple jobs green on the exact commit (docs/release-strategy.md, 三层 CI):
 # the Apple UI tests and the screenshot comparisons run after the merge, on push to main (or a manual full run of
 # ci.yml), never in the merge queue. This fails with an ::error:: unless one completed, successful run of ci.yml
-# for the commit, from a push to main or a workflow_dispatch on main (a schedule run is not accepted, as the release
-# gate rejects it), has every job named in post-merge-jobs.txt concluded `success`.
+# for the commit, from a push to main or a workflow_dispatch on main, has every job named in post-merge-jobs.txt
+# concluded `success`. The nightly run is such a dispatch (nightly=true), accepted by the same rule and no other: it
+# counts only when it ran every post-merge job to success; a nightly that skipped them because an earlier run already
+# proved the commit has them `skipped`, so it fails the check (the earlier run is the evidence).
 #
 # Usage:
 #   require-post-merge.sh [<commit> [<version>]]  needs GH_TOKEN and REPO; empty or no commit = origin/main.
@@ -111,7 +113,7 @@ while IFS= read -r run; do
     report="${report}${url} (${event}): $(tr '\n' ';' <<< "${problems}")"$'\n'
 done <<< "${candidates}"
 
-echo "::error::The post-merge Apple jobs (macOS sidebar geometry, macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push run of ci.yml on main (or on the tag's release/MAJOR.MINOR), or a manual full run of ci.yml there for it (the merge queue and schedule runs do not count)."
+echo "::error::The post-merge Apple jobs (macOS sidebar geometry, macOS UI tests and accessibility audit, macOS screenshots and comparison with main, iOS screenshots, iOS UI tests) are not all success for ${target}. A tag needs them green on this exact commit: the push run of ci.yml on main (or on the tag's release/MAJOR.MINOR), or a manual full run of ci.yml there for it (the merge queue does not count, and neither does a nightly run that skipped these jobs as already verified)."
 if [ -n "${report}" ]; then
     echo "Runs checked:"
     printf '%s' "${report}"

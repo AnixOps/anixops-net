@@ -24,12 +24,12 @@ AI 编码助手与贡献者在本仓库工作时必须遵守：
 CI 分三层（详见 [docs/release-strategy.md](docs/release-strategy.md)、[docs/ui-ux.md](docs/ui-ux.md)「合并后的截图门禁」）：
 
 1. **PR 和合并队列里阻塞**（`CI summary` 必需）：除 Apple 外各平台的编译和单元测试，以及界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明。PR 和合并队列不跑任何 macOS job（含 Apple 编译）。
-2. **夜间和发布验证**（每天伦敦时间 04:00 的 `schedule`；main 或 `release/**` 上的 `workflow_dispatch`、发布候选的 push 到 main、对 `release/**` 的 push）：Apple 编译、UI 测试和无障碍审计、截图比对和几何门禁、功能对等；这些运行里它们必须全绿。失败自动开标签为 `post-merge-failure` 的 issue，点名自上次全绿以来合入的 PR，规则是**当天修根因**；之后全绿的运行会评论并关闭它。
-3. **每个 tag（rc 和正式）**：要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 调用 `.github/scripts/require-post-merge.sh`）；发布闸门不接受 schedule 运行。
+2. **夜间和发布验证**（夜间运行：main 上 `ci.yml` 的 `workflow_dispatch`（`nightly=true`，由外部定时任务每天伦敦时间 04:00 在 main 上触发；`ci.yml` 不使用 GitHub `schedule`，因为它会晚点数小时）；main 或 `release/**` 上的 `workflow_dispatch`、发布候选的 push 到 main、对 `release/**` 的 push）：Apple 编译、UI 测试和无障碍审计、截图比对和几何门禁、功能对等；这些运行里它们必须全绿。失败自动开标签为 `post-merge-failure` 的 issue，点名自上次全绿以来合入的 PR，规则是**当天修根因**；之后全绿的运行会评论并关闭它。
+3. **每个 tag（rc 和正式）**：要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 调用 `.github/scripts/require-post-merge.sh`）；发布闸门对夜间运行与普通手动运行一视同仁：只接受所有 job 都运行并成功的运行，夜间运行因“该提交已被更早的运行验证”而跳过后置 Apple job 时有 skipped job，因此不被接受（以那个更早的运行为依据）。
 
 - PR 描述里的 `界面变化：` 确认仍然必须写：合并后的截图比对读合入 PR 的描述，未确认的变化照样失败。
 - 线程在 PR 其余检查全绿后用自动合并（auto-merge）把 PR 送进队列，不再直接合并。
-- **macOS 只在夜间伦敦时间 04:00 的 `schedule` 和发布验证里运行**；白天没有任何标签或手动触发能运行 macOS（没有 `ci:apple`）。Apple 的破坏会出现在夜间 issue 里，必须当天修复。
+- **macOS 只在夜间运行（main 上 `ci.yml` 的 `workflow_dispatch`，`nightly=true`，外部定时任务每天伦敦时间 04:00 触发；命令 `gh api repos/AnixOps/anixops-net/actions/workflows/ci.yml/dispatches -X POST -f ref=main -f 'inputs[nightly]=true'`）和发布验证里运行**；白天没有任何标签或手动触发能运行 macOS（没有 `ci:apple`）。Apple 的破坏会出现在夜间 issue 里，必须当天修复。
 - `release.yml`（打包 Windows MSI / Linux 包并在安装后的包上跑功能对等闸门，15–45 分钟）同样分层：PR 上只跑 Release policy（快速）；给 PR 加 `ci:release` 标签（同样要在推送 commit 之前加好，re-run 看不到后加的标签；加标签本身会启动一次运行）才在 PR 上跑打包和闸门。合并后（main 的 push、每天 04:43 UTC 的 `schedule`）运行完整打包和闸门，只验证、不证明、不发布，闸门沿用 PR 的回退模式（已通过的入口不得回退，尚未对等不算失败）；失败自动开标签为 `release-validation-failure` 的 issue，点名自上次全绿以来合入的 PR，全绿的运行会评论并关闭它。tag 和手动触发始终跑完整打包和强制闸门，不放宽。
 - 队列失败的 PR 会被移出队列，修好后重新入队。
 - 控制 macOS 分钟（见 [docs/release-strategy.md](docs/release-strategy.md)「控制 macOS 分钟」）：已经有 PR 在跑同样检查的分支上不要对 `ci.yml` 做 `workflow_dispatch`；发布候选的 push 运行如果被更新的 push 顶掉（取消），打 tag 前先在 main 上手动触发 `ci.yml`。

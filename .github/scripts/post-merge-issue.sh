@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# After a full run of ci.yml on main (nightly schedule, release-candidate push, manual release validation): opens,
+# After a full run of ci.yml on main (nightly dispatch, release-candidate push, manual release validation): opens,
 # updates or closes the issue for the Apple compile jobs and the post-merge Apple jobs (docs/release-strategy.md).
 # macOS never runs before the merge, so this is where a break from the last day's pull requests shows up.
 #   - A watched job failed: open an issue labelled `post-merge-failure` that names the pull request(s) merged
@@ -84,7 +84,7 @@ fi
 # that skipped the post-merge jobs as already verified counts when its compile jobs passed.
 created="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.created_at')"
 last_green=""
-while read -r id head event; do
+while read -r id head event title; do
     [ -n "${id}" ] || continue
     gh api --method GET "repos/${REPO}/actions/runs/${id}/jobs" -f filter=latest -f per_page=100 > "${RUNNER_TEMP:-/tmp}/pm-jobs.json"
     if [ "${green_run}" = run ]; then
@@ -95,7 +95,9 @@ while read -r id head event; do
         green=false
         bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" \
             "${here}/post-merge-jobs.txt" "${here}/nightly-compile-jobs.txt" > /dev/null && green=true
-        if [ "${green}" = false ] && [ "${event}" = schedule ]; then
+        # A nightly run: a workflow_dispatch named "CI nightly" (ci.yml run-name; the runs API does not expose the
+        # nightly input), or a run of the former schedule trigger.
+        if [ "${green}" = false ] && { [ "${event}" = schedule ] || { [ "${event}" = workflow_dispatch ] && [ "${title}" = "CI nightly" ]; }; }; then
             bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" \
                 "${here}/nightly-compile-jobs.txt" > /dev/null && green=true
         fi
@@ -108,7 +110,7 @@ done < <(gh api --method GET "repos/${REPO}/actions/workflows/${workflow_file}/r
     | jq -r --arg created "${created}" --argjson self "${RUN_ID}" '
         [.workflow_runs[] | select(.id != $self and .created_at < $created and .conclusion == "success"
             and (.event == "push" or .event == "workflow_dispatch" or .event == "schedule"))]
-        | sort_by(.created_at) | reverse | .[:15][] | "\(.id) \(.head_sha) \(.event)"')
+        | sort_by(.created_at) | reverse | .[:15][] | "\(.id) \(.head_sha) \(.event) \(.display_title)"')
 
 if [ -n "${last_green}" ]; then
     commits="$(gh api --method GET "repos/${REPO}/compare/${last_green}...${SHA}" --jq '.commits[].sha' || true)"
