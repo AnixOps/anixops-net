@@ -761,7 +761,7 @@
 - `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
 - 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置，该接入是否在这两个平台生效以各平台的验证为准；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
 - iOS 与 macOS（Swift 镜像 `MeshInterfaceAddresses.swift`，`as_given`）：只开组网的隧道把 `tunnel.addresses`（只含自动地址，固定地址不放）接在代理自己的地址之后，写入 `NEPacketTunnelNetworkSettings`；`MeshTunnel` 带 `addresses`，地址变化即隧道变化，由已有的路由监视（`watchMeshRoutes`，2 秒一次、两次应用至少隔 1 秒）重新提交设置，撤回时回到只有代理地址。与系统代理并存的隧道不放这些地址（`MeshScope.snapshot` 清空它们，只有地址变化不触发重设）。`mesh_state_dir` 为扩展自己的 Application Support 下的 `mesh-state`（权限 0700，不进备份），只在只开组网的启动写入，并且只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时写入（扩展启动前用不含组网的配置探测一次引擎能力，`MeshSupport.listsAutoAddress`，与 Rust 的能力闸门一致）；固定的内核版本不列该能力，所以键不写、配置不会被拒绝。`routesVersion` 与共享层一致，只认非负整数。Apple 的验证只在夜间运行。
-- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。当前各平台尚未提供目录，传 `None`。
+- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。各平台提供的目录见各自平台的条目，未提供的传 `None`。
 
 ## 共用的界面逻辑
 
