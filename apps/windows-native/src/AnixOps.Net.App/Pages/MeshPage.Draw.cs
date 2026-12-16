@@ -501,7 +501,7 @@ public sealed partial class MeshPage
         if (view == 0)
         {
             var row = answers.Members.Groups.SelectMany(group => group.Rows).FirstOrDefault(candidate => candidate.Id == selected);
-            return row is null ? null : MeshDetailShown.ForMember(strings, row, answers.Status);
+            return row is null ? null : MeshDetailShown.ForMember(strings, row, answers.Status, answers.Directs?.GetValueOrDefault(row.Id));
         }
         if (view == 1)
         {

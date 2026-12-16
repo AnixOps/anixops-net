@@ -372,6 +372,8 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 /// <param name="Paths">The paths, or null when they were not asked for.</param>
 /// <param name="Region">The region of this device, or null when it was not asked for.</param>
 /// <param name="Acquiring">Why the device has no virtual address yet (<c>view.address_acquiring</c>), or null while it has one.</param>
+/// <param name="Directs">What <c>view.mesh_direct</c> says of each member that has a <c>direct</c> state, by member id; null when it was not asked.</param>
+/// <param name="OwnDirect">What <c>view.mesh_direct</c> says of this device (its NAT type), or null when it was not asked.</param>
 public sealed record MeshAnswers(
     MeshStatus Status,
     MeshEntry Entry,
@@ -380,7 +382,9 @@ public sealed record MeshAnswers(
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
     MeshRegion? Region = null,
-    MeshAcquiring? Acquiring = null);
+    MeshAcquiring? Acquiring = null,
+    IReadOnlyDictionary<string, MeshDirect>? Directs = null,
+    MeshDirect? OwnDirect = null);
 
 // What is drawn, every sentence ready.
 
@@ -595,7 +599,7 @@ public sealed record MeshShown(
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             // 添加自定义路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
             answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
-            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
+            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain, answers.OwnDirect));
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>

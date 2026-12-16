@@ -400,9 +400,10 @@ public sealed partial class MeshPage : Page
                 // An older service may still infer that actions are available from status alone.
                 region = region with { CanRequest = false, CanWithdraw = false };
             }
+            var (directs, ownDirect) = await AskDirectsAsync(core, status.Raw);
             if (mine == asked && from == era && Connected)
             {
-                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, acquiring);
+                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, acquiring, directs, ownDirect);
                 unavailable = false;
             }
         }
@@ -417,6 +418,26 @@ public sealed partial class MeshPage : Page
         finally
         {
             unanswered--;
+        }
+    }
+
+    // How each member is reached and this device's NAT type: the shared layer judges (view.mesh_direct), the page only
+    // keeps the answers. A service that does not know the question gives none, so the lines are left out.
+    private static async Task<(IReadOnlyDictionary<string, MeshDirect>? Members, MeshDirect? Own)> AskDirectsAsync(CoreLink core, JsonElement status)
+    {
+        try
+        {
+            var own = MeshDirect.Read(await core.AskAsync(MeshDirect.Command, MeshDirect.Args(null, status), patience: AskPatience));
+            var members = new Dictionary<string, MeshDirect>();
+            foreach (var (id, member) in MeshDirect.Askable(status))
+            {
+                members[id] = MeshDirect.Read(await core.AskAsync(MeshDirect.Command, MeshDirect.Args(member, null), patience: AskPatience));
+            }
+            return (members, own);
+        }
+        catch (Exception error) when (CoreCompat.Incompatible(error))
+        {
+            return (null, null);
         }
     }
 
