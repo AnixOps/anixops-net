@@ -196,6 +196,7 @@ if mesh:
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
+if len(files) != expected or len(mesh) not in (0, 40) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [

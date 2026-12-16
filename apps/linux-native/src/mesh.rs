@@ -1233,8 +1233,8 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
 // ---------------------------------------------------------------------------------------------------------------
 // The subnets (`view.mesh_subnets`), the paths (`view.mesh_paths`) and the detail pane.
 
-pub mod bidirectional;
 mod acquiring;
+pub mod bidirectional;
 mod detail;
 mod paths;
 mod subnets;
