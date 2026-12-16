@@ -96,8 +96,8 @@ pub fn plan(
     })
 }
 
-/// `view.address_plan`：`{ mode, address, range, problem, hintId }`。`mode` 为 `auto` 或 `fixed`；有问题时 `address` 与
-/// `range` 为 `null`，`problem` 是 [`plan`] 的问题代码；`hintId` 是输入框说明的词条（[`address_hint`]）。参数 `autoAddress`
+/// `view.address_plan`：`{ mode, address, range, problem, hintId, autoAddress }`。`mode` 为 `auto` 或 `fixed`；有问题时 `address` 与
+/// `range` 为 `null`，`problem` 是 [`plan`] 的问题代码；`hintId` 是输入框说明的词条（[`address_hint`]）；`autoAddress` 是应答所依据的标志。参数 `autoAddress`
 /// 是本机内核是否接受自动地址：本机服务总是代为填入真实值，缺少时（只有测试不经服务调用）按接受处理。
 pub fn address_plan(args: &Value) -> Value {
     let standard = args.get("standard").and_then(Value::as_bool);
@@ -116,9 +116,11 @@ pub fn address_plan(args: &Value) -> Value {
     match result {
         Ok(plan) => json!({
             "mode": mode, "address": plan.address, "range": plan.range, "problem": null, "hintId": hint,
+            "autoAddress": auto_address,
         }),
         Err(problem) => json!({
             "mode": mode, "address": null, "range": null, "problem": problem, "hintId": hint,
+            "autoAddress": auto_address,
         }),
     }
 }
