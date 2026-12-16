@@ -113,7 +113,7 @@ internal static class MeshDialogs
     }
 
     /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).
-    /// The dialog's scroll viewer is also moved to the end: the bar is the last thing the form shows after a refusal.</summary>
+    /// The dialog's scroll viewer is also moved to the top: the bar is the first thing of the form.</summary>
     public static void Reveal(InfoBar bar)
     {
         bar.StartBringIntoView();
@@ -127,7 +127,7 @@ internal static class MeshDialogs
                 if (parent is ScrollViewer viewer)
                 {
                     viewer.UpdateLayout();
-                    viewer.ChangeView(null, viewer.ScrollableHeight, null, disableAnimation: true);
+                    viewer.ChangeView(null, 0, null, disableAnimation: true);
                     break;
                 }
             }
@@ -357,6 +357,9 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         progress.Children.Add(ring);
         progress.Children.Add(saving);
 
+        // The bar is the first thing of the form: a narrow dialog scrolls, and a refusal or a mistake said at the end of the form was
+        // outside the viewport (the dialog opens at its top, and the scroll viewer is moved back there to say it).
+        column.Children.Add(bar);
         column.Children.Add(name);
         column.Children.Add(secret);
         var peerBlock = new StackPanel { Spacing = 4 };
@@ -391,7 +394,6 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         {
             column.Children.Add(MeshDialogs.Note(strings["mesh.edit.reconnect"], id + "Reconnect"));
         }
-        column.Children.Add(bar);
         if (editing)
         {
             column.Children.Add(progress);
