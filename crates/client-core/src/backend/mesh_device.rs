@@ -295,6 +295,12 @@ pub fn conflicting<'a>(existing: &'a [String], route: &str) -> Option<&'a String
     existing.iter().find(|known| overlaps(known, route))
 }
 
+/// Whether `route` is left off the device for overlapping a route the machine has: the engine's own tunnel DNS host
+/// routes never are ([`super::mesh_dns::is_tunnel_dns_host_route`]).
+fn left_out_for_overlap(foreign: &[String], route: &str) -> bool {
+    !super::mesh_dns::is_tunnel_dns_host_route(route) && conflicting(foreign, route).is_some()
+}
+
 /// What to do to the routes of one device, worked out with the backend held and done outside it (`ip` per route, each
 /// bounded) so that no window waits on it ([`RouteJob::run`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -357,7 +363,7 @@ impl RouteJob {
         for route in &self.add {
             if route.contains(':') && !self.ipv6 {
                 outcome.no_ipv6.push(route.clone());
-            } else if conflicting(&foreign, route).is_some() {
+            } else if left_out_for_overlap(&foreign, route) {
                 outcome.overlapping.push(route.clone());
             } else {
                 match add_route(&self.name, route) {
@@ -974,6 +980,21 @@ mod tests {
         // Another family never overlaps.
         assert!(!overlaps("10.0.0.0/8", "fc00::/7"));
         assert!(!overlaps("not a route", "10.0.0.0/8"));
+    }
+
+    #[test]
+    fn the_tunnel_dns_host_routes_are_never_left_out_for_overlapping_a_lan() {
+        // A LAN with an fd00::/64 range (and one of 198.18/15) holds the DNS addresses inside its range.
+        let lan: Vec<String> = ["fd00::/64", "198.18.0.0/24", "192.0.2.0/24"]
+            .map(String::from)
+            .to_vec();
+        assert!(!left_out_for_overlap(&lan, "fd00::53/128"));
+        assert!(!left_out_for_overlap(&lan, "198.18.0.2/32"));
+        // Any other route of the same ranges still is: only the two addresses are exempt.
+        assert!(left_out_for_overlap(&lan, "fd00::54/128"));
+        assert!(left_out_for_overlap(&lan, "fd00::/48"));
+        assert!(left_out_for_overlap(&lan, "198.18.0.3/32"));
+        assert!(left_out_for_overlap(&lan, "192.0.2.0/25"));
     }
 
     #[test]
