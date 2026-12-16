@@ -1192,8 +1192,12 @@ mod tests {
     fn the_set_is_sorted_and_without_repeats_and_the_routes_are_not_touched() {
         let log = Log::default();
         let mut host = opened(&log);
-        host.set_addresses(&texts(&["10.144.0.12/32", "10.144.0.9/32", "10.144.0.12/32"]))
-            .unwrap();
+        host.set_addresses(&texts(&[
+            "10.144.0.12/32",
+            "10.144.0.9/32",
+            "10.144.0.12/32",
+        ]))
+        .unwrap();
         assert_eq!(host.extra_addresses(), ["10.144.0.12/32", "10.144.0.9/32"]);
         assert_eq!(calls(&log), ["device.create", "addresses"]);
         assert!(host.system.jobs.is_empty());
@@ -1263,7 +1267,11 @@ mod tests {
                 }
                 None => assert!(add.is_empty() && remove.is_empty(), "{sample}"),
             }
-            assert_eq!(host.extra_addresses(), sorted(wanted).as_slice(), "{sample}");
+            assert_eq!(
+                host.extra_addresses(),
+                sorted(wanted).as_slice(),
+                "{sample}"
+            );
             replayed += 1;
         }
         assert!(replayed >= 3, "the host samples are missing");

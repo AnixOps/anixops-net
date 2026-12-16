@@ -328,7 +328,8 @@ impl MeshOnly {
         let running = self.running_tunnel()?;
         let mut statuses = vec![status.clone()];
         for id in super::super::mesh_only::other_network_ids(status) {
-            let request = serde_json::to_vec(&json!({ "cmd": "mesh_status", "network": id })).ok()?;
+            let request =
+                serde_json::to_vec(&json!({ "cmd": "mesh_status", "network": id })).ok()?;
             let other = serde_json::from_slice(&running.control_json(&request).ok()?).ok()?;
             statuses.push(other);
         }

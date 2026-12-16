@@ -819,7 +819,12 @@ mod tests {
         .unwrap();
         assert_eq!(
             arguments,
-            ["addresses", "anxtun3", "add=10.144.0.9/32", "del=10.144.0.7/32"]
+            [
+                "addresses",
+                "anxtun3",
+                "add=10.144.0.9/32",
+                "del=10.144.0.7/32"
+            ]
         );
         // What the helper would refuse never starts it.
         assert!(address_helper_arguments("anxmesh0", &texts(&["10.144.0.9/32"]), &[]).is_none());

@@ -253,9 +253,9 @@ fn set_addresses_with(
 ) -> AddressOutcome {
     let mut outcome = AddressOutcome::default();
     let refuse = |outcome: &mut AddressOutcome, text: &str| {
-        outcome
-            .errors
-            .push(format!("an address the mesh does not carry was refused: {text:?}"));
+        outcome.errors.push(format!(
+            "an address the mesh does not carry was refused: {text:?}"
+        ));
     };
     for text in remove {
         let Some(cidr) = host_address(text) else {
@@ -991,7 +991,12 @@ mod tests {
     #[test]
     fn only_a_canonical_private_host_address_is_carried() {
         // 10.144.x is the mesh's own range; the rest are the documentation ranges and their neighbours.
-        for good in ["10.144.0.9/32", "192.168.1.5/32", "100.64.0.1/32", "fd00::5/128"] {
+        for good in [
+            "10.144.0.9/32",
+            "192.168.1.5/32",
+            "100.64.0.1/32",
+            "fd00::5/128",
+        ] {
             assert_eq!(host_address(good).as_deref(), Some(good), "{good}");
         }
         for bad in [
@@ -1103,8 +1108,10 @@ mod tests {
             &owned(&["10.144.0.7/32"]),
             |args| {
                 if args.contains(&"del") {
-                    Err("ip addr del: RTNETLINK answers: Cannot assign requested address"
-                        .to_string())
+                    Err(
+                        "ip addr del: RTNETLINK answers: Cannot assign requested address"
+                            .to_string(),
+                    )
                 } else {
                     Err("ip addr add: RTNETLINK answers: File exists".to_string())
                 }
