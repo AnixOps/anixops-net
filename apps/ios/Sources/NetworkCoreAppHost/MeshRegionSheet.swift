@@ -692,6 +692,14 @@ extension View {
 /// sheet has them: 取消 and the default action, in the system's own styles. The sheet has one fixed width and is as
 /// tall as its form, up to `height`. It keeps the system's sheet background (no custom one), as the other sheets do.
 struct MeshSheetFrame<Content: View>: View {
+    /// The edit lock starts before submission. Progress and its text appear only after their respective delays.
+    struct EditSave {
+        let locked: Binding<Bool>
+        let showsProgress: Bool
+        let showsLabel: Bool
+        let error: String?
+    }
+
     let title: LocalizedStringKey
     let confirm: LocalizedStringKey
     var confirmIdentifier: String?
@@ -700,10 +708,12 @@ struct MeshSheetFrame<Content: View>: View {
     var dirty = false
     /// The command is on its way: a progress indicator sits beside the buttons until the answer comes (V3).
     var busy = false
+    var editSave: EditSave?
     var height: CGFloat
     let onConfirm: () -> Void
     var onAppear: () -> Void = {}
     private let content: Content
+    @Environment(\.brand) private var brand
     @Environment(\.dismiss) private var dismiss
     @State private var discarding = false
     /// The form's content height, measured with the form laid out at its ideal height; 0 before the measurement.
@@ -716,6 +726,7 @@ struct MeshSheetFrame<Content: View>: View {
         confirmDisabled: Bool = false,
         dirty: Bool = false,
         busy: Bool = false,
+        editSave: EditSave? = nil,
         height: CGFloat,
         onConfirm: @escaping () -> Void,
         onAppear: @escaping () -> Void = {},
@@ -727,6 +738,7 @@ struct MeshSheetFrame<Content: View>: View {
         self.confirmDisabled = confirmDisabled
         self.dirty = dirty
         self.busy = busy
+        self.editSave = editSave
         self.height = height
         self.onConfirm = onConfirm
         self.onAppear = onAppear
@@ -736,7 +748,12 @@ struct MeshSheetFrame<Content: View>: View {
     /// The width of every mesh sheet on the Mac.
     static var width: CGFloat { 480 }
 
+    private var saveLocked: Bool { editSave?.locked.wrappedValue ?? false }
+    private var progressLabel: LocalizedStringKey { editSave == nil ? "正在提交" : "正在保存" }
+
     var body: some View {
+        // Reserve room for the fixed save error as well as the title and button bar.
+        let maximumFormHeight = height - (editSave?.error == nil ? 110 : 182)
         VStack(spacing: 0) {
             Text(title)
                 .font(.headline)
@@ -748,6 +765,7 @@ struct MeshSheetFrame<Content: View>: View {
                 Form {
                     content
                 }
+                .disabled(saveLocked)
                 .groupedFormStyle()
                 .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
@@ -764,47 +782,90 @@ struct MeshSheetFrame<Content: View>: View {
                     formHeight = height
                 }
             }
-            // Title and button bar take about 110 pt of `height`; a taller form scrolls.
-            .frame(height: formHeight > 0 ? min(formHeight, height - 110) : height - 110)
+            .frame(height: formHeight > 0 ? min(formHeight, maximumFormHeight) : maximumFormHeight)
             Divider()
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                if busy {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("正在提交")
-                        .accessibilityIdentifier("mesh-sheet-progress")
-                }
-                Button("取消", role: .cancel) {
-                    if dirty {
-                        discarding = true
-                    } else {
-                        dismiss()
-                    }
-                }
-                .keyboardShortcut(.cancelAction)
-                .foregroundStyle(.primary)
-                .accessibilityIdentifier("mesh-sheet-cancel")
-                Button(confirm, action: onConfirm)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(confirmDisabled)
-                    .meshIdentifier(confirmIdentifier)
+            if let error = editSave?.error {
+                saveError(error)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            buttonBar
         }
         .frame(width: Self.width)
         .onAppear(perform: onAppear)
         // Esc is the 取消 button's shortcut, so it asks as well; the sheet cannot be closed past the question.
-        .interactiveDismissDisabled(dirty)
+        .interactiveDismissDisabled(dirty || saveLocked)
         .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
             Button("放弃", role: .destructive) {
+                guard !saveLocked else { return }
                 dismiss()
             }
             Button("继续编辑", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         }
+    }
+
+    private var buttonBar: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            if editSave?.showsProgress ?? busy {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel(progressLabel)
+                    .accessibilityIdentifier("mesh-sheet-progress")
+            }
+            if editSave?.showsLabel == true {
+                Text("正在保存")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityHidden(true)
+            }
+            Button("取消", role: .cancel) {
+                guard !saveLocked else { return }
+                if dirty {
+                    discarding = true
+                } else {
+                    dismiss()
+                }
+            }
+            .keyboardShortcut(.cancelAction)
+            .foregroundStyle(.primary)
+            .disabled(saveLocked)
+            .accessibilityIdentifier("mesh-sheet-cancel")
+            confirmButton
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var confirmButton: some View {
+        let button = Button(confirm) {
+            guard !saveLocked, !confirmDisabled else { return }
+            onConfirm()
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
+        .disabled(confirmDisabled || saveLocked)
+        .meshIdentifier(confirmIdentifier)
+        if editSave != nil, let confirmIdentifier {
+            button.uiGeometry(role: .button, name: confirmIdentifier)
+        } else {
+            button
+        }
+    }
+
+    /// A failed save stays visible even if the form above the button bar is scrolled.
+    private func saveError(_ message: String) -> some View {
+        Label {
+            Text(message)
+                .foregroundStyle(brand.text2)
+        } icon: {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(brand.danger)
+        }
+        .accessibilityIdentifier("mesh-edit-error")
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 }
 

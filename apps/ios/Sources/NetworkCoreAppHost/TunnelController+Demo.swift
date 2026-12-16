@@ -110,7 +110,8 @@ extension TunnelController {
         mode = Self.demoShowsRules ? .rule : .global
         // `-AnixOpsDemoSession last-session`: the tunnel is off and the activity page shows the saved last session
         // (DashboardModel.loadDemoLastSession); the kept connection list stays, so the host rows are enabled.
-        let connected = !Self.demoLastSession
+        let variant = UserDefaults.standard.string(forKey: "AnixOpsDemoVariant")
+        let connected = !Self.demoLastSession && variant != "mesh-sync-failed"
         connection = connected ? .connected : .disconnected
         vpnConnection = connected ? .connected : .disconnected
         connectedSince = connected ? Self.demoClock.addingTimeInterval(-4521) : nil
@@ -123,6 +124,8 @@ extension TunnelController {
         // The UI tests pass `-AnixOpsNotice <text>` to check that a failure shows on every page.
         if let text = UserDefaults.standard.string(forKey: "AnixOpsNotice"), !text.isEmpty {
             message = text
+        } else if variant == "mesh-sync-failed" || variant == "mesh-write-failed" {
+            notice = .meshSyncFailure(beforeStart: !connected)
         }
         // Made-up Map Local and Map Remote entries for the extensions page (ASCII, so the pictures do not depend on
         // the language).

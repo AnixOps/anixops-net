@@ -19,7 +19,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
 | `entries[].locator` | 运行时检查中，Windows 使用 UIA `AutomationId`，Linux 使用 `crates/client-strings/catalogue.json` 中的英文无障碍名称对应的文案 id，iOS／macOS 使用 `accessibilityIdentifier`，Android 使用 `testTag` 或 `desc:<文字>` 匹配 contentDescription。静态检查使用包内的字面量。 |
-| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）和 `exit_ip_card`（启动时把出口 IP 卡片排进首页布局）） |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）、`exit_ip_card`（启动时把出口 IP 卡片排进首页布局）和 `mesh_page`（启动时打开组网页，演示数据里有可编辑的网络）和 `mesh_edit`（macOS 启动时直接打开演示网络的编辑窗口）） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
@@ -65,7 +65,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | --- | --- |
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
 | 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag。只检查该 tag 实际发布的平台：五个平台（Windows、Linux、iOS、macOS、Android）按同一规则由 `release-platforms.py resolve` 的 `gated_platforms` 决定，策略扣留的平台不检查，全部被扣留则验证失败；有例外的功能不要求入口，没有例外的必须全部 `pass`。「待用户决定」项只作为警告打印 |
-| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：main 的 push、每天的 `schedule`、手动触发，拉取请求只在带 `ci:apple` 标签时运行），不进合并队列 |
+| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：只在每天的 `schedule` 和发布验证里运行，拉取请求、合并队列和普通 push 都不运行） |
 | 拉取请求改动 `release.yml` 或清单，且带 `ci:release` 标签 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下）；没有该标签的 PR 不打包、不跑这一检查，由合并后的运行补上 |
 | main 的 push、每天的 `schedule`（`release.yml`） | 对打包产物运行同一检查，用拉取请求（回退）模式：对比推送前的提交（schedule 对比 head 的父提交），已通过的入口不得回退；尚未对等不算失败；不上传、不证明、不发布。失败自动开 `release-validation-failure` issue |
 

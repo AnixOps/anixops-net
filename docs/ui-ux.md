@@ -24,7 +24,7 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
-组网的「添加网络」和「编辑网络」均按表单提交。Windows 使用原生单选组，Linux 使用同组单选行，Android 使用原生单选分段控件。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
+组网的「添加网络」和「编辑网络」均按表单提交。iOS 和 macOS 使用原生分段控件，Windows 使用原生单选组，Linux 使用同组单选行，Android 使用原生单选分段控件。添加时不预选，编辑时按原配置选中。自查时核对标题中的网络名、标准模式说明、无改动时的保存状态、错误后的输入保留及窄窗滚动范围。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
@@ -56,6 +56,7 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - 令牌只定义一处：`design_tokens.py` 的 `MAC_*` 表生成 `BrandTokens.xaml` 的 `Mac*` 资源（浅、深、`HighContrast` 三套画刷，尺寸，圆角，内边距）；强调色、文字色是品牌令牌。样式文件只引用资源，不写数值或颜色。
 - Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
 - 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
+- **主窗口最小尺寸（Windows，`ui-ux#window-minimum`）**：900 × 560 有效像素（1x），与 macOS 主窗口的最小 900 × 560 相同；数值在 `AnixOps.Net.Presentation/WindowLimits.cs`，应用用 `WindowMinimum.cs` 子类化主窗口、回答 `WM_GETMINMAXINFO`（`ptMinTrackSize` = 数值 × 窗口当前 DPI / 96，随窗口换显示器重新取值；外框尺寸，与 `MoveAndResize` 的口径一致），不用 `OverlappedPresenter.PreferredMinimumWidth`，因为它的单位和多显示器 DPI 行为没有在测试里证实过。推导：侧栏在内容区宽度达到 900 时展开（`ExpandedModeThresholdWidth`，宽 220），窗口外框 900 的客户区略窄于此（减去不可见的缩放边框），所以最小尺寸下侧栏可能是 48 宽的图标栏，稍宽的窗口则是展开的侧栏；页面要在两种形态下都排得下，按较窄的展开形态算：页面左右各 32 的边距之后列表区约 600，正好是组网页 `BarNarrow`（筛选按钮由图标变文字）的边界。取 900 而不是更小，是为了不让窗口小到侧栏折成汉堡菜单。560 高：32 的标题栏、页面工具栏和几行内容，之后一律滚动（页面内容区的纵向 `ScrollViewer`）。设置窗口不可调大小（`IsResizable = false`，640 宽），不需要最小值。在最小宽度下页面不得裁掉控件（G13）：组网的详情在列表不足 480 宽时盖在列表上；规则页「我的规则」的检查器在页面窄于 860 时放到表格下面（`RulesPage.Layout.cs`），规则集表的状态列是比例列而不是固定 220；请求页表格的主机列与路径列是比例列（主机 56–112），固定列加间距之后不再把路径列的最小宽度顶出可视区；组网的分组标题的标题文字与成员的圆点同一 x（16 + 展开按钮的 28 宽固定位 + 6），有无展开按钮的行圆点和名称都在同一位置。
 - 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
 - 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12，Windows 另有 `ui_controls.py` 的 G13、G14）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是部分自动、部分自查的项；Linux 的样式与门禁见 `linux-style#*`（UL1、UL2、L1–L3）。
 - 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
@@ -298,7 +299,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 `MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
 
 - 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
-- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加自定义路径三张表单；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、编辑网络、添加自定义路径四张表单；
 - 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
 - 已知崩溃（`#419` 的 Settings.body 递归的另一个入口）：main 的 push run 47964347628 里，重启的应用在启动 2.3 秒后栈溢出（`MacSettingsLauncher` 的 `.task { openSettings() }` → showSettingsWindow → makeKeyAndOrderFront → updateScenePhase → 7 × `graphDidChange` ↔ `scenesDidChange` → Settings.body），293 个分片任务里出现 1 次。修法：调试启动器改为主窗口成为 key 后、在下一轮主运行循环里打开设置窗口（每次启动一次，不在场景更新里调用）。审计测试的启动参数不改：试过加 `-ApplePersistenceIgnoreState YES`，规则工具页的第一响应者随之改变，登记的焦点输入框 mismatch 从 1 变 0（PR #573 job 147176284038），登记依据的是现有启动状态，所以只修应用。
 
@@ -327,6 +328,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
+   | 组网编辑网络表单（mesh edit sheet） | 1 | 焦点在网络密钥输入框（`secureFieldFocused` = 1） |
    | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：该页出现时输入框用 `@FocusState` 显式取得焦点（原先依赖 AppKit 的初始第一响应者，时序不定，运行 48445648211 的 job 148816438464 实测为 0） |
 
    `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
@@ -517,7 +519,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 不是 `expanded` 时直接子行不超过 5 行，`folded` 的必须有一个可见的 `aria-expanded="false"` 按钮；列表里的 `role="switch"` 必须在某一行之内，
 总开关不能混在条目当中。没有标记、但同类行超过 8 行的 `.rows` / 分组只写进 `audit.json` 的 `measures`（`unmarkedList`），不拦 CI，供找出还没折叠的列表。
 
-截图清单要覆盖：每一页的浅色和深色、英文（更长的词会暴露截断）、窄窗口、每种弹层（对话框、菜单、弹出列表）的浅色和深色。
+截图清单要覆盖：每一页的浅色和深色、英文（更长的词会暴露截断）、窄窗口（Windows 是最小窗口尺寸 900 × 560，见 `ui-ux#window-minimum`，图名 `narrow-<页>-<主题>-<语言>`）、每种弹层（对话框、菜单、弹出列表）的浅色和深色。
 新页面、新对话框加进清单时，检查自动跟上。
 
 #### 截图几何检查（`ui_geometry.py`）
@@ -539,8 +541,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
 | G11 | 一行里的徽标多于一个 |
 | G12 | 两个可见文字的字形框相交（两个方向都超过 1 px）：字形框是文字的框按字号和基线向上扩到大写字母 / 表意文字的高度、向下扩到下伸笔画的深度，所以 `TextLineBounds="Tight"`（框只到大写字母和基线）叠在另一行上方时也会被抓到。只检查 Windows 和 Linux 的布局文件（`G12_PLATFORMS`）；没有 `fontPx` / `baselinePx` 的文字按它的框算；私有区图标字形和空标签不参与；自检各有用例 |
-| G13 | 控件被裁掉或挤出可见范围（`ui-ux#control-reach`，由 `ui_controls.py` 检查，不在 `ui_geometry.py` 里）：布局文件的 `cut` 数组里有任何一项即失败，信息写明页面、控件和超出的像素数。Windows 的 `LayoutDump.cs` 在遍历时记录「可达区域」：起点是图；对话框取其可见面板（ContentDialog 模板部件 `BackgroundElement`，找不到则导出失败，不会悄悄通过）；进入不能横向滚动的 ScrollViewer（`HorizontalScrollMode` 或 `HorizontalScrollBarVisibility` 为 Disabled）时与它的框求交，能横向滚动的则解除横向限制。可见的按钮（含 ToggleButton、CheckBox、RadioButton）、开关、ComboBox、TextBox、PasswordBox、AutoSuggestBox、NumberBox、Slider 和有文字的 TextBlock，其框在水平方向超出可达区域超过 1.5 px 就记入 `cut`，不管节点列表是否收录它（节点列表只收完整落在图和滚动区内的节点，被裁掉的控件在那里是看不见的，PR 的订阅对话框正是因此没被拦下：内容 560 宽，对话框最宽 548）。Windows 的布局文件必须同时有 `cut` 和 `controls`，缺少即失败 |
-| G14 | 同一行的控件高度不一致（`ui-ux#control-height`，`ui_controls.py`）：布局文件的 `controls` 数组列出可见的描边按钮（`BorderThickness` 非零的 ButtonBase）、弹出菜单（ComboBox）和单行输入框（`AcceptsReturn` 为假的 TextBox、PasswordBox、AutoSuggestBox、NumberBox），带最近的父 Panel 的编号 `group`。同一 `group` 内两个控件的竖直范围相交、竖直中心相差不超过 4 px，高度相差超过 1 pt（`scale` 个像素）即失败；不同 `group` 的控件不比较（并排的控件要放在同一个 Panel 里）；非表单页里被遮盖层盖住的控件与节点一样不计入 |
+| G13 | 控件被裁掉或挤出可见范围（`ui-ux#control-reach`，由 `ui_controls.py` 检查，不在 `ui_geometry.py` 里）：布局文件的 `cut` 数组里有任何一项即失败，信息写明页面、控件和超出的像素数。Windows 的 `LayoutDump.cs` 在遍历时记录「可达区域」：起点是图；对话框取其可见面板（ContentDialog 模板部件 `BackgroundElement`，找不到则导出失败，不会悄悄通过）；进入不能横向滚动的 ScrollViewer（`HorizontalScrollMode` 或 `HorizontalScrollBarVisibility` 为 Disabled）时与它的框求交，能横向滚动的则解除横向限制。可见的按钮（含 ToggleButton、CheckBox、RadioButton）、开关、ComboBox、TextBox、PasswordBox、AutoSuggestBox、NumberBox、Slider 和有文字的 TextBlock，其框在水平方向超出可达区域超过 1.5 px 就记入 `cut`，不管节点列表是否收录它（节点列表只收完整落在图和滚动区内的节点，被裁掉的控件在那里是看不见的，PR 的订阅对话框正是因此没被拦下：内容 560 宽，对话框最宽 548）。Windows 的布局文件必须同时有 `cut` 和 `controls`，缺少即失败；最小窗口尺寸（`ui-ux#window-minimum`）的图（`narrow-*`，见截图几何检查一节的 Windows 行）读同一份检查 |
+| G14 | 同一行的控件高度不一致（`ui-ux#control-height`，`ui_controls.py`）：布局文件的 `controls` 数组列出可见的描边按钮（`BorderThickness` 非零的 ButtonBase）、弹出菜单（ComboBox）和单行输入框（`AcceptsReturn` 为假的 TextBox、PasswordBox、AutoSuggestBox、NumberBox），带最近的父 Panel 的编号 `group`。同一 `group` 内两个控件的竖直范围相交、竖直中心相差不超过 4 px，高度相差超过 1 pt（`scale` 个像素）即失败；不同 `group` 的控件不比较（并排的控件要放在同一个 Panel 里）；非表单页里被遮盖层盖住的控件与节点一样不计入；`narrow-*` 的最小窗口图同样检查 |
 
 文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。标签里没有字母和数字的文字（表示缺失值的破折号、分隔点）是占位符：它的字形没有大写字母的高度，墨迹不能说明文字行的位置，所以按「基线上的一个大写字母」计入文字块：顶为基线上方 0.7 倍字号，底为基线（布局文件没有写 `fontPx` 和 `baselinePx` 时仍按墨迹）。
 侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
@@ -552,7 +554,7 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 |---|---|
 | Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
 | Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
-| Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；同一份布局还带 `cut` 和 `controls` 两个数组，由紧随其后的 “Control reach and heights” 步骤（`ui_controls.py`，G13、G14，阻断）读取，报告 `controls-report.json` 放进同一个产物；产物 `windows-native-geometry-<sha>` |
+| Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；同一份布局还带 `cut` 和 `controls` 两个数组，由紧随其后的 “Control reach and heights” 步骤（`ui_controls.py`，G13、G14，阻断）读取，报告 `controls-report.json` 放进同一个产物；产物 `windows-native-geometry-<sha>`；每页另在主窗口最小尺寸下拍一遍（`NarrowWindowTests.cs`：组网的成员、详情、子网、路径、本机，总览、代理、规则四个标签、请求、活动、扩展，图名 `narrow-*`，浅色为主、组网成员另有深色和英文），布局文件与默认尺寸的图一起过 G1–G14（`Pictures at the window's least size` 步骤要求这些图都在，缺一个即失败），另有测试断言窗口不能被调到比最小尺寸更小（请求更小的尺寸，实际尺寸等于最小尺寸）；设置窗口不可调大小，不拍 |
 | iOS | 已接入：“iOS screenshots (part N)” job（两台 macOS 各拍一半，各自跑一次）的 “Screenshot geometry (alignment.md G1–G11)”，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`UIGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（应用的 Documents 目录），`ios-screenshots.sh` 在截图稳定后用 `simctl get_app_container` 取出，放在同名 PNG 旁；产物 `ios-geometry-part<N>-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，由 `TunnelController.isDemo` 加启动参数触发，发布版不变 |
 | macOS | 已接入：“macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，在 UI 测试之后跑，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`MacGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（App 的临时目录，沙盒内在容器里），`mac-screenshots.sh` 只在页面静止后才写，并在每份布局里写入就绪文件的令牌（`readyToken`），`mac-screenshots.sh` 等到带当前令牌的布局出现才拍图，再把它放在同名 PNG 旁；产物 `mac-geometry-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，发布版不变 |
 
@@ -634,23 +636,24 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
 
 1. **PR 和合并队列里阻塞（`CI summary` 必需）**：各平台的编译和单元测试，Apple 的 Swift 包、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 应用和功能对等清单的改动在 PR 上也须通过这些检查，其他 Apple 输入可推迟到合并队列），以及界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明等快速检查。
-2. **合并后（main 的 push、每天的 `schedule`、手动触发）**：Apple 的 UI 测试和无障碍审计（“macOS UI tests and accessibility audit”、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度）、截图比对和几何门禁（“macOS screenshots and comparison with main”、“iOS screenshots”）。主窗口侧栏几何矩阵（“macOS sidebar geometry”）也在此层运行，四个分片都须通过。这些 job 在合并队列和未加标签的 PR 上跳过。加 `ci:apple` 可提前预览，PR 的 `CI summary` 不等待预览；在 main 上、定时和手动运行里它们必须全部 `success`，`CI summary` 才通过。
+2. **夜间和发布验证（每天 02:17 UTC 的 `schedule`、发布候选的 push 到 main、main 和 `release/**` 的手动触发、`release/**` 的 push）**：Apple 的 UI 测试和无障碍审计（“macOS UI tests and accessibility audit”、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度）、截图比对和几何门禁（“macOS screenshots and comparison with main”、“iOS screenshots”）。主窗口侧栏几何矩阵（“macOS sidebar geometry”）也在此层运行，四个分片都须通过。这些 job 在 PR、合并队列、main 的普通 push 和其他分支的手动运行里一律跳过（没有标签能在白天运行 macOS）；在夜间和发布验证运行里它们必须全部 `success`，`CI summary` 才通过。
 3. **发布 tag**：rc 和正式 tag 都要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 的 `require-post-merge.sh`；接受 main 的 push 运行或 main 上手动触发的完整 ci.yml 运行，不接受 `schedule`）。
 
 合并后的失败：自动开一个标签为 `post-merge-failure` 的 issue，标题和正文点名自上一次这些 job 全绿以来合入的 PR（取提交标题末尾的 `(#N)` 或 `commits/<sha>/pulls`），规则是**当天修根因**：当天提交修复根因的 PR，不重跑掩盖，也不放宽断言、容差或超时。之后 main 上这些 job 全绿的运行会在 issue 里评论并关闭它。
 
-截图确认和以前一样严格，只是读的时间变了：main 上的比对拿本次提交的截图和上一份**完整、且来自全绿 main 运行**的基线比（`post-merge-baseline` job 在整个运行全绿后才把候选截图 `mac-screenshots-candidate-<sha>` / `ios-screenshots-candidate-<sha>` 升为基线 `…-screenshots-<sha>`，红的提交不会成为基线），并读取合入 PR 的描述（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`；基线之后没有基线的提交，它们的 PR 描述也一并计入）。没有在 PR 描述里用 `界面变化：` 确认的变化照样失败，并触发上面的 issue。补救办法：在已合入的 PR 描述里补上这一行再重跑失败的 job（它会重新读描述），或修复根因。PR 描述里的 `界面变化：` 仍然必须写，PR 上看不到比对结果时，给 PR 加 `ci:apple` 标签提前跑。
+截图确认和以前一样严格，只是读的时间变了：main 上的比对拿本次提交的截图和上一份**完整、且来自全绿 main 运行**的基线比（`post-merge-baseline` job 在整个运行全绿后才把候选截图 `mac-screenshots-candidate-<sha>` / `ios-screenshots-candidate-<sha>` 升为基线 `…-screenshots-<sha>`，红的提交不会成为基线），并读取合入 PR 的描述（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`；基线之后没有基线的提交，它们的 PR 描述也一并计入）。没有在 PR 描述里用 `界面变化：` 确认的变化照样失败，并触发上面的 issue。补救办法：在已合入的 PR 描述里补上这一行再重跑失败的 job（它会重新读描述），或修复根因。PR 描述里的 `界面变化：` 仍然必须写：PR 上看不到比对结果，比对在当晚的运行里读它。
 
 - **Windows 和 Linux**：原生 CI 作业上传各自的界面截图。评审 PR 时用截图核对布局、主题和原生交互，并在 PR 里说明变化。
 - **Android**：`android-native` 在 PR 内运行 `ScreenshotTest`，录图与已提交的 PNG 有差异时上传 `android-native-screenshots-<sha>`。组网编辑覆盖中文浅色与深色、英文浅色、深色窄屏及其保存被拒状态。先审阅 PNG 和布局报告，再提交确认过的基线。
-- **macOS**：CI 的 “macOS screenshots and comparison with main”（UI 测试和无障碍审计在并行的 “macOS UI tests and accessibility audit”）用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。这些是**合并后**（后置）检查：PR 和合并队列不跑，main 的 push、每天的 `schedule` 和手动触发才跑（见下文「合并后的截图门禁」）；给 PR 加 `ci:apple` 标签可在 PR 上提前跑，结果只供参考、不是必需检查。main 上全绿的运行才会把截图存成基线 `mac-screenshots-<sha>`（保留 30 天）；拿这次的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在**合入的那个 PR 的描述**中用 `界面变化：` 声明确认的截图（PR 描述里的这一行仍然必须写，合并后的比对读的就是它），截图名加 `mac-`：
+- **macOS**：CI 的 “macOS screenshots and comparison with main”（UI 测试和无障碍审计在并行的 “macOS UI tests and accessibility audit”）用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。这些是**合并后**（后置）检查：PR、合并队列和普通 push 不跑，夜间 `schedule` 和发布验证才跑（见下文「合并后的截图门禁」）。main 上全绿的运行才会把截图存成基线 `mac-screenshots-<sha>`（保留 30 天）；拿这次的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在**合入的那个 PR 的描述**中用 `界面变化：` 声明确认的截图（PR 描述里的这一行仍然必须写，合并后的比对读的就是它），截图名加 `mac-`：
 
   ```
   界面变化：mac-proxies-*, mac-palette-light
   ```
 
   前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。基线比比对基准（PR 的基底，或合并队列的基底）更早时（更新的 main 提交 CI 还没出截图、或截图不完整，合并队列里没法“等 main 跑完再重跑”），脚本把基线之后、基底以前每个 main 提交对应的 PR（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`）也计入：这些 PR 描述里的 `界面变化：` 确认和本次的 PR 一样有效，警告里会列出计入了哪些 PR；没有任何一方确认的变化照样失败。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
-- **iOS**：“iOS screenshots (part 1/2)” 两个 job（和 macOS 的并行；一台机器要约 16 分钟，所以用 `IOS_SHOT_PART` 分成两半，各用一台 macOS 同时拍）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。每半各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`；Linux 上的 “iOS screenshots” job 先分别校验两半的标记，两半都有效才合并（张数必须等于两半之和）并写总的 `.complete`。合并后的产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
+- **iOS** 使用 `IOS_SHOT_PART` 分三组并行截图。每组通过 `.github/scripts/ios-screenshots.sh` 启动模拟器，用演示数据生成截图，状态栏固定为 9:41、满电。第三组包含组网编辑的浅色、深色和英文浅色截图。
+  每组各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`。合并作业校验三组标记和总张数后写总的 `.complete`。合并产物是 `ios-screenshots-<sha>`，截图确认加 `ios-` 前缀（如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。模拟器更换机型时可一次确认尺寸变化。
   - 演示滚动要收敛在布局上，不靠等待：`-AnixOpsDemoSession last-session` 把首页滚到吞吐卡时，不睡固定时长再滚一次，而是量吞吐卡在滚动视图里的位置（`LastSessionAnchorKey`），位置每变一次就重新 `scrollTo`；已经到位时再滚是空操作，上方内容（上下文行、连接卡）晚一步完成布局或改变高度时位置会变、会再滚，所以截图的偏移与 CI 模拟器的负载无关。只在调试版的演示里生效，正式版 App 从不自己滚动。
   - 吞吐图的首次填充不带动画：main 的 push 运行 47896115282 里 `ios-home-light` 在 199 次比对中翻转 1 次（1981 像素，位置是标签栏上方吞吐图的三个峰），填充渐变的边界在两次稳定渲染间相差约 1.4 倍。演示数据是确定的、截图脚本也等 3 帧相同，所以不是动画中途截到，而是 `HomeView` 先用空数据画图、`loadDemo()` 之后第一次填充（无数据到第一个采样）发生在 1 秒线性动画的事务里，负载高的虚拟机上标记和渐变在动画事务里插入后的最终状态不稳定。`ThroughputChart` 现在只在此前已有采样时才做 1 秒滑动（`hadSamples`，在 `onChange(of: samples.last?.date, initial: true)` 里更新，首次出现采样的那次渲染仍是无动画），演示的调试版（`TunnelController.isDemo`）完全关闭这个动画；减弱动态效果时仍不动画，真实 App 里之后的实时更新照旧滑动。截图比对、容差和重试都没有改。
 - **macOS 截图的背景固定**：macOS 26 的侧栏和工具栏是 Liquid Glass（`CABackdropLayer`），会把窗口后面的内容（桌面壁纸、其他窗口）合成进画面，而 runner 的桌面不可控（壁纸可能是动态的或还在加载），侧栏顶部一带曾在两次运行里灰度 30 对 20 地来回变，视图树和图层树却完全相同。所以 `mac-screenshots.sh` 在启动 App 之前先起一个辅助进程 `anixops-backdrop`：每块屏幕一个无边框、不透明的纯色窗口（`NSColor(calibratedWhite: 0.5)` 的中性灰），`.normal` 层级并 `orderBack` 到最后，忽略鼠标、不抢焦点、不进 Dock，整次截图都在，退出时由脚本的 EXIT 陷阱结束；它的进程名与 App 不同，找窗口的脚本不会选到它。起不来就用 `::error::` 失败，不在没受控的桌面上拍图。启动 App 前的整屏图存在 `capture-diagnostics/desktop-before-app.png`（随截图上传，不参与比对）。这一改动让此前在旧桌面上拍的基线里，玻璃部分的色调变一次，PR 里按 `界面变化：` 确认。

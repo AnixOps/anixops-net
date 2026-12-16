@@ -600,3 +600,25 @@ fn the_exit_probe_hands_the_open_gate_to_its_engine() {
     let error = super::super::engine::through_proxy_gated(&text, false, |port| port).unwrap_err();
     assert!(is_gated_refusal(&error), "{error}");
 }
+
+#[test]
+fn a_blank_address_is_missing_unless_the_kernel_gives_a_legacy_network_an_automatic_one() {
+    let blank = |kind: &str| {
+        let mut network = with_address(config("a", "s"), " ");
+        network["network"]["kind"] = json!(kind);
+        network
+    };
+    // The probe is only a fair question when the kernel takes the same network with an address.
+    assert!(kernel_accepts(Some("10.0.0.5/24")));
+    // The pinned kernel's mesh configuration check still refuses a blank address (the network cannot start without
+    // one). TODO(kalijerry, remove when the pinned kernel accepts blank addresses): this flips to `true`
+    // then; update it with the pin and drop the compat-register entry.
+    assert!(!auto_address_accepted());
+    assert!(address_missing(&blank("legacy")));
+    // A forward-secrecy network never gets an automatic address.
+    assert!(address_missing(&blank("managed")));
+    assert!(!address_missing(&with_address(
+        blank("legacy"),
+        "10.0.0.2/24"
+    )));
+}

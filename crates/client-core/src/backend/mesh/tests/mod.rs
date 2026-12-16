@@ -190,12 +190,17 @@ fn what_the_user_or_the_platform_decides_is_left_alone() {
     let mut none = full_config();
     none["node"]["listen"] = json!([]);
     none["node"]["relay"] = json!(true);
-    assert_eq!(default_listen(none.clone(), true, &[], |_| true), none);
+    // The role is written out as `full` (the kernel's platform default never decides); nothing else changes.
+    let mut none_written = none.clone();
+    none_written["node"]["role"] = json!("full");
+    assert_eq!(default_listen(none, true, &[], |_| true), none_written);
     // A port that is written stays.
     let mut own = full_config();
     own["node"]["listen"] = json!([{ "transport": "tcp", "port": 12000 }]);
     own["node"]["relay"] = json!(false);
-    assert_eq!(default_listen(own.clone(), true, &[], |_| true), own);
+    let mut own_written = own.clone();
+    own_written["node"]["role"] = json!("full");
+    assert_eq!(default_listen(own, true, &[], |_| true), own_written);
     // An access node that listens (or explicitly does not) is the user's: the configuration is not touched.
     let mut access = full_config();
     access["node"]["role"] = json!("access");
@@ -233,7 +238,7 @@ fn a_saved_network_from_the_old_form_becomes_a_full_node_and_the_migration_is_id
     let mut old = full_config();
     old["node"]["role"] = json!("access");
     let migrated = default_listen(old.clone(), true, &[], |_| true);
-    assert!(migrated["node"].get("role").is_none());
+    assert_eq!(migrated["node"]["role"], json!("full"));
     assert_eq!(migrated["node"]["relay"], json!(false));
     assert_eq!(migrated["node"]["listen"][0]["port"], 11010);
     assert_eq!(migrated["node"]["address"], "10.0.0.5/24");

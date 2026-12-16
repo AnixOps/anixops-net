@@ -638,6 +638,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             session = try EmbeddedRuntimeSession(config: EngineBudget.encoded(config), packetFlow: packetFlow)
+            #if os(macOS)
+            meshOutbounds.values.forEach(session.meshIngress.protect)
+            #endif
         } catch let failure as EmbeddedRuntimeSession.Failure {
             completionHandler(PacketTunnelFailure(
                 reason: "\(EmbeddedRuntimeConfig.meshRejectedReason) (code \(failure.code))", fatal: true
@@ -907,8 +910,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .runtimeStatus:
             completionHandler?(session?.statusJSON())
         case let .control(request):
+            // Rollback bypasses key deletion. Record the original app command for outcome tracking.
             let answer = session?.control(withMeshKeys(request))
-            // A join or save the engine refused stays the network's failure, which the engine's own status lacks.
             meshOutcome.record(request: request, answer: answer)
             completionHandler?(answer)
         case .meshStatusWithCapabilities:
@@ -952,10 +955,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // A network the engine now runs is no longer refused.
         meshOutcome.settle(status: status)
         let outcome = meshOutcome.isClear ? nil : meshOutcome
-        let reply = try? JSONEncoder().encode(
-            TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
-        )
-        return session === current ? reply : nil
+        var reply = TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
+        #if os(macOS)
+        reply.automaticPorts = meshJoinedNetworks.reduce(into: [:]) { $0[$1.name] = $1.automaticPort }
+        #endif
+        return session === current ? (try? JSONEncoder().encode(reply)) : nil
     }
 
     /// Creates the runtime and returns it with the config it runs. When the config with the subscription's rules is
@@ -1002,20 +1006,22 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return (session, alone)
     }
 
-    /// A control request from the app with the mesh key material added: `mesh_save_network` carries the network's
-    /// configuration without `node.private_key` and `node.instance_id`, which only the extension holds; a
-    /// `mesh_remove_network` also deletes the network's key. Other requests, and a request whose key cannot be made,
-    /// pass through unchanged (the engine then refuses the network without a key).
+    /// Injects the extension's key and instance ID into `mesh_save_network`. A normal removal deletes the stored key.
+    /// Requests without available key material pass through to the engine, which may refuse them.
     private func withMeshKeys(_ request: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
               let command = object["cmd"] as? String
         else {
             return request
         }
+        if let rollback = RuntimeControl.unwrappedMeshRollback(object) { return rollback }
         if command == "mesh_remove_network", let name = object["network"] as? String {
             MeshKeyStore.removeKey(name)
             return request
         }
+        #if os(macOS)
+        if command == "mesh_save_network" { session?.meshIngress.protectSave(request) }
+        #endif
         guard command == "mesh_save_network", MeshSupport.enabled,
               var config = object["config"] as? [String: Any],
               let name = (config["network"] as? [String: Any])?["name"] as? String,
@@ -1096,6 +1102,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 let session = try makeRuntimeSession(
                     meshed, mitmPlugins: mitmPlugins, mitmScripts: mitmScripts, resourceAssets: resourceAssets
                 )
+                #if os(macOS)
+                meshOutbounds.values.forEach(session.meshIngress.protect)
+                #endif
                 events.record("mesh on, \(meshOutbounds.count) networks")
                 return session
             } catch let failure as EmbeddedRuntimeSession.Failure {
@@ -1183,83 +1192,5 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             httpsDecryption = HttpsDecryptionState(status: .unused)
         }
         return try EmbeddedRuntimeSession(config: EngineBudget.encoded(config.withoutMitm()), packetFlow: packetFlow)
-    }
-}
-
-/// Error returned to the system when the tunnel refuses to start. It carries only a fixed reason string.
-///
-/// The reason sits in `errorUserInfo` so it survives the trip to the app, which reads it with
-/// `fetchLastDisconnectError`.
-struct PacketTunnelFailure: LocalizedError, CustomNSError {
-    static let errorDomain = "networkcore.packet-tunnel"
-
-    let reason: String
-    /// No retry can fix it (an engine this build cannot run, a profile the engine refuses): the tunnel stops
-    /// reconnecting by itself at once (`AutoReconnect`).
-    var fatal = false
-
-    init(reason: String, fatal: Bool = false) {
-        self.reason = reason
-        self.fatal = fatal
-    }
-
-    var errorDescription: String? {
-        reason
-    }
-
-    var errorCode: Int {
-        1
-    }
-
-    var errorUserInfo: [String: Any] {
-        [NSLocalizedDescriptionKey: reason]
-    }
-}
-
-/// A value behind a lock.
-final class Locked<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
-
-    init(_ value: Value) {
-        self.value = value
-    }
-
-    func get() -> Value {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-
-    func set(_ next: Value) {
-        lock.lock()
-        value = next
-        lock.unlock()
-    }
-
-    func exchange(_ next: Value) -> Value {
-        lock.lock()
-        defer { lock.unlock() }
-        let previous = value
-        value = next
-        return previous
-    }
-}
-
-/// Calls a completion once, whichever answer comes first.
-final class Once<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var completion: ((Value) -> Void)?
-
-    init(_ completion: @escaping (Value) -> Void) {
-        self.completion = completion
-    }
-
-    func call(_ value: Value) {
-        lock.lock()
-        let pending = completion
-        completion = nil
-        lock.unlock()
-        pending?(value)
     }
 }

@@ -19,16 +19,16 @@ namespace AnixOps.Net.Session.Tests;
 /// </summary>
 public sealed class MeshOnlyTests
 {
-    private const string AdapterName = "AnixOps Net";
-    private const string Network = "ci-mesh-only";
-    private const string Subnet = "10.144.144.0/24";
+    internal const string AdapterName = "AnixOps Net";
+    internal const string Network = "ci-mesh-only";
+    internal const string Subnet = "10.144.144.0/24";
 
     private static bool Set(string variable) => Environment.GetEnvironmentVariable(variable) == "1";
 
-    private static IReadOnlyList<string> AdapterAddresses() =>
+    internal static IReadOnlyList<string> AdapterAddresses() =>
         Adapter()?.GetIPProperties().UnicastAddresses.Select(unicast => unicast.Address.ToString()).ToList() ?? [];
 
-    private static NetworkInterface? Adapter() =>
+    internal static NetworkInterface? Adapter() =>
         NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(candidate => candidate.Name == AdapterName);
 
     internal static IPAddress? SourceAddress()
@@ -47,7 +47,7 @@ public sealed class MeshOnlyTests
 
     // A legacy network: a managed one without the member list (`native_keys`) waits for it, builds no links and
     // contributes no routes, and this test needs the subnet's route.
-    private static JsonElement Config() => ServiceTests.Json("""
+    internal static JsonElement Config() => ServiceTests.Json("""
         {
           "config": {
             "config_version": 1,
@@ -91,7 +91,7 @@ public sealed class MeshOnlyTests
     }
 
     /// <summary>The routes the adapter carries (IPv4 destination prefixes), from the system's own routing table.</summary>
-    private static async Task<IReadOnlyList<string>> AdapterRoutesAsync()
+    internal static async Task<IReadOnlyList<string>> AdapterRoutesAsync()
     {
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var start = new ProcessStartInfo(powershell)

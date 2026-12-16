@@ -110,11 +110,9 @@ private struct MacSettingsNoticeInset: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
             if let message = tunnel.message {
-                MacNotice(text: message) {
-                    tunnel.clearMessage()
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                MacNotice(text: message, tunnel: tunnel)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
             }
         }
     }

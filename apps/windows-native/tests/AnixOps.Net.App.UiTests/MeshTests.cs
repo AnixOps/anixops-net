@@ -388,6 +388,7 @@ public sealed class MeshTests
     [InlineData("en", "light")]
     public void TheFormOfAddingANetworkIsPictured(string language, string theme)
     {
+        var strings = Strings.For(language);
         using var service = ServiceProcess.Start();
         using var app = AppSession.Start(
             "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
@@ -400,7 +401,44 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Peers");
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
+        // The service here is the real one, and the pinned kernel does not take a blank address yet (the shared layer's
+        // autoAddress is false): the note says the address is required, and the range field, which belongs to the blank
+        // address, is not there. The switch for internal domain names is the platform's own, on at first.
+        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the note is mesh.add.address_hint and the
+        // range field with mesh.add.range_hint is there.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Add.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Add.Range");
+        app.WaitUntilGone("Mesh.Add.RangeHint");
+        var dns = app.Find("Mesh.Add.Dns");
+        Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
+        Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
         app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void AnAddressThatIsStillBeingAcquiredSaysWhyAndOpensTheEditorForTheRange(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "acquiring", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The banner is the shared layer's (view.address_acquiring): the title and the reason, and the button 「网络设置」 for the range.
+        string? action = null;
+        app.WaitUntil(() => (action = app.Elements().Select(element => element.Current.AutomationId)
+            .FirstOrDefault(id => id.StartsWith("Mesh.Notice.", StringComparison.Ordinal) && id.EndsWith(".Range", StringComparison.Ordinal))) is not null,
+            "the banner of the address that is being acquired offered no button for the range");
+        Assert.Equal(strings["mesh.action.network_settings"], app.Find(action!).Current.Name);
+        app.Screenshot($"mesh-acquiring-{theme}-{language}");
+        app.Select(action!);
+        app.Find("Mesh.Edit.Dialog");
+        // The real service says autoAddress is false with the pinned kernel: the address is required and there is no range
+        // field. TODO(kalijerry, flip when pinned kernel accepts blank addresses): then mesh.add.address_hint and the range.
+        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Edit.AddressHint").Current.Name);
+        app.WaitUntilGone("Mesh.Edit.Range");
     }
 
     [Fact]
@@ -505,15 +543,13 @@ public sealed class MeshTests
         using var app = AppSession.Start("--language", "zh", "--theme", "dark", "--page", Sections.Mesh,
             "--demo-mesh", "--mesh-variant", "edit-no-listen", "--pipe", service.PipeName);
         OpenNetworkEditor(app, strings);
-        app.ResizeWidth(480);
+        // The least size the window allows (WindowLimits): a 480 wide window is not reachable any more, the dialog is narrowest here.
+        app.ResizeToLeast();
         app.WaitUntilGone("Mesh.Edit.Listen");
         AssertEncryptionSelected(app, strings, "Standard", "mesh.add.standard");
         app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
+        // The dialog scrolls the explanation into view itself; the test does not scroll for it.
         var note = app.Find("Mesh.Edit.StandardNote");
-        if (note.Current.IsOffscreen && note.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
-        {
-            ((ScrollItemPattern)scroll).ScrollIntoView();
-        }
         app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
         var save = app.Find("PrimaryButton");
         Assert.False(save.Current.IsEnabled);
@@ -529,6 +565,38 @@ public sealed class MeshTests
         app.WaitUntil(() => save.Current.IsEnabled, "Save did not become available for a retry");
         Assert.Equal(changedAddress, address.Current.Value);
         app.Screenshot("mesh-edit-refused-narrow-dark-zh", form: true);
+    }
+
+    [Fact]
+    public void TypingAnInvalidListenPortAtTheLeastSizeKeepsTheScrolledFormInPlace()
+    {
+        var strings = Strings.For("zh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "zh", "--theme", "light", "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "edit", "--pipe", service.PipeName);
+        OpenNetworkEditor(app, strings);
+        app.ResizeToLeast();
+        var listen = app.Find("Mesh.Edit.Listen");
+        // Setup, not the behaviour under test: scroll the lowest field into view, as a person does to reach it. The error bar
+        // lies at the top of the form, so a scroll that follows the error would now move the form away from this field.
+        if (listen.Current.IsOffscreen)
+        {
+            Assert.True(listen.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll), "the Listen field cannot be scrolled into view");
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !listen.Current.IsOffscreen, "the Listen field is outside the viewport before typing");
+        // The form really scrolled: the field at the top is out of the viewport, otherwise nothing below could be moved.
+        var name = app.Find("Mesh.Edit.Name");
+        app.WaitUntil(() => name.Current.IsOffscreen, "the form did not scroll: the Name field is still in the viewport");
+        var value = (ValuePattern)listen.GetCurrentPattern(ValuePattern.Pattern);
+        listen.SetFocus();
+        // An invalid port: the validation message opens in the error bar at the top while the field has the focus.
+        value.SetValue("99999x");
+        app.WaitForName("Mesh.Edit.Error", strings["mesh.add.problem_port"]);
+        // Give the dialog's deferred scroll time to run; neither the field being typed in nor the form's offset may change.
+        System.Threading.Thread.Sleep(600);
+        Assert.False(app.Find("Mesh.Edit.Listen").Current.IsOffscreen, "the validation message scrolled the Listen field out of the viewport");
+        Assert.True(app.Find("Mesh.Edit.Name").Current.IsOffscreen, "the validation message scrolled the form back to the top");
     }
 
     private static void OpenNetworkEditor(AppSession app, Strings strings)

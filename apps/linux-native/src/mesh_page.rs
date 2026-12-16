@@ -36,8 +36,8 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::mesh::{
-    self, filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeShown, PageKind,
-    Query, RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
+    self, filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeAction, NoticeShown,
+    PageKind, Query, RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
 };
 use crate::mesh_detail::DetailPane;
 use crate::mesh_dialogs::{self, Done, Submit};

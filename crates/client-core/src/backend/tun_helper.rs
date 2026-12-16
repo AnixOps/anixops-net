@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use engine_embedded::protect::{set_socket_protector, RawSocketHandle};
+use engine_embedded::protect::RawSocketHandle;
 
 /// The argument that makes the program run as the helper; the polkit action names it.
 pub const HELPER_FLAG: &str = "--tun-helper";
@@ -38,8 +38,8 @@ const DNS_FLAG: &str = "--dns";
 const MIN_MTU: u32 = 1280;
 const MAX_MTU: u32 = 9000;
 
-/// Set while this module's socket protector is installed.
-static PROTECTING: AtomicBool = AtomicBool::new(false);
+/// The token of this module's socket protector while it is installed ([`super::mesh_sockets`]).
+static PROTECTOR_TOKEN: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
 
 /// Why the inbound guard of the device is not in place (`mesh_device::install_tun_guard`), while the device is open.
 static GUARD_TRIED: AtomicBool = AtomicBool::new(false);
@@ -158,8 +158,13 @@ pub fn open(mtu: u32, route_dns: bool) -> Result<(RawFd, Option<String>), String
 pub fn release() {
     DNS_ROUTED.store(false, Ordering::Release);
     drop_guard();
-    if PROTECTING.swap(false, Ordering::AcqRel) {
-        set_socket_protector(None);
+    // Only the protector this device installed goes: one the mesh engine put in its place stays.
+    let token = PROTECTOR_TOKEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(token) = token {
+        super::mesh_sockets::release(token);
     }
 }
 
@@ -181,10 +186,10 @@ fn drop_guard() {
 
 fn protect_sockets(interface: String) {
     let name = Arc::new(interface);
-    set_socket_protector(Some(Arc::new(
+    let token = super::mesh_sockets::install(Arc::new(
         move |socket: RawSocketHandle, _target: std::net::SocketAddr| bind_to_device(socket, &name),
-    )));
-    PROTECTING.store(true, Ordering::Release);
+    ));
+    *PROTECTOR_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(token);
 }
 
 /// Binds `socket` to the interface `interface` (`SO_BINDTODEVICE`).

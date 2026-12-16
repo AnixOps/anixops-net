@@ -166,14 +166,14 @@ impl Backend {
                 || self.mesh_proxy_capabilities().is_some())
     }
 
-    /// The Linux daemon runs the engine for the mesh alone beside a local proxy (the adapter's controller is set up,
-    /// [`Self::init_mesh_adapter`]).
-    #[cfg(target_os = "linux")]
+    /// The Linux daemon and the Windows service run the engine for the mesh alone beside a local proxy (the adapter's
+    /// controller is set up, [`Self::init_mesh_adapter`]).
+    #[cfg(any(target_os = "linux", windows))]
     pub(super) fn mesh_coexists(&self) -> bool {
         self.mesh_coexist
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     pub(super) fn mesh_coexists(&self) -> bool {
         false
     }
@@ -210,13 +210,17 @@ impl Backend {
     /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
     /// ([`Self::apply_mesh_routes`]).
     pub fn start_mesh_only(&mut self) -> Result<(), String> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         {
             let beside = self.mesh_beside_proxy();
             self.mesh_only.set_local_proxy(beside);
         }
         let networks = mesh::with_instance_ids(self.store.dir(), mesh::load(self.store.dir())?)?;
         let networks = mesh::with_listen_defaults(self.store.dir(), networks)?;
+        // The adapter's firewall rules open the listen ports of the networks about to be joined (Windows).
+        #[cfg(windows)]
+        self.mesh_only
+            .configure_adapter(mesh_only::joined_listen_ports(&networks));
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
@@ -244,20 +248,33 @@ impl Backend {
     /// that failed or an engine that ended is tried again after a growing wait ([`mesh_only::StartRetry`]: a start
     /// that works does not make the wait start over, an engine that ran a minute does); `force` (the user saved,
     /// joined, left or removed a network) tries at once. The decision and the start are made under one hold of the
-    /// backend, so that two callers do not both start it, and the stop of the service is read under it too
-    /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. Saved
+    /// backend (Linux), so that two callers do not both start it, and the stop of the service is read under it too
+    /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. On Windows the
+    /// start is split: the first pass decides and plans the opening of the adapter, the caller waits and opens it with
+    /// the backend let go, and the second pass decides again and starts; the opening is conditional on the drive not
+    /// having changed since the plan ([`mesh_adapter_drive::Drive::open_ahead`]), so a stop or a TUN takeover in
+    /// between opens nothing, and what the second pass decides is the same single-hold decision. Saved
     /// networks that cannot be read now change nothing: what runs keeps running, and the rules stay.
     #[cfg(any(target_os = "linux", windows))]
-    pub fn settle_mesh_only(&mut self, force: bool) {
+    pub fn settle_mesh_only(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
+        let settled = self.settle_mesh_only_step(force, firewall_settled);
+        // The adapter that the first pass had opened ahead of a start is closed again when no start came (the network was
+        // left, the proxy's TUN took over): the engine that runs on it, or a failed start, is not this.
+        #[cfg(windows)]
+        if firewall_settled {
+            self.mesh_only.release_unused_adapter();
+        }
+        settled
+    }
+
+    #[cfg(any(target_os = "linux", windows))]
+    fn settle_mesh_only_step(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
         let now = std::time::Instant::now();
         if !self.mesh_ending {
             self.settle_proxy_join(now);
         }
         let ended = self.mesh_only.ended();
-        #[cfg(target_os = "linux")]
         let failed = self.mesh_only.adapter_failed();
-        #[cfg(not(target_os = "linux"))]
-        let failed = false;
         if ended || failed {
             self.log(
                 LogLevel::Error,
@@ -268,10 +285,7 @@ impl Backend {
                 },
             );
             // The block of a failed adapter stays until a start works.
-            #[cfg(target_os = "linux")]
             self.mesh_only.stop_keeping_block();
-            #[cfg(not(target_os = "linux"))]
-            self.mesh_only.stop();
             self.mesh_retry.failed(now, "other");
         }
         let wants = match self.wants_mesh_only_checked() {
@@ -290,10 +304,9 @@ impl Backend {
                         &format!("mesh only: the saved networks cannot be read, nothing changes: {error}"),
                     );
                 }
-                return;
+                return mesh_only::Settled::Done;
             }
         };
-        #[cfg(target_os = "linux")]
         {
             let beside = self.mesh_beside_proxy();
             self.mesh_only.set_local_proxy(beside);
@@ -310,7 +323,6 @@ impl Backend {
         match mesh_only::settle(&mut self.mesh_retry, now, situation) {
             mesh_only::Step::Idle => {}
             mesh_only::Step::Stop => {
-                #[cfg(target_os = "linux")]
                 if self.engine.carries_mesh() {
                     // The proxy's TUN device carries the mesh now.
                     self.mesh_only.stop_keeping_block();
@@ -320,7 +332,7 @@ impl Backend {
                         LogLevel::Info,
                         "mesh only: stopped, the TUN carries the mesh",
                     );
-                    return;
+                    return mesh_only::Settled::Done;
                 }
                 self.stop_mesh_only();
             }
@@ -333,6 +345,17 @@ impl Backend {
                         "mesh only: the proxy's TUN engine had ended; its adapter and routes are released",
                     );
                 }
+                // The kernel refuses rules for a network whose earlier rules are still being removed, and the start
+                // waits for those removals for up to 30 s; the rules themselves (and the recovery of an earlier run's
+                // leftovers before the first of them) are PowerShell calls that take as long. All of it is done by the
+                // caller with the backend let go ([`mesh_only::settle_outside_lock`]: the wait, then the opening of the
+                // adapter worked out here), not here, where every window's request would wait for it.
+                #[cfg(windows)]
+                if !firewall_settled {
+                    self.prepare_adapter_open();
+                    return mesh_only::Settled::AwaitFirewall;
+                }
+                let _ = firewall_settled;
                 self.log(
                     LogLevel::Info,
                     &format!("mesh only: starting the engine (user action: {force})"),
@@ -343,13 +366,38 @@ impl Backend {
                 }
             }
         }
+        mesh_only::Settled::Done
     }
 
-    /// Sets up the adapter's controller (the Linux daemon, as root, before anything runs): a block on the mesh's scope
+    /// What the opening of the adapter ahead of the start needs: the listen ports the firewall rules open are set as the
+    /// start would set them ([`Self::start_mesh_only`]), and the opening is kept for the caller
+    /// ([`Self::take_adapter_open`]). Networks that cannot be read leave it to the start, which fails with the reason.
+    #[cfg(windows)]
+    fn prepare_adapter_open(&mut self) {
+        let dir = self.store.dir();
+        let networks = mesh::load(dir)
+            .and_then(|networks| mesh::with_instance_ids(dir, networks))
+            .and_then(|networks| mesh::with_listen_defaults(dir, networks));
+        let Ok(networks) = networks else {
+            return;
+        };
+        self.mesh_only
+            .configure_adapter(mesh_only::joined_listen_ports(&networks));
+        self.mesh_only.prepare_adapter_open();
+    }
+
+    /// The opening of the adapter that [`Self::settle_mesh_only`] asked to be done with the backend let go.
+    #[cfg(windows)]
+    pub fn take_adapter_open(&mut self) -> Option<mesh_adapter_drive::AdapterOpen> {
+        self.mesh_only.take_adapter_open()
+    }
+
+    /// Sets up the adapter's controller (the Linux daemon as root, the Windows service as LocalSystem, before anything
+    /// runs): a block on the mesh's scope
     /// that an earlier run left is adopted and stays until the mesh is ready, and is lifted at once when the mesh is
     /// off ([`engine::MeshOnly::lift_idle_block`]). A block whose ranges cannot be read stands for the ranges of the
     /// networks saved now; with none saved it protects nothing and is lifted too.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub fn init_mesh_adapter(&mut self) {
         // Once: a second call (the first start settled before the supervisor began) would drop the adapter's state.
         if self.mesh_only.has_adapter() {
@@ -384,7 +432,7 @@ impl Backend {
     }
 
     /// Whether the adapter's controller is set up ([`Self::init_mesh_adapter`]).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub fn mesh_adapter_ready(&self) -> bool {
         self.mesh_only.has_adapter()
     }
@@ -392,7 +440,7 @@ impl Backend {
     /// The proxy connects (Linux): in TUN mode the engine for the mesh alone gives way to the proxy's device, which
     /// carries the mesh itself (answers whether it is TUN mode; [`engine::MeshOnly::tun_took_over`] follows the start);
     /// a local proxy leaves it running where the daemon runs it beside the proxy, and stops it elsewhere.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub(super) fn make_way_for_proxy(&mut self) -> bool {
         if tun::attached() {
             if self.mesh_only.stop_keeping_block() {
@@ -410,9 +458,9 @@ impl Backend {
         false
     }
 
-    /// What the engine wants of the adapter now (Linux); applied by the caller with the backend let go
+    /// What the engine wants of the adapter now; applied by the caller with the backend let go
     /// ([`mesh_adapter_drive::AdapterWork::run`]).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub fn mesh_adapter_work(&mut self) -> Result<Option<mesh_adapter_drive::AdapterWork>, String> {
         self.mesh_only.adapter_work()
     }
@@ -472,7 +520,18 @@ impl Backend {
         let status = mesh_only::with_overlap_notes(status, &self.mesh_only.overlap_notes());
         let mut issues = self.mesh_only.dns_issues();
         issues.extend(mesh_firewall::issues());
-        mesh_only::with_local_issues(status, issues)
+        let status = mesh_only::with_local_issues(status, issues);
+        if !self.mesh_only.is_running() {
+            return status;
+        }
+        // Why the adapter does not carry the mesh, when it does not (the controller's fixed fault code).
+        mesh_only::with_adapter_fault(
+            status,
+            self.mesh_only
+                .adapter_snapshot()
+                .fault
+                .map(|fault| fault.as_str()),
+        )
     }
 
     /// `status` with what is wrong on this device while the engine for the mesh alone runs (`network.local_dns`: the
