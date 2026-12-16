@@ -96,7 +96,7 @@ class MeshDirectViewTest {
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
-                "view.mesh_region" -> """{"ok":{}}"""
+                "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
                 "view.mesh_direct" -> {
                     val given = Envelope.json.parseToJsonElement(arguments).jsonObject
                     asked += given
@@ -118,5 +118,22 @@ class MeshDirectViewTest {
         assertNull(page.directs["c"])
         assertEquals(3, asked.size)
         assertEquals(1, asked.count { "member" !in it })
+    }
+
+    @Test
+    fun aCoreWithoutTheDirectCommandStillLoadsThePage() = runTest {
+        val transport = CoreTransport { command, _ ->
+            when (command) {
+                "mesh_status_with_capabilities" -> """{"ok":{"status":{"members":[{"id":"a","direct":{"state":"direct"}}]},"capabilities":{}}}"""
+                "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_members", "view.mesh_subnets", "view.mesh_paths", "view.mesh_region", "view.mesh_bidirectional" -> """{"ok":{}}"""
+                "view.mesh_notices" -> """{"ok":[]}"""
+                "view.mesh_direct" -> """{"error":"unknown command view.mesh_direct"}"""
+                else -> error("unexpected $command")
+            }
+        }
+        val page = checkNotNull(Core(transport, StandardTestDispatcher(testScheduler)).meshPage("none", "", "", ""))
+        assertNull(page.nat)
+        assertEquals(emptySet<String>(), page.directs.keys)
     }
 }

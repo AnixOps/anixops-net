@@ -164,7 +164,8 @@ class Core(
             )
         }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        val nat = call("view.mesh_direct", MeshDirectView.serializer(), withStatus).nat
+        // A core without the command leaves the NAT row and the 「直连」 rows out.
+        val nat = orNull { call("view.mesh_direct", MeshDirectView.serializer(), withStatus) }?.nat
         return MeshPage(status, head, entry, members, subnets, paths, notices, region, bidirectional, nat, meshDirects(status))
     }
 
@@ -179,7 +180,7 @@ class Core(
             val fields = member as? JsonObject ?: continue
             val id = (fields["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
             if (fields["direct"] !is JsonObject) continue
-            val shown = call("view.mesh_direct", MeshDirectView.serializer(), args("member" to fields)).direct
+            val shown = orNull { call("view.mesh_direct", MeshDirectView.serializer(), args("member" to fields)) }?.direct
             if (shown != null) found[id] = shown
         }
         return found
