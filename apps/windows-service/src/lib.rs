@@ -135,8 +135,6 @@ impl Service {
             windows.session(),
         );
         client.start_background();
-        // A WinHTTP proxy an earlier client left on a port nobody listens on cuts every service and game off.
-        client.settle_winhttp(options.legacy_dir.clone());
         Ok(Arc::new(Self {
             client,
             windows,

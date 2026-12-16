@@ -92,33 +92,6 @@ impl Client {
         });
     }
 
-    /// Windows service: turns on the look at the machine's WinHTTP proxy (`backend::winhttp_leftover`) and does it
-    /// once now, on a thread of its own: the port probe takes seconds and a reset without a record waits minutes
-    /// (a proxy tool the user starts at login may not be listening yet). The thread ends when [`Client::shutdown`]
-    /// runs. `legacy_dir` is the earlier client's data folder, whose records are read and never changed. A proxy
-    /// that was set right is told to the user once a window connects.
-    #[cfg(windows)]
-    pub fn settle_winhttp(self: &Arc<Self>, legacy_dir: Option<PathBuf>) {
-        self.backend().watch_winhttp(legacy_dir);
-        let client = self.clone();
-        thread::spawn(move || {
-            let Some((legacy_dir, _)) = client.backend().winhttp_request() else {
-                return;
-            };
-            let engine_running = || {
-                client
-                    .backend()
-                    .winhttp_request()
-                    .is_some_and(|(_, running)| running)
-            };
-            let answer = crate::backend::winhttp_leftover::machine::check_at_start(
-                legacy_dir.as_deref(),
-                &engine_running,
-            );
-            let _ = client.backend().winhttp_settled(answer, true);
-        });
-    }
-
     /// Applies the Wi-Fi rules: samples the network every ten seconds while they are on and connects or
     /// disconnects once when it changes. Only where the platform has a system VPN and reads the network.
     pub(super) fn start_on_demand(self: &Arc<Self>) {

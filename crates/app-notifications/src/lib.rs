@@ -164,47 +164,6 @@ impl Settings {
         Notice::new(NoticeKind::Connection, title, body)
     }
 
-    /// The notice when the service found the machine's WinHTTP proxy (what services and games read) left by an
-    /// earlier client at the local address `from` and put it back to what the earlier client recorded. Shown
-    /// whatever the switches: the machine's network settings changed.
-    pub fn winhttp_restored(&self, from: &str) -> Notice {
-        let (title, body) = match self.language() {
-            Language::English => (
-                "Network settings restored",
-                format!("The system-wide (WinHTTP) proxy {from}, left by an earlier AnixOps Net, was put back to its previous setting. Programs that read it, such as games, can connect again."),
-            ),
-            Language::Traditional => (
-                "網路設定已還原",
-                format!("舊版 AnixOps Net 遺留的系統層級（WinHTTP）代理 {from} 已還原為原來的設定，遊戲等讀取它的程式可以重新連線。"),
-            ),
-            Language::Simplified => (
-                "网络设置已恢复",
-                format!("旧版 AnixOps Net 遗留的系统级（WinHTTP）代理 {from} 已恢复为原来的设置，游戏等读取它的程序可以重新联网。"),
-            ),
-        };
-        Notice::new(NoticeKind::Connection, title, &body)
-    }
-
-    /// The notice when the service found the machine's WinHTTP proxy pointing at the local address `from`, where
-    /// nothing listens, and set it to direct. Shown whatever the switches.
-    pub fn winhttp_reset(&self, from: &str) -> Notice {
-        let (title, body) = match self.language() {
-            Language::English => (
-                "Network settings restored",
-                format!("The system-wide (WinHTTP) proxy pointed at {from}, where nothing is listening, so programs that read it, such as games, could not connect. It was set back to direct."),
-            ),
-            Language::Traditional => (
-                "網路設定已還原",
-                format!("系統層級（WinHTTP）代理指向 {from}，但沒有程式在監聽，遊戲等讀取它的程式無法連線。已改回直連。"),
-            ),
-            Language::Simplified => (
-                "网络设置已恢复",
-                format!("系统级（WinHTTP）代理指向 {from}，但没有程序在监听，游戏等读取它的程序无法联网。已改回直连。"),
-            ),
-        };
-        Notice::new(NoticeKind::Connection, title, &body)
-    }
-
     /// The notice when the saved settings could not be read at start-up and were set aside, so that the window
     /// starts with the defaults. Shown whatever the switches.
     pub fn desktop_state_set_aside(&self) -> Notice {
@@ -479,32 +438,6 @@ mod tests {
         assert_eq!(notice.title, "Network settings restored");
         assert!(notice.open_url.is_none());
         assert_eq!(settings.desktop_state_set_aside().title, "Settings reset");
-    }
-
-    #[test]
-    fn the_winhttp_notices_name_the_address_in_every_language_whatever_the_switches() {
-        let mut settings = Settings {
-            scripts: false,
-            connection: false,
-            subscriptions: false,
-            language: String::new(),
-        };
-        for (language, title) in [
-            ("", "网络设置已恢复"),
-            ("zh-Hant", "網路設定已還原"),
-            ("en", "Network settings restored"),
-        ] {
-            settings.language = language.to_string();
-            for notice in [
-                settings.winhttp_restored("127.0.0.1:7890"),
-                settings.winhttp_reset("127.0.0.1:7890"),
-            ] {
-                assert_eq!(notice.title, title);
-                assert!(notice.body.contains("127.0.0.1:7890"));
-                assert!(notice.body.contains("WinHTTP"));
-                assert_eq!(notice.kind, NoticeKind::Connection);
-            }
-        }
     }
 
     #[test]

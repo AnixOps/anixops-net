@@ -10,9 +10,8 @@
 //!   and the inbound firewall rules of its networks, which only a crash leaves behind, the filters that block the mesh's
 //!   range while its adapter does not carry it, which outlast the service on purpose, and the forwarding that gateway
 //!   mode set on the interfaces, likewise), and the TUN mode's driver
-//!   (Wintun) from the machine unless another program still uses it. The machine's WinHTTP proxy goes too when an
-//!   earlier client left it on a local port nobody listens on, or back to what that client recorded
-//!   (`client_core::backend::winhttp_leftover`). The client's data under `%ProgramData%` is kept, as the user's own.
+//!   (Wintun) from the machine unless another program still uses it. The client's data under `%ProgramData%`
+//!   is kept, as the user's own.
 //!
 //! The service has stopped by then and, while stopping, has had the open window put the user's proxy
 //! settings back; only after that are the windows ended.
@@ -143,17 +142,6 @@ fn remove_gateway_changes(data: &Path, problems: &mut Vec<String>) {
     }
 }
 
-/// Puts the machine's WinHTTP proxy right when an earlier client left it on a local port nobody listens on, so that
-/// removing the client never leaves services and games cut off. `legacy` is the earlier client's data folder. The
-/// service has stopped, so its engine is not running; a proxy with a listener (another program's) is left alone.
-fn fix_winhttp_leftover(legacy: Option<&Path>, problems: &mut Vec<String>) {
-    use client_core::backend::winhttp_leftover::machine::check;
-
-    if let Err(error) = check(legacy, false) {
-        problems.push(error);
-    }
-}
-
 /// Takes the TUN mode's driver out of the machine. Wintun itself leaves it in place while any adapter of
 /// any program still uses it, which is then not a problem of this removal. Without `wintun.dll` in `folder`
 /// there is nothing to ask.
@@ -221,9 +209,9 @@ fn remove_tun_driver(folder: &Path, problems: &mut Vec<String>) {
     unsafe { FreeLibrary(module) };
 }
 
-/// Does what the installer asked and says what could not be done. `data` is the service's data folder and `legacy`
-/// the earlier client's. Nothing here stops an upgrade or a removal: the installer goes on either way.
-pub fn run(cleanup: Cleanup, data: &Path, legacy: Option<&Path>) -> Vec<String> {
+/// Does what the installer asked and says what could not be done. `data` is the service's data folder. Nothing here stops an upgrade or a
+/// removal: the installer goes on either way.
+pub fn run(cleanup: Cleanup, data: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     close_windows(&mut problems);
     if cleanup == Cleanup::Purge {
@@ -231,7 +219,6 @@ pub fn run(cleanup: Cleanup, data: &Path, legacy: Option<&Path>) -> Vec<String> 
         remove_trusted_roots(&users, data, &mut problems);
         remove_mesh_host_changes(&mut problems);
         remove_gateway_changes(data, &mut problems);
-        fix_winhttp_leftover(legacy, &mut problems);
         match std::env::current_exe() {
             Ok(program) => {
                 if let Some(folder) = program.parent() {
