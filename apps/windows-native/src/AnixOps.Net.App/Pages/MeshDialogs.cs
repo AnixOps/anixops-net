@@ -150,10 +150,10 @@ internal static class MeshDialogs
                 {
                     args.Cancel = true;
                     Say(bar, MeshText.Failure(strings, problem));
-                    if (dialog is MeshNetworkDialog)
+                    if (dialog is MeshNetworkDialog network)
                     {
                         AutomationProperties.SetName(bar, bar.Message);
-                        bar.StartBringIntoView();
+                        network.RevealRefusal();
                     }
                 }
             }
@@ -245,6 +245,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
     private readonly Func<bool> dirty;
     public bool IsDirty => dirty();
+    /// <summary>Scrolls the form to the refusal once the bar shows it.</summary>
+    public Action RevealRefusal { get; private set; } = () => { };
 
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
         Func<JsonElement, Task<JsonElement>> reviewForm,
@@ -335,22 +337,63 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         {
             column.Children.Add(progress);
         }
-        Content = column;
-        // In a window of the least height the dialog is taller than the window and scrolls: a chosen encryption mode keeps
-        // its explanation in view when the dialog's size changes, instead of leaving it below the fold.
-        // The scroll area of the dialog has its new extent only after this layout pass, so the request waits for it, and it does not
-        // animate (the explanation must be in place when the size has settled).
-        void KeepStandardNoteInView()
+        // In a window of the least height the form is taller than the dialog may be: the form scrolls in a scroll area of its own whose
+        // height follows the window (the dialog's title and buttons stay in view), and what the user needs to read is scrolled to
+        // explicitly after the layout pass: the refusal when there is one, else the explanation of the chosen encryption mode.
+        // The system's scroll-into-view request did not move a dialog's own scroll area reliably, so it is not used here.
+        var scroller = new ScrollViewer
         {
-            if (security.SelectedIndex != 1 || standardNote.Visibility != Visibility.Visible)
+            Content = column,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Auto,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        Content = scroller;
+        // What a dialog spends outside its content: the title, the buttons, the paddings and the margin to the window.
+        const double chrome = 232;
+        void FitToWindow()
+        {
+            if (XamlRoot is { } root)
+            {
+                scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
+            }
+        }
+        void ShowWhatMatters()
+        {
+            FrameworkElement? target = bar.IsOpen ? bar
+                : security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible ? standardNote : null;
+            if (target is null)
             {
                 return;
             }
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                standardNote.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false }));
+            {
+                scroller.UpdateLayout();
+                var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                var bottom = top + target.ActualHeight;
+                var offset = scroller.VerticalOffset;
+                var viewport = scroller.ViewportHeight;
+                var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
+                if (Math.Abs(wanted - offset) > 0.5)
+                {
+                    scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                }
+            });
         }
-        SizeChanged += (_, _) => KeepStandardNoteInView();
-        column.SizeChanged += (_, _) => KeepStandardNoteInView();
+        Opened += (_, _) =>
+        {
+            FitToWindow();
+            if (XamlRoot is { } root)
+            {
+                root.Changed += (_, _) => FitToWindow();
+            }
+            ShowWhatMatters();
+        };
+        scroller.SizeChanged += (_, _) => ShowWhatMatters();
+        column.SizeChanged += (_, _) => ShowWhatMatters();
+        security.SelectionChanged += (_, _) => ShowWhatMatters();
+        RevealRefusal = ShowWhatMatters;
 
         MeshNetworkForm Form() => new(
             name.Text,
@@ -432,7 +475,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                     ShowRetry();
                     MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
                     AutomationProperties.SetName(bar, bar.Message);
-                    bar.StartBringIntoView();
+                    RevealRefusal();
                 }
                 return;
             }
