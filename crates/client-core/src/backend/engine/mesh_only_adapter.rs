@@ -142,7 +142,9 @@ impl MeshOnly {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
+        let stamp = adapter.snapshot().stamp;
         self.opening = Some(AdapterOpen {
+            stamp,
             adapter,
             engine: self.generation,
             mode: self.mode(),
