@@ -156,7 +156,25 @@ class Core(
             }
         }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        return MeshPage(status, head, entry, members, subnets, paths, notices, region)
+        val nat = call("view.mesh_direct", MeshDirectView.serializer(), withStatus).nat
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region, nat, meshDirects(status))
+    }
+
+    /**
+     * The shared `view.mesh_direct` answer for each member of the snapshot that has a
+     * `direct` object, by member id; members without one have no 「直连」 rows.
+     */
+    private suspend fun meshDirects(status: JsonElement): Map<String, MeshDirectState> {
+        val members = (status as? JsonObject)?.get("members") as? JsonArray ?: return emptyMap()
+        val found = mutableMapOf<String, MeshDirectState>()
+        for (member in members) {
+            val fields = member as? JsonObject ?: continue
+            val id = (fields["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            if (fields["direct"] !is JsonObject) continue
+            val shown = call("view.mesh_direct", MeshDirectView.serializer(), args("member" to fields)).direct
+            if (shown != null) found[id] = shown
+        }
+        return found
     }
 
     /** The networks saved on this device, without their secrets. */

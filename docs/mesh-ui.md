@@ -237,7 +237,7 @@
 
 ### 直连与中转
 
-成员经中转还是直连，原因在内核的 `members[].direct`（`state`、`reason`、`failures`、`method`，内核 0.5 之后）。Windows、Linux 的成员详情在「当前路径」里，选路方式之后、延迟之前显示一行「直连」，有原因时再显示一行「原因」；本机页「运行」里在监听端口之后显示「NAT 类型」（`self.nat.type`）。iOS 与 macOS 共用的成员详情（`MeshMemberDetail`，解析在 `MeshDirect.swift`）同样在「当前路径」里、选路方式之后显示「直连」「原因」，网络页的本机信息里（地区之前）显示「NAT 类型」，文案用同一组 `mesh.direct.*`、`mesh.nat.*`；Android 的成员详情（解析在 `MeshDirect.kt`，从内核状态按成员编号查找）在地区之后显示「直连」「原因」（Android 详情没有「当前路径」小节），状态区显示「NAT 类型」，测试标记 `mesh-direct`、`mesh-direct-reason`、`mesh-nat`，文案与目录一致。手机是接入端，不监听：直连来自拨对端的监听端口或打洞，并且只对最近 60 秒有流量的成员按需尝试。
+成员经中转还是直连，原因在内核的 `members[].direct`（`state`、`reason`、`failures`、`method`，内核 0.5 之后）。Windows、Linux 的成员详情在「当前路径」里，选路方式之后、延迟之前显示一行「直连」，有原因时再显示一行「原因」；本机页「运行」里在监听端口之后显示「NAT 类型」（`self.nat.type`）。iOS 与 macOS 共用的成员详情（`MeshMemberDetail`，解析在 `MeshDirect.swift`）同样在「当前路径」里、选路方式之后显示「直连」「原因」，网络页的本机信息里（地区之前）显示「NAT 类型」，文案用同一组 `mesh.direct.*`、`mesh.nat.*`；Android 的成员详情在地区之后显示「直连」「原因」（Android 详情没有「当前路径」小节），状态区显示「NAT 类型」；判定不在 Android 里，网络页刷新时经 client-core 命令通道调用共用层 `view.mesh_direct`（`MeshDirectModels.kt` 只解码答复，`MeshDirectText.kt` 只按答复选文案），不再有手写副本，测试标记 `mesh-direct`、`mesh-direct-reason`、`mesh-nat`，文案与目录一致。手机是接入端，不监听：直连来自拨对端的监听端口或打洞，并且只对最近 60 秒有流量的成员按需尝试。
 
 - 字段缺失（旧内核、刚出现尚未记录的成员）、`direct` 不是对象、没有 `state`、或 `state` 是本版不认识的值时，「直连」行与「原因」行都不显示，也不报错；`nat` 缺失或类型不认识时同样不显示「NAT 类型」。
 - 「直连」行的值：`connected` 写「已直连」，`method` 为 `listener` 时写「已直连（监听端口）」，为 `punch` 时写「已直连（打洞）」；`trying` 写「正在尝试」；`backoff` 写「等待重试（第 N 次失败）」，`failures` 为 0 或缺失时写「等待重试」；`disabled` 写「不可直连」；`not_attempted` 写「未尝试」。
