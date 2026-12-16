@@ -539,6 +539,8 @@ impl Client {
     /// networks (the service stops them last: while an engine runs they keep mesh members from its other services), on
     /// Linux the inbound guard goes with the engine.
     pub fn shutdown(&self) {
+        #[cfg(windows)]
+        crate::backend::winhttp_leftover::machine::stop();
         #[cfg(any(target_os = "linux", windows))]
         self.mesh_ending.store(true, Ordering::Release);
         self.gateway_off();

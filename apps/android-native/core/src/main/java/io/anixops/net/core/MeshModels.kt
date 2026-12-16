@@ -357,6 +357,8 @@ data class MeshPage(
     val notices: List<MeshNotice>,
     /** The region panel; null before kernel 0.4 (or when the answer is not there). */
     val region: MeshRegionPanel? = null,
+    /** The 「正在取得虚拟地址」 banner; null once the device has an address. */
+    val acquiring: MeshAcquiring? = null,
     /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
     val bidirectional: MeshBidirectional? = null,
 ) {

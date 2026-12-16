@@ -480,6 +480,7 @@ fun AnixApp(
             setSubnetRoute = mesh::setSubnetRoute,
             dismissRefusal = mesh::dismissRefusal,
             addNetwork = { draft -> withVpn { mesh.addNetwork(draft) } },
+            planAddress = mesh::planAddress,
             removeNetwork = mesh::removeNetwork,
             setPolicy = mesh::setPolicy,
             removePath = mesh::removePath,

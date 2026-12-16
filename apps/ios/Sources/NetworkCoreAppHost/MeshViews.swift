@@ -434,7 +434,7 @@ struct MeshPage: View {
                 .meshSheetPalette()
         }
         .sheet(isPresented: $addingPath) {
-            MeshPathSheet(status: model.status) { draft in
+            MeshPathSheet(status: model.status, bidirectional: model.bidirectional) { draft in
                 await model.addPath(draft, tunnel: tunnel)
             }
             .meshSheetPalette()
@@ -967,6 +967,7 @@ struct MeshPage: View {
         // paths and the policy are shown read-only.
         let canEditPaths = model.region.bool("canEditPaths")
         let canSetPolicy = model.region.bool("canSetPolicy")
+        let bidirectionalRows = model.bidirectional.objects("rows")
         Section {
           if let note {
             // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
@@ -1034,12 +1035,12 @@ struct MeshPage: View {
                 }
                 if managed {
                     ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                        MeshCustomPathRow(path: path)
+                        MeshCustomPathRow(path: path, bidirectional: MeshBidirectionalLines.find(path.string("id"), in: bidirectionalRows))
                             .listRowBackground(brand.surface)
                     }
                 } else {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                    MeshCustomPathRow(path: path)
+                    MeshCustomPathRow(path: path, bidirectional: MeshBidirectionalLines.find(path.string("id"), in: bidirectionalRows))
                         .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                         .listRowBackground(brand.surface)
                     #if os(iOS)

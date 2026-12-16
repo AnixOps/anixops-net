@@ -53,4 +53,27 @@ final class MeshPathsTests: XCTestCase {
             add: MeshPaths.Draft(isMember: false, target: "10.9.0.0/16", via: Array(repeating: "a", count: 7))
         ))
     }
+
+    func testBidirectionalIsKeptAndWrittenOnlyWhenOn() throws {
+        var both = status
+        both["paths"] = [
+            ["id": "p1", "target": ["subnet": "172.20.0.0/16"], "via": ["a"], "state": "active", "bidirectional": true],
+            ["id": "p2", "target": ["peer": "b"], "via": ["a"], "state": "active"],
+        ]
+        let drafts = MeshPaths.current(status: both).map(\.draft)
+        XCTAssertEqual(drafts.map(\.bidirectional), [true, false])
+        // Removing another path keeps the flag, and a path that is one-way never writes the field.
+        let kept = try XCTUnwrap(MeshPaths.routing(status: both, remove: "p2"))
+        XCTAssertEqual(kept.map { $0.json["bidirectional"] as? Bool }, [true])
+        let list = try XCTUnwrap(MeshPaths.routing(status: both))
+        XCTAssertNil(list[1].json["bidirectional"])
+        XCTAssertTrue(MeshPaths.involvesBidirectional(list))
+        XCTAssertFalse(MeshPaths.involvesBidirectional(try XCTUnwrap(MeshPaths.routing(status: both, remove: "p1"))))
+        // A saved entry reads back with its flag; a missing or non-boolean one is one-way.
+        XCTAssertTrue(MeshRoutingPath(json: ["to_peer": "192.0.2.9", "via": ["192.0.2.1"], "bidirectional": true])?.bidirectional == true)
+        XCTAssertTrue(MeshRoutingPath(json: ["to_peer": "192.0.2.9", "via": ["192.0.2.1"], "bidirectional": "yes"])?.bidirectional == false)
+        // The edit of a path keeps the option it was given.
+        let edited = MeshPaths.Draft(isMember: false, target: "172.20.0.0/16", via: ["b"], bidirectional: false)
+        XCTAssertEqual(try XCTUnwrap(MeshPaths.routing(status: both, remove: "p1", add: edited)).first { $0.json["to_subnet"] != nil }?.bidirectional, false)
+    }
 }
