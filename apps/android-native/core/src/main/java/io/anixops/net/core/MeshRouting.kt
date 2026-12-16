@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -17,8 +18,11 @@ object MeshRouting {
     /** The most waypoints a path may name. */
     const val MAX_WAYPOINTS = 6
 
-    /** A path as the editor holds it: a member id ([member]) or a subnet, and the waypoints by member id. */
-    data class Draft(val member: Boolean, val target: String, val via: List<String>)
+    /**
+     * A path as the editor holds it: a member id ([member]) or a subnet, the waypoints by member id, and whether the
+     * replies come back the same way ([bidirectional], 「双向」).
+     */
+    data class Draft(val member: Boolean, val target: String, val via: List<String>, val bidirectional: Boolean = false)
 
     /** The snapshot's paths: id to draft, in order. */
     fun current(status: JsonElement?): List<Pair<String, Draft>> =
@@ -27,7 +31,8 @@ object MeshRouting {
             val via = array(field(path, "via")).mapNotNull { text(it) }
             val id = text(field(path, "id")).orEmpty()
             val peer = text(field(target, "peer"))
-            if (peer != null) id to Draft(true, peer, via) else id to Draft(false, text(field(target, "subnet")).orEmpty(), via)
+            val both = (field(path, "bidirectional") as? JsonPrimitive)?.booleanOrNull == true
+            if (peer != null) id to Draft(true, peer, via, both) else id to Draft(false, text(field(target, "subnet")).orEmpty(), via, both)
         }
 
     /**
@@ -37,7 +42,8 @@ object MeshRouting {
      */
     fun paths(status: JsonElement?, remove: String? = null, add: Draft? = null): JsonArray? {
         val known = addresses(status)
-        val drafts = current(status).filter { it.first != remove }.map { it.second }.toMutableList()
+        val saved = current(status)
+        val drafts = saved.filter { it.first != remove }.map { it.second }.toMutableList()
         if (add != null) {
             if (add.target.isEmpty() || add.via.isEmpty() || add.via.size > MAX_WAYPOINTS) return null
             drafts.removeAll { it.member == add.member && it.target == add.target }
@@ -48,6 +54,9 @@ object MeshRouting {
             buildJsonObject {
                 if (draft.member) put("to_peer", known[draft.target] ?: return null) else put("to_subnet", draft.target)
                 put("via", JsonArray(via.map { JsonPrimitive(it) }))
+                // Written when it is on, and written off for a path that had it: a list never drops it by saying nothing.
+                val had = saved.any { it.second.bidirectional && it.second.member == draft.member && it.second.target == draft.target }
+                if (draft.bidirectional || had) put("bidirectional", draft.bidirectional)
             }
         }
         return JsonArray(entries)

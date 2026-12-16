@@ -421,7 +421,10 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
     open through the engine are listed, searched, closed one by one and all at once."""
 
     def showing(node) -> bool:
-        return node.get_state_set().contains(Atspi.StateType.SHOWING)
+        try:
+            return node.get_state_set().contains(Atspi.StateType.SHOWING)
+        except GLib.Error:
+            return False  # gone while the page redraws: not on screen
 
     def open_now(query: str = "") -> dict:
         return core_ask(endpoint, "connections", {"query": query})
@@ -453,11 +456,16 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
             None,
         )
 
+    def usable(node, name: str) -> bool:
+        try:
+            return node.get_name() == name and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+        except GLib.Error:
+            return False  # gone while the page redraws
+
     def named_button(name: str, inside=None):
         return next(
             (node for node, _ in walk(inside or app)
-             if role(node) in ("push button", "button") and node.get_name() == name and showing(node)
-             and node.get_state_set().contains(Atspi.StateType.SENSITIVE)),
+             if role(node) in ("push button", "button") and showing(node) and usable(node, name)),
             None,
         )
 

@@ -6,7 +6,16 @@ public final class MeshIngress {
     private let lock = NSLock()
     private var protected: Set<UInt16> = []
 
+    private var guardStorage: MeshInboundGuard?
+
     public init() {}
+
+    /// Set while the mesh is carried beside the system proxy (`MeshProxyCoexistence`): the writer then also keeps
+    /// out new inbound connections and forwarding.
+    public var inboundGuard: MeshInboundGuard? {
+        get { lock.withLock { guardStorage } }
+        set { lock.withLock { guardStorage = newValue } }
+    }
 
     /// 运行时可异步切换网络，旧监听关闭前仍须保护，端口集合随会话释放。
     public func protect(_ config: [String: JSONValue]) {
