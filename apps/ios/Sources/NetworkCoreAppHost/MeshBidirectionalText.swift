@@ -11,7 +11,7 @@ extension MeshText {
         case "mesh.path.bidirectional_active": return String(localized: "双向已生效")
         case "mesh.path.bidirectional_fallback": return String(localized: "双向不可用")
         case "mesh.path.pending": return String(localized: "待确认")
-        case "mesh.mark.first_hop_only": return String(localized: "仅首跳生效")
+        case "mesh.mark.first_hop_only": return String(localized: "仅保证第一跳")
         case "mesh.path.scoped": return String(localized: "按目的确认")
         case "mesh.path.mixed": return String(localized: "不同目的状态不一")
         case "mesh.path.state_unknown": return String(localized: "状态未知")
