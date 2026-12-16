@@ -12,7 +12,7 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Problem">null, `address_missing`, `address`, `range`, `range_with_address` or `auto_needs_standard`.</param>
 /// <param name="HintId">The sentence under the address field: the shared layer's, which follows whether the kernel takes a blank address.</param>
 /// <param name="AutoAddress">Whether the kernel takes a blank address (the range field has a use only then). Not assumed: a service that does not say takes none.</param>
-public sealed record MeshAddressPlan(string Mode, string? Address, string? Range, string? Problem, string HintId = DefaultHint, bool AutoAddress = false)
+public sealed record MeshAddressPlan(string Mode, string? Address, string? Range, string? Problem, string HintId = MeshAddressPlan.DefaultHint, bool AutoAddress = false)
 {
     /// <summary>The sentence of a service that names none: the required one.</summary>
     public const string DefaultHint = "mesh.add.address_hint_required";

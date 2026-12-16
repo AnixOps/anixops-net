@@ -60,17 +60,30 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         }
         // Before the first member list the device has no address, no region and no members yet: the snapshot has
         // none of them, so that the page shows the dash and the skeleton rows (docs/mesh-ui.md, F5).
+        let own = root["self"].clone();
+        let regions = root["regions"].clone();
         if let Some(root) = root.as_object_mut() {
             for key in ["self", "members", "regions", "subnets", "links"] {
                 root.remove(key);
             }
         }
         // A network of one's own with a blank address and no member to read the range from: the banner says why and
-        // offers 「网络设置」 (`mesh-members-acquiring-*`).
+        // offers 「网络设置」 (`mesh-acquiring-*`). The device knows its own name and region, so its row sits under
+        // the region's header like every other row of the table; only the address is missing.
         if variant == "acquiring" {
             root["network"]["canEdit"] = json!(true);
-            root["self"] =
-                json!({"addressAcquisition": {"state": "acquiring", "reason": "need_range"}});
+            let mut own = own;
+            if let Some(own) = own.as_object_mut() {
+                for key in ["address", "domain", "regionBasis", "regionSuggestion"] {
+                    own.remove(key);
+                }
+                own.insert(
+                    "addressAcquisition".into(),
+                    json!({"state": "acquiring", "reason": "need_range"}),
+                );
+            }
+            root["self"] = own;
+            root["regions"] = json!([regions[0].clone()]);
         }
         return root;
     }
