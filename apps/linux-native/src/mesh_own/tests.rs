@@ -49,6 +49,10 @@ fn form(name: &str, secret: &str, peers: &str, address: &str, standard: bool) ->
         secret: secret.into(),
         peers: peers.into(),
         address: address.into(),
+        range: String::new(),
+        // The kernel is taken to accept a blank address here; the tests of the other answer set it off.
+        auto_address: true,
+        dns: true,
         listen: String::new(),
         standard: Some(standard),
     }
@@ -487,7 +491,7 @@ fn the_commands_go_inside_runtime_control() {
             .args["request"]["cmd"],
         "mesh_withdraw"
     );
-    // The domain names command names no network.
+    // The domain names switch of a network names it, so that the core saves the choice with that network.
     let dns = Change::Dns {
         enabled: true,
         suffix: "mesh.internal".into(),
@@ -496,7 +500,9 @@ fn the_commands_go_inside_runtime_control() {
     .unwrap();
     assert_eq!(
         dns.args,
-        json!({"request": {"cmd": "mesh_set_dns", "enabled": true, "suffix": "mesh.internal"}})
+        json!({"request": {
+            "cmd": "mesh_set_dns", "network": "office", "enabled": true, "suffix": "mesh.internal"
+        }})
     );
     let policy = Change::Policy("hops".into()).request(&forms).unwrap();
     assert_eq!(policy.args["request"]["policy"], "hops");
@@ -591,15 +597,15 @@ fn the_form_wants_a_name_a_secret_and_a_peer() {
     );
     assert_eq!(good.problem(), None);
     assert_eq!(
-        form("  ", "s", "a.example", "", false).problem(),
+        form("  ", "s", "a.example", "10.0.0.5/24", false).problem(),
         Some(FormProblem::Name)
     );
     assert_eq!(
-        form("a/b", "s", "a.example", "", false).problem(),
+        form("a/b", "s", "a.example", "10.0.0.5/24", false).problem(),
         Some(FormProblem::Name)
     );
     assert_eq!(
-        form(&"n".repeat(65), "s", "a.example", "", false).problem(),
+        form(&"n".repeat(65), "s", "a.example", "10.0.0.5/24", false).problem(),
         Some(FormProblem::Name)
     );
     assert_eq!(
@@ -607,15 +613,22 @@ fn the_form_wants_a_name_a_secret_and_a_peer() {
         None
     );
     assert_eq!(
-        form("office", "", "a.example", "", false).problem(),
+        form("office", "", "a.example", "10.0.0.5/24", false).problem(),
         Some(FormProblem::Secret)
     );
     assert_eq!(
-        form("office", "s", " \n\r\n ", "", false).problem(),
+        form("office", "s", " \n\r\n ", "10.0.0.5/24", false).problem(),
         Some(FormProblem::Peers)
     );
     assert_eq!(
-        form("office", "s", "a.example\nnot a peer\n", "", false).problem(),
+        form(
+            "office",
+            "s",
+            "a.example\nnot a peer\n",
+            "10.0.0.5/24",
+            false
+        )
+        .problem(),
         Some(FormProblem::Peer("not a peer".into()))
     );
     assert_eq!(
@@ -629,13 +642,112 @@ fn the_form_wants_a_name_a_secret_and_a_peer() {
 }
 
 #[test]
-fn the_virtual_address_is_required_and_must_be_an_ipv4_address_with_a_prefix() {
-    // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+fn a_blank_address_is_automatic_and_only_the_standard_mode_takes_it() {
+    // Standard mode (the kernel's `legacy` kind): blank means automatic, with no `node.address` written.
     for empty in ["", "   "] {
-        let form = form("office", "s", "a.example", empty, false);
-        assert_eq!(form.problem(), Some(FormProblem::AddressMissing));
-        assert_eq!(form.config(), None);
+        let form = form("office", "s", "a.example", empty, true);
+        assert_eq!(form.problem(), None);
+        let config = form.config().unwrap();
+        assert_eq!(config["node"], json!({}));
+        assert_eq!(config["network"]["kind"], "legacy");
     }
+    // Forward secrecy needs a fixed address.
+    let secure = form("office", "s", "a.example", "", false);
+    assert_eq!(secure.problem(), Some(FormProblem::AutoNeedsStandard));
+    assert_eq!(secure.config(), None);
+}
+
+#[test]
+fn a_blank_address_is_required_while_the_kernel_does_not_take_one() {
+    for standard in [true, false] {
+        for empty in ["", "   "] {
+            let mut blank = form("office", "s", "a.example", empty, standard);
+            blank.auto_address = false;
+            assert_eq!(blank.problem(), Some(FormProblem::AddressMissing));
+            assert_eq!(blank.config(), None);
+            blank.range = "10.9.0.0/24".into();
+            assert_eq!(blank.problem(), Some(FormProblem::AddressMissing));
+        }
+    }
+    // A fixed address is taken either way.
+    let mut fixed = form("office", "s", "a.example", "10.0.0.5/24", true);
+    fixed.auto_address = false;
+    assert_eq!(fixed.problem(), None);
+    assert_eq!(fixed.config().unwrap()["node"]["address"], "10.0.0.5/24");
+    // The sentence is the required one, and the note under the field follows the same answer.
+    let words = words(Language::ALL[0]);
+    assert_eq!(
+        NetworkForm::problem_text(&words, &FormProblem::AddressMissing),
+        words.get("mesh.add.problem_address_missing")
+    );
+    assert_eq!(
+        client_view::mesh_address::address_hint(false),
+        "mesh.add.address_hint_required"
+    );
+}
+
+#[test]
+fn the_service_answer_decides_whether_a_blank_address_is_offered() {
+    assert!(auto_address_of(&json!({"autoAddress": true})));
+    for answer in [
+        json!({"autoAddress": false}),
+        json!({}),
+        json!([]),
+        json!(null),
+    ] {
+        assert!(!auto_address_of(&answer), "{answer}");
+    }
+    assert_eq!(auto_address_request().command, "view.address_plan");
+    let mut answer = crate::mesh::demo::answer("mesh_network_form");
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(!prefill.auto_address);
+    answer["autoAddress"] = json!(true);
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(prefill.auto_address);
+    answer.as_object_mut().unwrap().remove("autoAddress");
+    let (prefill, _) = NetworkForm::prefill(&answer, "office").unwrap();
+    assert!(!prefill.auto_address);
+}
+
+#[test]
+fn the_range_belongs_to_the_automatic_address_and_is_a_private_canonical_range() {
+    let mut auto = form("office", "s", "a.example", "", true);
+    auto.range = " 198.51.100.0/24 ".into();
+    // 198.51.100.0/24 is a documentation range, not a private one.
+    assert_eq!(auto.problem(), Some(FormProblem::Range));
+    for good in ["10.9.0.0/24", " 192.168.50.0/24 "] {
+        auto.range = good.into();
+        assert_eq!(auto.problem(), None, "{good}");
+        assert_eq!(
+            auto.config().unwrap()["node"],
+            json!({"auto_network": good.trim()})
+        );
+    }
+    for bad in [
+        "10.9.0.1/24",
+        "10.9.0.0",
+        "10.9.0.0/31",
+        "fd00::/8",
+        "192.0.2.0/24",
+    ] {
+        auto.range = bad.into();
+        assert_eq!(auto.problem(), Some(FormProblem::Range), "{bad}");
+        assert_eq!(auto.config(), None);
+    }
+    // A fixed address and a range together are refused.
+    let mut fixed = form("office", "s", "a.example", "10.9.0.5/24", true);
+    fixed.range = "10.9.0.0/24".into();
+    assert_eq!(fixed.problem(), Some(FormProblem::RangeWithAddress));
+    fixed.range.clear();
+    assert_eq!(fixed.problem(), None);
+    assert_eq!(
+        fixed.config().unwrap()["node"],
+        json!({"address": "10.9.0.5/24"})
+    );
+}
+
+#[test]
+fn the_virtual_address_must_be_an_ipv4_address_with_a_prefix_when_it_is_written() {
     for bad in [
         "10.0.0.5",
         "10.0.0.5/31",
@@ -656,6 +768,14 @@ fn the_virtual_address_is_required_and_must_be_an_ipv4_address_with_a_prefix() {
 }
 
 #[test]
+fn the_domain_names_switch_is_written_as_dns_enabled() {
+    let mut one = form("office", "s", "a.example", "10.0.0.5/24", false);
+    assert_eq!(one.config().unwrap()["dns"], json!({"enabled": true}));
+    one.dns = false;
+    assert_eq!(one.config().unwrap()["dns"], json!({"enabled": false}));
+}
+
+#[test]
 fn the_encryption_mode_is_chosen_by_the_user() {
     // The form starts without a mode and never picks one.
     let mut none = form("office", "s", "a.example", "10.0.0.5/24", false);
@@ -668,9 +788,9 @@ fn the_encryption_mode_is_chosen_by_the_user() {
         assert!(none.config().is_some());
     }
     // Every earlier problem is still said first.
-    let mut early = form("office", "s", "a.example", "", false);
+    let mut early = form("office", "s", "a.example", "10.0.0.5", false);
     early.standard = None;
-    assert_eq!(early.problem(), Some(FormProblem::AddressMissing));
+    assert_eq!(early.problem(), Some(FormProblem::Address));
 }
 
 #[test]
@@ -682,9 +802,13 @@ fn every_problem_has_a_sentence_in_every_language() {
             FormProblem::Secret,
             FormProblem::Peers,
             FormProblem::Peer("x y".into()),
-            FormProblem::AddressMissing,
             FormProblem::Address,
+            FormProblem::AddressMissing,
+            FormProblem::Range,
+            FormProblem::RangeWithAddress,
+            FormProblem::AutoNeedsStandard,
             FormProblem::EncryptionMissing,
+            FormProblem::Port,
         ] {
             let sentence = NetworkForm::problem_text(&words, &problem);
             assert!(!sentence.is_empty());
@@ -778,7 +902,10 @@ fn the_configuration_is_the_cores_with_the_secret() {
     assert_eq!(standard["network"]["kind"], "legacy");
     assert_eq!(standard["network"]["secure_mode"], false);
     assert_eq!(standard["node"]["address"], "10.0.0.5/24");
-    assert_eq!(form("", "s", "a.example", "", false).config(), None);
+    assert_eq!(
+        form("", "s", "a.example", "10.0.0.5/24", false).config(),
+        None
+    );
 }
 
 #[test]
