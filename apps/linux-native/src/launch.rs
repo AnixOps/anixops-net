@@ -1,8 +1,8 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
 //! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
-//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit|edit-hidden|edit-error`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
-//! `--mesh-dialog settings|add|edit|region|path-edit|remove`. What is not understood is ignored.
+//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|bidirectional|offline|edit|edit-hidden|edit-error`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
+//! `--mesh-dialog settings|add|edit|region|path-edit|grant|remove`. What is not understood is ignored.
 
 use std::path::PathBuf;
 
@@ -59,7 +59,7 @@ pub struct Launch {
     /// The member (by name) or the subnet whose details open at the side of the mesh page (`--mesh-select`).
     pub mesh_select: Option<String>,
     /// The form of the mesh page that opens as soon as the page has what it needs: `settings`, `add`, `edit`, `region`,
-    /// `path-edit` (the first custom path) or `remove` (`--mesh-dialog`). For the screenshots.
+    /// `path-edit` (the first custom path), `grant` (adding a waypoint grant) or `remove` (`--mesh-dialog`). For the screenshots.
     pub mesh_dialog: Option<&'static str>,
     /// Show made-up rules, hits and rule sets and send nothing that changes state (`--demo-rules`): the screenshots of
     /// the rules page, since the CI core has no engine running.
@@ -208,7 +208,7 @@ impl Launch {
                 "--mesh-select" if !value.is_empty() => launch.mesh_select = Some(value),
                 "--mesh-dialog" => {
                     if let Some(dialog) =
-                        ["settings", "add", "edit", "region", "path-edit", "remove"]
+                        ["settings", "add", "edit", "region", "path-edit", "grant", "remove"]
                             .into_iter()
                             .find(|dialog| *dialog == value)
                     {
@@ -338,6 +338,7 @@ mod tests {
         assert_eq!(edit.mesh_variant, Some("edit"));
         assert_eq!(edit.mesh_dialog, Some("edit"));
         assert_eq!(Launch::parse(["--mesh-dialog", "other"]).mesh_dialog, None);
+        assert_eq!(Launch::parse(["--mesh-dialog", "grant"]).mesh_dialog, Some("grant"));
     }
 
     #[test]

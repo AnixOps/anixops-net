@@ -1190,6 +1190,29 @@ public sealed class MeshTests
         Assert.Equal("pending", MeshDemo.Status(English, "pending").GetProperty("self").GetProperty("regionState").GetString());
     }
 
+    [Fact]
+    public void TheBidirectionalDemoVariantHasTwoPathsAndTwoGrantsOfVerifiedMembers()
+    {
+        Assert.Contains("bidirectional", MeshDemo.Variants);
+        Assert.Equal("bidirectional", Launch.Parse(["--demo-mesh", "--mesh-variant", "bidirectional"]).MeshVariant);
+        var demo = MeshDemo.Status(English, "bidirectional");
+        var paths = demo.GetProperty("paths").EnumerateArray().ToArray();
+        Assert.Equal(2, paths.Length);
+        Assert.All(paths, path => Assert.True(path.GetProperty("bidirectional").GetBoolean()));
+        Assert.Equal("active", paths[0].GetProperty("state").GetString());
+        Assert.Equal("fallback", paths[1].GetProperty("state").GetString());
+        Assert.Equal("bidirectional_unavailable", paths[1].GetProperty("reason").GetString());
+        var waypoint = demo.GetProperty("network").GetProperty("waypoint");
+        Assert.True(waypoint.GetProperty("enabled").GetBoolean());
+        var keys = demo.GetProperty("members").EnumerateArray()
+            .Select(member => member.TryGetProperty("authenticatedStaticKey", out var key) ? key.GetString() : null)
+            .OfType<string>().ToArray();
+        Assert.Equal(2, keys.Length);
+        Assert.All(waypoint.GetProperty("grants").EnumerateArray(), grant => Assert.Contains(grant.GetProperty("memberKey").GetString(), keys));
+        // The other variants keep their snapshot.
+        Assert.False(MeshDemo.Status(English, "paths").GetProperty("network").TryGetProperty("waypoint", out _));
+    }
+
     // A small snapshot and the list the shared layer would make of it, for the details of a member.
     private const string DetailSnapshot = """
         {"available": true,

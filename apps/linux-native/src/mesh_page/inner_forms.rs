@@ -485,6 +485,7 @@ impl Inner {
             "edit" => forms.can_edit(),
             "region" => !forms.targets.is_empty(),
             "path-edit" => !forms.paths.is_empty(),
+            "grant" => self.waypoint().is_some_and(|waypoint| waypoint.can_edit),
             _ => true,
         };
         if !ready || self.dialog_open.get() {
@@ -502,6 +503,7 @@ impl Inner {
                 "add" => page.open_add(),
                 "edit" => page.open_edit(),
                 "region" => page.open_region(),
+                "grant" => page.open_grant(),
                 "remove" => page.open_remove(),
                 _ => {
                     let first = page

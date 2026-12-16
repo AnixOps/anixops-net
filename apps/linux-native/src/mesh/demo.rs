@@ -5,13 +5,15 @@ const BASE: &str =
     include_str!("../../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
 /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
-/// advertises custom paths without entries (the base snapshot omits the field).
-pub const VARIANTS: [&str; 9] = [
+/// advertises custom paths without entries (the base snapshot omits the field); `bidirectional` has two bidirectional
+/// paths (one in effect, one that fell back with 双向不可用) and the waypoint setting with two grants.
+pub const VARIANTS: [&str; 10] = [
     "pending",
     "rejected",
     "joining",
     "paths",
     "paths-empty",
+    "bidirectional",
     "offline",
     "edit",
     "edit-hidden",
@@ -78,19 +80,17 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
             {"id": "p-3", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1", "m-3"], "state": "fallback", "reason": "hop_limit"},
             {"id": "p-4", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-3"], "state": "active"}
         ]);
-        // Keep the sample subnets selectable in the path editor.
-        for path in paths.as_array().unwrap() {
-            if let Some(cidr) = path["target"]["subnet"].as_str() {
-                let mut subnet = root["subnets"][0].clone();
-                subnet["cidr"] = json!(cidr);
-                root["subnets"].as_array_mut().unwrap().push(subnet);
-                root["members"][1]["subnets"]
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!(cidr));
-            }
-        }
-        root["paths"] = paths;
+        add_paths(&mut root, paths);
+        return root;
+    }
+    if variant == "bidirectional" {
+        let paths = json!([
+            {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
+            {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "fallback", "bidirectional": true,
+             "reason": "bidirectional_unavailable", "unreachable": "m-1"}
+        ]);
+        add_paths(&mut root, paths);
+        add_waypoint(&mut root);
         return root;
     }
     if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {
@@ -137,4 +137,40 @@ pub fn form_answer(command: &str, variant: Option<&str>) -> Value {
         }
     }
     result
+}
+
+/// Sets the custom paths and keeps their sample subnets selectable in the path editor.
+fn add_paths(root: &mut Value, paths: Value) {
+    for path in paths.as_array().into_iter().flatten() {
+        if let Some(cidr) = path["target"]["subnet"].as_str() {
+            let mut subnet = root["subnets"][0].clone();
+            subnet["cidr"] = json!(cidr);
+            root["subnets"].as_array_mut().unwrap().push(subnet);
+            root["members"][1]["subnets"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(cidr));
+        }
+    }
+    root["paths"] = paths;
+}
+
+/// The setting 「作为双向途经点」 turned on with two grants: the two members whose handshake verified a key (the keys
+/// are made-up bytes).
+fn add_waypoint(root: &mut Value) {
+    const KEY_1: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    const KEY_2: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+    root["members"][0]["authenticatedStaticKey"] = json!(KEY_1);
+    root["members"][1]["authenticatedStaticKey"] = json!(KEY_2);
+    root["network"]["waypoint"] = json!({
+        "enabled": true,
+        "secure": true,
+        "fullNode": true,
+        "relay": true,
+        "waypointRelay": true,
+        "grants": [
+            {"memberKey": KEY_1, "kind": "subnet", "target": "192.0.2.0/24"},
+            {"memberKey": KEY_2, "kind": "peer", "target": "10.144.144.12"}
+        ]
+    });
 }
