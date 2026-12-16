@@ -64,8 +64,7 @@ fn creation_time(process: &Handle) -> u64 {
     };
     let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
     // SAFETY: the handle is open; the four times are valid for the write.
-    if unsafe { GetProcessTimes(process.0, &mut created, &mut exited, &mut kernel, &mut user) }
-        == 0
+    if unsafe { GetProcessTimes(process.0, &mut created, &mut exited, &mut kernel, &mut user) } == 0
     {
         return 0;
     }
@@ -160,10 +159,7 @@ fn apply(current: &WinHttp, action: Action) -> Result<Option<Outcome>, String> {
 /// back or resets it to direct, at once: for the user's "restore network settings" and the removal.
 /// `legacy_dir` is the old client's data folder, whose files are only read. `None`: nothing to do. Can take a
 /// few seconds (the port probe); call it without a lock held where it matters.
-pub fn check(
-    legacy_dir: Option<&Path>,
-    engine_running: bool,
-) -> Result<Option<Outcome>, String> {
+pub fn check(legacy_dir: Option<&Path>, engine_running: bool) -> Result<Option<Outcome>, String> {
     match look(legacy_dir, engine_running)? {
         Some((current, action)) => apply(&current, action),
         None => Ok(None),
