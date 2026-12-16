@@ -493,7 +493,10 @@ def chain(lab: Lab) -> None:
     )
     probes(lab, a, daemon, "mesh only")
 
-    # The TUN proxy mode: the proxy connected with direct egress carries the joined network on its own device.
+    # The TUN proxy mode: the proxy connected with direct egress carries the joined network on its own device. Turning it
+    # on needs a default route (the engine binds its sockets to the interface that carries it, and refuses with
+    # "no default route" without one); the lab's host a has only its link to b, so b stands as its gateway.
+    a.exec("ip", "route", "add", "default", "via", b_for_a, check=True)
     daemon.ask("set_direct_egress", {"enabled": True})
     daemon.ask("connect", {})
     daemon.ask("set_tun_mode", {"enabled": True})
