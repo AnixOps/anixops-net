@@ -1189,6 +1189,7 @@ fn a_bidirectional_path_keeps_its_flag_and_turning_it_off_says_so() {
 
 #[test]
 fn a_grant_is_a_verified_member_and_one_address_or_subnet() {
+    // 10.144.x.x are mesh virtual addresses (the mesh network's own range), not addresses of a real host.
     let member = VerifiedMember {
         key: "a2V5".into(),
         name: "fra-gw".into(),
