@@ -160,8 +160,16 @@ public struct MeshTunnel: Equatable {
     public var dnsServers: [String]
     /// The suffixes those servers answer.
     public var matchDomains: [String]
+    /// The interface addresses the engine chose itself (`tunnel.addresses`, CIDR with the network's prefix), valid
+    /// ones only (`MeshInterfaceAddresses`); empty for fixed addresses and without an automatic network. The mesh-only
+    /// tunnel adds them to its interface and applies them again when they change.
+    public var addresses: [String]
 
-    public init(routes: [String], routesVersion: Int, dnsServers: [String] = [], matchDomains: [String] = []) {
+    public init(
+        routes: [String], routesVersion: Int, dnsServers: [String] = [], matchDomains: [String] = [],
+        addresses: [String] = []
+    ) {
+        self.addresses = addresses
         self.routes = routes
         self.routesVersion = routesVersion
         self.dnsServers = dnsServers
@@ -181,7 +189,8 @@ public struct MeshTunnel: Equatable {
             routes: (tunnel["routes"] as? [String] ?? []).filter { !Self.tooWide($0) },
             routesVersion: (tunnel["routesVersion"] as? NSNumber)?.intValue ?? 0,
             dnsServers: dns?["servers"] as? [String] ?? [],
-            matchDomains: dns?["matchDomains"] as? [String] ?? []
+            matchDomains: dns?["matchDomains"] as? [String] ?? [],
+            addresses: MeshInterfaceAddresses.automatic(status: object)
         )
     }
 
@@ -219,7 +228,11 @@ public struct MeshTunnel: Equatable {
         for server in servers where !routes.contains(server) {
             routes.append(server)
         }
-        return TunnelInterface(addresses: base.addresses, dnsServers: servers, includedRoutes: routes, mtu: base.mtu)
+        // The engine's own addresses follow the base ones; the same IP is not listed twice.
+        let own = (tunnel?.addresses ?? []).filter { text in
+            !base.addresses.contains { CIDR.parse($0)?.address == CIDR.parse(text)?.address }
+        }
+        return TunnelInterface(addresses: base.addresses + own, dnsServers: servers, includedRoutes: routes, mtu: base.mtu)
     }
 }
 

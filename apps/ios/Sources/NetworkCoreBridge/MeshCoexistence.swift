@@ -433,7 +433,10 @@ public enum MeshScope {
         else {
             return .unknown
         }
-        if let tunnel = MeshTunnel(status: data), !tunnel.routes.isEmpty {
+        if var tunnel = MeshTunnel(status: data), !tunnel.routes.isEmpty {
+            // Beside the system proxy the interface keeps the proxy's addresses (only the mesh-only tunnel carries
+            // the engine's own), so an address change alone is no change here.
+            tunnel.addresses = []
             return .scoped(tunnel)
         }
         return .empty

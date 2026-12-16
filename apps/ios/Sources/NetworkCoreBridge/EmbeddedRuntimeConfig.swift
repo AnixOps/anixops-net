@@ -214,6 +214,11 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
     /// answers no `mesh_*` command). Never stored in the tunnel profile; every config handed to the engine gets the
     /// release gate's value (`withAllowMesh(_:)`, `EngineBudget.encoded`), whatever the config said before.
     public private(set) var allowMesh: Bool?
+    /// The engine's `mesh_state_dir`: the private folder where a network that picks its own address keeps it between
+    /// runs (an absolute path; the engine creates it with mode 0700 and refuses one others can reach). Never stored in
+    /// the tunnel profile; the extension adds it with `withMeshStateDir(_:)`. Absent leaves such a network without an
+    /// address.
+    public private(set) var meshStateDir: String?
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
@@ -227,6 +232,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         case redirects
         case blockQuic = "block_quic"
         case allowMesh = "allow_mesh"
+        case meshStateDir = "mesh_state_dir"
     }
 
     /// Only the extension encodes a routed config, and only for the runtime; nothing decodes one.
@@ -246,6 +252,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         try container.encodeIfPresent(redirects, forKey: .redirects)
         try container.encodeIfPresent(blockQuic, forKey: .blockQuic)
         try container.encodeIfPresent(allowMesh, forKey: .allowMesh)
+        try container.encodeIfPresent(meshStateDir, forKey: .meshStateDir)
     }
 
     public init(node: ShadowsocksNode, profileID: String, mtu: Int = 1500) {
@@ -325,6 +332,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         copy.redirects = nil
         copy.blockQuic = nil
         copy.allowMesh = nil
+        copy.meshStateDir = nil
         return copy
     }
 
@@ -420,6 +428,16 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         }
         copy.routing?.ruleSetCacheDir = directory.flatMap { path in
             path.hasPrefix("/") && path.utf8.count <= 4096 ? path : nil
+        }
+        return copy
+    }
+
+    /// The same config keeping the addresses a mesh network picks for itself in `directory`. The engine refuses the
+    /// whole config for a folder that is not an absolute path, so such a folder (or nil) leaves the key out.
+    public func withMeshStateDir(_ directory: String?) -> EmbeddedRuntimeConfig {
+        var copy = self
+        copy.meshStateDir = directory.flatMap { path in
+            path.hasPrefix("/") && path.utf8.count <= 4096 && !path.utf8.contains(0) ? path : nil
         }
         return copy
     }
