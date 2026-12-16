@@ -163,8 +163,17 @@ final class MeshModel {
         status.flatMap { MeshObject($0).object("self") }
     }
 
+    /// The page's notices; while the device waits for a virtual address (1.4.0) the wait comes first, with its reason
+    /// (`MeshAddressPlan.acquiring`, the Swift side of `view.address_acquiring`).
     var notices: [MeshObject] {
-        MeshView.notices(status: shown).map { MeshObject($0) }
+        var all = MeshView.notices(status: shown).map { MeshObject($0) }
+        if let acquiring = MeshAddressPlan.acquiring(status: shown) {
+            all.insert(MeshObject([
+                "id": "mesh.notice.acquiring", "key": "acquiring", "notify": false,
+                "values": [acquiring.reasonID ?? ""], "action": acquiring.action ?? "",
+            ] as [String: Any]), at: 0)
+        }
+        return all
     }
 
     /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
@@ -1183,6 +1192,11 @@ enum MeshText {
         case "mesh.notice.link_down":
             let name = region(0)
             return String(localized: "至\(name)的跨区链路中断：\(name)的成员与子网暂不可达。")
+        case "mesh.notice.acquiring":
+            // The title, and the reason under it when the snapshot gives one.
+            let title = String(localized: "正在取得虚拟地址")
+            guard let reason = acquireReason(text(0)) else { return title }
+            return title + "\n" + reason
         case "mesh.notice.address_unmanaged":
             return String(localized: "\(number(0) ?? 0) 台成员的地址未受管，地址可能变化。")
         case "mesh.notice.host_group_unreachable":
@@ -1196,6 +1210,20 @@ enum MeshText {
                 $0.hasPrefix("failure:") ? $0.dropFirst(8).split(separator: ":", maxSplits: 1).first.map(String.init) : nil
             }
             return failure(code)
+        }
+    }
+
+    /// Why the address is not there yet (`self.addressAcquisition.reason`, as the catalogue id `MeshAddressPlan` names).
+    static func acquireReason(_ id: String) -> String? {
+        switch id {
+        case "mesh.acquire.need_range": return String(localized: "尚无成员可用于推断网段，请在网络设置中指定网段。")
+        case "mesh.acquire.ambiguous_range": return String(localized: "成员使用了多个网段，请在网络设置中指定网段。")
+        case "mesh.acquire.exhausted": return String(localized: "网段内没有可用地址，请在网络设置中更换网段。")
+        case "mesh.acquire.initial_sync": return String(localized: "正在同步成员信息。")
+        case "mesh.acquire.conflict": return String(localized: "地址与其他成员冲突，正在重新选择。")
+        case "mesh.acquire.save_failed": return String(localized: "无法保存选定的地址。")
+        case "mesh.acquire.unavailable": return String(localized: "此设备或网络配置无法自动分配地址。")
+        default: return nil
         }
     }
 
@@ -1235,7 +1263,7 @@ enum MeshDemo {
     /// the gateway, and `unmanaged-client` marks an access endpoint in a managed network.
     static var status: String {
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
-              ["pending", "rejected", "unmanaged", "unmanaged-client", "paths"].contains(variant),
+              ["pending", "rejected", "unmanaged", "unmanaged-client", "paths", "acquiring"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
               var own = object["self"] as? [String: Any]
         else {
@@ -1251,6 +1279,16 @@ enum MeshDemo {
                 ["id": "p-1", "target": ["peer": "m-3"], "via": ["m-1"], "state": "active"],
                 ["id": "p-2", "target": ["subnet": "192.168.20.0/24"], "via": ["m-1"], "state": "active"]
             ]
+            guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
+                return base
+            }
+            return text
+        }
+        if variant == "acquiring" {
+            // The device has no address yet: no member shows the range, so the user has to give one (1.4.0).
+            own.removeValue(forKey: "address")
+            own["addressAcquisition"] = ["state": "acquiring", "reason": "need_range"]
+            object["self"] = own
             guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
                 return base
             }

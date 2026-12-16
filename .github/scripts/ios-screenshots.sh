@@ -458,6 +458,7 @@ if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home light proxy "" region pending
     shoot home light proxy "" members rejected
     shoot home light proxy "" members unmanaged
+    shoot home light proxy "" members acquiring
 fi
 if [ "${part}" = all ] || [ "${part}" = 3 ]; then
     shoot home light proxy "" edit
