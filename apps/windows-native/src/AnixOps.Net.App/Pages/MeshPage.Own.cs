@@ -361,6 +361,10 @@ public sealed partial class MeshPage
         {
             OwnPanel.Children.Add(Section(strings!["mesh.own.roles"], RolesCard(roles)));
         }
+        if (own.Waypoint is { } waypoint)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.waypoint.title"], WaypointCard(waypoint)));
+        }
         if (own.Advertising is { } advertising)
         {
             OwnPanel.Children.Add(Section(strings!["mesh.own.advertised"], AdvertisedCard(advertising, own.AdvertisingEmpty)));
@@ -461,6 +465,61 @@ public sealed partial class MeshPage
         return Card(lines);
     }
 
+    // 作为双向途经点: a switch that takes effect at once (the whole setting is sent), and the grants under it.
+    private Border WaypointCard(MeshWaypointShown waypoint)
+    {
+        var lines = new List<FrameworkElement>
+        {
+            RoleLine(
+                strings!["mesh.waypoint.title"],
+                waypoint.Note,
+                "Mesh.Own.Waypoint",
+                waypoint.Enabled,
+                wanted => ChangeAsync("waypoint", network => MeshControl.SetBidirectionalWaypoint(network.Id, MeshBidirectional.SettingFor(wanted, waypoint.Grants))),
+                waypoint.CanSwitch),
+        };
+        var header = OwnLine();
+        header.Children.Add(new TextBlock { Text = strings!["mesh.waypoint.grants"], Style = Look("MeshCell"), VerticalAlignment = VerticalAlignment.Center });
+        if (waypoint.CanEdit)
+        {
+            header.Children.Add(At(OwnButton(strings["mesh.waypoint.grant_add"], "Mesh.Own.Waypoint.GrantAdd", () => _ = AddGrantAsync(waypoint)), 1));
+        }
+        lines.Add(header);
+        if (waypoint.Grants.Count == 0)
+        {
+            var none = OwnLine();
+            none.Children.Add(new TextBlock { Text = strings["mesh.waypoint.grant_none"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap });
+            lines.Add(none);
+        }
+        for (var index = 0; index < waypoint.Grants.Count; index++)
+        {
+            var at = index;
+            var grant = waypoint.Grants[index];
+            var line = OwnLine();
+            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = grant.Name, Style = Look("MeshCell"), TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = grant.Target, Style = Look("MeshNote") });
+            AutomationProperties.SetAutomationId(line, "Mesh.Own.Waypoint.Grant." + at);
+            AutomationProperties.SetName(line, grant.Name + " " + grant.Target);
+            line.Children.Add(text);
+            if (waypoint.CanEdit)
+            {
+                var remove = OwnButton(
+                    strings["mesh.waypoint.grant_remove"],
+                    "Mesh.Own.Waypoint.GrantRemove." + at,
+                    () => _ = ChangeAsync("waypoint", network => MeshControl.SetBidirectionalWaypoint(
+                        network.Id,
+                        MeshBidirectional.SettingFor(waypoint.Enabled, waypoint.Grants.Where((_, place) => place != at).ToList()))));
+                line.Children.Add(At(remove, 1));
+            }
+            lines.Add(line);
+        }
+        var revoke = OwnLine();
+        revoke.Children.Add(new TextBlock { Text = strings["mesh.waypoint.revoke_note"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap });
+        lines.Add(revoke);
+        return Card(lines);
+    }
+
     private Border RolesCard(MeshRolesShown roles)
     {
         var lines = new List<FrameworkElement>();
@@ -476,7 +535,7 @@ public sealed partial class MeshPage
     }
 
     // A role: its name (and a word of explanation under it) and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
-    private Grid RoleLine(string label, string? note, string id, bool on, Func<bool, Task> change)
+    private Grid RoleLine(string label, string? note, string id, bool on, Func<bool, Task> change, bool available = true)
     {
         var line = OwnLine();
         var name = new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap };
@@ -501,7 +560,7 @@ public sealed partial class MeshPage
             OnContent = string.Empty,
             OffContent = string.Empty,
             MinWidth = 0,
-            IsEnabled = CanChange,
+            IsEnabled = CanChange && available,
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetAutomationId(toggle, id);
@@ -686,7 +745,48 @@ public sealed partial class MeshPage
         var members = MeshPathEditing.Members(raw);
         var subnets = (answers.Subnets?.Rows ?? new List<MeshSubnetRow>()).Where(row => row.State != "refused").ToList();
         var replaced = editing?.Id;
-        await ShowDialogAsync(new MeshPathDialog(strings, members, subnets, editing, draft => SetPathsAsync(network, replaced, draft)));
+        var bidirectional = answers.Bidirectional;
+        await ShowDialogAsync(new MeshPathDialog(
+            strings,
+            members,
+            subnets,
+            editing,
+            draft => SetPathsAsync(network, replaced, draft),
+            bidirectional?.CanEdit == true,
+            BehindBridgeAsync));
+    }
+
+    // Whether the shared layer says a subnet holds an external network behind a bridge (the external host then sees the bridge's address).
+    private async Task<bool> BehindBridgeAsync(string cidr)
+    {
+        if (core is null || answers is null || demo)
+        {
+            return false;
+        }
+        try
+        {
+            return MeshBidirectional.Bridge(await core.AskAsync(MeshBidirectional.Command, MeshBidirectional.Args(answers.Status.Raw, null, cidr), patience: AskPatience));
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            return false;
+        }
+    }
+
+    // The setting 「作为双向途经点」 is sent whole, with a grant added or taken out, or turned on or off.
+    private async Task<string?> SetWaypointAsync(MeshNetwork network, JsonElement setting) =>
+        await SendAsync("runtime_control", MeshControl.SetBidirectionalWaypoint(network.Id, setting));
+
+    private async Task AddGrantAsync(MeshWaypointShown waypoint)
+    {
+        if (strings is null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        await ShowDialogAsync(new MeshGrantDialog(
+            strings,
+            waypoint.Members,
+            grant => SetWaypointAsync(network, MeshBidirectional.SettingFor(waypoint.Enabled, [.. waypoint.Grants, grant]))));
     }
 
     // Sends the whole list of paths after taking one out and putting one in (the core takes the list, not a change).

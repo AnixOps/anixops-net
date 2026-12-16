@@ -191,7 +191,7 @@ fn key_of(member: &Value) -> Option<&str> {
 /// `{ offered, canEdit, note, enabled, blocker, grants, members, unverified }`.
 ///
 /// - `offered`: the network runs and this device is a full node; `canEdit` also needs the engine's capability, a network
-///   saved here and not device-managed. `note` is `managed` or `not_saved` (`mesh.paths.<note>`) when the setting is
+///   saved here and not device-managed. `note` is `managed` or `not_saved` (`mesh.waypoint.<note>`) when the setting is
 ///   read-only for that reason.
 /// - `blocker` is the first unmet prerequisite for turning it on (`not_full`, `not_secure`, `relay_off`, `forward_off`),
 ///   `null` when it may be turned on; an enabled setting is never blocked from being shown.

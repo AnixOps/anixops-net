@@ -104,6 +104,10 @@ public static class MeshControl
     public static JsonElement SetRelay(string network, bool enabled) =>
         Engine("mesh_set_relay", ("network", network), ("enabled", enabled));
 
+    /// <summary>The setting 「作为双向途经点」, the whole of it (<see cref="MeshBidirectional.SettingFor"/>).</summary>
+    public static JsonElement SetBidirectionalWaypoint(string network, JsonElement setting) =>
+        Engine("mesh_set_bidirectional_waypoint", ("network", network), ("bidirectional_waypoint", setting));
+
     /// <summary>Host mode on or off.</summary>
     public static JsonElement SetHostMode(string network, bool enabled) =>
         Engine("mesh_set_host_mode", ("network", network), ("enabled", enabled));

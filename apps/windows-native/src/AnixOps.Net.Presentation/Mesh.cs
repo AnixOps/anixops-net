@@ -378,7 +378,8 @@ public sealed record MeshAnswers(
     IReadOnlyList<MeshNotice> Notices,
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
-    MeshRegion? Region = null);
+    MeshRegion? Region = null,
+    MeshBidirectional? Bidirectional = null);
 
 // What is drawn, every sentence ready.
 
@@ -587,8 +588,21 @@ public sealed record MeshShown(
             MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             // 添加自定义路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
-            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
-            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
+            // The paths that are bidirectional are drawn with the shared layer's words (docs/mesh-ui.md, 路径).
+            PathsFor(strings, answers),
+            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain) is { } own
+                ? own with { Waypoint = answers.Bidirectional?.Waypoint(strings) }
+                : null);
+    }
+
+    private static MeshPathsShown? PathsFor(Strings strings, MeshAnswers answers)
+    {
+        if (answers.Paths is not { } paths)
+        {
+            return null;
+        }
+        var shown = MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } };
+        return answers.Bidirectional?.Apply(strings, shown) ?? shown;
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -1019,7 +1033,7 @@ public static class MeshDemo
 
     /// <summary>Simulates both region actions for the demo. No commands are sent to the engine.</summary>
     public static JsonElement Capabilities { get; } = Parse(
-        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}""");
+        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state","mesh_path_bidirectional"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw","mesh_set_bidirectional_waypoint"]}}""");
 
     /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients make).</summary>
