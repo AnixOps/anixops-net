@@ -182,6 +182,12 @@ final class MeshModel {
         MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities, platform: MeshRelay.platform))
     }
 
+    /// The bidirectional part of the path page and the waypoint setting (`MeshBidirectional.view`, `view.mesh_bidirectional`
+    /// in the shared layer). Empty while there is no snapshot.
+    var bidirectional: MeshObject {
+        MeshObject(MeshBidirectional.view(status: status, capabilities: snapshot?.capabilities))
+    }
+
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
     func poll(_ tunnel: TunnelController) async {
         saved = MeshNetworkLibrary.load()
@@ -259,7 +265,10 @@ final class MeshModel {
         }
         #endif
         store((
-            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
+            MeshWaypoint.marking(
+                MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
+                saved: saved
+            ),
             TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
         ))
     }
@@ -369,6 +378,10 @@ final class MeshModel {
               let latest = MeshNetworkLibrary.load().first(where: { $0.name == id })
         else { return editFailure("not_found") }
         if let error = editAccessError(id) { return error }
+        // A waypoint stays in secure mode: the setting goes off first.
+        if let initial = original.editDraft, draft.switchesWaypointToStandard(of: latest, from: initial) {
+            return editFailure("edit_waypoint_standard")
+        }
         guard let initial = original.editDraft, let updated = draft.applying(to: latest, from: initial) else {
             return editFailure("config_rejected")
         }
@@ -447,7 +460,8 @@ final class MeshModel {
             return String(localized: "网络设置已变更。请重新打开编辑窗口后再试。")
         case "invalid_argument", "config_rejected", "address_missing":
             return String(localized: "网络配置无效。请核对虚拟地址、对端和加密模式后再试。")
-        case "address_in_use", "route_overlap", "secret_mismatch", "security_mismatch", "port_in_use", "tun_in_use":
+        case "address_in_use", "route_overlap", "secret_mismatch", "security_mismatch", "port_in_use", "tun_in_use",
+             "edit_waypoint_standard":
             return MeshText.failure(code)
         default:
             return String(localized: "无法确认保存结果。请重新打开网络，核对设置后再试。")
@@ -660,6 +674,107 @@ final class MeshModel {
         return true
     }
 
+    // MARK: Bidirectional waypoint (the Mac's 本机)
+
+    /// The grant taken back last, with the place it had, for 撤销 (T0); nil when there is nothing to undo.
+    private(set) var removedGrant: (place: Int, grant: MeshWaypointGrant, name: String)?
+
+    /// The setting as the page shows it (`MeshBidirectional.view`, `waypoint`): nil where it is not offered.
+    var waypoint: MeshObject? {
+        bidirectional.object("waypoint")
+    }
+
+    /// Turns 「作为双向途经点」 on or off; the grants stay as they are.
+    func setWaypoint(enabled: Bool, tunnel: TunnelController) async {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        setting.enabled = enabled
+        removedGrant = nil
+        _ = await saveWaypoint(setting, tunnel: tunnel)
+    }
+
+    /// Adds a grant (the member by its verified key). True when the engine and the saved network took it.
+    func addGrant(_ grant: MeshWaypointGrant, tunnel: TunnelController) async -> Bool {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        if !setting.grants.contains(grant) {
+            setting.grants.append(grant)
+        }
+        removedGrant = nil
+        return await saveWaypoint(setting, tunnel: tunnel)
+    }
+
+    /// Takes the grant at `place` back, which 撤销 puts back; `name` is the member as the page showed it.
+    func removeGrant(at place: Int, name: String, tunnel: TunnelController) async {
+        var setting = MeshWaypointSetting(view: waypoint?.raw)
+        guard setting.grants.indices.contains(place) else {
+            return
+        }
+        let grant = setting.grants.remove(at: place)
+        if await saveWaypoint(setting, tunnel: tunnel) {
+            removedGrant = (place, grant, name)
+        } else {
+            removedGrant = nil
+        }
+    }
+
+    func undoGrantRemoval(tunnel: TunnelController) async {
+        guard let taken = removedGrant else {
+            return
+        }
+        removedGrant = nil
+        _ = await saveWaypoint(MeshWaypointSetting(view: waypoint?.raw).putting(taken.grant, at: taken.place), tunnel: tunnel)
+    }
+
+    func dismissGrantUndo() {
+        removedGrant = nil
+    }
+
+    /// Sends the setting to the engine, then keeps it in the saved network, which every start hands to the engine, and
+    /// applies the profile. The engine goes first and its refusal stays in `refusal`; when the saved copy or the profile
+    /// cannot take it, the old setting is sent back and the failure shows in `refusal` (`waypoint_not_saved`, or
+    /// `waypoint_not_restored` when the engine does not take the old one back). Nothing is sent for a network that is
+    /// not saved here, a device-managed one, or an engine without the command (the page does not offer the controls).
+    private func saveWaypoint(_ wanted: MeshWaypointSetting, tunnel: TunnelController) async -> Bool {
+        guard MeshSupport.v04Enabled, waypoint?.bool("canEdit") == true, let id = network?.string("id"),
+              let before = MeshNetworkLibrary.load().first(where: { $0.name == id })
+        else {
+            return false
+        }
+        let setting: MeshWaypointSetting
+        switch MeshWaypoint.checked(wanted, in: before) {
+        case let .success(checked):
+            setting = checked
+        case let .failure(failure):
+            refusal = RuntimeControl.Refusal(code: failure.rawValue, detail: nil)
+            return false
+        }
+        let old = before.waypointSetting
+        busyDepth += 1
+        busy = true
+        defer {
+            busyDepth -= 1
+            busy = busyDepth > 0
+        }
+        await send(.meshSetBidirectionalWaypoint(network: id, setting: setting), tunnel: tunnel)
+        guard refusal == nil else {
+            return false
+        }
+        let saves = MeshNetworkLibrary.setWaypoint(id, setting)
+        saved = MeshNetworkLibrary.load()
+        if saves, await tunnel.applyMeshNetworks() {
+            await refresh(tunnel)
+            return true
+        }
+        if saves {
+            MeshNetworkLibrary.setWaypoint(id, old)
+            saved = MeshNetworkLibrary.load()
+        }
+        await send(.meshSetBidirectionalWaypoint(network: id, setting: old), tunnel: tunnel)
+        refusal = refusal == nil
+            ? RuntimeControl.Refusal(code: "waypoint_not_saved", detail: nil)
+            : RuntimeControl.Refusal(code: "waypoint_not_restored", detail: nil)
+        return false
+    }
+
     func clearRefusal() {
         refusal = nil
     }
@@ -685,6 +800,14 @@ final class MeshModel {
         }
         guard let before = MeshNetworkLibrary.load().first(where: { $0.name == id }), let old = before.routing else {
             refusal = RuntimeControl.Refusal(code: "routing_not_saved", detail: nil)
+            return
+        }
+        // A list that asks for a bidirectional path, or a saved network that already holds one, goes only to an engine
+        // that lists the feature; the list is never sent without the option instead (`client-core`'s `prepare_paths`).
+        if let paths, MeshPaths.involvesBidirectional(paths) || MeshPaths.involvesBidirectional(old.paths),
+           !bidirectional.bool("canEdit")
+        {
+            refusal = RuntimeControl.Refusal(code: "bidirectional_unsupported", detail: nil)
             return
         }
         func command(_ paths: [MeshRoutingPath]?, _ policy: String?) -> [RuntimeControl] {
@@ -930,7 +1053,7 @@ enum MeshText {
         case "fallback":
             return String(localized: "已回落")
         case "first_hop_only":
-            return String(localized: "仅首跳生效")
+            return String(localized: "仅保证第一跳")
         case "multi_source":
             return String(localized: "多源")
         case "overlap":
@@ -1013,7 +1136,7 @@ enum MeshText {
         case "fallback":
             return String(localized: "已回落")
         case "first_hop_only":
-            return String(localized: "仅首跳生效")
+            return String(localized: "仅保证第一跳")
         default:
             return String(localized: "自动")
         }
@@ -1105,6 +1228,28 @@ enum MeshText {
             return String(localized: "选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。")
         case "routing_not_saved":
             return String(localized: "选路设置未能保存，已恢复原设置。")
+        case "bidirectional_unsupported":
+            return String(localized: "当前内核不支持双向路径，路径未保存。")
+        case "bidirectional_invalid":
+            return String(localized: "双向路径无效：须至少有一个途经点。")
+        case "waypoint_invalid":
+            return String(localized: "授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。")
+        case "waypoint_not_full":
+            return String(localized: "仅完整节点可作为双向途经点。")
+        case "waypoint_not_secure":
+            return String(localized: "双向途经点需要网络处于安全模式。")
+        case "waypoint_relay_off":
+            return String(localized: "请先开启「为其他成员转发」。")
+        case "waypoint_forward_off":
+            return String(localized: "请先在网络配置中开启途经点中转。")
+        case "waypoint_unsupported":
+            return String(localized: "当前内核不支持双向途经点，设置未保存。")
+        case "edit_waypoint_standard":
+            return String(localized: "此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。")
+        case "waypoint_not_saved":
+            return String(localized: "双向途经点设置未能保存，已恢复原设置。")
+        case "waypoint_not_restored":
+            return String(localized: "双向途经点设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。")
         case "relay_waypoint_on":
             return String(localized: "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。")
         case "relay_not_full":
@@ -1237,9 +1382,9 @@ enum MeshText {
 }
 
 #if DEBUG
-/// The mesh status of the demo (`-AnixOpsDemo YES`, screenshots): a joined network with members in two regions.
+/// The mesh status of the demo (`-AnixOpsDemo YES`, screenshots): a joined network with members in two regions and one monitor instance (监测节点).
 enum MeshDemo {
-    private static let snapshot = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto","regionSuggestion":{"region":"ap","currentMedianMs":120,"suggestedMedianMs":80},"relay":true,"hostMode":false,"listen":[{"transport":"tcp","port":11010},{"transport":"udp","port":11010}],"advertised":["192.168.50.0/24"],"suggestedSubnets":[{"cidr":"10.8.0.0/24","interface":"en0","public":false},{"cidr":"203.0.113.0/24","interface":"en1","public":true}],"ipForwarding":"on"},"regions":[{"code":"eu","name":"","local":true},{"code":"ap","name":"","local":false,"reachable":true},{"code":"cn","name":"","local":false,"reachable":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","cidr":"10.127.3.0/24","domain":"build-1.eu.mesh.internal","address":"10.127.3.2"},{"name":"db-1","cidr":"10.127.3.0/24","domain":"db-1.eu.mesh.internal","address":"10.127.3.3"}],"duplicateOf":[]},{"id":"m-5","name":"pve-home","role":"host","region":"eu","state":"online","address":"10.144.144.6/24","domain":"pve-home.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":15,"path":["m-5"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[],"bridgesExternal":true}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.127.3.0/24","region":"eu","kind":"host_group","hostGroup":{"gateway":"dev-7f2a","backupGateway":"dev-91c4"},"advertisers":[{"member":"m-3","inUse":true}],"latencyMs":9,"path":["m-3"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"100.101.2.3/32","region":"eu","kind":"external","name":"nas","bridge":"dev-3b10","advertisers":[{"member":"m-5","inUse":true}],"latencyMs":15,"path":["m-5"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.151.0.0/16","region":"ap","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":231,"path":["m-1"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.152.0.0/16","region":"cn","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":null,"path":[],"state":"unreachable","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[],"refusedAdvertisements":0}"#
+    private static let snapshot = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto","regionSuggestion":{"region":"ap","currentMedianMs":120,"suggestedMedianMs":80},"relay":true,"hostMode":false,"listen":[{"transport":"tcp","port":11010},{"transport":"udp","port":11010}],"advertised":["192.168.50.0/24"],"suggestedSubnets":[{"cidr":"10.8.0.0/24","interface":"en0","public":false},{"cidr":"203.0.113.0/24","interface":"en1","public":true}],"ipForwarding":"on"},"regions":[{"code":"eu","name":"","local":true},{"code":"ap","name":"","local":false,"reachable":true},{"code":"cn","name":"","local":false,"reachable":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","cidr":"10.127.3.0/24","domain":"build-1.eu.mesh.internal","address":"10.127.3.2"},{"name":"db-1","cidr":"10.127.3.0/24","domain":"db-1.eu.mesh.internal","address":"10.127.3.3"}],"duplicateOf":[]},{"id":"m-5","name":"pve-home","role":"host","region":"eu","state":"online","address":"10.144.144.6/24","domain":"pve-home.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":15,"path":["m-5"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[],"bridgesExternal":true},{"id":"m-9","name":"HealthCheckNode","hostname":"HealthCheckNode","role":"client","region":"eu","state":"online","connection":"relay","hops":1,"transport":"tcp","path":[],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.127.3.0/24","region":"eu","kind":"host_group","hostGroup":{"gateway":"dev-7f2a","backupGateway":"dev-91c4"},"advertisers":[{"member":"m-3","inUse":true}],"latencyMs":9,"path":["m-3"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"100.101.2.3/32","region":"eu","kind":"external","name":"nas","bridge":"dev-3b10","advertisers":[{"member":"m-5","inUse":true}],"latencyMs":15,"path":["m-5"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.151.0.0/16","region":"ap","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":231,"path":["m-1"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.152.0.0/16","region":"cn","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":null,"path":[],"state":"unreachable","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[],"refusedAdvertisements":0}"#
 
     /// The snapshot as the screenshots of every platform start from. The Mac's paths page lists the links between
     /// the regions and two custom paths (as the other desktops' demos do); the iOS screenshots keep the snapshot as

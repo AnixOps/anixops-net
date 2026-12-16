@@ -59,13 +59,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.MeshAcquiring
 import io.anixops.net.core.MeshBidirectionalRow
 import io.anixops.net.core.MeshChild
 import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
 import io.anixops.net.core.MeshGroup
 import io.anixops.net.core.MeshLink
-import io.anixops.net.core.MeshDirect
+import io.anixops.net.core.MeshDirectState
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshNotice
 import io.anixops.net.core.MeshPage
@@ -218,6 +219,8 @@ fun MeshScreen(
     if (adding) {
         MeshNetworkScreen(
             taken = state.saved.map { it.name }.toSet(),
+            plan = state.addPlan,
+            askPlan = actions.planAddress,
             join = { draft ->
                 actions.addNetwork(draft)
                 adding = false
@@ -263,6 +266,11 @@ fun MeshScreen(
             }
         }
         page.networkEditRefusal?.let { MeshEditNotice(it) }
+        page.acquiring?.let { acquiring ->
+            AcquiringNotice(acquiring, canSettings = page.editableNetworkId != null && edit?.loading != true) {
+                page.editableNetworkId?.let(actions.openNetworkEdit)
+            }
+        }
         // The region suggestion and a refused request show in the 地区 row of the status card, not as banners.
         Notices(page.notices.filter { it.id !in RegionRowNotices }, page.region?.canRequest == true && edit?.loading != true) { notice ->
             if (notice.action == "request_region" && page.region?.canRequest == true) {
@@ -418,8 +426,8 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
         own?.address?.let { address ->
             InfoRow(stringResource(R.string.mesh_address), address, divider = true, onClick = { copy(context, address) })
         }
-        MeshDirect.nat(page.status)?.let { nat ->
-            InfoRow(stringResource(R.string.mesh_nat), natText(nat), divider = true, tag = "mesh-nat")
+        natText(page.nat)?.let { nat ->
+            InfoRow(stringResource(R.string.mesh_nat), nat, divider = true, tag = "mesh-nat")
         }
         own?.region?.let { code ->
             val name = regionLabel(page.head.regionName(code))
@@ -541,6 +549,33 @@ private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?, ac
     }
 }
 
+/**
+ * 「正在取得虚拟地址」: the title, the reason of the shared view under it, and 网络设置 (the edit form, where the range
+ * is set) when the user has to set the range and the network can be edited.
+ */
+@Composable
+private fun AcquiringNotice(acquiring: MeshAcquiring, canSettings: Boolean, openSettings: () -> Unit) {
+    val reason = acquiring.reasonId?.let { id -> acquireReason(id)?.let { stringResource(it) } }
+    val action = if (acquiring.action == "network_settings" && canSettings) stringResource(R.string.mesh_acquire_settings) else null
+    Box(Modifier.testTag(acquiring.reasonId ?: MESH_ACQUIRING_TAG)) {
+        NoticeCard(stringResource(R.string.mesh_stage_address), reason, dismiss = null, action = action, onAction = openSettings)
+    }
+}
+
+/** The sentence of a reason id of `view.address_acquiring`; null for an id this app does not know. */
+internal fun acquireReason(id: String): Int? = when (id) {
+    "mesh.acquire.need_range" -> R.string.mesh_acquire_need_range
+    "mesh.acquire.ambiguous_range" -> R.string.mesh_acquire_ambiguous_range
+    "mesh.acquire.exhausted" -> R.string.mesh_acquire_exhausted
+    "mesh.acquire.initial_sync" -> R.string.mesh_acquire_initial_sync
+    "mesh.acquire.conflict" -> R.string.mesh_acquire_conflict
+    "mesh.acquire.save_failed" -> R.string.mesh_acquire_save_failed
+    "mesh.acquire.unavailable" -> R.string.mesh_acquire_unavailable
+    else -> null
+}
+
+internal const val MESH_ACQUIRING_TAG = "mesh.joining.assigning_address"
+
 @Composable
 internal fun MeshEditNotice(
     code: String,
@@ -589,7 +624,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
         OptionMenu(R.string.mesh_filter, FilterOptions, state.filter, actions.setFilter)
         OptionMenu(R.string.mesh_sort, SortOptions, state.sort, actions.setSort)
     }
-    if (members.groups.isEmpty()) {
+    if (members.groups.isEmpty() && members.monitors == null) {
         Note(stringResource(if (state.query.isEmpty() && state.filter == "all") R.string.mesh_no_members else R.string.mesh_no_matching_members))
         return
     }
@@ -631,6 +666,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
             }
         }
     }
+    members.monitors?.let { MonitorGroup(page, it, detail) { id -> detail = if (detail == id) null else id } }
 }
 
 @Composable
@@ -739,7 +775,7 @@ private fun lossPercent(fraction: Double): String {
  * N30, more than five folded, N31) and the detail.
  */
 @Composable
-private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
+internal fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, toggle: () -> Unit) {
     val palette = LocalBrandPalette.current
     val open = expanded || row.open
     var all by remember(row.id) { mutableStateOf(false) }
@@ -751,16 +787,23 @@ private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, tog
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
-            StateDot(row.state)
-            Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            roleLabel(row.role)?.let { Tag(it, palette.primary, palette.soft) }
-            if (row.isSelf) Tag(stringResource(R.string.mesh_self), palette.text2, palette.raised)
-            row.marks.forEach { mark -> markLabel(mark)?.let { Tag(it, palette.amberText, palette.warningSoft) } }
-            Box(Modifier.weight(1f))
-            if (!row.isSelf) Latency(row.latencyMs, row.tone)
+        // The glyphs of the two lines, not their boxes, are centred in the row (G6): the badge and the latency make the
+        // first line's box taller than its letters.
+        OpticalColumn(row.name, spacing = BrandSpacing.xxs, firstStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+                StateDot(row.state)
+                Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // One badge per row (alignment G11): the role, or 本机 when there is no role; a self row's second line
+                // already says 本机 (connection "self").
+                val role = roleLabel(row.role)
+                role?.let { Tag(it, palette.primary, palette.soft) }
+                if (row.isSelf && role == null) Tag(stringResource(R.string.mesh_self), palette.text2, palette.raised)
+                row.marks.forEach { mark -> markLabel(mark)?.let { Tag(it, palette.amberText, palette.warningSoft) } }
+                Box(Modifier.weight(1f))
+                if (!row.isSelf) Latency(row.latencyMs, row.tone)
+            }
+            Text(secondLine(row), style = MaterialTheme.typography.bodySmall, color = palette.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(secondLine(row), style = MaterialTheme.typography.bodySmall, color = palette.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (open) {
             val shown = if (all) row.children else row.children.take(row.visibleChildren)
             shown.forEach { child -> ChildLine(child) }
@@ -819,11 +862,11 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
         }
         row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it))) }
         if (!row.isSelf) {
-            MeshDirect.read(MeshDirect.member(page.status, row.id))?.let { direct ->
-                direct.word?.let { word ->
-                    DetailLine(stringResource(R.string.mesh_direct), directText(word), mono = false, tag = "mesh-direct")
-                    direct.shownReason?.let { reason ->
-                        DetailLine(stringResource(R.string.mesh_direct_reason), directReasonText(reason), mono = false, tag = "mesh-direct-reason")
+            page.directs[row.id]?.let { direct ->
+                directText(direct)?.let { word ->
+                    DetailLine(stringResource(R.string.mesh_direct), word, mono = false, tag = "mesh-direct")
+                    directReasonText(direct.reason)?.let { reason ->
+                        DetailLine(stringResource(R.string.mesh_direct_reason), reason, mono = false, tag = "mesh-direct-reason")
                     }
                 }
             }
@@ -851,36 +894,6 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
             Text(stringResource(R.string.mesh_unmanaged_detail), style = MaterialTheme.typography.bodySmall, color = palette.amberText)
         }
     }
-}
-
-@Composable
-private fun directText(word: MeshDirect.Word): String = when (word) {
-    MeshDirect.Word.Connected -> stringResource(R.string.mesh_direct_connected)
-    MeshDirect.Word.ConnectedListener -> stringResource(R.string.mesh_direct_connected_listener)
-    MeshDirect.Word.ConnectedPunch -> stringResource(R.string.mesh_direct_connected_punch)
-    MeshDirect.Word.Trying -> stringResource(R.string.mesh_direct_trying)
-    is MeshDirect.Word.Backoff -> stringResource(R.string.mesh_direct_backoff, word.failures)
-    MeshDirect.Word.BackoffWait -> stringResource(R.string.mesh_direct_backoff_wait)
-    MeshDirect.Word.Disabled -> stringResource(R.string.mesh_direct_disabled)
-    MeshDirect.Word.NotAttempted -> stringResource(R.string.mesh_direct_not_attempted)
-}
-
-@Composable
-private fun directReasonText(reason: MeshDirect.Reason): String = when (reason) {
-    MeshDirect.Reason.PeerDisableP2p -> stringResource(R.string.mesh_direct_reason_peer_disable_p2p)
-    MeshDirect.Reason.SymmetricNat -> stringResource(R.string.mesh_direct_reason_symmetric_nat)
-    MeshDirect.Reason.PunchFailed -> stringResource(R.string.mesh_direct_reason_punch_failed)
-    MeshDirect.Reason.NoCandidates -> stringResource(R.string.mesh_direct_reason_no_candidates)
-    MeshDirect.Reason.NatUnknown -> stringResource(R.string.mesh_direct_reason_nat_unknown)
-    MeshDirect.Reason.OnDemandIdle -> stringResource(R.string.mesh_direct_reason_on_demand_idle)
-}
-
-@Composable
-private fun natText(nat: MeshDirect.Nat): String = when (nat) {
-    MeshDirect.Nat.Open -> stringResource(R.string.mesh_nat_open)
-    MeshDirect.Nat.Cone -> stringResource(R.string.mesh_nat_cone)
-    MeshDirect.Nat.Symmetric -> stringResource(R.string.mesh_nat_symmetric)
-    MeshDirect.Nat.Unknown -> stringResource(R.string.mesh_nat_unknown)
 }
 
 @Composable

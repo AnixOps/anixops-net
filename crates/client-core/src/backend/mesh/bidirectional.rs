@@ -3,8 +3,8 @@
 //! Two things are kept here, both for kernel 0.6 (`mesh_path_bidirectional`):
 //!
 //! - the guard on a window's `mesh_set_paths` ([`prepare_paths`]): a list that asks for a bidirectional path, or a
-//!   saved network that already holds one, is sent only to an engine that lists the capability; an entry that leaves
-//!   the flag out keeps what the saved network says, so that no window drops a flag it cannot show;
+//!   saved network that already holds one, is sent only to an engine that lists the capability; every window sends the
+//!   flag explicitly, `false` included;
 //! - the owner's setting 「作为双向途经点」 (`mesh_set_bidirectional_waypoint`), kept in the saved network's
 //!   `node.bidirectional_waypoint` the way the relay switch is kept in `node.relay` (`relay.rs`): the engine goes
 //!   first, the saved copy second, and the old setting is sent back when the file cannot be written.
@@ -46,28 +46,6 @@ fn saved_paths(config: &Value) -> &[Value] {
         .and_then(|routing| routing.get("paths"))
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
-}
-
-/// `incoming` with the flag of the saved path to the same target given to an entry that does not say. A window that
-/// cannot show the option (it sends no `bidirectional`) therefore never turns a bidirectional path into a one-way one;
-/// one that can sends the flag every time, `false` included.
-fn carry_flags(saved: &[Value], incoming: &[Value]) -> Vec<Value> {
-    incoming
-        .iter()
-        .map(|entry| {
-            let mut entry = entry.clone();
-            let silent = entry.get(FLAG).is_none();
-            let kept = target_of(&entry).is_some_and(|target| {
-                saved
-                    .iter()
-                    .any(|old| is_true(old) && target_of(old) == Some(target))
-            });
-            if let (true, true, Some(object)) = (silent, kept, entry.as_object_mut()) {
-                object.insert(FLAG.into(), json!(true));
-            }
-            entry
-        })
-        .collect()
 }
 
 /// The list a window's `mesh_set_paths` may send, or the refusal that stops it. `capable` tells whether the running
@@ -116,15 +94,14 @@ pub fn prepare_paths(
         }
     }
     let current = saved_paths(&saved.config);
-    let next = carry_flags(current, incoming);
-    let involved = next.iter().any(is_true) || current.iter().any(is_true);
+    let involved = incoming.iter().any(is_true) || current.iter().any(is_true);
     if involved && !capable() {
         return Err(refusal(
             UNSUPPORTED,
             "the engine does not take bidirectional paths",
         ));
     }
-    Ok(Value::Array(next))
+    Ok(paths)
 }
 
 /// A window's `mesh_set_bidirectional_waypoint`: the network and the whole setting it replaces.

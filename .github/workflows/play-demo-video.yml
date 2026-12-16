@@ -81,7 +81,7 @@ jobs:
       - name: Burn in the captions
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
+          bash .github/scripts/apt-install.sh ffmpeg fonts-dejavu-core >/dev/null
           python3 - "${RUNNER_TEMP}/demo" <<'EOF'
           import os, subprocess, sys, textwrap
           d = sys.argv[1]

@@ -76,6 +76,8 @@ private struct MacMeshValueCell: View {
     var applies = true
     var monospaced = false
     var truncation = Text.TruncationMode.tail
+    /// The help text when it is not the value itself.
+    var help: String?
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -92,7 +94,7 @@ private struct MacMeshValueCell: View {
                 .monospaced(monospaced)
                 .lineLimit(1)
                 .truncationMode(truncation)
-                .help(value)
+                .help(help ?? value)
         }
     }
 }
@@ -411,7 +413,25 @@ struct MacMeshMembers: View {
                 children: ranges + members
             ))
         }
-        return by == "none" ? sorted(result) : result
+        return (by == "none" ? sorted(result) : result) + monitorLines
+    }
+
+    /// The 监测节点 group (docs/mesh-ui.md): the online monitoring service's instances, last and folded unless a search
+    /// or filter matches them. The shared answer already leaves them out of the counts.
+    private var monitorLines: [MacMeshMemberLine] {
+        guard let monitors = answer.object("monitors") else {
+            return []
+        }
+        return [MacMeshMemberLine(
+            group: "~monitors",
+            title: String(localized: "监测节点"),
+            summary: nil,
+            link: nil,
+            count: monitors.int("count") ?? 0,
+            worst: nil,
+            open: monitors.bool("open"),
+            children: sorted(monitors.objects("rows").map { MacMeshMemberLine(member: $0) })
+        )]
     }
 
     private func sorted(_ members: [MacMeshMemberLine]) -> [MacMeshMemberLine] {
@@ -567,7 +587,7 @@ struct MacMeshMembers: View {
         .accessibilityElement(children: .contain)
         // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
         .accessibilityLabel(Text(verbatim: line.name))
-        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
+        .accessibilityIdentifier(line.isGroup ? (line.id == "region:~monitors" ? "row-monitors" : "row-region-\(line.id)") : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
     }
 
     private func nameLine(_ line: MacMeshMemberLine, showsMarks: Bool) -> some View {
@@ -1154,11 +1174,30 @@ struct MacMeshPathLine: Identifiable {
     let status: String
     /// The status dot's state.
     let dot: String
+    /// The help text of the status: source, reply and MTU of a bidirectional path (`MeshBidirectionalLines.hint`).
+    let hint: String?
 
-    init(path: MeshObject) {
+    /// The path's own words, or, for a bidirectional path, the answer's (`MeshBidirectional.view`): 「双向」 follows the
+    /// route, the state word and the reason replace the plain ones, which do not know the bidirectional reasons.
+    init(path: MeshObject, bidirectional: MeshBidirectionalLines? = nil) {
         id = path.string("id") ?? ""
         target = path.string("targetLabel") ?? ""
-        route = ([String(localized: "本机")] + path.strings("via") + [target]).joined(separator: " → ")
+        let hops = ([String(localized: "本机")] + path.strings("via") + [target]).joined(separator: " → ")
+        if let bidirectional {
+            route = hops + " · " + String(localized: "双向")
+            status = bidirectional.summary.joined(separator: " · ")
+            // Only a path in effect shows online; pending, per-destination and unknown states do not.
+            switch path.string("state") {
+            case "active": dot = bidirectional.warns ? "partial" : "online"
+            case "pending": dot = "joining"
+            case "fallback", "first_hop_only": dot = "partial"
+            default: dot = "unknown"
+            }
+            hint = bidirectional.hint
+            return
+        }
+        hint = nil
+        route = hops
         status = ([MeshCustomPathRow.stateText(path)] + MeshCustomPathRow.reasonParts(path)).joined(separator: " · ")
         switch path.string("state") {
         case "fallback", "first_hop_only":
@@ -1180,6 +1219,8 @@ struct MacMeshCustomPaths: View {
     static let limit = 5
 
     let paths: [MeshObject]
+    /// The rows of `MeshModel.bidirectional` for the bidirectional paths among `paths`.
+    var bidirectional: [MeshObject] = []
     var showsAll = false
     var busy = false
     /// False while the engine does not run `mesh_set_paths`: the list stays, without 编辑 and 移除.
@@ -1192,7 +1233,7 @@ struct MacMeshCustomPaths: View {
     @AppStorage(MacMeshColumns.pathsKey) private var storedColumns = ""
 
     private var shown: [MacMeshPathLine] {
-        let all = paths.map { MacMeshPathLine(path: $0) }
+        let all = paths.map { MacMeshPathLine(path: $0, bidirectional: MeshBidirectionalLines.find($0.string("id"), in: bidirectional)) }
         let sorted = sortOrder.isEmpty ? all : all.sorted(using: sortOrder)
         return showsAll ? sorted : Array(sorted.prefix(Self.limit))
     }
@@ -1225,7 +1266,7 @@ struct MacMeshCustomPaths: View {
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
                 TableCellContent(identifier: "cell-mesh-custom-path-state-\(line.id)") {
-                    MacMeshValueCell(value: line.status)
+                    MacMeshValueCell(value: line.status, help: line.hint.map { line.status + "\n" + $0 })
                 }
             }
             .width(min: 80, ideal: 120, max: 200)

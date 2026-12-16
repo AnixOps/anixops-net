@@ -23305,18 +23305,18 @@
         }
       }
     },
-    "仅首跳生效": {
+    "仅保证第一跳": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "First hop only"
+            "value": "First hop only guaranteed"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "僅首跳生效"
+            "value": "僅保證第一跳"
           }
         }
       }
@@ -24421,6 +24421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫無成員"
+          }
+        }
+      }
+    },
+    "监测节点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor nodes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監測節點"
           }
         }
       }
@@ -30611,7 +30627,791 @@
         }
       }
     }
-  }
   },
+  "双向已生效": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional active"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向已生效"
+        }
+      }
+    }
+  },
+  "双向不可用": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional unavailable"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向不可用"
+        }
+      }
+    }
+  },
+  "按目的确认": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Confirmed per destination"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "依目的確認"
+        }
+      }
+    }
+  },
+  "不同目的状态不一": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Destinations differ"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不同目的狀態不一"
+        }
+      }
+    }
+  },
+  "状态未知": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "State unknown"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "狀態未知"
+        }
+      }
+    }
+  },
+  "新连接改用默认路径。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "New connections use the default path."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新連線改用預設路徑。"
+        }
+      }
+    }
+  },
+  "新连接被拒，已有映射继续使用。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "New connections are refused. Existing mappings keep working."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新連線被拒，既有對應繼續使用。"
+        }
+      }
+    }
+  },
+  "尚未确认目的": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No destination confirmed yet"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚未確認目的"
+        }
+      }
+    }
+  },
+  "当前内核不支持双向路径": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current kernel does not support bidirectional paths"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前核心不支援雙向路徑"
+        }
+      }
+    }
+  },
+  "对端看到的来源是最后一个途经点的组网虚拟地址。对端的日志和按地址设置的访问规则都以该地址为准，单凭对端日志无法区分使用同一途经点的成员。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The peer sees the virtual address of the last waypoint as the source. The peer's logs and address-based access rules use that address, so its logs alone cannot tell members that share a waypoint apart."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "對端看到的來源是最後一個途經點的組網虛擬位址。對端的日誌和依位址設定的存取規則都以該位址為準，單憑對端日誌無法區分使用同一途經點的成員。"
+        }
+      }
+    }
+  },
+  "目的经外部桥接时，外部主机看到的是桥接出口地址。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "For a destination behind an external bridge, the external host sees the bridge's exit address."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目的經外部橋接時，外部主機看到的是橋接出口位址。"
+        }
+      }
+    }
+  },
+  "回包从该途经点按默认组网选路送回本机。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Replies return to this device from that waypoint by default mesh routing."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "回包從該途經點依預設組網選路送回本機。"
+        }
+      }
+    }
+  },
+  "超过路径 MTU 的包会被丢弃，IPv4 即使允许分片也一样。请按提示的 MTU 减小报文。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Packets larger than the path MTU are dropped, even for IPv4 where fragmentation is allowed. Reduce the packet size to the MTU reported."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超過路徑 MTU 的封包會被丟棄，IPv4 即使允許分片也一樣。請依提示的 MTU 縮小封包。"
+        }
+      }
+    }
+  },
+  "未知网关": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unknown gateway"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未知閘道"
+        }
+      }
+    }
+  },
+  "%@ 不支持双向路径": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ does not support bidirectional paths"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 不支援雙向路徑"
+        }
+      }
+    }
+  },
+  "%@ 未授权双向转换": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ has not authorized bidirectional translation"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 未授權雙向轉換"
+        }
+      }
+    }
+  },
+  "%@ 暂时无法完成双向转换": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ cannot complete bidirectional translation now"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 暫時無法完成雙向轉換"
+        }
+      }
+    }
+  },
+  "%@ 的转换容量不足": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ has no translation capacity left"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 的轉換容量不足"
+        }
+      }
+    }
+  },
+  "双向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向"
+        }
+      }
+    }
+  },
+  "%@（%lld 个目的）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ (%lld destinations)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@（%lld 個目的）"
+        }
+      }
+    }
+  },
+  "%@：%lld 个目的生效，%lld 个已回落": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@: %lld destinations active, %lld fallen back"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@：%lld 個目的生效，%lld 個已回落"
+        }
+      }
+    }
+  },
+  "双向路径无效：须至少有一个途经点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The bidirectional path is not valid. It needs at least one waypoint."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向路徑無效：須至少有一個途經點。"
+        }
+      }
+    }
+  },
+  "当前内核不支持双向路径，路径未保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current kernel does not support bidirectional paths. The paths were not saved."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前核心不支援雙向路徑，路徑未儲存。"
+        }
+      }
+    }
+  },
+  "作为双向途经点": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Serve as a bidirectional waypoint"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "作為雙向途經點"
+        }
+      }
+    }
+  },
+  "允许获授权的成员经本机访问对端并接收回包。只转换本网络内已验证身份的成员在授权范围内的流量。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Authorized members can reach a peer through this device and receive the replies. Only traffic from verified members of this network within the granted range is translated."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許獲授權的成員經本機存取對端並接收回包。只轉換本網路內已驗證身分的成員在授權範圍內的流量。"
+        }
+      }
+    }
+  },
+  "此网络由设备配置管理，双向途经点设置只能在管理端修改。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This network is managed by device configuration. The bidirectional waypoint setting can be changed only in the management console."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此網路由裝置設定管理，雙向途經點設定只能在管理端修改。"
+        }
+      }
+    }
+  },
+  "此网络来自配置文件，双向途经点设置需在配置文件中修改。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This network comes from a configuration file. The bidirectional waypoint setting must be changed in that file."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此網路來自設定檔，雙向途經點設定需在設定檔中修改。"
+        }
+      }
+    }
+  },
+  "需先在网络配置中开启途经点中转。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on waypoint relaying in the network configuration first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "需先在網路設定中開啟途經點中轉。"
+        }
+      }
+    }
+  },
+  "仅完整节点可作为双向途经点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Only a full node can serve as a bidirectional waypoint."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅完整節點可作為雙向途經點。"
+        }
+      }
+    }
+  },
+  "需要网络处于安全模式。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The network must be in secure mode."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "需要網路處於安全模式。"
+        }
+      }
+    }
+  },
+  "需先开启「为其他成员转发」。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on forwarding for other members first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "需先開啟「為其他成員轉發」。"
+        }
+      }
+    }
+  },
+  "添加授权": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Add grant"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新增授權"
+        }
+      }
+    }
+  },
+  "暂无授权": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No grants"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "暫無授權"
+        }
+      }
+    }
+  },
+  "移除授权": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove grant"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "移除授權"
+        }
+      }
+    }
+  },
+  "已移除 %@ 的授权：%@。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The grant for %@ (%@) was removed."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已移除 %@ 的授權：%@。"
+        }
+      }
+    }
+  },
+  "授权": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Grants"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "授權"
+        }
+      }
+    }
+  },
+  "已授权的公钥（成员当前不在线）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Authorized key (member not online)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已授權的公鑰（成員目前不在線）"
+        }
+      }
+    }
+  },
+  "暂无已验证身份的成员可选。成员须与本机直连或经中继完成握手后才会列出。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No member with a verified identity can be chosen. A member is listed after a direct or relayed handshake with this device."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "暫無已驗證身分的成員可選。成員須與本機直連或經中繼完成握手後才會列出。"
+        }
+      }
+    }
+  },
+  "关闭或收回授权后，相关连接将中断。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turning it off or revoking a grant interrupts the connections that depend on it."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "關閉或收回授權後，相關連線將中斷。"
+        }
+      }
+    }
+  },
+  "目标范围": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Target range"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目標範圍"
+        }
+      }
+    }
+  },
+  "成员地址或子网，如 192.0.2.0/24": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "A member address or a subnet, such as 192.0.2.0/24"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "成員位址或子網，如 192.0.2.0/24"
+        }
+      }
+    }
+  },
+  "请先在网络配置中开启途经点中转。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on waypoint relaying in the network configuration first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "請先在網路設定中開啟途經點中轉。"
+        }
+      }
+    }
+  },
+  "授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "A grant is not valid. The target cannot be this device's address or overlap this network's segment."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "授權無效，請檢查成員與目標範圍。目標不能是本機位址，也不能與本網路網段重疊。"
+        }
+      }
+    }
+  },
+  "双向途经点设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The waypoint setting could not be saved, and the previous one could not be restored. The saved setting applies after the network is joined again."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向途經點設定未能儲存，也未能還原原設定；重新加入網路後將使用已儲存的設定。"
+        }
+      }
+    }
+  },
+  "双向途经点设置未能保存，已恢复原设置。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The waypoint setting could not be saved. The previous setting was restored."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向途經點設定未能儲存，已還原原設定。"
+        }
+      }
+    }
+  },
+  "双向途经点需要网络处于安全模式。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "A bidirectional waypoint needs the network to be in secure mode."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向途經點需要網路處於安全模式。"
+        }
+      }
+    }
+  },
+  "此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This network is a bidirectional waypoint and cannot switch to legacy mode. Turn that setting off in This device first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此網路已開啟「作為雙向途經點」，無法切換為舊模式。請先在「本機」中關閉該設定。"
+        }
+      }
+    }
+  },
+  "请先开启「为其他成员转发」。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on forwarding for other members first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "請先開啟「為其他成員轉發」。"
+        }
+      }
+    }
+  },
+  "当前内核不支持双向途经点，设置未保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current kernel does not support bidirectional waypoints. The setting was not saved."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前核心不支援雙向途經點，設定未儲存。"
+        }
+      }
+    }
+  }
+},
   "version": "1.0"
 }

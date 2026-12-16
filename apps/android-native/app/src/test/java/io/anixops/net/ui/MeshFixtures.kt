@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import io.anixops.net.core.MeshAcquiring
 import io.anixops.net.core.MeshAdvertiser
 import io.anixops.net.core.MeshContains
 import io.anixops.net.core.MeshCustomPath
@@ -8,6 +9,7 @@ import io.anixops.net.core.MeshGroup
 import io.anixops.net.core.MeshHostGroup
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshMembers
+import io.anixops.net.core.MeshMonitors
 import io.anixops.net.core.MeshNamed
 import io.anixops.net.core.MeshNetwork
 import io.anixops.net.core.MeshNotice
@@ -287,6 +289,48 @@ internal object MeshFixtures {
     /** The same network after the administrator refused the region change request. */
     val rejectedState = MeshState(
         page = page.copy(notices = listOf(rejectedNotice, linkDown), region = rejectedRegion),
+        saved = saved,
+    )
+
+    private fun monitorRow(id: String) = MeshMemberRow(
+        id = id,
+        name = "HealthCheckNode",
+        role = null,
+        connection = "relay",
+        hops = 1,
+        transport = "tcp",
+    )
+
+    /**
+     * A short member list with two monitor instances (监测节点): [open] false is the default, folded to its title with
+     * the count; true is the list while a search or filter matches them. The members and the count of online ones
+     * stay as without the monitors.
+     */
+    fun monitorState(open: Boolean): MeshState {
+        val eu = members.groups.first()
+        val few = eu.copy(count = 2, matched = 2, rows = eu.rows.take(2))
+        val list = members.copy(
+            groups = listOf(few),
+            total = 2,
+            matched = 2,
+            monitors = MeshMonitors(count = 2, matched = 2, open = open, rows = listOf(monitorRow("h1"), monitorRow("h2"))),
+        )
+        return state.copy(page = page.copy(members = list, notices = emptyList(), region = null))
+    }
+
+    /**
+     * The same network while this device still waits for its address (nobody shows the range yet): the banner names
+     * the reason and offers 网络设置, which needs a network the client may edit.
+     */
+    val acquiringState = MeshState(
+        page = page.copy(
+            status = Json.parseToJsonElement(
+                """{"statusVersion":1,"available":true,"network":{"id":"office","canEdit":true},"members":[]}""",
+            ),
+            head = head.copy(own = head.own?.copy(address = null)),
+            notices = emptyList(),
+            acquiring = MeshAcquiring("mesh.joining.assigning_address", "mesh.acquire.need_range", "network_settings"),
+        ),
         saved = saved,
     )
 }

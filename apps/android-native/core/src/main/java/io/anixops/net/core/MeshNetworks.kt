@@ -9,7 +9,31 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** The shared view's comparison and peer validation for 编辑网络. */
+/**
+ * What the shared view (`view.address_plan`) reads out of the address and range fields: a blank address is the
+ * automatic one only when the kernel accepts it ([autoAddress]); otherwise it is `address_missing`. [hintId] names the
+ * sentence under the address field, [problem] is the shared problem code, or null.
+ */
+@Serializable
+data class MeshAddressPlan(
+    val mode: String = "fixed",
+    val address: String? = null,
+    val range: String? = null,
+    val problem: String? = null,
+    val hintId: String? = null,
+    val autoAddress: Boolean = false,
+)
+
+/** The 「正在取得虚拟地址」 banner (`view.address_acquiring`): [reasonId] is null for an unknown reason. */
+@Serializable
+data class MeshAcquiring(
+    val id: String,
+    val reasonId: String? = null,
+    /** `network_settings` when the user must set the range, else null. */
+    val action: String? = null,
+)
+
+/** The shared view's comparison and peer validation for 编辑网络, with the plan of its address and range fields. */
 @Serializable
 data class MeshNetworkReview(
     val changed: Boolean,
@@ -18,12 +42,15 @@ data class MeshNetworkReview(
     val invalidAddress: Boolean = false,
     val invalidListen: Boolean = false,
     val peers: JsonArray? = null,
+    /** The answer of `view.address_plan` for the draft; not part of `view.mesh_form`. */
+    val plan: MeshAddressPlan? = null,
 ) {
     fun problem(draft: MeshNetworkDraft): MeshNetworkDraft.Problem? = when {
         invalidPeer != null -> MeshNetworkDraft.Problem.Peer(invalidPeer)
         peers.isNullOrEmpty() -> MeshNetworkDraft.Problem.Peers
-        draft.address.isBlank() -> MeshNetworkDraft.Problem.AddressMissing
-        invalidAddress -> MeshNetworkDraft.Problem.Address
+        plan?.problem != null -> MeshNetworkDraft.Problem.of(plan.problem)
+        plan == null && invalidAddress -> MeshNetworkDraft.Problem.Address
+        plan == null -> MeshNetworkDraft.Problem.AddressPending
         draft.forwardSecrecy == null -> MeshNetworkDraft.Problem.EncryptionMissing
         else -> null
     }
@@ -51,8 +78,9 @@ data class MeshNetworkDraft(
     /** One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front. */
     val peers: String = "",
     /**
-     * The IPv4 virtual address with its prefix, such as `192.0.2.5/24`. Required: the kernel gives none to a network
-     * the device joins on its own (only a panel allocates addresses, to the networks it manages).
+     * The IPv4 virtual address with its prefix, such as `192.0.2.5/24`. Blank means the kernel assigns one, when it
+     * accepts that (`MeshAddressPlan.autoAddress`); otherwise a blank address is `address_missing`. Read only by the
+     * shared view (`view.address_plan`).
      */
     val address: String = "",
     /**
@@ -66,17 +94,46 @@ data class MeshNetworkDraft(
      * nor rewritten. Empty for a new network.
      */
     val listen: String = "",
+    /** The range of an automatic address (`node.auto_network`); only with a blank address. */
+    val range: String = "",
+    /** Whether the network resolves internal domain names; a network added here starts with it on. */
+    val dns: Boolean = true,
+    /** Whether the kernel took a blank address when the saved network was read (the edit form's answer). */
+    val autoAddress: Boolean = false,
 ) {
     sealed interface Problem {
         data object Name : Problem
         data object Secret : Problem
         data object Peers : Problem
         data class Peer(val line: String) : Problem
-        /** The address is empty. */
+        /** The address is empty and the kernel does not assign one. */
         data object AddressMissing : Problem
         data object Address : Problem
+        data object Range : Problem
+        data object RangeWithAddress : Problem
+        /** A blank address with forward secrecy: only the standard mode is assigned an address. */
+        data object AutoNeedsStandard : Problem
+        /** The shared view has not read the address and range yet. */
+        data object AddressPending : Problem
+        /** The shared view could not be asked; the form cannot be joined until the next answer. */
+        data object AddressUnreadable : Problem
         /** No encryption mode is chosen. */
         data object EncryptionMissing : Problem
+
+        companion object {
+            /** The problem a shared plan code (`view.address_plan`) stands for. */
+            /** The plan code of a question the shared view could not answer; it is made here, not by the shared view. */
+            const val UNREADABLE = "unreadable"
+
+            fun of(code: String?): Problem = when (code) {
+                "address_missing" -> AddressMissing
+                "range" -> Range
+                "range_with_address" -> RangeWithAddress
+                "auto_needs_standard" -> AutoNeedsStandard
+                UNREADABLE -> AddressUnreadable
+                else -> Address
+            }
+        }
     }
 
     data class Peer(val server: String, val port: Int, val transport: String)
@@ -84,7 +141,10 @@ data class MeshNetworkDraft(
     private val peerLines: List<String>
         get() = peers.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-    /** The first thing wrong with the form, or null when it can be saved. */
+    /**
+     * The first thing wrong with the fields the form checks itself; the address and range are read by the shared view
+     * ([problem] with a plan).
+     */
     val problem: Problem?
         get() {
             val name = name.trim()
@@ -97,19 +157,26 @@ data class MeshNetworkDraft(
             val lines = peerLines
             if (lines.isEmpty()) return Problem.Peers
             lines.firstOrNull { peer(it) == null }?.let { return Problem.Peer(it) }
-            val address = address.trim()
-            if (address.isEmpty()) return Problem.AddressMissing
-            if (!validAddress(address)) return Problem.Address
-            if (forwardSecrecy == null) return Problem.EncryptionMissing
             return null
         }
+
+    /** [problem], then the problem of the address and range as the shared view [plan] reads them, then the mode. */
+    fun problem(plan: MeshAddressPlan?): Problem? {
+        problem?.let { return it }
+        if (plan == null) return Problem.AddressPending
+        plan.problem?.let { return Problem.of(it) }
+        return if (forwardSecrecy == null) Problem.EncryptionMissing else null
+    }
 
     /** The trimmed name the network is saved under. */
     val networkName: String get() = name.trim()
 
-    /** `save_mesh_network`'s `config`, secret included; null while [problem] is not null. */
-    fun config(): JsonObject? {
-        if (problem != null) return null
+    /**
+     * `save_mesh_network`'s `config`, secret included; null while [problem] is not null. An automatic address writes
+     * no `node.address`, only the range beside it (`node.auto_network`), when there is one.
+     */
+    fun config(plan: MeshAddressPlan?): JsonObject? {
+        if (problem(plan) != null || plan == null) return null
         val forwardSecrecy = forwardSecrecy ?: return null
         return buildJsonObject {
             put("config_version", 1)
@@ -121,8 +188,10 @@ data class MeshNetworkDraft(
             }
             putJsonObject("node") {
                 put("role", "access")
-                put("address", address.trim())
+                plan.address?.let { put("address", it) }
+                plan.range?.let { put("auto_network", it) }
             }
+            putJsonObject("dns") { put("enabled", dns) }
             putJsonArray("peers") {
                 peerLines.mapNotNull(::peer).forEach { peer ->
                     addJsonObject {
@@ -169,14 +238,6 @@ data class MeshNetworkDraft(
                 if (!host.all { it.isAsciiLetterOrDigit() || it == '.' || it == '-' }) return null
             }
             return Peer(host, port, transport)
-        }
-
-        /** An IPv4 address with a prefix of /8 to /30 (mesh-module.md, `node.address`). */
-        fun validAddress(text: String): Boolean {
-            val parts = text.split("/")
-            if (parts.size != 2 || !isIpv4(parts[0])) return false
-            val prefix = parts[1].toIntOrNull() ?: return false
-            return parts[1].all(Char::isDigit) && prefix in 8..30
         }
 
         private fun validPort(text: String): Int? =
