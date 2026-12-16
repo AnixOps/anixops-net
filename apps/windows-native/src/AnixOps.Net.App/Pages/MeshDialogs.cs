@@ -455,6 +455,20 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         // and wraps while the user types, and every such change would scroll the field being typed in out of the viewport.
         // The scroll happens when the dialog opens, when the viewport changes, when the encryption is chosen and when a refusal is shown.
         scroller.SizeChanged += (_, _) => ShowWhatMatters();
+        // The bar lies above every field: when it opens, closes or wraps while the form is scrolled, the fields below it move by the
+        // bar's height at an unchanged offset, and a field just above the viewport comes into it while the one being typed in
+        // slides away. The offset follows the bar so that the fields stay where the user left them; at the top nothing is moved.
+        bar.SizeChanged += (_, args) =>
+        {
+            var change = args.NewSize.Height - args.PreviousSize.Height;
+            // The column's spacing lies between the bar and the field below it only while the bar is shown.
+            change += (args.NewSize.Height > 0 ? 1 : 0) * column.Spacing - (args.PreviousSize.Height > 0 ? 1 : 0) * column.Spacing;
+            var offset = scroller.VerticalOffset;
+            if (offset > 0 && Math.Abs(change) > 0.5)
+            {
+                scroller.ChangeView(null, Math.Max(0, offset + change), null, disableAnimation: true);
+            }
+        };
         security.SelectionChanged += (_, _) => ShowWhatMatters();
         RevealRefusal = ShowWhatMatters;
 
