@@ -338,13 +338,19 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         Content = column;
         // In a window of the least height the dialog is taller than the window and scrolls: a chosen encryption mode keeps
         // its explanation in view when the dialog's size changes, instead of leaving it below the fold.
-        SizeChanged += (_, _) =>
+        // The scroll area of the dialog has its new extent only after this layout pass, so the request waits for it, and it does not
+        // animate (the explanation must be in place when the size has settled).
+        void KeepStandardNoteInView()
         {
-            if (security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible)
+            if (security.SelectedIndex != 1 || standardNote.Visibility != Visibility.Visible)
             {
-                standardNote.StartBringIntoView();
+                return;
             }
-        };
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                standardNote.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false }));
+        }
+        SizeChanged += (_, _) => KeepStandardNoteInView();
+        column.SizeChanged += (_, _) => KeepStandardNoteInView();
 
         MeshNetworkForm Form() => new(
             name.Text,
