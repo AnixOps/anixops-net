@@ -151,6 +151,104 @@ public sealed class MeshTests
         }
     }
 
+    // The bidirectional paths (demo variant `bidirectional`): one in effect and one that fell back, 双向不可用.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheBidirectionalPathsArePictured(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Paths");
+        var active = app.Find("Mesh.Paths.Custom.p-1");
+        var fallback = app.Find("Mesh.Paths.Custom.p-2");
+        Assert.Contains(strings["mesh.path.bidirectional_active"], active.Current.Name);
+        Assert.Contains(strings["mesh.path.bidirectional_fallback"], fallback.Current.Name);
+        Assert.Contains(strings["mesh.path.bidirectional"], fallback.Current.Name);
+        // The paths sit below the policy and the links: scrolled to the end as a person would.
+        var viewport = app.Find("Mesh.ListScroll");
+        if (viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) &&
+            pattern is ScrollPattern scroll && scroll.Current.VerticallyScrollable)
+        {
+            scroll.SetScrollPercent(ScrollPattern.NoScroll, 100);
+        }
+        app.WaitUntil(() => new[] { active, fallback }.All(row => !row.Current.IsOffscreen &&
+            viewport.Current.BoundingRectangle.Contains(row.Current.BoundingRectangle)), "both bidirectional paths in view");
+        app.Screenshot($"mesh-bidirectional-paths-{theme}-{language}");
+    }
+
+    // The setting 「作为双向途经点」 on the page of this device: the switch, the two grants and the button that adds one.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheWaypointSettingWithItsGrantsIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        var waypoint = app.Find("Mesh.Own.Waypoint");
+        var add = app.Find("Mesh.Own.Waypoint.GrantAdd");
+        var rows = new[] { app.Find("Mesh.Own.Waypoint.Grant.0"), app.Find("Mesh.Own.Waypoint.Grant.1") };
+        app.Find("Mesh.Own.Waypoint.GrantRemove.0");
+        // The setting is below the roles: scrolled into view as a person would.
+        if (rows[1].Current.IsOffscreen && rows[1].TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !waypoint.Current.IsOffscreen && !add.Current.IsOffscreen && rows.All(row => !row.Current.IsOffscreen), "the waypoint setting and its grants in view");
+        app.Screenshot($"mesh-bidirectional-own-{theme}-{language}");
+    }
+
+    // The grant list with no grant (F5): the sentence that says so, the button that adds one, and nothing to take back.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    public void TheEmptyListOfGrantsIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional-empty", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        var none = app.Find("Mesh.Own.Waypoint.None");
+        var add = app.Find("Mesh.Own.Waypoint.GrantAdd");
+        Assert.Equal(Strings.For(language)["mesh.waypoint.grant_none"], none.Current.Name);
+        if (none.Current.IsOffscreen && none.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !none.Current.IsOffscreen && !add.Current.IsOffscreen, "the empty list of grants and its button in view");
+        app.Screenshot($"mesh-bidirectional-empty-{theme}-{language}");
+    }
+
+    // The form that adds a grant: the member (one whose key was verified), the address or subnet, and one main action.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheFormOfAddingAGrantIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.Select("Mesh.Own.Waypoint.GrantAdd");
+        app.Find("Mesh.Grant.Dialog");
+        app.Find("Mesh.Grant.Member");
+        app.Find("Mesh.Grant.Target");
+        app.Find("Mesh.Grant.Hint");
+        Assert.True(app.Find("PrimaryButton").Current.IsEnabled);
+        app.Screenshot($"mesh-grant-{theme}-{language}", form: true);
+    }
+
     private static void AssertCustomPathRows(JsonElement nodes, Strings strings)
     {
         var advertiser = strings.Format("mesh.path.advertiser", "ams-gw");
@@ -335,6 +433,22 @@ public sealed class MeshTests
         app.Select("Mesh.Paths.Remove.p-1");
         app.Find("Mesh.Refusal");
         app.Find("Mesh.Paths.Custom.p-1");
+    }
+
+    // Taking a grant back is done at once, not asked about (T0), and said with the way back; in demo mode nothing is sent, so the grant stays
+    // and no way back is offered (the undo itself is MeshBidirectionalTests.AGrantTakenBackIsPutBackAtItsPlaceAndNeverTwice).
+    [Fact]
+    public void ATakenBackGrantStaysInDemoModeWithTheSameWordAndNoQuestion()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.Select("Mesh.Own.Waypoint.GrantRemove.0");
+        app.Find("Mesh.Refusal");
+        app.Find("Mesh.Own.Waypoint.Grant.0");
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId is "Mesh.Paths.Undo" or "PrimaryButton");
     }
 
     [Fact]

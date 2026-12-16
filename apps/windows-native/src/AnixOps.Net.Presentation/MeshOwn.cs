@@ -194,13 +194,15 @@ public sealed record MeshRolesShown(bool? Relay, bool? HostMode);
 /// <param name="Advertising">The advertised ranges, then the suggestions; null when the snapshot has neither field.</param>
 /// <param name="AdvertisingEmpty">"No advertised subnets" while the list is empty, else null.</param>
 /// <param name="Running">The listening ports, the NAT type, the system's IP forwarding and the backbone.</param>
+/// <param name="Waypoint">The setting 「作为双向途经点」, or null where it is not offered.</param>
 public sealed record MeshOwnShown(
     IReadOnlyList<MeshOwnLine> Identity,
     MeshRegionShown? Region,
     MeshRolesShown? Roles,
     IReadOnlyList<MeshAdvertisedShown>? Advertising,
     string? AdvertisingEmpty,
-    IReadOnlyList<MeshOwnLine> Running)
+    IReadOnlyList<MeshOwnLine> Running,
+    MeshWaypointShown? Waypoint = null)
 {
     /// <summary>The request a region change is asked in: how long the reason may be.</summary>
     public const int MaxReason = MeshControl.MaxReason;

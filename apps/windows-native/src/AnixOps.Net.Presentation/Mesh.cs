@@ -380,6 +380,7 @@ public sealed record MeshAnswers(
     MeshSubnets? Subnets = null,
     MeshPaths? Paths = null,
     MeshRegion? Region = null,
+    MeshBidirectional? Bidirectional = null,
     MeshAcquiring? Acquiring = null);
 
 // What is drawn, every sentence ready.
@@ -594,8 +595,21 @@ public sealed record MeshShown(
             MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             // 添加自定义路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
-            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
-            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
+            // The paths that are bidirectional are drawn with the shared layer's words (docs/mesh-ui.md, 路径).
+            PathsFor(strings, answers),
+            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain) is { } own
+                ? own with { Waypoint = answers.Bidirectional?.Waypoint(strings) }
+                : null);
+    }
+
+    private static MeshPathsShown? PathsFor(Strings strings, MeshAnswers answers)
+    {
+        if (answers.Paths is not { } paths)
+        {
+            return null;
+        }
+        var shown = MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } };
+        return answers.Bidirectional?.Apply(strings, shown) ?? shown;
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -1012,7 +1026,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1026,7 +1040,7 @@ public static class MeshDemo
 
     /// <summary>Simulates both region actions for the demo. No commands are sent to the engine.</summary>
     public static JsonElement Capabilities { get; } = Parse(
-        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}""");
+        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state","mesh_path_bidirectional"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw","mesh_set_bidirectional_waypoint"]}}""");
 
     /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients make).</summary>
@@ -1075,14 +1089,9 @@ public static class MeshDemo
         }
         if (variant == "paths")
         {
+            AddLinks(root);
             // Show all four path states and both problem lines in the screenshots.
-            root["links"] = JsonNode.Parse("""
-                [
-                  {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
-                  {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
-                ]
-                """);
-            root["paths"] = JsonNode.Parse("""
+            AddPaths(root, """
                 [
                   {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-3"], "state": "pending"},
                   {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "first_hop_only", "reason": "unsupported", "unreachable": "m-1"},
@@ -1090,19 +1099,34 @@ public static class MeshDemo
                   {"id": "p-4", "target": {"subnet": "203.0.113.0/24"}, "via": ["m-3"], "state": "active"}
                 ]
                 """);
-            // Keep the sample subnets selectable in the path editor.
-            var subnets = root["subnets"]!.AsArray();
-            foreach (var path in root["paths"]!.AsArray())
-            {
-                if (path?["target"]?["subnet"]?.GetValue<string>() is not { } cidr)
-                {
-                    continue;
-                }
-                var subnet = subnets[0]!.DeepClone();
-                subnet["cidr"] = cidr;
-                subnets.Add(subnet);
-                root["members"]![1]!["subnets"]!.AsArray().Add(cidr);
-            }
+            return Parse(root.ToJsonString());
+        }
+        if (variant is "bidirectional" or "bidirectional-empty")
+        {
+            // One bidirectional path in effect and one that fell back (双向不可用), and the waypoint setting turned on with
+            // two grants (none in the variant `bidirectional-empty`, the empty list); the keys are made-up bytes.
+            AddLinks(root);
+            AddPaths(root, """
+                [
+                  {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
+                  {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "fallback", "bidirectional": true, "reason": "bidirectional_unavailable", "unreachable": "m-1"}
+                ]
+                """);
+            const string key1 = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+            const string key2 = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+            root["members"]![0]!["authenticatedStaticKey"] = key1;
+            root["members"]![1]!["authenticatedStaticKey"] = key2;
+            var grants = variant == "bidirectional"
+                ? $$"""
+                    [
+                      {"memberKey": "{{key1}}", "kind": "subnet", "target": "192.0.2.0/24"},
+                      {"memberKey": "{{key2}}", "kind": "peer", "target": "10.144.144.12"}
+                    ]
+                    """
+                : "[]";
+            root["network"]!["waypoint"] = JsonNode.Parse($$"""
+                {"enabled": true, "secure": true, "fullNode": true, "relay": true, "waypointRelay": true, "grants": {{grants}}}
+                """);
             return Parse(root.ToJsonString());
         }
         var self = root["self"]!.AsObject();
@@ -1118,6 +1142,32 @@ public static class MeshDemo
         }
         self["regionRequest"] = request;
         return Parse(root.ToJsonString());
+    }
+
+    // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down.
+    private static void AddLinks(JsonObject root) => root["links"] = JsonNode.Parse("""
+        [
+          {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+          {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+        ]
+        """);
+
+    // Sets the custom paths and keeps their sample subnets selectable in the path editor.
+    private static void AddPaths(JsonObject root, string paths)
+    {
+        root["paths"] = JsonNode.Parse(paths);
+        var subnets = root["subnets"]!.AsArray();
+        foreach (var path in root["paths"]!.AsArray())
+        {
+            if (path?["target"]?["subnet"]?.GetValue<string>() is not { } cidr)
+            {
+                continue;
+            }
+            var subnet = subnets[0]!.DeepClone();
+            subnet["cidr"] = cidr;
+            subnets.Add(subnet);
+            root["members"]![1]!["subnets"]!.AsArray().Add(cidr);
+        }
     }
 
     private static JsonElement Parse(string text)

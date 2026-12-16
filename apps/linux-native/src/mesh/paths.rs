@@ -149,6 +149,8 @@ pub struct CustomShown {
     pub state_tone: Tone,
     /// Why it is not fully in effect ("sha-host unreachable"), else `None`.
     pub problem: Option<String>,
+    /// The explanations of a bidirectional path (source, bridge, reply, MTU), one per line, shown in the row's tooltip.
+    pub note: Option<String>,
 }
 
 /// The paths view as it is drawn: three sections, read only.
@@ -381,6 +383,7 @@ pub(super) fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
                     _ => Tone::Good,
                 },
                 problem: custom_problem(words, path),
+                note: None,
             }
         })
         .collect();
