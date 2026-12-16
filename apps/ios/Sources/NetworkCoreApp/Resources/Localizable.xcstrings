@@ -30370,6 +30370,390 @@
         }
       }
     }
+  },
+  "双向已生效": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional active"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向已生效"
+        }
+      }
+    }
+  },
+  "双向不可用": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional unavailable"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向不可用"
+        }
+      }
+    }
+  },
+  "按目的确认": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Confirmed per destination"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "依目的確認"
+        }
+      }
+    }
+  },
+  "不同目的状态不一": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Destinations differ"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不同目的狀態不一"
+        }
+      }
+    }
+  },
+  "状态未知": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "State unknown"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "狀態未知"
+        }
+      }
+    }
+  },
+  "新连接改用默认路径。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "New connections use the default path."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新連線改用預設路徑。"
+        }
+      }
+    }
+  },
+  "新连接被拒，已有映射继续使用。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "New connections are refused. Existing mappings keep working."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新連線被拒，既有對應繼續使用。"
+        }
+      }
+    }
+  },
+  "尚未确认目的": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No destination confirmed yet"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚未確認目的"
+        }
+      }
+    }
+  },
+  "当前内核不支持双向路径": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current kernel does not support bidirectional paths"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前核心不支援雙向路徑"
+        }
+      }
+    }
+  },
+  "对端看到的来源是最后一个途经点的组网虚拟地址。对端的日志和按地址设置的访问规则都以该地址为准，单凭对端日志无法区分使用同一途经点的成员。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The peer sees the virtual address of the last waypoint as the source. The peer's logs and address-based access rules use that address, so its logs alone cannot tell members that share a waypoint apart."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "對端看到的來源是最後一個途經點的組網虛擬位址。對端的日誌和依位址設定的存取規則都以該位址為準，單憑對端日誌無法區分使用同一途經點的成員。"
+        }
+      }
+    }
+  },
+  "目的经外部桥接时，外部主机看到的是桥接出口地址。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "For a destination behind an external bridge, the external host sees the bridge's exit address."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目的經外部橋接時，外部主機看到的是橋接出口位址。"
+        }
+      }
+    }
+  },
+  "回包从该途经点按默认组网选路送回本机。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Replies return to this device from that waypoint by default mesh routing."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "回包從該途經點依預設組網選路送回本機。"
+        }
+      }
+    }
+  },
+  "超过路径 MTU 的包会被丢弃，IPv4 即使允许分片也一样。请按提示的 MTU 减小报文。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Packets larger than the path MTU are dropped, even for IPv4 where fragmentation is allowed. Reduce the packet size to the MTU reported."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超過路徑 MTU 的封包會被丟棄，IPv4 即使允許分片也一樣。請依提示的 MTU 縮小封包。"
+        }
+      }
+    }
+  },
+  "未知网关": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unknown gateway"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未知閘道"
+        }
+      }
+    }
+  },
+  "%@ 不支持双向路径": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ does not support bidirectional paths"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 不支援雙向路徑"
+        }
+      }
+    }
+  },
+  "%@ 未授权双向转换": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ has not authorized bidirectional translation"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 未授權雙向轉換"
+        }
+      }
+    }
+  },
+  "%@ 暂时无法完成双向转换": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ cannot complete bidirectional translation now"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 暫時無法完成雙向轉換"
+        }
+      }
+    }
+  },
+  "%@ 的转换容量不足": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ has no translation capacity left"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ 的轉換容量不足"
+        }
+      }
+    }
+  },
+  "双向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向"
+        }
+      }
+    }
+  },
+  "%@（%lld 个目的）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@ (%lld destinations)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@（%lld 個目的）"
+        }
+      }
+    }
+  },
+  "%@：%lld 个目的生效，%lld 个已回落": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@: %lld destinations active, %lld fallen back"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%@：%lld 個目的生效，%lld 個已回落"
+        }
+      }
+    }
+  },
+  "双向路径无效：须至少有一个途经点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The bidirectional path is not valid. It needs at least one waypoint."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向路徑無效：須至少有一個途經點。"
+        }
+      }
+    }
+  },
+  "当前内核不支持双向路径，路径未保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current kernel does not support bidirectional paths. The paths were not saved."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前核心不支援雙向路徑，路徑未儲存。"
+        }
+      }
+    }
+  },
+  "双向状态": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bidirectional status"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "雙向狀態"
+        }
+      }
+    }
   }
   },
   "version": "1.0"

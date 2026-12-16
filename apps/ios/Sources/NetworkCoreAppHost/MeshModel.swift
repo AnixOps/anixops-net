@@ -171,6 +171,12 @@ final class MeshModel {
         MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities, platform: MeshRelay.platform))
     }
 
+    /// The bidirectional part of the path page and the waypoint setting (`MeshBidirectional.view`, `view.mesh_bidirectional`
+    /// in the shared layer). Empty while there is no snapshot.
+    var bidirectional: MeshObject {
+        MeshObject(MeshBidirectional.view(status: status, capabilities: snapshot?.capabilities))
+    }
+
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
     func poll(_ tunnel: TunnelController) async {
         saved = MeshNetworkLibrary.load()
@@ -484,6 +490,14 @@ final class MeshModel {
         }
         guard let before = MeshNetworkLibrary.load().first(where: { $0.name == id }), let old = before.routing else {
             refusal = RuntimeControl.Refusal(code: "routing_not_saved", detail: nil)
+            return
+        }
+        // A list that asks for a bidirectional path, or a saved network that already holds one, goes only to an engine
+        // that lists the feature; the list is never sent without the option instead (`client-core`'s `prepare_paths`).
+        if let paths, MeshPaths.involvesBidirectional(paths) || MeshPaths.involvesBidirectional(old.paths),
+           !bidirectional.bool("canEdit")
+        {
+            refusal = RuntimeControl.Refusal(code: "bidirectional_unsupported", detail: nil)
             return
         }
         func command(_ paths: [MeshRoutingPath]?, _ policy: String?) -> [RuntimeControl] {
@@ -903,6 +917,10 @@ enum MeshText {
             return String(localized: "选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。")
         case "routing_not_saved":
             return String(localized: "选路设置未能保存，已恢复原设置。")
+        case "bidirectional_unsupported":
+            return String(localized: "当前内核不支持双向路径，路径未保存。")
+        case "bidirectional_invalid":
+            return String(localized: "双向路径无效：须至少有一个途经点。")
         case "relay_waypoint_on":
             return String(localized: "无法关闭：网络配置已开启途经点中转，本机须继续为其他成员转发。请先在网络配置中关闭途经点中转。")
         case "relay_not_full":

@@ -846,6 +846,8 @@ struct MeshLinkRow: View {
 /// A custom path: the target (a member or a subnet, with who advertises it), the waypoints and the state.
 struct MeshCustomPathRow: View {
     let path: MeshObject
+    /// The path's bidirectional state when the path is bidirectional (`MeshModel.bidirectional`).
+    var bidirectional: MeshBidirectionalLines?
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -857,18 +859,40 @@ struct MeshCustomPathRow: View {
                 Spacer(minLength: 4)
                 Text(stateText)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(["active", "pending"].contains(path.string("state")) ? brand.text2 : brand.amberText)
+                    .foregroundStyle(warns ? brand.amberText : brand.text2)
             }
             Text(detailLine)
                 .font(.caption)
                 .foregroundStyle(brand.text2)
+            // The reason and what happens to new connections, then the results per gateway.
+            ForEach(Array(extraLines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(bidirectional?.hint ?? "")
+    }
+
+    private var warns: Bool {
+        if let bidirectional {
+            return bidirectional.warns
+        }
+        return !["active", "pending"].contains(path.string("state"))
+    }
+
+    /// Lines under the detail of a bidirectional path: reason, consequence, remarks, results per gateway.
+    private var extraLines: [String] {
+        guard let bidirectional else {
+            return []
+        }
+        return Array(bidirectional.summary.dropFirst()) + bidirectional.destinations
     }
 
     private var stateText: String {
-        Self.stateText(path)
+        bidirectional?.state ?? Self.stateText(path)
     }
 
     static func stateText(_ path: MeshObject) -> String {
@@ -893,7 +917,12 @@ struct MeshCustomPathRow: View {
         if let advertiser = path.string("advertiser") {
             parts.append(String(localized: "由 \(advertiser) 通告"))
         }
-        parts.append(contentsOf: Self.reasonParts(path))
+        if bidirectional != nil {
+            // The reason is worded with the state (`extraLines`): the plain reasons do not know the bidirectional ones.
+            parts.append(String(localized: "双向"))
+        } else {
+            parts.append(contentsOf: Self.reasonParts(path))
+        }
         return parts.joined(separator: " · ")
     }
 

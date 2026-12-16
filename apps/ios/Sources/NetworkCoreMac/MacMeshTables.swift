@@ -1155,10 +1155,19 @@ struct MacMeshPathLine: Identifiable {
     /// The status dot's state.
     let dot: String
 
-    init(path: MeshObject) {
+    /// The path's own words, or, for a bidirectional path, the answer's (`MeshBidirectional.view`): 「双向」 follows the
+    /// route, the state word and the reason replace the plain ones, which do not know the bidirectional reasons.
+    init(path: MeshObject, bidirectional: MeshBidirectionalLines? = nil) {
         id = path.string("id") ?? ""
         target = path.string("targetLabel") ?? ""
-        route = ([String(localized: "本机")] + path.strings("via") + [target]).joined(separator: " → ")
+        let hops = ([String(localized: "本机")] + path.strings("via") + [target]).joined(separator: " → ")
+        if let bidirectional {
+            route = hops + " · " + String(localized: "双向")
+            status = bidirectional.summary.joined(separator: " · ")
+            dot = bidirectional.warns ? "partial" : (path.string("state") == "pending" ? "joining" : "online")
+            return
+        }
+        route = hops
         status = ([MeshCustomPathRow.stateText(path)] + MeshCustomPathRow.reasonParts(path)).joined(separator: " · ")
         switch path.string("state") {
         case "fallback", "first_hop_only":
@@ -1180,6 +1189,8 @@ struct MacMeshCustomPaths: View {
     static let limit = 5
 
     let paths: [MeshObject]
+    /// The rows of `MeshModel.bidirectional` for the bidirectional paths among `paths`.
+    var bidirectional: [MeshObject] = []
     var showsAll = false
     var busy = false
     /// False while the engine does not run `mesh_set_paths`: the list stays, without 编辑 and 移除.
@@ -1192,7 +1203,7 @@ struct MacMeshCustomPaths: View {
     @AppStorage(MacMeshColumns.pathsKey) private var storedColumns = ""
 
     private var shown: [MacMeshPathLine] {
-        let all = paths.map { MacMeshPathLine(path: $0) }
+        let all = paths.map { MacMeshPathLine(path: $0, bidirectional: MeshBidirectionalLines.find($0.string("id"), in: bidirectional)) }
         let sorted = sortOrder.isEmpty ? all : all.sorted(using: sortOrder)
         return showsAll ? sorted : Array(sorted.prefix(Self.limit))
     }

@@ -10,10 +10,14 @@ public struct MeshRoutingPath: Equatable {
 
     public let target: Target
     public let via: [String]
+    /// The replies come back along the path (kernel 0.6, `routing.paths[].bidirectional`). Written only when true: a
+    /// path without the field is one-way, and an engine without the feature does not know the field.
+    public let bidirectional: Bool
 
-    public init(target: Target, via: [String]) {
+    public init(target: Target, via: [String], bidirectional: Bool = false) {
         self.target = target
         self.via = via
+        self.bidirectional = bidirectional
     }
 
     /// The entry from the saved configuration's `routing.paths` (the form `json` makes); nil for any other shape.
@@ -21,10 +25,11 @@ public struct MeshRoutingPath: Equatable {
         guard let entry = json as? [String: Any], let via = entry["via"] as? [String] else {
             return nil
         }
+        let both = entry["bidirectional"] as? Bool == true
         if let address = entry["to_peer"] as? String {
-            self.init(target: .peer(address), via: via)
+            self.init(target: .peer(address), via: via, bidirectional: both)
         } else if let cidr = entry["to_subnet"] as? String {
-            self.init(target: .subnet(cidr), via: via)
+            self.init(target: .subnet(cidr), via: via, bidirectional: both)
         } else {
             return nil
         }
@@ -32,12 +37,17 @@ public struct MeshRoutingPath: Equatable {
 
     /// The entry as `mesh_set_paths` takes it.
     public var json: [String: Any] {
+        var entry: [String: Any]
         switch target {
         case let .peer(address):
-            return ["to_peer": address, "via": via]
+            entry = ["to_peer": address, "via": via]
         case let .subnet(cidr):
-            return ["to_subnet": cidr, "via": via]
+            entry = ["to_subnet": cidr, "via": via]
         }
+        if bidirectional {
+            entry["bidirectional"] = true
+        }
+        return entry
     }
 }
 
@@ -52,11 +62,14 @@ public enum MeshPaths {
         public var isMember: Bool
         public var target: String
         public var via: [String]
+        /// The 「双向」 option (kernel 0.6); a path the snapshot does not mark is one-way.
+        public var bidirectional: Bool
 
-        public init(isMember: Bool, target: String, via: [String]) {
+        public init(isMember: Bool, target: String, via: [String], bidirectional: Bool = false) {
             self.isMember = isMember
             self.target = target
             self.via = via
+            self.bidirectional = bidirectional
         }
     }
 
@@ -67,10 +80,11 @@ public enum MeshPaths {
             let target = path["target"] as? [String: Any] ?? [:]
             let via = (path["via"] as? [Any] ?? []).compactMap { $0 as? String }
             let id = path["id"] as? String ?? ""
+            let both = path["bidirectional"] as? Bool == true
             if let peer = target["peer"] as? String {
-                return (id, Draft(isMember: true, target: peer, via: via))
+                return (id, Draft(isMember: true, target: peer, via: via, bidirectional: both))
             }
-            return (id, Draft(isMember: false, target: target["subnet"] as? String ?? "", via: via))
+            return (id, Draft(isMember: false, target: target["subnet"] as? String ?? "", via: via, bidirectional: both))
         }
     }
 
@@ -97,12 +111,18 @@ public enum MeshPaths {
                 guard let address = known[draft.target] else {
                     return nil
                 }
-                result.append(MeshRoutingPath(target: .peer(address), via: via))
+                result.append(MeshRoutingPath(target: .peer(address), via: via, bidirectional: draft.bidirectional))
             } else {
-                result.append(MeshRoutingPath(target: .subnet(draft.target), via: via))
+                result.append(MeshRoutingPath(target: .subnet(draft.target), via: via, bidirectional: draft.bidirectional))
             }
         }
         return result
+    }
+
+    /// Whether a list asks for a bidirectional path: an engine without the feature is not sent it
+    /// (`bidirectional_unsupported`, as `client-core` refuses it).
+    public static func involvesBidirectional(_ paths: [MeshRoutingPath]) -> Bool {
+        paths.contains { $0.bidirectional }
     }
 
     /// Member id to virtual address without its prefix, this device included.
