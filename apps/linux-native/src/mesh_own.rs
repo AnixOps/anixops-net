@@ -23,7 +23,8 @@ mod tests;
 mod waypoint;
 
 pub use self::waypoint::{
-    new_grant, waypoint_setting, waypoint_shown, GrantShown, VerifiedMember, WaypointShown,
+    grants_visible, grants_with, new_grant, waypoint_setting, waypoint_shown, GrantShown,
+    VerifiedMember, WaypointShown, GRANTS_FOLDED,
 };
 
 // ---------------------------------------------------------------------------------------------------------------

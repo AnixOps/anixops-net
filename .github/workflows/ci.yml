@@ -2359,7 +2359,7 @@ jobs:
           if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
             sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
           fi
-          xvfb-run -a --server-args="-screen 0 2400x2100x24" dbus-run-session -- \
+          xvfb-run -a --server-args="-screen 0 2400x1600x24" dbus-run-session -- \
             .github/scripts/linux-native-screenshots.sh target/release/anixops-net \
             "${RUNNER_TEMP}/linux-native-screenshots" target/release/anixops-netd
 

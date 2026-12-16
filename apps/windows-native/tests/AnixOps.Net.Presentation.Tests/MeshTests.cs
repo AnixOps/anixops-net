@@ -1213,6 +1213,18 @@ public sealed class MeshTests
         Assert.False(MeshDemo.Status(English, "paths").GetProperty("network").TryGetProperty("waypoint", out _));
     }
 
+    [Fact]
+    public void TheEmptyBidirectionalDemoVariantHasTheSettingAndNoGrant()
+    {
+        Assert.Contains("bidirectional-empty", MeshDemo.Variants);
+        Assert.Equal("bidirectional-empty", Launch.Parse(["--demo-mesh", "--mesh-variant", "bidirectional-empty"]).MeshVariant);
+        var demo = MeshDemo.Status(English, "bidirectional-empty");
+        var waypoint = demo.GetProperty("network").GetProperty("waypoint");
+        Assert.True(waypoint.GetProperty("enabled").GetBoolean());
+        Assert.Equal(0, waypoint.GetProperty("grants").GetArrayLength());
+        Assert.Equal(2, demo.GetProperty("members").EnumerateArray().Count(member => member.TryGetProperty("authenticatedStaticKey", out _)));
+    }
+
     // A small snapshot and the list the shared layer would make of it, for the details of a member.
     private const string DetailSnapshot = """
         {"available": true,

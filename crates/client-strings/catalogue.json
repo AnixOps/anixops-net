@@ -814,6 +814,7 @@
   "mesh.waypoint.grant_add": { "zh": "添加授权", "zh-Hant": "新增授權", "en": "Add grant" },
   "mesh.waypoint.grant_none": { "zh": "暂无授权", "zh-Hant": "暫無授權", "en": "No grants" },
   "mesh.waypoint.grant_remove": { "zh": "移除授权", "zh-Hant": "移除授權", "en": "Remove grant" },
+  "mesh.waypoint.grant_removed": { "zh": "已移除 {0} 的授权：{1}。", "zh-Hant": "已移除 {0} 的授權：{1}。", "en": "The grant for {0} ({1}) was removed." },
   "mesh.waypoint.grants": { "zh": "授权", "zh-Hant": "授權", "en": "Grants" },
   "mesh.waypoint.key_unknown": { "zh": "已授权的公钥（成员当前不在线）", "zh-Hant": "已授權的公鑰（成員目前不在線）", "en": "Authorized key (member not online)" },
   "mesh.waypoint.managed": { "zh": "此网络由设备配置管理，双向途经点设置只能在管理端修改。", "zh-Hant": "此網路由裝置設定管理，雙向途經點設定只能在管理端修改。", "en": "This network is managed by device configuration. The bidirectional waypoint setting can be changed only in the management console." },

@@ -24,7 +24,7 @@ With a directory given too, the connected window, the proxies page and the list 
 into it.
 
 The mesh demo checks the subnets and paths, custom path sort order, member details, this device's
-two switches and the forms the page opens (network settings, 添加网络, 移除网络).
+two switches, the bidirectional variant's switch, grant list (empty too) and the names of its buttons, and the forms the page opens (network settings, 添加网络, 移除网络).
 
 Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi.
 """
@@ -438,6 +438,45 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
             for role_name in ("mesh.role.relay", "mesh.role.host_mode"):
                 until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
+            stop(windows.pop())
+
+            # The bidirectional demo: the switch 「作为双向途经点」 in a group of its own, the grants under their heading with the one
+            # button that adds a grant, and one button named 「移除授权」 on each of the two grants, told apart by their descriptions
+            # (the member and the range). Taking a grant back is not asked about, so no question opens (T0).
+            app = start("--mesh-view", "own", "--mesh-variant", "bidirectional", "--size", "1080x1400")
+            for heading in ("mesh.waypoint.title", "mesh.waypoint.grants"):
+                until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            switches = [
+                node for node, _ in walk(app)
+                if role(node) != "label" and node.get_name() == text("mesh.waypoint.title")
+            ]
+            if not switches:
+                dump(app)
+                fail(f"nothing but a label is named {text('mesh.waypoint.title')!r}: the switch has no name")
+            print(f"[mesh] the switch {text('mesh.waypoint.title')!r} has the role {role(switches[0])!r}", flush=True)
+            until("the button that adds a grant", lambda: showing(app, text("mesh.waypoint.grant_add"), buttons))
+            def removals():
+                found = [
+                    node for node, _ in walk(app)
+                    if role(node) in buttons and node.get_name() == text("mesh.waypoint.grant_remove")
+                    and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                ]
+                return found if len(found) == 2 else None
+
+            described = sorted(
+                node.get_description() or ""
+                for node in until("one button that takes a grant back for each of the two grants", removals)
+            )
+            if not (described[0].endswith("10.144.144.12") and described[1].endswith("192.0.2.0/24")):
+                fail(f"the buttons that take a grant back are told apart by {described!r}, not by member and range")
+            stop(windows.pop())
+
+            # With no grant the list says so and keeps the button that adds one; there is nothing to take back.
+            app = start("--mesh-view", "own", "--mesh-variant", "bidirectional-empty", "--size", "1080x1400")
+            until("the sentence of the empty list", lambda: showing(app, text("mesh.waypoint.grant_none")))
+            until("the button that adds the first grant", lambda: showing(app, text("mesh.waypoint.grant_add"), buttons))
+            if showing(app, text("mesh.waypoint.grant_remove"), buttons) is not None:
+                fail("an empty list of grants has a button that takes one back")
             stop(windows.pop())
 
             # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络

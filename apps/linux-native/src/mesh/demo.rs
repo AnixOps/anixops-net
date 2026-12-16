@@ -6,14 +6,16 @@ const BASE: &str =
 
 /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
 /// advertises custom paths without entries (the base snapshot omits the field); `bidirectional` has two bidirectional
-/// paths (one in effect, one that fell back with 双向不可用) and the waypoint setting with two grants.
-pub const VARIANTS: [&str; 10] = [
+/// paths (one in effect, one that fell back with 双向不可用) and the waypoint setting with two grants;
+/// `bidirectional-empty` is the same with no grant (the empty list).
+pub const VARIANTS: [&str; 11] = [
     "pending",
     "rejected",
     "joining",
     "paths",
     "paths-empty",
     "bidirectional",
+    "bidirectional-empty",
     "offline",
     "edit",
     "edit-hidden",
@@ -83,14 +85,14 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         add_paths(&mut root, paths);
         return root;
     }
-    if variant == "bidirectional" {
+    if matches!(variant, "bidirectional" | "bidirectional-empty") {
         let paths = json!([
             {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["m-1"], "state": "active", "bidirectional": true},
             {"id": "p-2", "target": {"subnet": "198.51.100.0/24"}, "via": ["m-1"], "state": "fallback", "bidirectional": true,
              "reason": "bidirectional_unavailable", "unreachable": "m-1"}
         ]);
         add_paths(&mut root, paths);
-        add_waypoint(&mut root);
+        add_waypoint(&mut root, variant == "bidirectional");
         return root;
     }
     if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {
@@ -155,9 +157,9 @@ fn add_paths(root: &mut Value, paths: Value) {
     root["paths"] = paths;
 }
 
-/// The setting 「作为双向途经点」 turned on with two grants: the two members whose handshake verified a key (the keys
+/// The setting 「作为双向途经点」 turned on with two grants (or none): the two members whose handshake verified a key (the keys
 /// are made-up bytes).
-fn add_waypoint(root: &mut Value) {
+fn add_waypoint(root: &mut Value, grants: bool) {
     const KEY_1: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
     const KEY_2: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
     root["members"][0]["authenticatedStaticKey"] = json!(KEY_1);
@@ -168,9 +170,13 @@ fn add_waypoint(root: &mut Value) {
         "fullNode": true,
         "relay": true,
         "waypointRelay": true,
-        "grants": [
-            {"memberKey": KEY_1, "kind": "subnet", "target": "192.0.2.0/24"},
-            {"memberKey": KEY_2, "kind": "peer", "target": "10.144.144.12"}
-        ]
+        "grants": if grants {
+            json!([
+                {"memberKey": KEY_1, "kind": "subnet", "target": "192.0.2.0/24"},
+                {"memberKey": KEY_2, "kind": "peer", "target": "10.144.144.12"}
+            ])
+        } else {
+            json!([])
+        }
     });
 }

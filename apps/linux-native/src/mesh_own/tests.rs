@@ -1227,3 +1227,35 @@ fn a_grant_is_a_verified_member_and_one_address_or_subnet() {
     );
     assert_eq!(request.args["request"]["bidirectional_waypoint"], setting);
 }
+
+#[test]
+fn a_grant_taken_back_is_put_back_at_its_place_and_never_twice() {
+    let grant = |key: &str, name: &str, target: &str| GrantShown {
+        key: key.into(),
+        name: name.into(),
+        kind: "peer".into(),
+        target: target.into(),
+    };
+    let first = grant("k1", "fra-border", "192.0.2.7");
+    let second = grant("k2", "ams-gw", "198.51.100.7");
+    let rest = vec![second.clone()];
+    let back = grants_with(&rest, &first, 0);
+    assert_eq!(back, vec![first.clone(), second.clone()]);
+    // Undone again, or after the grant was added anew: nothing is doubled.
+    assert_eq!(grants_with(&back, &first, 0), back);
+    // A place past the end (the list got shorter meanwhile) puts it last.
+    assert_eq!(grants_with(&rest, &first, 9), vec![second, first]);
+    // The setting that undoes a removal is the whole list again.
+    assert_eq!(
+        waypoint_setting(true, &back)["grants"].as_array().map(Vec::len),
+        Some(2)
+    );
+}
+
+#[test]
+fn grants_fold_beyond_five_rows() {
+    assert_eq!(grants_visible(0, false), 0);
+    assert_eq!(grants_visible(5, false), 5);
+    assert_eq!(grants_visible(6, false), GRANTS_FOLDED);
+    assert_eq!(grants_visible(6, true), 6);
+}

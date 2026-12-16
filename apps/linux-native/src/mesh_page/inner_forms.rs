@@ -358,7 +358,7 @@ impl Inner {
         match &own {
             Some(own) => self
                 .own
-                .append(&mesh_own_page::build(&words, own, &self.act())),
+                .append(&mesh_own_page::build(&words, own, &self.act(), self.grants_all.get())),
             None => {
                 let none = quiet(words.get("mesh.own.none").as_str());
                 none.set_widget_name("mesh-own-none");
@@ -385,6 +385,8 @@ impl Inner {
     /// A control of the segment of this device asked for something. A form is opened; anything else is sent, and the
     /// control waits for the answer. A refusal puts the segment back as the core says it is (a switch goes back).
     fn do_own(self: &Rc<Self>, what: Do, widget: gtk::Widget) {
+        // A grant that is taken back is not asked about: it is done, and said with the way back (T0), as a path is.
+        let mut taken: Option<(usize, GrantShown)> = None;
         let change = match what {
             Do::RequestRegion => {
                 self.open_region();
@@ -409,8 +411,12 @@ impl Inner {
                 if place >= grants.len() {
                     return;
                 }
-                grants.remove(place);
+                taken = Some((place, grants.remove(place)));
                 Change::Waypoint(waypoint_setting(waypoint.enabled, &grants))
+            }
+            Do::ToggleGrants => {
+                self.toggle_grants();
+                return;
             }
             Do::GrantAdd => {
                 self.open_grant();
@@ -441,6 +447,9 @@ impl Inner {
                         if let Some((relay, on)) = role {
                             page.keep_role(relay, on);
                         }
+                        if let Some((place, grant)) = taken {
+                            page.say_grant_removed(place, grant);
+                        }
                         page.own_focus.borrow_mut().take();
                         if widget.is_mapped() {
                             let _ = widget.grab_focus();
@@ -459,6 +468,59 @@ impl Inner {
         );
     }
 
+    /// Shows all the grants, or folds them again. The segment is drawn again, and the focus goes back to the button.
+    fn toggle_grants(self: &Rc<Self>) {
+        self.grants_all.set(!self.grants_all.get());
+        let page = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            *page.own_drawn.borrow_mut() = None;
+            page.draw_own();
+            if let Some(button) = find_named(&page.own, "mesh-own-waypoint-grants-all") {
+                let _ = button.grab_focus();
+            }
+        });
+    }
+
+    /// Says which grant was taken back, with the button that puts it back.
+    fn say_grant_removed(self: &Rc<Self>, place: usize, grant: GrantShown) {
+        let words = Words(self.language);
+        let undo: Rc<dyn Fn()> = {
+            let page = Rc::downgrade(self);
+            Rc::new(move || {
+                if let Some(page) = page.upgrade() {
+                    page.restore_grant(place, grant.clone());
+                }
+            })
+        };
+        let text = words.fmt(
+            "mesh.waypoint.grant_removed",
+            &[grant.name.as_str(), grant.target.as_str()],
+        );
+        self.show_banner(&text, Some((words.get("mesh.path.undo"), undo)));
+    }
+
+    /// Puts back the grant that was taken out, at its place in the list as it is now.
+    fn restore_grant(self: &Rc<Self>, place: usize, grant: GrantShown) {
+        self.hide_banner();
+        let Some(waypoint) = self.waypoint() else {
+            return;
+        };
+        self.say(None);
+        let grants = grants_with(&waypoint.grants, &grant, place);
+        let page = Rc::downgrade(self);
+        self.send_change(
+            Change::Waypoint(waypoint_setting(waypoint.enabled, &grants)),
+            Box::new(move |code| {
+                if let (Some(code), Some(page)) = (code, page.upgrade()) {
+                    page.say_refusal(&code);
+                }
+            }),
+        );
+    }
+
     /// A role the core took is what the segment now shows, so that the next round of answers does not draw it again.
     fn keep_role(&self, relay: bool, on: bool) {
         if let Some(Some(own)) = self.own_drawn.borrow_mut().as_mut() {
@@ -470,6 +532,39 @@ impl Inner {
                 }
             }
         }
+    }
+
+    /// Scrolls the segment to the part a screenshot asked for (`--mesh-scroll`), once the page has it. The page is laid out
+    /// a moment after it is drawn, so the scroll is set again for a short while.
+    pub(super) fn scroll_pending(self: &Rc<Self>) {
+        let Some(name) = self.scroll_wanted.borrow().clone() else {
+            return;
+        };
+        if find_named(&self.own, &name).is_none() {
+            return;
+        }
+        self.scroll_wanted.borrow_mut().take();
+        self.scroll_to(name, 0);
+    }
+
+    fn scroll_to(self: &Rc<Self>, name: String, round: u32) {
+        let page = Rc::downgrade(self);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(100), move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            let adjustment = page.scroller.vadjustment();
+            let top = find_named(&page.own, &name)
+                .and_then(|part| part.compute_bounds(&page.scroller))
+                .map(|bounds| f64::from(bounds.y()));
+            let reach = (adjustment.upper() - adjustment.page_size()).max(0.0);
+            if let Some(top) = top {
+                adjustment.set_value((adjustment.value() + top - 8.0).clamp(0.0, reach));
+            }
+            if round < 8 {
+                page.scroll_to(name, round + 1);
+            }
+        });
     }
 
     /// Opens the form `--mesh-dialog` asked for, once the page has what it needs.

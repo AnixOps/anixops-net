@@ -206,6 +206,28 @@ public sealed class MeshTests
         app.Screenshot($"mesh-bidirectional-own-{theme}-{language}");
     }
 
+    // The grant list with no grant (F5): the sentence that says so, the button that adds one, and nothing to take back.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    public void TheEmptyListOfGrantsIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional-empty", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        var none = app.Find("Mesh.Own.Waypoint.None");
+        var add = app.Find("Mesh.Own.Waypoint.GrantAdd");
+        Assert.Equal(Strings.For(language)["mesh.waypoint.grant_none"], none.Current.Name);
+        if (none.Current.IsOffscreen && none.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll))
+        {
+            ((ScrollItemPattern)scroll).ScrollIntoView();
+        }
+        app.WaitUntil(() => !none.Current.IsOffscreen && !add.Current.IsOffscreen, "the empty list of grants and its button in view");
+        app.Screenshot($"mesh-bidirectional-empty-{theme}-{language}");
+    }
+
     // The form that adds a grant: the member (one whose key was verified), the address or subnet, and one main action.
     [Theory]
     [InlineData("zh", "light")]
@@ -411,6 +433,22 @@ public sealed class MeshTests
         app.Select("Mesh.Paths.Remove.p-1");
         app.Find("Mesh.Refusal");
         app.Find("Mesh.Paths.Custom.p-1");
+    }
+
+    // Taking a grant back is done at once, not asked about (T0), and said with the way back; in demo mode nothing is sent, so the grant stays
+    // and no way back is offered (the undo itself is MeshBidirectionalTests.AGrantTakenBackIsPutBackAtItsPlaceAndNeverTwice).
+    [Fact]
+    public void ATakenBackGrantStaysInDemoModeWithTheSameWordAndNoQuestion()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "bidirectional", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.Select("Mesh.Own.Waypoint.GrantRemove.0");
+        app.Find("Mesh.Refusal");
+        app.Find("Mesh.Own.Waypoint.Grant.0");
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId is "Mesh.Paths.Undo" or "PrimaryButton");
     }
 
     [Fact]

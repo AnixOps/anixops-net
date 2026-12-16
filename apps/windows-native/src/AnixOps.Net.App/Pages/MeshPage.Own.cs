@@ -26,6 +26,10 @@ public sealed partial class MeshPage
     private readonly DispatcherTimer undoTimer = new() { Interval = UndoFor };
     private MeshPathSlot? removedPath;
 
+    // The grant taken back last (its place and what it was), which the same bar can put back.
+    private (int Place, MeshGrant Grant)? removedGrant;
+    private bool grantsAll;
+
     // The control whose change is out: the others wait for it.
     private string? ownBusy;
 
@@ -364,6 +368,11 @@ public sealed partial class MeshPage
         if (own.Waypoint is { } waypoint)
         {
             OwnPanel.Children.Add(Section(strings!["mesh.waypoint.title"], WaypointCard(waypoint)));
+            if (GrantsCard(waypoint) is { } grants)
+            {
+                var add = waypoint.CanEdit ? OwnButton(strings["mesh.waypoint.grant_add"], "Mesh.Own.Waypoint.GrantAdd", () => _ = AddGrantAsync(waypoint)) : null;
+                OwnPanel.Children.Add(Section(strings["mesh.waypoint.grants"], grants, add));
+            }
         }
         if (own.Advertising is { } advertising)
         {
@@ -465,10 +474,9 @@ public sealed partial class MeshPage
         return Card(lines);
     }
 
-    // 作为双向途经点: a switch that takes effect at once (the whole setting is sent), and the grants under it.
-    private Border WaypointCard(MeshWaypointShown waypoint)
-    {
-        var lines = new List<FrameworkElement>
+    // 作为双向途经点: the switch that takes effect at once (the whole setting is sent), alone in its group (N27).
+    private Border WaypointCard(MeshWaypointShown waypoint) =>
+        Card(new List<FrameworkElement>
         {
             RoleLine(
                 strings!["mesh.waypoint.title"],
@@ -477,49 +485,105 @@ public sealed partial class MeshPage
                 waypoint.Enabled,
                 wanted => ChangeAsync("waypoint", network => MeshControl.SetBidirectionalWaypoint(network.Id, MeshBidirectional.SettingFor(wanted, waypoint.Grants))),
                 waypoint.CanSwitch),
-        };
-        var header = OwnLine();
-        header.Children.Add(new TextBlock { Text = strings!["mesh.waypoint.grants"], Style = Look("MeshCell"), VerticalAlignment = VerticalAlignment.Center });
-        if (waypoint.CanEdit)
+        });
+
+    // The grants, in the group under the switch: a verified member and one range each on one line (the range in the address font, as
+    // the subnets are), with the button that takes it back; more than five fold (N26). Null where there is nothing to show or add.
+    private Border? GrantsCard(MeshWaypointShown waypoint)
+    {
+        if (waypoint.Grants.Count == 0 && !waypoint.CanEdit)
         {
-            header.Children.Add(At(OwnButton(strings["mesh.waypoint.grant_add"], "Mesh.Own.Waypoint.GrantAdd", () => _ = AddGrantAsync(waypoint)), 1));
+            return null;
         }
-        lines.Add(header);
+        var lines = new List<FrameworkElement>();
         if (waypoint.Grants.Count == 0)
         {
             var none = OwnLine();
-            none.Children.Add(new TextBlock { Text = strings["mesh.waypoint.grant_none"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap });
+            var note = new TextBlock { Text = strings!["mesh.waypoint.grant_none"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(note, "Mesh.Own.Waypoint.None");
+            none.Children.Add(note);
             lines.Add(none);
         }
-        for (var index = 0; index < waypoint.Grants.Count; index++)
+        var shown = MeshBidirectional.GrantsVisible(waypoint.Grants.Count, grantsAll);
+        for (var index = 0; index < shown; index++)
         {
             var at = index;
             var grant = waypoint.Grants[index];
             var line = OwnLine();
-            // A pair of lines is centred by its ink, from the top of the first line's glyphs: a name without ascenders (ams-gw) starts
-            // lower than one with them (fra-border). One point under the middle of the box puts both within the tolerance (G6).
-            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
+            var text = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = grant.Name, Style = Look("MeshCell"), TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = grant.Target, Style = Look("MeshNote") });
+            var target = Monospaced(new TextBlock { Text = grant.Target, Style = Look("MeshCell") });
+            AutomationProperties.SetAutomationId(target, "Mesh.Own.Waypoint.Grant." + at + ".Target");
+            text.Children.Add(target);
             AutomationProperties.SetAutomationId(line, "Mesh.Own.Waypoint.Grant." + at);
             AutomationProperties.SetName(line, grant.Name + " " + grant.Target);
             line.Children.Add(text);
             if (waypoint.CanEdit)
             {
-                var remove = OwnButton(
-                    strings["mesh.waypoint.grant_remove"],
-                    "Mesh.Own.Waypoint.GrantRemove." + at,
-                    () => _ = ChangeAsync("waypoint", network => MeshControl.SetBidirectionalWaypoint(
-                        network.Id,
-                        MeshBidirectional.SettingFor(waypoint.Enabled, waypoint.Grants.Where((_, place) => place != at).ToList()))));
-                line.Children.Add(At(remove, 1));
+                line.Children.Add(At(OwnButton(strings!["mesh.waypoint.grant_remove"], "Mesh.Own.Waypoint.GrantRemove." + at, () => _ = RemoveGrantAsync(waypoint, at)), 1));
             }
             lines.Add(line);
         }
-        var revoke = OwnLine();
-        revoke.Children.Add(new TextBlock { Text = strings["mesh.waypoint.revoke_note"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap });
-        lines.Add(revoke);
+        if (waypoint.Grants.Count > MeshBidirectional.GrantsFolded)
+        {
+            // Beyond five the list folds in place; the add action stays at the heading (N26).
+            var fold = OwnLine();
+            var toggle = new HyperlinkButton
+            {
+                Content = grantsAll ? strings!["mesh.path.show_less"] : strings!.Format("mesh.path.show_all", waypoint.Grants.Count),
+                Padding = new Thickness(0),
+            };
+            AutomationProperties.SetAutomationId(toggle, "Mesh.Own.Waypoint.Fold");
+            toggle.Click += (_, _) =>
+            {
+                grantsAll = !grantsAll;
+                Draw(force: true);
+            };
+            focusable["Mesh.Own.Waypoint.Fold"] = toggle;
+            fold.Children.Add(toggle);
+            lines.Add(fold);
+        }
+        if (waypoint.CanEdit)
+        {
+            var revoke = OwnLine();
+            revoke.Children.Add(new TextBlock { Text = strings!["mesh.waypoint.revoke_note"], Style = Look("MeshParagraphNote"), TextWrapping = TextWrapping.Wrap });
+            lines.Add(revoke);
+        }
         return Card(lines);
+    }
+
+    // Taking a grant back is not asked about: it is done, and said with the way back (T0), as removing a path is.
+    private async Task RemoveGrantAsync(MeshWaypointShown waypoint, int at)
+    {
+        if (ownBusy is not null || strings is null || answers?.Status.Network is not { } network || at >= waypoint.Grants.Count)
+        {
+            return;
+        }
+        var from = era;
+        var grant = waypoint.Grants[at];
+        var rest = waypoint.Grants.Where((_, place) => place != at).ToList();
+        ownBusy = "waypoint";
+        refusal = null;
+        Draw(force: true);
+        var problem = await SendAsync("runtime_control", MeshControl.SetBidirectionalWaypoint(network.Id, MeshBidirectional.SettingFor(waypoint.Enabled, rest)));
+        ownBusy = null;
+        if (from == era)
+        {
+            refusal = problem;
+            if (problem is null)
+            {
+                removedPath = null;
+                removedGrant = (at, grant);
+                UndoBar.Message = strings.Format("mesh.waypoint.grant_removed", grant.Name, grant.Target);
+                UndoBar.IsOpen = true;
+                undoTimer.Stop();
+                undoTimer.Start();
+            }
+        }
+        if (active)
+        {
+            Draw(force: true);
+        }
     }
 
     private Border RolesCard(MeshRolesShown roles)
@@ -844,6 +908,18 @@ public sealed partial class MeshPage
 
     private async void OnUndoRemoval(object sender, RoutedEventArgs e)
     {
+        if (removedGrant is { } taken)
+        {
+            ClearUndo();
+            await ChangeAsync("waypoint", network =>
+            {
+                var current = ownShown?.Waypoint;
+                return MeshControl.SetBidirectionalWaypoint(
+                    network.Id,
+                    MeshBidirectional.SettingFor(current?.Enabled ?? true, MeshBidirectional.WithGrantAt(current?.Grants ?? [], taken.Grant, taken.Place)));
+            });
+            return;
+        }
         if (removedPath is not { } slot || answers?.Status.Network is not { } network)
         {
             return;
@@ -861,12 +937,14 @@ public sealed partial class MeshPage
     private void OnUndoClosed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         removedPath = null;
+        removedGrant = null;
         undoTimer.Stop();
     }
 
     private void ClearUndo()
     {
         removedPath = null;
+        removedGrant = null;
         undoTimer.Stop();
         UndoBar.IsOpen = false;
     }

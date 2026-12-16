@@ -14,7 +14,8 @@ use gtk::glib;
 
 use crate::mesh::{Words, UNKNOWN};
 use crate::mesh_own::{
-    Advertise, AdvertisedShown, OwnLine, OwnShown, RegionShown, RolesShown, WaypointShown,
+    grants_visible, Advertise, AdvertisedShown, OwnLine, OwnShown, RegionShown, RolesShown,
+    WaypointShown, GRANTS_FOLDED,
 };
 use crate::mesh_page::{dot, frame_with, line, quiet, ROW_HEIGHT};
 use crate::mesh_paths_page::{card, section};
@@ -41,8 +42,10 @@ pub enum Do {
     Waypoint(bool),
     /// Open the form that grants a member one range.
     GrantAdd,
-    /// Take back the grant at this place of the list.
+    /// Take back the grant at this place of the list (the page says so and offers the way back).
     GrantRemove(usize),
+    /// Show all the grants, or fold them to the first five again.
+    ToggleGrants,
 }
 
 /// What is done with a request, and the control that made it, which waits for the answer.
@@ -52,7 +55,7 @@ pub type Act = Rc<dyn Fn(Do, gtk::Widget)>;
 pub(crate) const TOOL: i32 = 28;
 
 /// The parts, one under another.
-pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
+pub fn build(words: &Words, own: &OwnShown, act: &Act, grants_all: bool) -> gtk::Box {
     let page = gtk::Box::new(gtk::Orientation::Vertical, 24);
     page.set_widget_name("mesh-own-parts");
     // One column of keys for the whole page, so that the values of every card start at the same place.
@@ -95,9 +98,12 @@ pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
         page.append(&section(
             &title,
             "mesh-own-waypoint-part",
-            &waypoint_card(words, &title, waypoint, act),
+            &waypoint_card(&title, waypoint, act),
             None,
         ));
+        if let Some(part) = grants_part(words, waypoint, act, grants_all) {
+            page.append(&part);
+        }
     }
     if let Some(rows) = &own.advertising {
         let title = words.get("mesh.own.advertised");
@@ -350,10 +356,9 @@ fn roles_card(words: &Words, title: &str, roles: &RolesShown, act: &Act) -> gtk:
     list
 }
 
-/// The setting 「作为双向途经点」: a native switch that takes effect at once, then the grants (a verified member and one
-/// range each, with the button that takes it back) and the button that adds one. Saying what turning it off or taking a
-/// grant back does is the last line of the card. Read-only, the switch and the buttons are not there to press.
-fn waypoint_card(words: &Words, title: &str, waypoint: &WaypointShown, act: &Act) -> gtk::ListBox {
+/// The setting 「作为双向途经点」: a native switch that takes effect at once, alone in its group (N27). Read-only, the
+/// switch is not there to press.
+fn waypoint_card(title: &str, waypoint: &WaypointShown, act: &Act) -> gtk::ListBox {
     let list = card("mesh-own-waypoint-card", title);
     let switch = role_row(
         title,
@@ -365,37 +370,33 @@ fn waypoint_card(words: &Words, title: &str, waypoint: &WaypointShown, act: &Act
     );
     switch.set_sensitive(waypoint.can_switch);
     list.append(&switch);
+    list
+}
+
+/// The grants, in the group under the switch: a verified member and one range each (the range in the address font, on
+/// the row's one line), with the button that takes it back. More than five fold (N26). The group says what turning the
+/// setting off or taking a grant back does in its last line; it is in the section's heading that a grant is added.
+fn grants_part(words: &Words, waypoint: &WaypointShown, act: &Act, all: bool) -> Option<gtk::Box> {
     if waypoint.grants.is_empty() && !waypoint.can_edit {
-        return list;
+        return None;
     }
-    // The first row names the list, says when it is empty, and has the button that adds a grant at its end.
-    let heading = gtk::Label::new(Some(words.get("mesh.waypoint.grants").as_str()));
-    heading.set_widget_name("mesh-own-waypoint-grants");
-    heading.set_xalign(0.0);
-    let top = line();
-    top.append(&heading);
-    let mut also: Vec<gtk::Label> = Vec::new();
+    let title = words.get("mesh.waypoint.grants");
+    let list = card("mesh-own-waypoint-grants-card", &title);
     if waypoint.grants.is_empty() {
         let note = quiet(&words.get("mesh.waypoint.grant_none"));
         note.set_widget_name("mesh-own-waypoint-none");
-        top.append(&note);
-        also.push(note);
+        note.set_hexpand(true);
+        let item = line();
+        item.append(&note);
+        let row = frame_with(&item, &note, &[], false, ROW_HEIGHT);
+        row.set_focusable(false);
+        row.update_property(&[gtk::accessible::Property::Label(
+            words.get("mesh.waypoint.grant_none").as_str(),
+        )]);
+        list.append(&row);
     }
-    top.append(&filler());
-    if waypoint.can_edit {
-        let add = row_button(
-            &words.get("mesh.waypoint.grant_add"),
-            "mesh-own-waypoint-grant-add",
-            &words.get("mesh.waypoint.grants"),
-        );
-        ask(&add, act, Do::GrantAdd);
-        top.append(&add);
-    }
-    let also_refs: Vec<&gtk::Label> = also.iter().collect();
-    let first = frame_with(&top, &heading, &also_refs, true, ROW_HEIGHT);
-    first.set_focusable(false);
-    list.append(&first);
-    for (place, grant) in waypoint.grants.iter().enumerate() {
+    let shown = grants_visible(waypoint.grants.len(), all);
+    for (place, grant) in waypoint.grants.iter().take(shown).enumerate() {
         let name = gtk::Label::new(Some(grant.name.as_str()));
         name.set_widget_name(&format!("mesh-own-waypoint-grant-{place}"));
         name.set_xalign(0.0);
@@ -421,7 +422,7 @@ fn waypoint_card(words: &Words, title: &str, waypoint: &WaypointShown, act: &Act
             ask(&button, act, Do::GrantRemove(place));
             item.append(&button);
         }
-        let row = frame_with(&item, &name, &[&target], true, ROW_HEIGHT);
+        let row = frame_with(&item, &name, &[&target], place > 0, ROW_HEIGHT);
         row.set_focusable(false);
         row.update_property(&[
             gtk::accessible::Property::Label(grant.name.as_str()),
@@ -439,7 +440,30 @@ fn waypoint_card(words: &Words, title: &str, waypoint: &WaypointShown, act: &Act
         row.set_focusable(false);
         list.append(&row);
     }
-    list
+    let add = waypoint.can_edit.then(|| {
+        let add = row_button(
+            &words.get("mesh.waypoint.grant_add"),
+            "mesh-own-waypoint-grant-add",
+            &title,
+        );
+        ask(&add, act, Do::GrantAdd);
+        add
+    });
+    let part = section(&title, "mesh-own-grants-part", &list, add.as_ref());
+    if waypoint.grants.len() > GRANTS_FOLDED {
+        let label = if all {
+            words.get("mesh.path.show_less")
+        } else {
+            words.fmt("mesh.path.show_all", &[&waypoint.grants.len().to_string()])
+        };
+        let toggle = gtk::Button::with_label(&label);
+        toggle.set_widget_name("mesh-own-waypoint-grants-all");
+        toggle.add_css_class("flat");
+        toggle.set_halign(gtk::Align::Start);
+        ask(&toggle, act, Do::ToggleGrants);
+        part.append(&toggle);
+    }
+    Some(part)
 }
 
 fn advertised_card(

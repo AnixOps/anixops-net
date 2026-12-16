@@ -527,9 +527,9 @@ public sealed partial class MeshPage : Page
     {
         var chosen = sender.SelectedItem;
         var next = chosen == SubnetsView ? 1 : chosen == PathsView ? 2 : chosen == OwnView ? 3 : 0;
-        if (next != 2)
+        if ((next != 2 && removedPath is not null) || (next != 3 && removedGrant is not null))
         {
-            // The way back of a removed path is for the paths view only.
+            // The way back of a removed path is for the paths view, that of a grant for this device's view.
             ClearUndo();
         }
         if (next != view)

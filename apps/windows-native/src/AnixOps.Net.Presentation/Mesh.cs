@@ -1019,7 +1019,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "joining", "offline", "edit", "edit-no-listen"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen"];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1087,10 +1087,10 @@ public static class MeshDemo
                 """);
             return Parse(root.ToJsonString());
         }
-        if (variant == "bidirectional")
+        if (variant is "bidirectional" or "bidirectional-empty")
         {
             // One bidirectional path in effect and one that fell back (双向不可用), and the waypoint setting turned on with
-            // two grants; the keys are made-up bytes.
+            // two grants (none in the variant `bidirectional-empty`, the empty list); the keys are made-up bytes.
             AddLinks(root);
             AddPaths(root, """
                 [
@@ -1102,12 +1102,16 @@ public static class MeshDemo
             const string key2 = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
             root["members"]![0]!["authenticatedStaticKey"] = key1;
             root["members"]![1]!["authenticatedStaticKey"] = key2;
+            var grants = variant == "bidirectional"
+                ? $$"""
+                    [
+                      {"memberKey": "{{key1}}", "kind": "subnet", "target": "192.0.2.0/24"},
+                      {"memberKey": "{{key2}}", "kind": "peer", "target": "10.144.144.12"}
+                    ]
+                    """
+                : "[]";
             root["network"]!["waypoint"] = JsonNode.Parse($$"""
-                {"enabled": true, "secure": true, "fullNode": true, "relay": true, "waypointRelay": true,
-                 "grants": [
-                   {"memberKey": "{{key1}}", "kind": "subnet", "target": "192.0.2.0/24"},
-                   {"memberKey": "{{key2}}", "kind": "peer", "target": "10.144.144.12"}
-                 ]}
+                {"enabled": true, "secure": true, "fullNode": true, "relay": true, "waypointRelay": true, "grants": {{grants}}}
                 """);
             return Parse(root.ToJsonString());
         }

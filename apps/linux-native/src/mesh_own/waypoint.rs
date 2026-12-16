@@ -136,3 +136,28 @@ pub fn new_grant(member: Option<&VerifiedMember>, target: &str) -> Option<GrantS
         target: target.to_owned(),
     })
 }
+
+/// The grants show five rows until the person asks for all of them (N26), as the custom paths do.
+pub const GRANTS_FOLDED: usize = 5;
+
+/// How many grant rows are drawn: all of them, or the first five.
+pub fn grants_visible(count: usize, all: bool) -> usize {
+    if all {
+        count
+    } else {
+        count.min(GRANTS_FOLDED)
+    }
+}
+
+/// The grants with one put back at its place (undoing a removal). The list stays as it is when the same member and range
+/// are already in it, so that undoing twice, or after the grant was added anew, does not duplicate it.
+pub fn grants_with(grants: &[GrantShown], grant: &GrantShown, place: usize) -> Vec<GrantShown> {
+    let mut list = grants.to_vec();
+    if !list
+        .iter()
+        .any(|item| item.key == grant.key && item.target == grant.target)
+    {
+        list.insert(place.min(list.len()), grant.clone());
+    }
+    list
+}

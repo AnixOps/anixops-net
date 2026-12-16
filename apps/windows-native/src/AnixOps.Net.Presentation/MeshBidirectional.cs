@@ -205,4 +205,23 @@ public sealed record MeshBidirectional(bool CanEdit, bool CanSetWaypoint, IReadO
             ? null
             : new MeshGrant(member.Key, member.Name, text.Contains('/', StringComparison.Ordinal) ? "subnet" : "peer", text);
     }
+
+    /// <summary>The grants show five rows until the person asks for all of them (N26), as the custom paths do.</summary>
+    public const int GrantsFolded = 5;
+
+    /// <summary>How many grant rows are drawn: all of them, or the first five.</summary>
+    public static int GrantsVisible(int count, bool all) => all ? count : Math.Min(count, GrantsFolded);
+
+    /// <summary>The grants with one put back at its place (undoing a removal); the list as it is when the same member and range are already
+    /// in it, so that undoing twice or after a re-add does not duplicate the grant.</summary>
+    public static IReadOnlyList<MeshGrant> WithGrantAt(IReadOnlyList<MeshGrant> grants, MeshGrant grant, int place)
+    {
+        if (grants.Any(item => item.Key == grant.Key && item.Target == grant.Target))
+        {
+            return grants;
+        }
+        var list = new List<MeshGrant>(grants);
+        list.Insert(Math.Clamp(place, 0, list.Count), grant);
+        return list;
+    }
 }

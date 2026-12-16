@@ -134,4 +134,26 @@ public sealed class MeshBidirectionalTests
         Assert.Equal(Chinese["mesh.waypoint.managed"], managed.Note);
         Assert.Null(MeshBidirectional.Read(Waypoint("""{"offered": false, "canEdit": false, "note": null, "enabled": false, "blocker": null, "grants": [], "members": [], "unverified": 0}""", true)).Waypoint(Chinese));
     }
+
+    [Fact]
+    public void AGrantTakenBackIsPutBackAtItsPlaceAndNeverTwice()
+    {
+        var first = new MeshGrant("k1", "fra-border", "subnet", "192.0.2.0/24");
+        var second = new MeshGrant("k2", "ams-gw", "peer", "198.51.100.7");
+        var rest = new List<MeshGrant> { second };
+        var back = MeshBidirectional.WithGrantAt(rest, first, 0);
+        Assert.Equal([first, second], back);
+        // Undone again, or after the grant was added anew: the list stays as it is.
+        Assert.Same(back, MeshBidirectional.WithGrantAt(back, first, 0));
+        // A place past the end (the list got shorter meanwhile) puts it last.
+        Assert.Equal([second, first], MeshBidirectional.WithGrantAt(rest, first, 9));
+    }
+
+    [Theory]
+    [InlineData(0, false, 0)]
+    [InlineData(5, false, 5)]
+    [InlineData(6, false, 5)]
+    [InlineData(6, true, 6)]
+    public void GrantsFoldBeyondFiveRows(int count, bool all, int shown) =>
+        Assert.Equal(shown, MeshBidirectional.GrantsVisible(count, all));
 }

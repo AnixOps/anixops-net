@@ -104,7 +104,7 @@ public sealed partial class MeshPage
         }
         ApplyLayout();
         OwnPanel.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
-        UndoBar.Visibility = paths ? Visibility.Visible : Visibility.Collapsed;
+        UndoBar.Visibility = paths || own ? Visibility.Visible : Visibility.Collapsed;
         MembersPanel.Visibility = members || waiting ? Visibility.Visible : Visibility.Collapsed;
         SubnetsPanel.Visibility = subnets ? Visibility.Visible : Visibility.Collapsed;
         PathsPanel.Visibility = paths ? Visibility.Visible : Visibility.Collapsed;

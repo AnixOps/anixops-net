@@ -379,3 +379,20 @@ fn the_bidirectional_demo_has_a_path_in_effect_one_that_fell_back_and_two_grants
     );
     assert_eq!(waypoint.members.len(), 2);
 }
+
+#[test]
+fn the_empty_bidirectional_demo_has_the_setting_and_no_grant() {
+    use serde_json::json;
+    let words = Words(Language::Chinese);
+    assert!(demo::VARIANTS.contains(&"bidirectional-empty"));
+    let mut snapshot = demo::status(Language::Chinese, Some("bidirectional-empty"));
+    let caps = json!({"capabilities": {"mesh": true, "mesh_features": ["mesh_path_bidirectional"],
+        "mesh_commands": ["mesh_set_paths", "mesh_set_bidirectional_waypoint"]}});
+    crate::mesh::bidirectional::attach(&mut snapshot, Some(&caps));
+    let waypoint =
+        crate::mesh_own::waypoint_shown(&words, &snapshot).expect("the setting is offered");
+    assert!(waypoint.enabled && waypoint.can_edit);
+    assert!(waypoint.grants.is_empty());
+    // Members with a verified key are there to be granted: the first grant can be added.
+    assert_eq!(waypoint.members.len(), 2);
+}

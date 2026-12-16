@@ -511,6 +511,9 @@ impl SimpleComponent for Shell {
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }
+        if let Some(name) = &launch.mesh_scroll {
+            mesh.scroll_on_show(name);
+        }
         let activity = ActivityPage::new(model.language, Arc::clone(&model.link));
         let requests = RequestsPage::new(model.language, Arc::clone(&model.link));
         // The rules page asks the daemon itself; with `--demo-rules` it shows made-up rules and changes nothing.
