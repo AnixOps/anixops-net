@@ -143,6 +143,7 @@ pub trait FilterBackend {
 pub struct WfpScopeBlock<B: FilterBackend> {
     backend: B,
     blocked: Option<MeshScope>,
+    last_error: Option<WfpError>,
 }
 
 impl<B: FilterBackend> WfpScopeBlock<B> {
@@ -150,7 +151,20 @@ impl<B: FilterBackend> WfpScopeBlock<B> {
         Self {
             backend,
             blocked: None,
+            last_error: None,
         }
+    }
+
+    /// The system's own error of the last failed call (its code and what was being done), which the fault code
+    /// alone does not carry.
+    pub fn last_error(&self) -> Option<&WfpError> {
+        self.last_error.as_ref()
+    }
+
+    fn fail(&mut self, error: WfpError) -> FaultCode {
+        let code = fault_of(&error);
+        self.last_error = Some(error);
+        code
     }
 
     pub fn backend(&self) -> &B {
@@ -164,7 +178,8 @@ impl<B: FilterBackend> WfpScopeBlock<B> {
     /// Looks for filters an earlier run left (the service's start). They are never removed here: a crash with the
     /// block in place keeps it until the mesh is ready again (`AdapterController::with_existing_block`).
     pub fn found(&mut self) -> Result<Leftover, FaultCode> {
-        match self.backend.read().map_err(|error| fault_of(&error))? {
+        let read = self.backend.read().map_err(|error| self.fail(error))?;
+        match read {
             Found::Nothing => Ok(Leftover::None),
             Found::Ranges(ranges) => {
                 let scope = MeshScope {
@@ -187,7 +202,7 @@ impl<B: FilterBackend> WfpScopeBlock<B> {
         let wanted = union(&known, scope);
         self.backend
             .replace(&rules(&wanted))
-            .map_err(|error| fault_of(&error))?;
+            .map_err(|error| self.fail(error))?;
         self.blocked = Some(wanted);
         Ok(())
     }
@@ -196,7 +211,7 @@ impl<B: FilterBackend> WfpScopeBlock<B> {
     pub fn unblock(&mut self) -> Result<(), FaultCode> {
         self.backend
             .remove_all()
-            .map_err(|error| fault_of(&error))?;
+            .map_err(|error| self.fail(error))?;
         self.blocked = None;
         Ok(())
     }
@@ -417,7 +432,12 @@ fn add_filter(engine: &Engine, n: usize, rule: &Rule) -> Result<(), WfpError> {
     // SAFETY: the filter, its name, condition (and the address it points to) and the provider key outlive the call.
     check(
         unsafe { FwpmFilterAdd0(engine.0, &filter, std::ptr::null_mut(), &mut id) },
-        "adding a filter",
+        &format!(
+            "adding the {:?} filter for {}/{}",
+            rule.layer,
+            rule.net.network(),
+            rule.net.prefix()
+        ),
     )
 }
 
@@ -772,9 +792,8 @@ mod tests {
         assert!(!listed_by_the_system());
 
         let mut block = WfpScopeBlock::new(SystemWfp);
-        block
-            .block(&scope(&["198.51.100.0/24", "2001:db8:ffff::/48"]))
-            .expect("the block is put in place");
+        let put = block.block(&scope(&["198.51.100.0/24", "2001:db8:ffff::/48"]));
+        assert_eq!(put, Ok(()), "the block is put in place: {:?}", block.last_error());
         let started = Instant::now();
         assert_eq!(connect_error(V4), Some(ACCESS), "blocked, IPv4");
         assert_eq!(connect_error(V6), Some(ACCESS), "blocked, IPv6");
