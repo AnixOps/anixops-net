@@ -1,6 +1,7 @@
-//! Linux: what runs `engine_embedded::mesh_coexist::AdapterController` for the daemon (1.4 coexistence C3c,
-//! `docs/architecture/mesh-module.md#三种模式的切换`). The engine for the mesh alone runs on the device the host opened
-//! (`LinuxAdapterHost::take_device`); the controller does open, firewall, routes and names in that order, keeps the
+//! Linux and Windows: what runs `engine_embedded::mesh_coexist::AdapterController` for the daemon and the service (1.4
+//! coexistence C3c and C3b, `docs/architecture/mesh-module.md#三种模式的切换`). The engine for the mesh alone runs on the
+//! device the host opened (Linux: `LinuxAdapterHost::take_device`; Windows: on the adapter the host keeps,
+//! `mesh_adapter_drive_windows`); the controller does open, firewall, routes and names in that order, keeps the
 //! block on the mesh's scope while any of them fails, and lifts it only after a successful apply, `tun_took_over` or
 //! `shutdown`. [`Drive`] is what the daemon does with it: the engine's routes and names go to `update` when they
 //! change (and again after [`RECHECK`] while a route is left out), a failure is reported once and tried again after a
@@ -19,11 +20,16 @@ use engine_embedded::mesh_coexist::{
 use outbound_mesh::IpNet;
 
 use super::mesh::SavedNetwork;
+#[cfg(target_os = "linux")]
 use super::mesh_adapter_linux::{DeviceSystem, LinuxAdapterHost, SystemDevices};
-use super::mesh_block::{union, NftBackend, SystemNft};
+use super::mesh_block::union;
+#[cfg(target_os = "linux")]
+use super::mesh_block::{NftBackend, SystemNft};
+#[cfg(target_os = "linux")]
 use super::mesh_device::Device;
 use super::mesh_dns::Plan;
 use super::mesh_only::ErrorBackoff;
+use super::mesh_only::OverlapNote;
 
 /// How long the same plan is left alone before it is applied again while a route is left out for overlapping the
 /// machine's own: the route that stood in the way may be gone. The routes on the device are looked at against the
@@ -143,6 +149,8 @@ pub struct HostReport {
     pub split_dns_unavailable: bool,
     /// The system's words for the last fault, for the log only.
     pub detail: Option<String>,
+    /// What the page says of the routes left out (Windows: the other adapter and the range that overlaps).
+    pub overlap_notes: Vec<OverlapNote>,
 }
 
 /// An [`AdapterHost`] that [`Drive`] can also hand a search domain to and ask for its report; both work through a
@@ -173,6 +181,10 @@ pub struct Snapshot {
     pub overlapping: Vec<String>,
     /// Names could not be split off the machine's DNS because it has no per-link resolver: shown as a notice.
     pub split_dns_unavailable: bool,
+    /// The routes left out, as the page words them (Windows).
+    pub overlap_notes: Vec<OverlapNote>,
+    /// The drive's change stamp when this was published ([`Drive::stamp`]).
+    pub stamp: u64,
 }
 
 pub type SharedSnapshot = Arc<Mutex<Snapshot>>;
@@ -201,6 +213,9 @@ pub struct Drive<H: DriveHost> {
     /// A block set by the drive itself after a change failed that the controller took back ([`Self::apply`]): lifted by
     /// the next change that works.
     extra_block: bool,
+    /// Counts every change of the adapter's mode (`start`, `set_mode`, `release`, `shutdown`, `begin_tun`,
+    /// `tun_took_over`): an opening that was planned earlier ([`Self::open_ahead`]) runs only if it did not move.
+    stamp: u64,
     snapshot: SharedSnapshot,
 }
 
@@ -222,6 +237,7 @@ impl<H: DriveHost> Drive<H> {
             backoff: ErrorBackoff::default(),
             last_fault: None,
             extra_block: false,
+            stamp: 0,
             snapshot,
         };
         drive.publish();
@@ -257,6 +273,8 @@ impl<H: DriveHost> Drive<H> {
             mode: Some(self.controller.mode()),
             overlapping: overlap_report(&report),
             split_dns_unavailable: report.split_dns_unavailable,
+            overlap_notes: report.overlap_notes,
+            stamp: self.stamp,
         };
     }
 
@@ -279,6 +297,7 @@ impl<H: DriveHost> Drive<H> {
     /// the plan carries the ranges it states, so that the block goes only once those are routed. On a fault the
     /// controller has blocked the scope and closed the adapter.
     pub fn start(&mut self, engine: u64, mode: Mode) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.engine = engine;
         self.backoff = ErrorBackoff::default();
         self.last_fault = None;
@@ -301,6 +320,34 @@ impl<H: DriveHost> Drive<H> {
         result
     }
 
+    /// The change stamp now (what [`Snapshot::stamp`] publishes).
+    pub fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    /// Opens the adapter that a start planned earlier, with the backend let go: only if nothing changed on the drive
+    /// since the plan (`stamp` is what the snapshot said then) and the adapter is not open in a mesh mode already, and
+    /// `proceed` (read here, under the drive's hold: the service is not stopping, no connect is in flight) still says
+    /// yes. Otherwise nothing happens (`Ok(false)`) and the start under the backend does what is due. So the opening
+    /// never resets the engine or what was applied, never opens beside the proxy's TUN, and never after a stop.
+    pub fn open_ahead(
+        &mut self,
+        stamp: u64,
+        engine: u64,
+        mode: Mode,
+        proceed: impl FnOnce() -> bool,
+    ) -> Result<bool, FaultCode> {
+        let open = !self.failed()
+            && matches!(
+                self.controller.mode(),
+                Mode::MeshOnly | Mode::LocalProxyMesh
+            );
+        if self.stamp != stamp || open || !proceed() {
+            return Ok(false);
+        }
+        self.start(engine, mode).map(|()| true)
+    }
+
     /// Lifts the drive's own block, unless the controller blocks too (its own rules lift that one).
     fn lift_extra_block(&mut self) {
         if self.extra_block
@@ -317,6 +364,7 @@ impl<H: DriveHost> Drive<H> {
         if self.controller.mode() == mode || self.failed() {
             return Ok(());
         }
+        self.stamp += 1;
         let desired = self.applied.clone().unwrap_or_default();
         let result = match self.controller.switch(mode, &desired.plan, &desired.scope) {
             Ok(outcome) => outcome.fault.map_or(Ok(()), Err),
@@ -389,6 +437,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The engine ended or is stopped to be started again: the adapter is closed, a block that stands stays.
     pub fn release(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         let result = self
             .controller
@@ -408,6 +457,7 @@ impl<H: DriveHost> Drive<H> {
     /// The mesh stops for good (mesh off, the last network left, the daemon quits): the adapter goes and so does the
     /// block.
     pub fn shutdown(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         self.last_fault = None;
         self.known = MeshScope::default();
@@ -419,6 +469,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The proxy's TUN device takes the mesh over: this adapter goes (its block stays until [`Self::tun_took_over`]).
     pub fn begin_tun(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         self.applied = None;
         let result = self
             .controller
@@ -433,6 +484,7 @@ impl<H: DriveHost> Drive<H> {
 
     /// The TUN has its mesh routes: the block may go.
     pub fn tun_took_over(&mut self) -> Result<(), FaultCode> {
+        self.stamp += 1;
         let result = self.controller.tun_took_over();
         if result.is_ok() {
             self.known = MeshScope::default();
@@ -446,14 +498,17 @@ impl<H: DriveHost> Drive<H> {
 
 /// The host of this machine, shared: the controller owns one handle, the daemon keeps another to take the device and to
 /// read the report.
+#[cfg(target_os = "linux")]
 pub struct SharedHost<S: DeviceSystem, N: NftBackend>(Arc<Mutex<LinuxAdapterHost<S, N>>>);
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> Clone for SharedHost<S, N> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
     pub fn new(host: LinuxAdapterHost<S, N>) -> Self {
         Self(Arc::new(Mutex::new(host)))
@@ -475,6 +530,7 @@ impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
     fn set_search(&self, search: Option<String>) {
         self.lock().set_search(search);
@@ -487,6 +543,7 @@ impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
             shadowed: host.shadowed_routes().to_vec(),
             split_dns_unavailable: host.split_dns_unavailable(),
             detail: host.last_detail().map(str::to_string),
+            overlap_notes: Vec::new(),
         }
     }
 
@@ -503,6 +560,7 @@ impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> AdapterHost for SharedHost<S, N> {
     fn open(&mut self, generation: u64) -> Result<(), FaultCode> {
         self.lock().open(generation)
@@ -534,7 +592,11 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for SharedHost<S, N> {
 }
 
 /// The host of this machine.
+#[cfg(target_os = "linux")]
 pub type SystemHost = SharedHost<SystemDevices, SystemNft>;
+/// The host of this machine.
+#[cfg(windows)]
+pub type SystemHost = super::mesh_adapter_drive_windows::SharedWindowsHost;
 
 /// What the daemon keeps of the adapter: the drive (behind a mutex that a slow call holds, so the page reads the
 /// snapshot instead), the host handle and the snapshot.
@@ -548,6 +610,29 @@ pub struct Adapter {
 impl Adapter {
     /// The adapter of this machine, with the block an earlier run left (read here) adopted. A block that cannot be
     /// looked for is logged by the caller from the error and left alone.
+    #[cfg(windows)]
+    pub fn system(saved: &MeshScope) -> (Self, Result<Option<MeshScope>, FaultCode>) {
+        let host = super::mesh_adapter_drive_windows::SharedWindowsHost::system();
+        let existing = host.existing_scope(saved);
+        let snapshot = SharedSnapshot::default();
+        let drive = Drive::new(
+            host.clone(),
+            existing.clone().unwrap_or(None),
+            snapshot.clone(),
+        );
+        (
+            Self {
+                drive: Arc::new(Mutex::new(drive)),
+                host,
+                snapshot,
+            },
+            existing,
+        )
+    }
+
+    /// The adapter of this machine, with the block an earlier run left (read here) adopted. A block that cannot be
+    /// looked for is logged by the caller from the error and left alone.
+    #[cfg(target_os = "linux")]
     pub fn system(saved: &MeshScope) -> (Self, Result<Option<MeshScope>, FaultCode>) {
         let host = SharedHost::new(LinuxAdapterHost::system());
         let existing = host.existing_scope(saved);
@@ -595,6 +680,32 @@ impl AdapterWork {
     }
 }
 
+/// Opening the adapter ahead of a start (Windows): device, firewall, routes and names. The firewall rules are
+/// PowerShell calls that take tens of seconds on a loaded machine, and the start holds the backend, which every
+/// window's request waits for: this is worked out with the backend held ([`super::engine::MeshOnly::adapter_open`]) and
+/// done with it let go, once the removals of the earlier rules are over. The start that follows finds the adapter open
+/// and only puts the engine on it.
+#[cfg(windows)]
+pub struct AdapterOpen {
+    pub adapter: Adapter,
+    pub engine: u64,
+    pub mode: Mode,
+    /// The drive's change stamp when this was planned ([`Drive::open_ahead`]).
+    pub stamp: u64,
+}
+
+#[cfg(windows)]
+impl AdapterOpen {
+    /// Opens it (slow: the kernel's cmdlets, each bounded) unless the drive changed since the plan or `proceed` says
+    /// no ([`Drive::open_ahead`]). While it runs it holds the drive, so an in-lock path that reaches the drive waits
+    /// for it with the backend held: only in a race, since the normal path reads the snapshot.
+    pub fn run(&self, proceed: impl FnOnce() -> bool) -> Result<bool, FaultCode> {
+        self.adapter
+            .drive()
+            .open_ahead(self.stamp, self.engine, self.mode, proceed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::mesh::SavedNetwork;
@@ -619,6 +730,8 @@ mod tests {
         found: Arc<Mutex<Vec<String>>>,
         /// The scopes the drive blocked itself.
         blocked: Arc<Mutex<Vec<MeshScope>>>,
+        /// What the host says of the routes it left out (the other adapter and its range).
+        notes: Arc<Mutex<Vec<OverlapNote>>>,
     }
 
     impl Fake {
@@ -693,6 +806,7 @@ mod tests {
                 shadowed: self.found.lock().unwrap().clone(),
                 split_dns_unavailable: false,
                 detail: None,
+                overlap_notes: self.notes.lock().unwrap().clone(),
             }
         }
         fn check_shadowed(&self) {
@@ -950,6 +1064,37 @@ mod tests {
     }
 
     #[test]
+    fn what_the_page_says_of_a_route_left_out_comes_with_the_snapshot_and_goes_with_the_route() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        drive.start(1, Mode::MeshOnly).unwrap();
+        let now = Instant::now();
+        let note = OverlapNote {
+            route: "192.0.2.0/24".to_string(),
+            kind: "route".to_string(),
+            interface: "Example".to_string(),
+            prefix: "192.0.2.0/25".to_string(),
+        };
+        *fake.overlapping.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
+        *fake.notes.lock().unwrap() = vec![note.clone()];
+        drive
+            .apply(1, &desired(&["192.0.2.0/24"], "mesh.example"), now)
+            .unwrap();
+        assert_eq!(read(&snapshot).overlap_notes, [note]);
+        // The other adapter went: the next change publishes none.
+        *fake.overlapping.lock().unwrap() = Vec::new();
+        fake.notes.lock().unwrap().clear();
+        drive
+            .apply(
+                1,
+                &desired(&["198.51.100.0/24"], "mesh.example"),
+                now + Duration::from_secs(1),
+            )
+            .unwrap();
+        assert!(read(&snapshot).overlap_notes.is_empty());
+    }
+
+    #[test]
     fn a_route_the_machine_gains_later_is_looked_for_after_the_wait_and_is_reported() {
         let fake = Fake::default();
         let (mut drive, snapshot) = drive(&fake, None);
@@ -1037,5 +1182,94 @@ mod tests {
         drive.set_mode(Mode::MeshOnly).unwrap();
         let reopened = fake.calls().iter().filter(|call| *call == "open").count();
         assert_eq!(opened, reopened, "the same adapter serves both");
+    }
+
+    /// The planned opening runs under the drive's hold; `stamp` is what the snapshot said at the plan.
+    fn planned(snapshot: &SharedSnapshot) -> u64 {
+        read(snapshot).stamp
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_tun_takeover_opens_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        drive.begin_tun().unwrap();
+        let before = fake.calls();
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(fake.calls(), before, "no device, rules, routes or names");
+        assert_eq!(drive.mode(), Mode::Tun);
+        assert_eq!(read(&snapshot).mode, Some(Mode::Tun));
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_start_does_not_roll_the_engine_back() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        // Another settle started the engine (generation 2) on the adapter it opened.
+        drive.start(2, Mode::MeshOnly).unwrap();
+        let wanted = desired(&["192.0.2.0/24"], "mesh.example");
+        drive.apply(2, &wanted, Instant::now()).unwrap();
+        let before = fake.calls();
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(fake.calls(), before, "no routes or names emptied");
+        // The running engine's updates are still taken: the drive still serves generation 2.
+        let again = drive.apply(2, &wanted, Instant::now());
+        assert_eq!(again, Ok(false), "the same plan: nothing to do");
+        assert_eq!(drive.engine, 2);
+        assert!(drive.applied.is_some());
+    }
+
+    #[test]
+    fn an_opening_planned_before_a_shutdown_opens_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        drive.shutdown().unwrap();
+        let before = fake.calls();
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(fake.calls(), before);
+        assert!(!fake.calls().contains(&"open".to_string()));
+    }
+
+    #[test]
+    fn an_opening_that_is_not_to_proceed_or_finds_the_adapter_open_does_nothing() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        let stamp = planned(&snapshot);
+        // The service is stopping or a connect is in flight: read under the drive's hold.
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || false),
+            Ok(false)
+        );
+        assert!(fake.calls().is_empty());
+        // Nothing moved: it opens, and the change is stamped.
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(true)
+        );
+        assert!(fake.calls().contains(&"open".to_string()));
+        assert_ne!(planned(&snapshot), stamp);
+        // A second opening planned from the same stamp finds it moved; one planned now finds it open already.
+        let opened = fake.calls();
+        assert_eq!(
+            drive.open_ahead(stamp, 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(
+            drive.open_ahead(planned(&snapshot), 1, Mode::MeshOnly, || true),
+            Ok(false)
+        );
+        assert_eq!(fake.calls(), opened);
     }
 }

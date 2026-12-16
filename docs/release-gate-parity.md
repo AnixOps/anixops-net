@@ -19,7 +19,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
 | `entries[].locator` | 运行时检查中，Windows 使用 UIA `AutomationId`，Linux 使用 `crates/client-strings/catalogue.json` 中的英文无障碍名称对应的文案 id，iOS／macOS 使用 `accessibilityIdentifier`，Android 使用 `testTag` 或 `desc:<文字>` 匹配 contentDescription。静态检查使用包内的字面量。 |
-| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）和 `exit_ip_card`（启动时把出口 IP 卡片排进首页布局）） |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`；iOS／macOS 另有 `disconnected`（以未连接的上次会话启动）、`exit_ip_card`（启动时把出口 IP 卡片排进首页布局）和 `mesh_page`（启动时打开组网页，演示数据里有可编辑的网络）和 `mesh_edit`（macOS 启动时直接打开演示网络的编辑窗口）） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |

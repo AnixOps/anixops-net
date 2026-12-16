@@ -18,7 +18,11 @@
 //! so that removal and reading need no enumeration. The user's own firewall rules are not touched.
 //!
 //! Everything but [`SystemWfp`] is plain data and a [`FilterBackend`], so the logic is tested with a fake one.
-//! Limits, by design: like on Linux, DNS suffixes are not blocked (WFP does not match names).
+//! Limits, by design: like on Linux, DNS suffixes are not blocked (WFP does not match names). The block is a block in a
+//! sublayer of its own: a hard permit another program puts in a sublayer evaluated before ours (one that clears the
+//! action right of the filters behind it) can still let traffic to the range through. Such a filter is another
+//! program's and is neither read nor removed here; it is documented in `docs/architecture/mesh-client.md` as a known
+//! limit of the block.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -207,6 +211,18 @@ impl<B: FilterBackend> WfpScopeBlock<B> {
 #[derive(Debug, Default)]
 pub struct SystemWfp;
 
+/// Removes the filters, the sublayer and the provider of an earlier run: what the installer's removal does
+/// (`apps/windows-service/src/cleanup.rs`), since a block outlasts the service by design and nothing else would take it
+/// away once the client is gone. Nothing there counts as removed.
+pub fn remove_leftover() -> Result<(), String> {
+    SystemWfp.remove_all().map_err(|error| {
+        format!(
+            "the mesh's scope block could not be removed: {}",
+            error.message
+        )
+    })
+}
+
 struct Engine(HANDLE);
 
 impl Engine {
@@ -282,14 +298,15 @@ fn in_transaction(
     }
 }
 
-/// Deletes the filters by key, in order, up to the first one that is not there (they are made without a gap).
+/// Deletes the filters by key: every key up to [`MAX_FILTERS`] is tried and one that is not there is skipped, so that a
+/// gap (a filter someone removed by hand) never leaves the ones after it behind.
 fn delete_filters(engine: &Engine) -> Result<(), WfpError> {
     for n in 0..MAX_FILTERS {
         let key = filter_key(n);
         // SAFETY: the key is valid for reads.
         let result = unsafe { FwpmFilterDeleteByKey0(engine.0, &key) };
         if result == FWP_E_FILTER_NOT_FOUND as u32 {
-            break;
+            continue;
         }
         check(result, "removing a filter")?;
     }
@@ -479,8 +496,9 @@ impl FilterBackend for SystemWfp {
             let mut filter: *mut FWPM_FILTER0 = std::ptr::null_mut();
             // SAFETY: the key is valid for reads and `filter` for writes.
             let result = unsafe { FwpmFilterGetByKey0(engine.0, &key, &mut filter) };
+            // A key that is not there is skipped, not the end: the filters after a gap are read too.
             if result == FWP_E_FILTER_NOT_FOUND as u32 {
-                break;
+                continue;
             }
             check(result, "reading a filter")?;
             // SAFETY: the call succeeded, so `filter` points to a filter the platform allocated.

@@ -23,6 +23,9 @@ RESAMPLE_BOX = getattr(getattr(Image, "Resampling", Image), "BOX")
 SWITCH_PT = (38.0, 22.0)
 SIDEBAR_ROW_PT = 28.0
 TABLE_ROW_PT = 26.0
+# The selected sidebar row's highlight has rounded corners of up to this radius; a column closer than this to the row's
+# sides is shorter than the row, so calibration does not read the row's edges there.
+CORNER_PT = 8.0
 
 GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "macos": 24.0}
 # A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,

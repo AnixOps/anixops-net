@@ -31,6 +31,9 @@
 桌面代理与组网共存沿用下表的模块边界及评审责任。`client-core` 的 `backend::mesh_proxy` 校验能力、候选路由与分域设置，
 处理状态、回执和重试。其内部模块 `replay` 负责重放加入命令、记录可能已激活的候选并确认清理结果，由共享层测试覆盖。
 `client-view` 的 `mesh_adapter` 维护固定原因码和 `view.mesh_adapter` 显示规则，样例随接口更新。
+Windows 与 Linux 的本地代理共存在 `client-core` 的 `backend` 内：`mesh_adapter_drive`（平台无关的驱动器与状态快照）、`mesh_adapter_linux` / `mesh_adapter_windows`（各自的适配器宿主）、
+`mesh_adapter_drive_windows`（Windows 控制器与服务共用的宿主，新增，无新的外部依赖）、`mesh_block` / `mesh_block_windows`（范围阻断）、`mesh_sockets`（套接字保护器的令牌与归属，新增，无新的外部依赖）；窗口层不接触这些模块，
+`apps/windows-service` 的卸载清理只调用 `mesh_block_windows::remove_leftover`。
 
 ## 通用 CI 作业
 
@@ -44,6 +47,8 @@
 ## 模块表
 
 组网编辑沿用下表的模块边界。`client-core` 的 `backend/mesh/edit.rs` 负责归属检查、声明按字段保存能力、合并配置和保存失败后的恢复。`client-view` 的 `mesh_form.rs` 负责对端解析、地址与端口校验、有效改动比较和提交字段选择。窗口只接收不含密钥的[表单数据](architecture/mesh-client.md)。Linux 的 `mesh/edit.rs` 直接调用 `client-view` 转换表单与请求，`mesh_page/network.rs` 管理菜单和表单入口。`client-core` 的 `client/impl_mesh.rs` 放组网引擎在保存、加入、退出、移除与编辑之后的对齐步骤（`mesh_changed`、`settle_mesh`），编辑与其他改动走同一步。双向路径与双向途经点：`client-core` 的 `backend/mesh/bidirectional.rs` 负责路径列表的能力检查与途经点设置的校验和保存，`client-view` 的 `mesh/bidirectional.rs` 负责能力判断、状态词与途经点设置的取值。Android 的 `core/MeshBidirectional.kt` 读取 `view.mesh_bidirectional` 并构造途经点设置（授权列表的增删撤销），`MeshRouting.kt` 在路径列表里写明 `bidirectional`，`app/ui/MeshBidirectionalUi.kt` 只负责把字典键对应到字符串并画界面。Windows 的 `MeshForms.cs` 记录提交状态，`MeshControl.cs` 分别构造表单校验与保存请求。自行添加网络的自动地址（1.4.0）：`client-view` 的 `mesh_address.rs` 负责地址与网段两栏的读取（`view.address_plan`）和「正在取得虚拟地址」的原因（`view.address_acquiring`）；`client-core` 的 `backend/mesh/dns.rs` 负责每个网络的「内网域名」开关的保存，`backend/mesh/status.rs` 的 `auto_address_accepted` 判断本机内核是否接受空地址。桌面窗口只写界面：Windows 的 `MeshAddress.cs` 读取 `view.address_plan` 与 `view.address_acquiring` 的答案，`MeshDialogs.cs` 的添加与编辑表单、`MeshPage.Draw.cs` 的提示条使用它们；Linux 的 `mesh_dialogs/network.rs`（添加与编辑表单）、`mesh/acquiring.rs`（提示条）调用 `client-view` 的 `mesh_address`，`mesh_own.rs` 的 `NetworkForm::plan` 是唯一的转换点。
+
+在 `release/1.3` 切出后的共享层接入任务（T9）完成前，iOS 的 `NetworkCoreBridge/MeshNetworks.swift` 用 Swift 实现相同的组网表单逻辑，`MeshViewTests` 读取 `client-view/fixtures/cases.json` 验证行为一致。编辑网络时的按字段合并与所有权判断（`MeshNetworks.swift` 的 `applying(to:from:)`、`MeshModel.swift` 的 `editAccessError`）同属这段重复逻辑，一并在 T9 移除，已登记在 `docs/compat-register.md`。`NetworkCoreAppHost/MeshModel.swift` 负责本机配置、钥匙串、隧道和运行实例的保存与恢复，无新增运行时依赖。
 
 | 路径 | 用途 | 对外接口 | 允许依赖 | CI 作业 | 负责人 | 评审重点 |
 | --- | --- | --- | --- | --- | --- | --- |

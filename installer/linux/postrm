@@ -3,6 +3,11 @@ set -eu
 
 case "$1" in
     remove)
+        # The block on the mesh's range outlasts a daemon that was killed (nftables keeps it, so that nothing to the mesh
+        # leaves by the default route meanwhile); with the program gone nothing would ever lift it.
+        if command -v nft >/dev/null 2>&1; then
+            nft delete table inet anixops_net_mesh_block >/dev/null 2>&1 || true
+        fi
         deb-systemd-helper mask anixops-netd.service
         if [ -d /run/systemd/system ]; then
             systemctl --system daemon-reload
