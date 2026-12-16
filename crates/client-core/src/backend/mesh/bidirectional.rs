@@ -154,6 +154,12 @@ fn saved_setting(config: &Value) -> Value {
     })
 }
 
+/// Whether the saved network has the waypoint setting turned on: such a network must stay in secure mode, because the
+/// engine rejects the whole configuration otherwise.
+pub(super) fn waypoint_enabled(config: &Value) -> bool {
+    saved_setting(config)["enabled"] == json!(true)
+}
+
 fn is_default(setting: &Value) -> bool {
     setting["enabled"] == json!(false) && setting["grants"].as_array().is_none_or(Vec::is_empty)
 }

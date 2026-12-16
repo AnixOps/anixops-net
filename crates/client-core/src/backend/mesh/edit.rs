@@ -4,6 +4,7 @@ use client_view::mesh_form;
 
 pub(crate) const OWNER_CONFLICT: &str = "managed_owner_conflict";
 const UNENCRYPTED: &str = "edit_unencrypted";
+const WAYPOINT_STANDARD: &str = "edit_waypoint_standard";
 
 fn unencrypted(entry: &SavedNetwork) -> bool {
     entry.config["network"]["cipher"] == "none"
@@ -216,6 +217,13 @@ pub(crate) fn save(
         Err(answer) => return Ok(answer),
     };
     let entry = &mut networks[index];
+    // 途经点开启时网络必须留在安全模式；先关闭途经点才能切到旧模式。
+    if edit.standard == Some(true)
+        && !standard(&entry.config["network"])
+        && super::bidirectional::waypoint_enabled(&entry.config)
+    {
+        return Ok(refused(WAYPOINT_STANDARD));
+    }
     let keep_secret = edit.secret.as_deref().unwrap_or_default().is_empty();
     let Some(config) = edit.merge(entry.config.clone()) else {
         return Ok(refused("invalid_argument"));
@@ -584,6 +592,33 @@ mod tests {
             assert_eq!(result, refused(code));
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn switching_to_standard_mode_is_refused_while_the_waypoint_is_enabled() {
+        let (dir, status, _) = setup("waypoint-standard");
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["node"]["bidirectional_waypoint"] =
+            json!({"enabled": true, "grants": []});
+        store(&dir, &networks).unwrap();
+        let before = load(&dir).unwrap().remove(0).config;
+        let mut calls = 0;
+        let answer = save(&dir, &status, draft(), |_| {
+            calls += 1;
+            Some(json!({"ok": true}))
+        })
+        .unwrap();
+        assert_eq!(answer, refused("edit_waypoint_standard"));
+        assert_eq!(calls, 0, "nothing is sent to the engine");
+        assert!(load(&dir).unwrap().remove(0).config == before, "nothing is saved");
+        // With the waypoint off the same edit goes through.
+        let mut networks = load(&dir).unwrap();
+        networks[0].config["node"]["bidirectional_waypoint"] =
+            json!({"enabled": false, "grants": []});
+        store(&dir, &networks).unwrap();
+        let answer = save(&dir, &status, draft(), |_| Some(json!({"ok": true}))).unwrap();
+        assert_eq!(answer, json!({"ok": true}));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
