@@ -145,12 +145,26 @@ impl TunnelInterface {
     /// The interface while the engine runs for the mesh alone (mesh-status.md, 只开组网): the proxy's addresses and
     /// MTU, only the mesh routes, and the tunnel's DNS while internal domain names are on
     /// ([`mesh::Tunnel::routes_and_dns`]). `None` (no answer yet, as right after the start) routes nothing.
+    /// The addresses the engine chose for itself (`tunnel.addresses`) follow the proxy's, so that a change of one is a
+    /// change of the interface, which the route watch applies by opening the tunnel again.
     pub fn mesh(tunnel: Option<&mesh::Tunnel>) -> Self {
         let (routes, dns_servers) = mesh::Tunnel::routes_and_dns(tunnel);
+        let mut base = Self::proxy();
+        for address in tunnel.map(|tunnel| &tunnel.addresses).into_iter().flatten() {
+            // The proxy's own addresses stay as they are: the same address twice is refused by a VPN.
+            let host = address.split('/').next().unwrap_or_default();
+            if !base
+                .addresses
+                .iter()
+                .any(|known| known.split('/').next() == Some(host))
+            {
+                base.addresses.push(address.clone());
+            }
+        }
         Self {
             routes,
             dns_servers,
-            ..Self::proxy()
+            ..base
         }
     }
 }

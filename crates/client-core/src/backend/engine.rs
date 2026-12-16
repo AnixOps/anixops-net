@@ -505,7 +505,7 @@ impl MeshOnly {
         #[cfg(not(any(target_os = "linux", windows)))]
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
-        let envelope = super::mesh::start_envelope(envelope)?;
+        let envelope = super::mesh::start_envelope(envelope, None)?;
         #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock

@@ -292,6 +292,51 @@ fn reads_the_tunnel_section_and_routes_only_the_mesh() {
     assert_eq!(Tunnel::routes_and_dns(None), (Vec::new(), Vec::new()));
 }
 
+/// `tunnel.addresses` (mesh-status.md): the addresses the engine chose, read through the shared rule
+/// (`view.interface_addresses`): a private range, a readable length, sorted, once each; none in an answer without them.
+#[test]
+fn the_tunnel_reads_the_addresses_the_engine_chose() {
+    let read = |addresses: Value| {
+        Tunnel::from_status(&json!({"tunnel": {
+            "routes": [], "routesVersion": 4, "addresses": addresses
+        }}))
+        .unwrap()
+        .addresses
+    };
+    assert_eq!(
+        read(json!([
+            "fd00:4e43:1::7/64",
+            "10.144.0.9/24",
+            "10.144.0.9/24"
+        ])),
+        ["10.144.0.9/24", "fd00:4e43:1::7/64"]
+    );
+    // Dropped: a public address, loopback, the placeholder, a length too wide or unreadable, a non-text entry.
+    assert!(read(json!([
+        "203.0.113.5/24",
+        "127.0.0.1/8",
+        "0.0.0.0/24",
+        "10.0.0.1/4",
+        "10.0.0.1/40",
+        "nonsense",
+        7
+    ]))
+    .is_empty());
+    // An engine that never chooses one says nothing, or something that is not a list.
+    assert!(read(Value::Null).is_empty());
+    assert!(read(json!("10.144.0.9/24")).is_empty());
+    let none = Tunnel::from_status(&json!({"tunnel": {"routes": [], "routesVersion": 1}})).unwrap();
+    assert!(none.addresses.is_empty());
+    // An address change alone is a change of the tunnel (the route watch compares whole sections).
+    let before = Tunnel::from_status(
+        &json!({"tunnel": {"routes": ["10.144.0.0/24"], "routesVersion": 2, "addresses": ["10.144.0.9/24"]}}),
+    );
+    let after = Tunnel::from_status(
+        &json!({"tunnel": {"routes": ["10.144.0.0/24"], "routesVersion": 2, "addresses": ["10.144.0.10/24"]}}),
+    );
+    assert_ne!(before, after);
+}
+
 #[test]
 fn the_tunnel_never_carries_a_route_wider_than_a_mesh() {
     let wide = [
@@ -561,6 +606,82 @@ fn the_start_envelope_carries_true_with_the_gate_open() {
     assert!(is_gated_refusal(&error), "{error}");
 }
 
+/// `mesh_state_dir` reaches the engine only when the engine lists `mesh_auto_address` (the pinned engine refuses any
+/// key it does not know), only as an absolute readable path, and never from the profile.
+#[test]
+fn the_state_directory_is_written_only_for_an_engine_that_lists_the_feature() {
+    // An absolute path on the platform the test runs on (Windows needs a drive).
+    const ROOT: &str = if cfg!(windows) { "C:\\" } else { "/" };
+    const SEP: char = std::path::MAIN_SEPARATOR;
+    let state = format!("{ROOT}data{SEP}app{SEP}mesh-state");
+    let dir = std::path::Path::new(&state);
+    let text = only_profile(&outbounds(&saved_one()))
+        .expect("a mesh-only profile")
+        .to_string();
+    let sent = |dir: Option<&std::path::Path>, listed: bool| -> Value {
+        serde_json::from_str(&prepared_start_with(&text, true, dir, listed).unwrap()).unwrap()
+    };
+    assert_eq!(sent(Some(dir), true)["mesh_state_dir"], json!(state));
+    // The capability absent: no key, so an engine that refuses unknown keys still starts.
+    assert!(sent(Some(dir), false).get("mesh_state_dir").is_none());
+    assert!(sent(None, true).get("mesh_state_dir").is_none());
+    // Not an absolute path, too long, or with a NUL: no key.
+    for bad in [
+        std::path::PathBuf::from("mesh-state"),
+        std::path::PathBuf::from("./mesh-state"),
+        std::path::PathBuf::from(format!("{ROOT}{}", "a".repeat(4097 - ROOT.len()))),
+        std::path::PathBuf::from(format!("{ROOT}data{SEP}mesh\0state")),
+    ] {
+        assert!(
+            sent(Some(&bad), true).get("mesh_state_dir").is_none(),
+            "{bad:?}"
+        );
+    }
+    // The longest path allowed is written.
+    let longest = format!("{ROOT}{}", "a".repeat(4096 - ROOT.len()));
+    let longest = std::path::PathBuf::from(longest);
+    assert!(sent(Some(&longest), true).get("mesh_state_dir").is_some());
+    // A profile cannot name a directory of its own, whatever the capability says.
+    let mut forced: Value = serde_json::from_str(&text).unwrap();
+    forced["mesh_state_dir"] = json!("/tmp/elsewhere");
+    let forced = forced.to_string();
+    for (given, listed) in [(None, true), (Some(dir), false)] {
+        let out: Value =
+            serde_json::from_str(&prepared_start_with(&forced, true, given, listed).unwrap())
+                .unwrap();
+        assert!(out.get("mesh_state_dir").is_none());
+    }
+    // Text that is not JSON is left to the engine.
+    assert_eq!(
+        prepared_start_with("not json", true, Some(dir), true).unwrap(),
+        "not json"
+    );
+    // The gate is still applied first.
+    assert!(is_gated_refusal(
+        &prepared_start_with(&text, false, Some(dir), true).unwrap_err()
+    ));
+}
+
+/// What the build's engine lists decides what a real start gets, and the engine takes the result.
+#[test]
+fn the_start_envelope_follows_the_engines_capability() {
+    let text = only_profile(&outbounds(&saved_one()))
+        .expect("a mesh-only profile")
+        .to_string();
+    const ROOT: &str = if cfg!(windows) { "C:\\" } else { "/" };
+    const SEP: char = std::path::MAIN_SEPARATOR;
+    let state = format!("{ROOT}data{SEP}app{SEP}mesh-state");
+    let dir = std::path::Path::new(&state);
+    let sent: Value = serde_json::from_str(&start_envelope(&text, Some(dir)).unwrap()).unwrap();
+    assert_eq!(
+        sent.get("mesh_state_dir").is_some(),
+        engine_lists_auto_address()
+    );
+    assert!(engine_embedded::config::RuntimeConfig::from_json(sent.to_string().as_bytes()).is_ok());
+    let plain: Value = serde_json::from_str(&start_envelope(&text, None).unwrap()).unwrap();
+    assert!(plain.get("mesh_state_dir").is_none());
+}
+
 /// The same through `Engine::start`'s own seam (the local proxy): open, the kernel is never asked to refuse mesh;
 /// closed, it is refused before anything runs.
 #[cfg(not(target_os = "android"))]
@@ -581,6 +702,57 @@ fn engine_start_hands_the_open_gate_to_the_engine() {
             "{error}"
         ),
     }
+}
+
+/// A profile's own `mesh_state_dir` never reaches the engine on any start path: `prepared_start` (the proxy and VPN
+/// start, the mesh-only start) and `allow_mesh_text` (the exit probe) both drop it; only `start_envelope` writes the
+/// client's own directory.
+#[test]
+fn a_profile_cannot_name_its_own_state_directory() {
+    let profile = json!({
+        "schema_version": 1,
+        "profile_id": "direct",
+        "outbound": { "type": "direct" },
+        "mesh_state_dir": "/profile/chosen",
+    })
+    .to_string();
+    for text in [
+        prepared_start(&profile, true).unwrap(),
+        allow_mesh_text(&profile, true).unwrap(),
+        with_allow_mesh_text(&profile).unwrap(),
+        start_envelope(&profile, None).unwrap(),
+    ] {
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert!(sent.get("mesh_state_dir").is_none(), "{text}");
+    }
+    // The client's own directory replaces it, never the profile's.
+    let own = if cfg!(windows) { "C:\\own" } else { "/own" };
+    let own_dir = std::path::Path::new(own);
+    let text = start_envelope(&profile, Some(own_dir)).unwrap();
+    let sent: Value = serde_json::from_str(&text).unwrap();
+    if engine_lists_auto_address() {
+        assert_eq!(sent["mesh_state_dir"], json!(own));
+    } else {
+        assert!(sent.get("mesh_state_dir").is_none());
+    }
+}
+
+/// The engine seams themselves: a profile whose `mesh_state_dir` is not even text starts through `start_gated` and
+/// `through_proxy_gated` (an engine that took the key as given would refuse it).
+#[cfg(not(target_os = "android"))]
+#[test]
+fn the_start_and_the_probe_strip_a_profiles_state_directory() {
+    let profile = json!({
+        "schema_version": 1,
+        "profile_id": "direct",
+        "outbound": { "type": "direct" },
+        "mesh_state_dir": 5,
+    })
+    .to_string();
+    let mut engine = super::super::engine::Engine::default();
+    engine.start_gated(&profile, "direct", 0, true).unwrap();
+    engine.stop();
+    super::super::engine::through_proxy_gated(&profile, true, |port| port).unwrap();
 }
 
 /// The exit probe's own engine: the running envelope (mesh outbounds inside, no `allow_mesh`) is never refused as
