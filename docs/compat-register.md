@@ -45,6 +45,7 @@
 | `.github/scripts/build-ios-runtime-xcframework.sh`（组网连接决策静态库） | Apple 客户端先引入 `client-view` 的组网连接决策，通过单文件编译沿用现有内核运行时打包流程 | iOS、macOS 的所有打包路径改用共享客户端库提供的组网连接决策 C ABI | 过渡 | `docs/architecture.md`「共享层优先」 |
 | `crates/client-core/src/backend/mesh.rs`（`engine_lists_auto_address`、`with_mesh_state_dir`、`start_envelope` 的 `mesh_state_dir`） | 固定的内核版本的运行配置不认识 `mesh_state_dir`（整体失败），所以只在引擎的 `mesh_features` 列出 `mesh_auto_address` 时才写入 | 固定的内核版本总是含自动地址（`profile-auto-address` 成为默认并随发布固定）后，去掉能力判断，目录无条件写入 | 过渡 | `docs/architecture/mesh-client.md`「隧道网卡上的组网地址」 |
 | `crates/client-core/src/backend/tun_helper.rs`（`ADDRESSES_COMMAND`、`set_addresses`、`run_address_command`） | 代理 TUN（`anxtunN`）的地址命令已就绪，暂无调用方：监视代理 TUN 并装上组网地址（1.4 D1 条件 4，Q3）推迟 | 代理 TUN 地址监视加入并调用该命令，或 1.5.0 前仍未加入则删除该命令 | 1.5.0 | `tun_helper.rs` 的 `TODO(kalijerry, …)` |
+| `apps/ios/Sources/NetworkCoreBridge/MeshMonitor.swift`（`isMonitor`、`monitorGroup`）及 `MeshView.swift` 对它们的调用 | Apple 尚未接入共享层，Swift 镜像 `client-view` 的 `mesh::monitor`（监测节点归组），两边由夹具 `crates/client-view/fixtures/cases.json` 与 `MeshViewTests` 对齐 | after T9b-2（Apple 组网页切换到共享层后移除） | 保留 | `docs/mesh-ui.md`「监测节点」；`crates/client-view/src/mesh/monitor.rs` |
 
 ## 非代码的兼容约定（供移除时对照）
 

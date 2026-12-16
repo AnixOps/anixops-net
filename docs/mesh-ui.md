@@ -238,12 +238,13 @@
 - 展示：`view.mesh_members` 的回答在有监测节点时多一个 `monitors`：`{ count, matched, open, rows }`，没有时不带该字段。分组标题写「监测节点」与 `count`；展开后各行与其他成员行相同。默认 `open` 为 `false`；有搜索词或筛选时，没有命中的分组不显示，有命中的自动展开。
 - 统计：监测节点不计入成员数量（`total`、`matched`）、在线数量（入口的 `online`、`total`）和连接统计，也不参与提示与路径。
 - 兼容：旧版客户端不认识 `monitors` 时忽略该字段，监测节点不出现在列表里。
+- 各平台：分组放在成员列表末尾，标题「监测节点」加数量（与其他分组同一写法），带展开与折叠控件。Android 在 `MeshMonitorGroup.kt` 渲染（测试标记 `mesh-monitors`、`mesh-monitors-fold`，文案 `mesh_monitors`）；iOS 用 `MeshMonitorSection`，macOS 在成员表末尾加一个可展开的分组行（文案「监测节点」），Apple 的归组判定暂由 Swift 镜像 `MeshMonitor.swift` 给出（见兼容登记表）。用户手动展开或折叠后以用户的操作为准，否则跟随答复里的 `open`。
 - Windows 与 Linux：分组画在表格最后（区域或角色分组之后），标题为「监测节点」，数量用 `mesh.count`（如「1 台」），折叠状态与其他分组一样由用户的点按记住；标题行的无障碍名称是「监测节点 1 台」，状态读作已折叠或已展开。成员数量、列表上方的计数和滚动时固定在上方的分组标题都不含它（它没有固定标题）；只有监测节点时表格仍然显示，不写「暂无成员」。点按监测节点的行同样打开详情。文案为 `mesh.monitors`。
 - 演示：`--demo-mesh --mesh-variant monitors` 在共用演示快照之外多一个监测节点（无虚拟地址、`connection` 为 `relay`），只在 Windows 与 Linux 的演示变体里加，不改共用的 `mesh-demo.json`，以免改变 Apple 的截图基线；Linux 另有 `monitors-open`，启动时已展开。截图为 `mesh-monitors-folded-*` 与 `mesh-monitors-open-*`（Windows），`mesh-monitors-*` 与 `mesh-monitors-open-*`（Linux）。
 
 ### 直连与中转
 
-成员经中转还是直连，原因在内核的 `members[].direct`（`state`、`reason`、`failures`、`method`，内核 0.5 之后）。Windows（改调 `view.mesh_direct`，不再自己解析 `direct` 与 `nat`；测试读取 `mesh_direct.json`）、Linux 的成员详情在「当前路径」里，选路方式之后、延迟之前显示一行「直连」，有原因时再显示一行「原因」；本机页「运行」里在监听端口之后显示「NAT 类型」（`self.nat.type`）。iOS 与 macOS 共用的成员详情（`MeshMemberDetail`，解析在 `MeshDirect.swift`）同样在「当前路径」里、选路方式之后显示「直连」「原因」，网络页的本机信息里（地区之前）显示「NAT 类型」，文案用同一组 `mesh.direct.*`、`mesh.nat.*`；Android 的成员详情（解析在 `MeshDirect.kt`，从内核状态按成员编号查找）在地区之后显示「直连」「原因」（Android 详情没有「当前路径」小节），状态区显示「NAT 类型」，测试标记 `mesh-direct`、`mesh-direct-reason`、`mesh-nat`，文案与目录一致。手机是接入端，不监听：直连来自拨对端的监听端口或打洞，并且只对最近 60 秒有流量的成员按需尝试。
+成员经中转还是直连，原因在内核的 `members[].direct`（`state`、`reason`、`failures`、`method`，内核 0.5 之后）。Windows（改调 `view.mesh_direct`，不再自己解析 `direct` 与 `nat`；测试读取 `mesh_direct.json`）、Linux 的成员详情在「当前路径」里，选路方式之后、延迟之前显示一行「直连」，有原因时再显示一行「原因」；本机页「运行」里在监听端口之后显示「NAT 类型」（`self.nat.type`）。iOS 与 macOS 共用的成员详情（`MeshMemberDetail`，解析在 `MeshDirect.swift`）同样在「当前路径」里、选路方式之后显示「直连」「原因」，网络页的本机信息里（地区之前）显示「NAT 类型」，文案用同一组 `mesh.direct.*`、`mesh.nat.*`；Android 的成员详情在地区之后显示「直连」「原因」（Android 详情没有「当前路径」小节），状态区显示「NAT 类型」；判定不在 Android 里，网络页刷新时经 client-core 命令通道调用共用层 `view.mesh_direct`（`MeshDirectModels.kt` 只解码答复，`MeshDirectText.kt` 只按答复选文案），不再有手写副本，测试标记 `mesh-direct`、`mesh-direct-reason`、`mesh-nat`，文案与目录一致。手机是接入端，不监听：直连来自拨对端的监听端口或打洞，并且只对最近 60 秒有流量的成员按需尝试。
 
 - 字段缺失（旧内核、刚出现尚未记录的成员）、`direct` 不是对象、没有 `state`、或 `state` 是本版不认识的值时，「直连」行与「原因」行都不显示，也不报错；`nat` 缺失或类型不认识时同样不显示「NAT 类型」。
 - 「直连」行的值：`connected` 写「已直连」，`method` 为 `listener` 时写「已直连（监听端口）」，为 `punch` 时写「已直连（打洞）」；`trying` 写「正在尝试」；`backoff` 写「等待重试（第 N 次失败）」，`failures` 为 0 或缺失时写「等待重试」；`disabled` 写「不可直连」；`not_attempted` 写「未尝试」。
