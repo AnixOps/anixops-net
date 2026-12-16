@@ -30756,22 +30756,6 @@
       }
     }
   },
-  "双向状态": {
-    "localizations": {
-      "en": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Bidirectional status"
-        }
-      },
-      "zh-Hant": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "雙向狀態"
-        }
-      }
-    }
-  },
   "作为双向途经点": {
     "localizations": {
       "en": {
