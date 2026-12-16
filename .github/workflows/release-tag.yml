@@ -214,6 +214,9 @@ jobs:
               last_reason="CI run ${run_url} has no successful CI summary job"
               continue
             fi
+            # A nightly dispatch (nightly=true, run name "CI nightly") is an ordinary dispatch here: it is accepted only
+            # when every job ran and passed. One that skipped the post-merge Apple jobs because an earlier run already
+            # proved the commit has skipped jobs, so this check rejects it and the earlier run is the evidence.
             not_run="$(jq -r '[.jobs[] | select(.conclusion != "success") | "\(.name)=\(.conclusion)"] | join(", ")' <<< "${jobs_json}")"
             if [ -n "${not_run}" ]; then
               last_reason="CI run ${run_url} did not run and pass every job (${not_run})"

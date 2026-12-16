@@ -4,13 +4,13 @@
 
 ## 三层 CI
 
-**GitHub 托管的 macOS（`macos-26`）白天不得用于任何事。** 所有 macOS job（Apple 编译和合并后的 UI、截图、功能对等）只在两处运行：每天伦敦时间 04:00 的 `schedule` 全量运行，以及发布验证（main 或 `release/**` 上的 `workflow_dispatch`、改动发布说明或 `release-platforms.json` 的发布候选 push 到 main、对 `release/**` 的 push）。PR、合并队列、main 的普通 push、其他分支上的手动运行都不跑任何 macOS job，不论有没有标签（`ci:apple` 已取消）。
+**GitHub 托管的 macOS（`macos-26`）白天不得用于任何事。** 所有 macOS job（Apple 编译和合并后的 UI、截图、功能对等）只在两处运行：每天伦敦时间 04:00 的夜间运行（main 上 `ci.yml` 的 `workflow_dispatch`，输入 `nightly=true`，运行名为 `CI nightly`，由外部定时任务每天伦敦时间 04:00 触发；`ci.yml` 不用 GitHub `schedule`，它会晚点 11–19 小时，使 macOS 在白天运行）全量运行，以及发布验证（main 或 `release/**` 上的 `workflow_dispatch`、改动发布说明或 `release-platforms.json` 的发布候选 push 到 main、对 `release/**` 的 push）。PR、合并队列、main 的普通 push、其他分支上的手动运行都不跑任何 macOS job，不论有没有标签（`ci:apple` 已取消）。
 
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
 | 1. 快速检查 | PR、合并队列、main 的 push、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 除 Apple 外各平台的编译和单元测试：Rust、Windows 原生、Linux 原生、Android 原生和模拟器冒烟；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 夜间和发布 | 每天的 `schedule`；发布验证（见上） | 这些运行里 `CI summary` 要求全部通过 | Apple 编译（Swift 包、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”）和合并后检查：“macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵、“macOS screenshots and comparison with main”、iOS 截图、iOS 与 macOS 功能对等检查 |
-| 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的合并后 job 在目标提交上全部 `success`（`post-merge-jobs.txt`）；同一次运行的 `CI summary` 成功，因此 Apple 编译 job 也必须成功；`schedule` 运行不算 |
+| 2. 夜间和发布 | 每天的夜间运行（`workflow_dispatch`，`nightly=true`）；发布验证（见上） | 这些运行里 `CI summary` 要求全部通过 | Apple 编译（Swift 包、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”）和合并后检查：“macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、主窗口侧栏几何矩阵、“macOS screenshots and comparison with main”、iOS 截图、iOS 与 macOS 功能对等检查 |
+| 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的合并后 job 在目标提交上全部 `success`（`post-merge-jobs.txt`）；同一次运行的 `CI summary` 成功，因此 Apple 编译 job 也必须成功；夜间运行与普通手动运行同规则：跳过了后置 job（见下文）的不算 |
 
 ### 控制 macOS 分钟
 
@@ -18,7 +18,8 @@ macOS runner 全组织共享约 5 个并发位，所以白天一律不用。Appl
 
 - **push 合并。** main 和 `release/**` 的 push 运行按分支分组且不取消正在运行的：同一分支同时只执行一个，只有最新的一个排队，被更新的 push 顶掉的排队运行直接取消。没有运行的提交由下一个运行覆盖：它测的树包含这些提交，`post-merge-issue.sh` 和 `screenshot-compare.sh` 按“自上次全绿以来的所有提交”点名 PR、计入 PR 描述里的 `界面变化：` 确认，不要求每个 SHA 都有运行。合并队列、`schedule` 以及 main 和 `release/**` 上的 `workflow_dispatch` 仍按 SHA 分组，必定跑完。PR 的新推送取消旧运行，其他分支上的 `workflow_dispatch` 按分支分组，新的取消旧的。
 - **其他分支的手动运行按 PR 的方式分类。** 改动取自与 `origin/main` 的合并基点，经 `classify-changes.sh` 分类，只选择非 Apple 平台。main 和 `release/**` 上的手动运行是完整的发布验证，只有这样的运行（或发布候选的 push）才能满足发布闸门。
-- **schedule 不重复验证。** 每天的运行构建所有平台（刷新缓存、检查 Apple 编译）；如果当天的提交已经有一个 main 上已完成且成功的 push 或 `workflow_dispatch` 运行，并且 `post-merge-jobs.txt` 列出的 job 都成功（`ci-schedule-verified.sh` 调 `require-post-merge.sh`），就把 `apple_post` 置为 false，只跳过合并后的 UI 层，Apple 编译仍然运行。
+- **夜间运行怎么触发。** 外部定时任务每天伦敦时间 04:00 执行 `gh api repos/AnixOps/anixops-net/actions/workflows/ci.yml/dispatches -X POST -f ref=main -f 'inputs[nightly]=true'`；`ci.yml` 没有 `schedule:`（GitHub 的 schedule 曾晚点 11–19 小时，macOS 跑进白天）。`nightly=true` 的 main 运行行为等同原来的 schedule 运行：完整矩阵含 macOS、允许保存缓存（各 `save-if`）、失败时开 `post-merge-failure` issue、已被验证的提交跳过后置 Apple job。运行名为 `CI nightly`（REST 接口不返回 dispatch 输入，`post-merge-issue.sh` 靠运行名识别夜间运行）。
+- **夜间运行不重复验证。** 每天的夜间运行（`nightly=true`，只在 main 上生效；在别的分支上 `nightly` 不改变行为）构建所有平台（刷新缓存、检查 Apple 编译）；如果当天的提交已经有一个 main 上已完成且成功的 push 或 `workflow_dispatch` 运行，并且 `post-merge-jobs.txt` 列出的 job 都成功（`ci-nightly-verified.sh` 调 `require-post-merge.sh`），就把 `apple_post` 置为 false，只跳过合并后的 UI 层，Apple 编译仍然运行。
 - **使用约定。** 已经有 PR 在跑同样检查的分支上不要手动触发 `ci.yml`；发布候选的 push 运行如果被更新的 push 顶掉（取消），在 main 上手动触发 `ci.yml`，通过后再打 tag。
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
@@ -42,7 +43,7 @@ main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新�
 
 ## 发布 tag 前的检查
 
-- `release-tag.yml` 的第一个步骤调用 `.github/scripts/require-post-merge.sh`：目标提交上必须有一个已完成且成功的 `ci.yml` 运行，事件为 main 的 push 或 main 上的 `workflow_dispatch`（不接受 `schedule` 和 `merge_group`），且 `.github/scripts/post-merge-jobs.txt` 列出的每个 job 都是 `success`；否则输出 `::error::` 并说明怎么补跑。
+- `release-tag.yml` 的第一个步骤调用 `.github/scripts/require-post-merge.sh`：目标提交上必须有一个已完成且成功的 `ci.yml` 运行，事件为 main 的 push 或 main 上的 `workflow_dispatch`（不接受 `merge_group`；夜间运行是 main 上的 `workflow_dispatch`，按同一规则：所有后置 job 都 `success` 才算，被“已验证”捷径跳过的不算），且 `.github/scripts/post-merge-jobs.txt` 列出的每个 job 都是 `success`；否则输出 `::error::` 并说明怎么补跑。
 - 之后沿用原有的闸门：同一提交上的 CI 运行必须所有 job 都运行并成功（Apple 编译 job 也在其中），`release.yml` 的 CI 闸门同样要求。队列和普通 push 运行里 Apple job 是跳过的，所以不能单独作为发布依据。
 - 只改文档的提交，push 运行里所有构建 job 都跳过；但发布候选提交（见下节）的 push 会跑完整矩阵，不需要再手动触发。
 
@@ -75,7 +76,7 @@ Xcode 始终执行原有的 `build-for-testing` 和产物检查。仅当本次�
 - **补丁流程。** 先在 main 修（或同时修），再把同一修复回补到 `release/1.3`：回补 PR 的 base 是 `release/1.3`，从 `release/1.3` 切分支、cherry-pick，PR 描述写明对应的 main PR。回补 PR 与 main 的 PR 一样要求 `CI summary` 全绿。发布候选（发布说明、版本号、`release-platforms.json`、固定的内核版本）直接做在 `release/1.3` 上，不进 main。
 - **合并方式。** `release/*` 没有合并队列：所有检查全绿后直接 squash 合并，不使用 auto-merge 排队。`release/*` 的 PR 同样不跑 macOS；Apple 检查在该分支 push 之后运行。
 - **CI 范围。** `ci.yml` 和 `release.yml` 对 `release/**` 的 push 与 main 的 push 做同样的验证（含合并后的 Apple UI 测试、截图比对和功能对等，包括截图基线 job；缓存仍只由 main 写入）。`post-merge-failure` 和 `release-validation-failure` 两个 issue job 仍只对 main 开 issue，release 分支上的失败由负责回补的线程直接修。
-- **发布闸门接受哪些运行。** 版本 `vX.Y.Z[-pre]` 的目标提交必须是 `main` 或 `release/X.Y` 的祖先（只认 tag 自己的 MAJOR.MINOR，不认其他 release 分支）；同一提交上要有已完成且成功的 `ci.yml` 运行，事件为 push 或 `workflow_dispatch`，分支为 `main` 或 `release/X.Y`（或 main 的合并队列运行），且所有 job 都运行并成功、`CI summary` 成功。三处同步执行：`release-tag.yml`（`verify` 和 `tag` job）、`release.yml` 的 CI 闸门、`require-post-merge.sh`（合并后的 Apple job）。`schedule` 运行仍不接受。其余检查（版本号、`stable-core-pin.py`、发布说明、扣留平台策略、Android 策略、功能对等）一字不改；扣留平台和 Android 策略仍与保护分支 `main` 的策略合并取并集。
+- **发布闸门接受哪些运行。** 版本 `vX.Y.Z[-pre]` 的目标提交必须是 `main` 或 `release/X.Y` 的祖先（只认 tag 自己的 MAJOR.MINOR，不认其他 release 分支）；同一提交上要有已完成且成功的 `ci.yml` 运行，事件为 push 或 `workflow_dispatch`，分支为 `main` 或 `release/X.Y`（或 main 的合并队列运行），且所有 job 都运行并成功、`CI summary` 成功。三处同步执行：`release-tag.yml`（`verify` 和 `tag` job）、`release.yml` 的 CI 闸门、`require-post-merge.sh`（合并后的 Apple job）。夜间运行（`nightly=true` 的手动运行）没有单独的规则：它与手动发布验证运行同一矩阵，所有 job 都运行并成功时按手动运行接受；因“该提交已被更早的运行验证”而跳过后置 Apple job 的夜间运行有 skipped job，被“所有 job 都运行并成功”这一条挡住，以那个更早的运行为依据。其余检查（版本号、`stable-core-pin.py`、发布说明、扣留平台策略、Android 策略、功能对等）一字不改；扣留平台和 Android 策略仍与保护分支 `main` 的策略合并取并集。
 - **客户端与内核版本对应。** `stable-core-pin.py` 的映射：1.2 → 内核 0.4，1.3 → 0.5，1.4 → 0.6.0。正式 tag（`v1.4.x`）固定已发布的内核正式版 `v0.6.0`；预发布 tag（`v1.4.0-rc.N` 等）可以固定内核 `v0.6.0-rc.N`（内核 0.6 尚无正式版，所以 1.4 线允许预发布 tag 固定所需版本自己的预发布版），或固定内核正式版 `v0.6.0`。两种情况都要求对应内核 tag 已发布、非草稿、预发布标记正确，并指向 `Cargo.toml`、`Cargo.lock` 固定的提交。1.2、1.3 线的规则不变。
 - **从哪里运行。** 打 tag 的 `release-tag.yml` 永远从 `main` 运行（`workflow_dispatch` 的 ref 必须是 main），`commit` 填 `release/1.3` 上要发布的提交的完整 SHA；tag 创建后 `release.yml` 在 tag 上运行，使用的是该提交里的 workflow，所以闸门的这些改动必须同时存在于 `release/1.3`（和 main 一样的内容）。
 - **规则集。** `release/*` 的分支规则集（禁止删除、禁止强推、必须经 PR、必需检查 `CI summary`）由仓库管理员在 GitHub 设置，步骤见 `docs/manual-intervention.md`「release/* 分支规则集」。
