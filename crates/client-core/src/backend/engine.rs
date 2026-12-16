@@ -361,7 +361,7 @@ fn linked(profile: &Value, other: &OtherSource) -> Option<Value> {
 /// sends (the capture session storage and key, saved sessions, `reload_rules`, saving a mesh network) is not here:
 /// it goes through [`Engine::request`]. The
 /// Native desktop callers use the same activity request contract ([`activity_request`]).
-pub const ACTIVITY_COMMANDS: [&str; 33] = [
+pub const ACTIVITY_COMMANDS: [&str; 34] = [
     "traffic",
     "connections",
     "close_connection",

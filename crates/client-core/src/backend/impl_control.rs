@@ -12,8 +12,10 @@ impl Backend {
         if let Some(mut edit) = mesh::routing_edit(request) {
             if let Some(paths) = edit.paths.take() {
                 match mesh::prepare_paths(self.store.dir(), &edit.network, paths, || {
-                    client_view::mesh::bidirectional::capability(self.mesh_engine_capabilities().as_ref())
-                        .paths
+                    client_view::mesh::bidirectional::capability(
+                        self.mesh_engine_capabilities().as_ref(),
+                    )
+                    .paths
                 }) {
                     Ok(paths) => edit.paths = Some(paths),
                     Err(refusal) => return Ok(refusal),

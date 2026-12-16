@@ -155,8 +155,7 @@ fn saved_setting(config: &Value) -> Value {
 }
 
 fn is_default(setting: &Value) -> bool {
-    setting["enabled"] == json!(false)
-        && setting["grants"].as_array().is_none_or(Vec::is_empty)
+    setting["enabled"] == json!(false) && setting["grants"].as_array().is_none_or(Vec::is_empty)
 }
 
 /// Whether a configuration runs in secure mode (the kernel's `network.secure_mode`, else by `network.kind`), and does
@@ -303,7 +302,9 @@ fn grant(entry: &Value, config: &Value) -> Result<Value, Value> {
                 return Err(invalid("to_subnet must not have host bits set"));
             }
             if own.is_some_and(|own| overlaps(own, network)) {
-                return Err(invalid("to_subnet must not overlap this network's own segment"));
+                return Err(invalid(
+                    "to_subnet must not overlap this network's own segment",
+                ));
             }
             json!({ "to_subnet": format!("{}/{}", network.0, network.1) })
         }
@@ -320,10 +321,7 @@ fn checked(setting: &Value, config: &Value) -> Result<Value, Value> {
     let Some(object) = setting.as_object() else {
         return Err(invalid("the setting must be an object"));
     };
-    if object
-        .keys()
-        .any(|key| key != "enabled" && key != "grants")
-    {
+    if object.keys().any(|key| key != "enabled" && key != "grants") {
         return Err(invalid("the setting has a field the kernel does not know"));
     }
     let enabled = match object.get("enabled") {
@@ -361,7 +359,10 @@ fn checked(setting: &Value, config: &Value) -> Result<Value, Value> {
             return Err(refusal("waypoint_relay_off", "node.relay is off"));
         }
         if !waypoint_relay(config) {
-            return Err(refusal("waypoint_forward_off", "node.waypoint_relay is off"));
+            return Err(refusal(
+                "waypoint_forward_off",
+                "node.waypoint_relay is off",
+            ));
         }
     }
     Ok(json!({ "enabled": enabled, "grants": grants }))
