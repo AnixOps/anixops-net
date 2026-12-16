@@ -369,6 +369,10 @@ final class MeshModel {
               let latest = MeshNetworkLibrary.load().first(where: { $0.name == id })
         else { return editFailure("not_found") }
         if let error = editAccessError(id) { return error }
+        // A waypoint stays in secure mode: the setting goes off first.
+        if let initial = original.editDraft, draft.switchesWaypointToStandard(of: latest, from: initial) {
+            return editFailure("edit_waypoint_standard")
+        }
         guard let initial = original.editDraft, let updated = draft.applying(to: latest, from: initial) else {
             return editFailure("config_rejected")
         }
@@ -447,7 +451,8 @@ final class MeshModel {
             return String(localized: "网络设置已变更。请重新打开编辑窗口后再试。")
         case "invalid_argument", "config_rejected", "address_missing":
             return String(localized: "网络配置无效。请核对虚拟地址、对端和加密模式后再试。")
-        case "address_in_use", "route_overlap", "secret_mismatch", "security_mismatch", "port_in_use", "tun_in_use":
+        case "address_in_use", "route_overlap", "secret_mismatch", "security_mismatch", "port_in_use", "tun_in_use",
+             "edit_waypoint_standard":
             return MeshText.failure(code)
         default:
             return String(localized: "无法确认保存结果。请重新打开网络，核对设置后再试。")
@@ -1230,6 +1235,8 @@ enum MeshText {
             return String(localized: "请先在网络配置中开启途经点中转。")
         case "waypoint_unsupported":
             return String(localized: "当前内核不支持双向途经点，设置未保存。")
+        case "edit_waypoint_standard":
+            return String(localized: "此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。")
         case "waypoint_not_saved":
             return String(localized: "双向途经点设置未能保存，已恢复原设置。")
         case "waypoint_not_restored":

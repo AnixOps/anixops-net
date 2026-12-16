@@ -4,6 +4,9 @@ import XCTest
 /// The Mac's setting 「作为双向途经点」: the checks before anything is sent (`client-core`'s `backend/mesh/bidirectional.rs`),
 /// how it is kept in the saved network, and what the snapshot gets from it.
 final class MeshWaypointTests: XCTestCase {
+    // 10.144.144.0/24 and the 10.144.x addresses below are the mesh's virtual segment (the network's own address range),
+    // not documentation addresses: the grants must stay clear of it.
+
     /// 32 bytes of 0x01 in standard base64.
     private let key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 
@@ -59,6 +62,20 @@ final class MeshWaypointTests: XCTestCase {
         for item in bad {
             XCTAssertEqual(refusal(MeshWaypointSetting(enabled: false, grants: [item]), in: network), .invalid, "\(item)")
         }
+    }
+
+    func testGrantTargetsAreSavedInTheCanonicalForm() throws {
+        let network = try network()
+        let setting = MeshWaypointSetting(enabled: false, grants: [
+            grant("2001:DB8:0::1", subnet: false),
+            grant("2001:db8::1", subnet: false), // the same address: one grant
+            grant("2001:DB8:0:0::/32", subnet: true),
+            grant(" 192.0.2.7 ", subnet: false),
+        ])
+        guard case let .success(saved) = MeshWaypoint.checked(setting, in: network) else {
+            return XCTFail("refused")
+        }
+        XCTAssertEqual(saved.grants.map(\.target), ["2001:db8::1", "2001:db8::/32", "192.0.2.7"])
     }
 
     func testDuplicatesAreDroppedAndTurningItOnNeedsEveryPrerequisite() throws {

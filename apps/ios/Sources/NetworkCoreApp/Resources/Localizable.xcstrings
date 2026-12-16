@@ -31124,6 +31124,22 @@
       }
     }
   },
+  "此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This network is a bidirectional waypoint and cannot switch to legacy mode. Turn that setting off in This device first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此網路已開啟「作為雙向途經點」，無法切換為舊模式。請先在「本機」中關閉該設定。"
+        }
+      }
+    }
+  },
   "请先开启「为其他成员转发」。": {
     "localizations": {
       "en": {

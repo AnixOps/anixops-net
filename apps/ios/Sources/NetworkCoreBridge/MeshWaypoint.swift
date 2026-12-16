@@ -90,21 +90,27 @@ public enum MeshWaypoint {
             guard let data = Data(base64Encoded: grant.memberKey), data.count == keyBytes else {
                 return .failure(.invalid)
             }
-            let target = grant.target.trimmingCharacters(in: .whitespaces)
+            var target = grant.target.trimmingCharacters(in: .whitespaces)
+            // Saved in the canonical form (`address` or `address/length`, as `client-core` writes it), so that
+            // `2001:DB8::1` and `2001:db8:0::1` are one grant.
             if grant.isSubnet {
-                guard let range = MeshView.Cidr(target), target.contains("/"), !hasHostBits(range) else {
+                guard let range = MeshView.Cidr(target), target.contains("/"), !hasHostBits(range),
+                      let text = canonical(range.address)
+                else {
                     return .failure(.invalid)
                 }
                 if let own, overlaps(own, range) {
                     return .failure(.invalid)
                 }
+                target = "\(text)/\(range.prefix)"
             } else {
-                guard !target.contains("/"), let address = MeshView.Address(target) else {
+                guard !target.contains("/"), let address = MeshView.Address(target), let text = canonical(address) else {
                     return .failure(.invalid)
                 }
                 if let own, own.address == address {
                     return .failure(.invalid)
                 }
+                target = text
             }
             let next = MeshWaypointGrant(memberKey: grant.memberKey, isSubnet: grant.isSubnet, target: target)
             if !grants.contains(next) {
@@ -118,6 +124,15 @@ public enum MeshWaypoint {
             if !network.waypointRelay { return .failure(.forwardOff) }
         }
         return .success(MeshWaypointSetting(enabled: setting.enabled, grants: grants))
+    }
+
+    /// The address as `std::net::IpAddr` writes it: dotted decimal, or lower-case compressed IPv6.
+    private static func canonical(_ address: MeshView.Address) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        let written = address.bytes.withUnsafeBytes {
+            inet_ntop(address.v6 ? AF_INET6 : AF_INET, $0.baseAddress, &buffer, socklen_t(buffer.count))
+        }
+        return written == nil ? nil : String(cString: buffer)
     }
 
     private static func hasHostBits(_ range: MeshView.Cidr) -> Bool {

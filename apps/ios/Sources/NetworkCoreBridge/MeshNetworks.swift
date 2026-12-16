@@ -291,6 +291,15 @@ public struct MeshNetworkDraft: Equatable {
         review(from: initial).changed
     }
 
+    /// Whether saving would switch a network that is a bidirectional waypoint to the standard (legacy) mode: the kernel
+    /// rejects such a configuration as a whole, so the edit is refused first (`edit_waypoint_standard`, as client-core).
+    public func switchesWaypointToStandard(of original: MeshNetwork, from initial: Self? = nil) -> Bool {
+        guard security == .standard, original.waypointSetting.enabled, let saved = original.editableConfiguration else {
+            return false
+        }
+        return saved.draft.security != .standard && review(from: initial ?? saved.draft).fields.contains(.standard)
+    }
+
     /// Applies only the fields changed since opening the form to the latest saved configuration.
     public func applying(to original: MeshNetwork, from initial: Self? = nil) -> MeshNetwork? {
         guard name == original.name, initial == nil || initial?.name == name,

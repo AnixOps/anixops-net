@@ -168,6 +168,37 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(draft(address: "").network())
     }
 
+    /// A network that is a bidirectional waypoint stays in secure mode: switching it to the standard (legacy) mode is
+    /// refused before anything is saved (`edit_waypoint_standard`, as `client-core`); with the setting off it is allowed.
+    func testASecureNetworkThatIsAWaypointCannotSwitchToTheStandardMode() throws {
+        func saved(kind: String, waypoint: Bool) -> MeshNetwork {
+            MeshNetwork(name: "office", config: """
+                {"config_version":1,"network":{"name":"office","kind":"\(kind)"},
+                 "node":{"address":"192.0.2.5/24","bidirectional_waypoint":{"enabled":\(waypoint),"grants":[]}},
+                 "peers":[{"server":"192.0.2.10"}]}
+                """, joined: false)
+        }
+        func standardEdit(of network: MeshNetwork) throws -> (MeshNetworkDraft, MeshNetworkDraft) {
+            let initial = try XCTUnwrap(network.editDraft)
+            var edit = initial
+            edit.security = .standard
+            return (initial, edit)
+        }
+        let waypoint = saved(kind: "managed", waypoint: true)
+        let (initial, edit) = try standardEdit(of: waypoint)
+        XCTAssertTrue(edit.switchesWaypointToStandard(of: waypoint, from: initial))
+        // Nothing changed, or the change is to secure mode, or the setting is off: not refused.
+        XCTAssertFalse(initial.switchesWaypointToStandard(of: waypoint, from: initial))
+        let off = saved(kind: "managed", waypoint: false)
+        XCTAssertFalse(edit.switchesWaypointToStandard(of: off, from: initial))
+        // A network that is already standard keeps the setting as saved: the edit does not switch anything.
+        let legacy = saved(kind: "legacy", waypoint: true)
+        XCTAssertFalse(edit.switchesWaypointToStandard(of: legacy, from: initial))
+        var back = try XCTUnwrap(legacy.editDraft)
+        back.security = .forwardSecrecy
+        XCTAssertFalse(back.switchesWaypointToStandard(of: legacy))
+    }
+
     func testEditingOnlyChangedFieldsKeepsTheLatestConfiguration() throws {
         let original = MeshNetwork(name: "office", config: """
             {"config_version":1,"network":{"name":"office","kind":"legacy"},"node":{"listen":[]},
