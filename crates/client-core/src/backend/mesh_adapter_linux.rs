@@ -538,6 +538,7 @@ mod tests {
                 jobs: Vec::new(),
                 address_jobs: Vec::new(),
                 address_error: None,
+                remove_error: None,
                 plans: Vec::new(),
                 created: 0,
             }
