@@ -15,8 +15,10 @@ pub mod lan_share;
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub mod mesh_adapter_drive;
+#[cfg(windows)]
+pub mod mesh_adapter_drive_windows;
 #[cfg(target_os = "linux")]
 pub mod mesh_adapter_linux;
 #[cfg(windows)]
@@ -428,8 +430,9 @@ pub struct Backend {
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
-    /// The Linux daemon runs the engine for the mesh alone beside a local proxy ([`Backend::init_mesh_adapter`]).
-    #[cfg(target_os = "linux")]
+    /// The Linux daemon and the Windows service run the engine for the mesh alone beside a local proxy
+    /// ([`Backend::init_mesh_adapter`]).
+    #[cfg(any(target_os = "linux", windows))]
     mesh_coexist: bool,
     /// Nodes of the selected source.
     nodes: Vec<NodeDescriptor>,
@@ -534,7 +537,7 @@ impl Backend {
             mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             mesh_coexist: false,
             nodes: Vec::new(),
             routed_profile: None,
@@ -1026,13 +1029,13 @@ impl Backend {
         // What an earlier run left changed goes back first, so its backup is not mistaken for this connection's.
         self.settle_pending_restore();
         // The proxy's engine carries the joined networks itself in TUN mode, on the adapter the one for the mesh
-        // alone holds, and the local proxy carries none: either way the one for the mesh alone gives way.
-        #[cfg(windows)]
-        self.stop_mesh_only();
-        #[cfg(target_os = "linux")]
+        // alone holds, so the one for the mesh alone gives way (its block stays until the TUN has the routes). A
+        // local proxy carries none: where the service or the daemon runs the mesh beside it, it stays; elsewhere
+        // it gives way too.
+        #[cfg(any(target_os = "linux", windows))]
         let tun_mode = self.make_way_for_proxy();
         let (label, address) = self.launch()?;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         {
             if tun_mode {
                 self.mesh_only.tun_took_over();

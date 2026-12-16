@@ -1,6 +1,7 @@
-//! The engine for the mesh alone on the adapter the controller opened (Linux, 1.4 coexistence C3c): the device comes
-//! from the adapter's host, the routes and names follow the engine through the controller, and what ends the engine
-//! decides what happens to the block on the mesh's scope ([`super::super::mesh_adapter_drive`]).
+//! The engine for the mesh alone on the adapter the controller opened (Linux and Windows, 1.4 coexistence C3c and C3b):
+//! the device (Windows: the adapter) comes from the adapter's host, the routes and names follow the engine through the
+//! controller, and what ends the engine decides what happens to the block on the mesh's scope
+//! ([`super::super::mesh_adapter_drive`]).
 
 use std::time::Instant;
 
@@ -91,18 +92,46 @@ impl MeshOnly {
                 code.as_str()
             ));
         }
-        let Some(device) = adapter.host.take_device() else {
-            let _ = adapter.drive().release();
-            self.failure = Some("other");
-            return Err("the adapter has no device".to_string());
-        };
-        TunEngine::start_on_device(envelope, device).map_err(|error| {
-            let _ = adapter.drive().release();
-            // A start that failed for no system reason while the engine refuses the configuration itself: the page
-            // words it as a rejected configuration, not as a join that has not finished.
-            self.failure = Some(start_failure_code(error.code, envelope));
-            super::super::mesh::map_kernel_refusal(error.message)
-        })
+        #[cfg(target_os = "linux")]
+        {
+            let Some(device) = adapter.host.take_device() else {
+                let _ = adapter.drive().release();
+                self.failure = Some("other");
+                return Err("the adapter has no device".to_string());
+            };
+            TunEngine::start_on_device(envelope, device).map_err(|error| {
+                let _ = adapter.drive().release();
+                // A start that failed for no system reason while the engine refuses the configuration itself: the page
+                // words it as a rejected configuration, not as a join that has not finished.
+                self.failure = Some(start_failure_code(error.code, envelope));
+                super::super::mesh::map_kernel_refusal(error.message)
+            })
+        }
+        #[cfg(windows)]
+        {
+            match adapter.host.start_engine(envelope) {
+                None => {
+                    let _ = adapter.drive().release();
+                    self.failure = Some("other");
+                    Err("the adapter has no device".to_string())
+                }
+                Some(Ok(engine)) => Ok(engine),
+                Some(Err(error)) => {
+                    let _ = adapter.drive().release();
+                    self.failure = Some(start_failure_code(error.code, envelope));
+                    Err(super::super::mesh::map_kernel_refusal(error.message))
+                }
+            }
+        }
+    }
+
+    /// What the next adapter's firewall rules open (the joined networks' listen ports) and where the host logs, set
+    /// before a start (Windows).
+    #[cfg(windows)]
+    pub fn configure_adapter(&self, listen_ports: Vec<(String, Vec<u16>)>) {
+        if let Some(adapter) = &self.adapter {
+            adapter.host.configure(listen_ports, self.log.clone());
+        }
     }
 
     /// The mesh stops for good: the adapter goes with its block. Nothing to do while nothing is open or blocked.

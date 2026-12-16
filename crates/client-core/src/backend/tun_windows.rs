@@ -106,6 +106,9 @@ pub fn mesh_only_settings() -> WindowsTunSettings {
 pub struct TunEngine {
     runtime: Arc<Mutex<EmbeddedRuntime>>,
     tun: Option<WindowsTun>,
+    /// The interface index of an adapter this engine runs on but does not own: the controller's host keeps it
+    /// ([`TunEngine::start_on_adapter`]), and it goes when the host closes it, not with this engine.
+    hosted: Option<u32>,
     /// Tells the mesh engine this adapter is ours, so that the routes the client puts on it are never read back as
     /// another program's (Tailscale and the like) and withdrawn as an overlap. Dropped with the adapter.
     own: Option<OwnInterface>,
@@ -161,6 +164,49 @@ impl TunEngine {
         // Before the engine starts: its first read of the machine's other interfaces must already leave this one out.
         let own = claim_own_interface(tun.interface_index());
 
+        match Self::launch(envelope, &mut tun, follow_network) {
+            Ok(runtime) => Ok(Self {
+                runtime,
+                tun: Some(tun),
+                hosted: None,
+                own: Some(own),
+            }),
+            Err(error) => {
+                drop(own);
+                drop(tun);
+                Err(TunStartError::other(error))
+            }
+        }
+    }
+
+    /// Starts `envelope` on `adapter`, which the controller's host opened and keeps (1.4 coexistence): the engine's
+    /// sockets follow the physical interface across networks, as for the mesh alone. The adapter and the claim that
+    /// tells the mesh engine it is ours stay with the host; stopping the engine does not remove them.
+    pub fn start_on_adapter(
+        envelope: &str,
+        adapter: &mut WindowsTun,
+    ) -> Result<Self, TunStartError> {
+        RuntimeConfig::from_json(envelope.as_bytes())
+            .map_err(|error| TunStartError::other(error.message.to_string()))?;
+        let index = adapter.interface_index();
+        match Self::launch(envelope, adapter, true) {
+            Ok(runtime) => Ok(Self {
+                runtime,
+                tun: None,
+                hosted: Some(index),
+                own: None,
+            }),
+            Err(error) => Err(TunStartError::other(error)),
+        }
+    }
+
+    /// Pins the engine's sockets, starts the runtime and the adapter's reader. A failure puts the sockets back where
+    /// the routing table says.
+    fn launch(
+        envelope: &str,
+        tun: &mut WindowsTun,
+        follow_network: bool,
+    ) -> Result<Arc<Mutex<EmbeddedRuntime>>, String> {
         if follow_network {
             let physical = tun.physical_interface_handle();
             set_socket_protector(Some(Arc::new(
@@ -208,24 +254,21 @@ impl TunEngine {
             .map_err(|error| format!("the TUN adapter's reader could not start: {error}"))?;
             Ok::<_, String>(runtime)
         })();
-        match started {
-            Ok(runtime) => Ok(Self {
-                runtime,
-                tun: Some(tun),
-                own: Some(own),
-            }),
-            Err(error) => {
-                drop(own);
-                drop(tun);
-                set_socket_protector(None);
-                Err(TunStartError::other(error))
-            }
+        if started.is_err() {
+            set_socket_protector(None);
         }
+        started
     }
 
     /// Removes the adapter and its routes first, then stops the runtime and lets its sockets go where the
     /// routing table says again.
     pub fn stop(&mut self) {
+        // An engine on an adapter the host keeps stops alone: the adapter goes when the controller closes it.
+        if self.hosted.take().is_some() {
+            lock(&self.runtime).stop();
+            set_socket_protector(None);
+            return;
+        }
         let Some(tun) = self.tun.take() else {
             return;
         };
@@ -275,11 +318,15 @@ impl TunEngine {
 
     /// The adapter's interface index while it is open.
     pub fn interface_index(&self) -> Option<u32> {
-        self.tun.as_ref().map(WindowsTun::interface_index)
+        self.tun
+            .as_ref()
+            .map(WindowsTun::interface_index)
+            .or(self.hosted)
     }
 
     pub fn is_running(&self) -> bool {
-        self.tun.is_some() && matches!(lock(&self.runtime).status().state, RuntimeState::Running)
+        (self.tun.is_some() || self.hosted.is_some())
+            && matches!(lock(&self.runtime).status().state, RuntimeState::Running)
     }
 
     pub fn control_json(&self, request: &[u8]) -> Result<Vec<u8>, String> {

@@ -200,8 +200,8 @@ pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
 /// (`mesh.failure.paused_local_proxy`); it is not a failure of the network.
 pub const PAUSED_LOCAL_PROXY: &str = "paused_local_proxy";
 
-/// The feature the Linux daemon declares in `capabilities.mesh_features`: the engine for the mesh alone runs beside a
-/// local proxy (1.4 coexistence), so the mesh is not paused by it. Windows declares it once its host lands.
+/// The feature the Linux daemon and the Windows service declare in `capabilities.mesh_features`: the engine for the mesh alone runs beside a
+/// local proxy (1.4 coexistence), so the mesh is not paused by it. The Linux daemon and the Windows service declare it.
 pub const LOCAL_PROXY_FEATURE: &str = "mesh_local_proxy";
 
 /// `reply` (the engine's answer to `capabilities`) with [`LOCAL_PROXY_FEATURE`] listed, when the engine runs the mesh.
@@ -426,30 +426,11 @@ pub fn carried_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>
     (carried.into_iter().map(|key| key.2).collect(), left_out)
 }
 
-/// The engine's mesh routes (CIDR text, or a bare address for one host) as adapter routes, and those left out: what
-/// cannot be read and anything not wholly inside the private ranges, a default route, its halves and anything wider
-/// than a mesh among it ([`carried_routes`]; `mesh::Tunnel` already leaves the wide ones out, and
-/// the adapter for the mesh alone, the device's only tunnel besides the proxy's, checks again). `dns_servers` are the
-/// servers the engine names: the host route of an allowed one is carried too.
-#[cfg(windows)]
-pub fn mesh_routes(
-    routes: &[String],
-    dns_servers: &[String],
-) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
-    let (carried, mut left_out) = carried_routes(routes, dns_servers);
-    let mut parsed = Vec::new();
-    for route in carried {
-        match platform_windows::tun::CaptureRoute::parse(&route) {
-            Some(route) => parsed.push(route),
-            None => left_out.push(route),
-        }
-    }
-    (parsed, left_out)
-}
-
-/// The engine's mesh routes as the device for the mesh alone carries them (Linux): CIDR text in normal form, sorted, only
-/// what [`carried_routes`] lets through, and those left out.
-#[cfg(target_os = "linux")]
+/// The engine's mesh routes as the adapter for the mesh alone carries them (Linux and Windows): CIDR text in normal form,
+/// sorted, only what [`carried_routes`] lets through (a default route, its halves and anything wider than a mesh among
+/// the rest are not), and those left out. `dns_servers` are the servers the engine names: the host route of an allowed
+/// one is carried too.
+#[cfg(any(target_os = "linux", windows))]
 pub fn mesh_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>, Vec<String>) {
     carried_routes(routes, dns_servers)
 }

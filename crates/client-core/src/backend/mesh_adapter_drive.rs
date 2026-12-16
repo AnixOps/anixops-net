@@ -1,6 +1,7 @@
-//! Linux: what runs `engine_embedded::mesh_coexist::AdapterController` for the daemon (1.4 coexistence C3c,
-//! `docs/architecture/mesh-module.md#三种模式的切换`). The engine for the mesh alone runs on the device the host opened
-//! (`LinuxAdapterHost::take_device`); the controller does open, firewall, routes and names in that order, keeps the
+//! Linux and Windows: what runs `engine_embedded::mesh_coexist::AdapterController` for the daemon and the service (1.4
+//! coexistence C3c and C3b, `docs/architecture/mesh-module.md#三种模式的切换`). The engine for the mesh alone runs on the
+//! device the host opened (Linux: `LinuxAdapterHost::take_device`; Windows: on the adapter the host keeps,
+//! `mesh_adapter_drive_windows`); the controller does open, firewall, routes and names in that order, keeps the
 //! block on the mesh's scope while any of them fails, and lifts it only after a successful apply, `tun_took_over` or
 //! `shutdown`. [`Drive`] is what the daemon does with it: the engine's routes and names go to `update` when they
 //! change (and again after [`RECHECK`] while a route is left out), a failure is reported once and tried again after a
@@ -19,10 +20,15 @@ use engine_embedded::mesh_coexist::{
 use outbound_mesh::IpNet;
 
 use super::mesh::SavedNetwork;
+#[cfg(target_os = "linux")]
 use super::mesh_adapter_linux::{DeviceSystem, LinuxAdapterHost, SystemDevices};
-use super::mesh_block::{union, NftBackend, SystemNft};
+use super::mesh_block::union;
+#[cfg(target_os = "linux")]
+use super::mesh_block::{NftBackend, SystemNft};
+#[cfg(target_os = "linux")]
 use super::mesh_device::Device;
 use super::mesh_dns::Plan;
+use super::mesh_only::OverlapNote;
 use super::mesh_only::ErrorBackoff;
 
 /// How long the same plan is left alone before it is applied again while a route is left out for overlapping the
@@ -143,6 +149,8 @@ pub struct HostReport {
     pub split_dns_unavailable: bool,
     /// The system's words for the last fault, for the log only.
     pub detail: Option<String>,
+    /// What the page says of the routes left out (Windows: the other adapter and the range that overlaps).
+    pub overlap_notes: Vec<OverlapNote>,
 }
 
 /// An [`AdapterHost`] that [`Drive`] can also hand a search domain to and ask for its report; both work through a
@@ -173,6 +181,8 @@ pub struct Snapshot {
     pub overlapping: Vec<String>,
     /// Names could not be split off the machine's DNS because it has no per-link resolver: shown as a notice.
     pub split_dns_unavailable: bool,
+    /// The routes left out, as the page words them (Windows).
+    pub overlap_notes: Vec<OverlapNote>,
 }
 
 pub type SharedSnapshot = Arc<Mutex<Snapshot>>;
@@ -257,6 +267,7 @@ impl<H: DriveHost> Drive<H> {
             mode: Some(self.controller.mode()),
             overlapping: overlap_report(&report),
             split_dns_unavailable: report.split_dns_unavailable,
+            overlap_notes: report.overlap_notes,
         };
     }
 
@@ -446,14 +457,17 @@ impl<H: DriveHost> Drive<H> {
 
 /// The host of this machine, shared: the controller owns one handle, the daemon keeps another to take the device and to
 /// read the report.
+#[cfg(target_os = "linux")]
 pub struct SharedHost<S: DeviceSystem, N: NftBackend>(Arc<Mutex<LinuxAdapterHost<S, N>>>);
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> Clone for SharedHost<S, N> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
     pub fn new(host: LinuxAdapterHost<S, N>) -> Self {
         Self(Arc::new(Mutex::new(host)))
@@ -475,6 +489,7 @@ impl<S: DeviceSystem, N: NftBackend> SharedHost<S, N> {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
     fn set_search(&self, search: Option<String>) {
         self.lock().set_search(search);
@@ -487,6 +502,7 @@ impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
             shadowed: host.shadowed_routes().to_vec(),
             split_dns_unavailable: host.split_dns_unavailable(),
             detail: host.last_detail().map(str::to_string),
+            overlap_notes: Vec::new(),
         }
     }
 
@@ -503,6 +519,7 @@ impl<S: DeviceSystem, N: NftBackend> DriveHost for SharedHost<S, N> {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl<S: DeviceSystem, N: NftBackend> AdapterHost for SharedHost<S, N> {
     fn open(&mut self, generation: u64) -> Result<(), FaultCode> {
         self.lock().open(generation)
@@ -534,7 +551,11 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for SharedHost<S, N> {
 }
 
 /// The host of this machine.
+#[cfg(target_os = "linux")]
 pub type SystemHost = SharedHost<SystemDevices, SystemNft>;
+/// The host of this machine.
+#[cfg(windows)]
+pub type SystemHost = super::mesh_adapter_drive_windows::SharedWindowsHost;
 
 /// What the daemon keeps of the adapter: the drive (behind a mutex that a slow call holds, so the page reads the
 /// snapshot instead), the host handle and the snapshot.
@@ -548,6 +569,29 @@ pub struct Adapter {
 impl Adapter {
     /// The adapter of this machine, with the block an earlier run left (read here) adopted. A block that cannot be
     /// looked for is logged by the caller from the error and left alone.
+    #[cfg(windows)]
+    pub fn system(saved: &MeshScope) -> (Self, Result<Option<MeshScope>, FaultCode>) {
+        let host = super::mesh_adapter_drive_windows::SharedWindowsHost::system();
+        let existing = host.existing_scope(saved);
+        let snapshot = SharedSnapshot::default();
+        let drive = Drive::new(
+            host.clone(),
+            existing.clone().unwrap_or(None),
+            snapshot.clone(),
+        );
+        (
+            Self {
+                drive: Arc::new(Mutex::new(drive)),
+                host,
+                snapshot,
+            },
+            existing,
+        )
+    }
+
+    /// The adapter of this machine, with the block an earlier run left (read here) adopted. A block that cannot be
+    /// looked for is logged by the caller from the error and left alone.
+    #[cfg(target_os = "linux")]
     pub fn system(saved: &MeshScope) -> (Self, Result<Option<MeshScope>, FaultCode>) {
         let host = SharedHost::new(LinuxAdapterHost::system());
         let existing = host.existing_scope(saved);
@@ -619,6 +663,8 @@ mod tests {
         found: Arc<Mutex<Vec<String>>>,
         /// The scopes the drive blocked itself.
         blocked: Arc<Mutex<Vec<MeshScope>>>,
+        /// What the host says of the routes it left out (the other adapter and its range).
+        notes: Arc<Mutex<Vec<OverlapNote>>>,
     }
 
     impl Fake {
@@ -693,6 +739,7 @@ mod tests {
                 shadowed: self.found.lock().unwrap().clone(),
                 split_dns_unavailable: false,
                 detail: None,
+                overlap_notes: self.notes.lock().unwrap().clone(),
             }
         }
         fn check_shadowed(&self) {
@@ -947,6 +994,37 @@ mod tests {
             Ok(false)
         );
         assert_eq!(drive.apply(1, &wanted, now + RECHECK), Ok(true));
+    }
+
+    #[test]
+    fn what_the_page_says_of_a_route_left_out_comes_with_the_snapshot_and_goes_with_the_route() {
+        let fake = Fake::default();
+        let (mut drive, snapshot) = drive(&fake, None);
+        drive.start(1, Mode::MeshOnly).unwrap();
+        let now = Instant::now();
+        let note = OverlapNote {
+            route: "192.0.2.0/24".to_string(),
+            kind: "route".to_string(),
+            interface: "Example".to_string(),
+            prefix: "192.0.2.0/25".to_string(),
+        };
+        *fake.overlapping.lock().unwrap() = vec!["192.0.2.0/24".to_string()];
+        *fake.notes.lock().unwrap() = vec![note.clone()];
+        drive
+            .apply(1, &desired(&["192.0.2.0/24"], "mesh.example"), now)
+            .unwrap();
+        assert_eq!(read(&snapshot).overlap_notes, [note]);
+        // The other adapter went: the next change publishes none.
+        *fake.overlapping.lock().unwrap() = Vec::new();
+        fake.notes.lock().unwrap().clear();
+        drive
+            .apply(
+                1,
+                &desired(&["198.51.100.0/24"], "mesh.example"),
+                now + Duration::from_secs(1),
+            )
+            .unwrap();
+        assert!(read(&snapshot).overlap_notes.is_empty());
     }
 
     #[test]

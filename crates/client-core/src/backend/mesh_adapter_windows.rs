@@ -18,6 +18,7 @@ use platform_windows::tun::CaptureRoute;
 use super::mesh_block::{net_text, Leftover};
 use super::mesh_block_windows::{FilterBackend, SystemWfp, WfpScopeBlock};
 use super::mesh_dns::{Applied, Plan};
+use super::mesh_only::OverlapNote;
 
 /// A failed step of the system: whether access was refused, and the system's words for the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,22 @@ pub trait AdapterSystem {
     fn apply_dns(&mut self, plan: Option<&Plan>, interface: u32) -> Result<Applied, String>;
     fn apply_firewall(&mut self) -> Result<(), String>;
     fn remove_firewall(&mut self);
+    /// What the page says of the routes the last [`Self::overlapping`] left out (the other adapter and its range).
+    fn overlap_notes(&self) -> Vec<OverlapNote> {
+        Vec::new()
+    }
+    /// Makes `addresses` the addresses beyond its own that the adapter carries (the mesh's own virtual addresses).
+    fn put_addresses(
+        &mut self,
+        _adapter: &mut Self::Adapter,
+        _addresses: &[(IpAddr, u8)],
+    ) -> Result<(), SystemFault> {
+        Ok(())
+    }
+    /// The addresses beyond its own that the adapter carries now.
+    fn addresses(&self, _adapter: &Self::Adapter) -> Vec<(IpAddr, u8)> {
+        Vec::new()
+    }
 }
 
 /// The route as the adapter takes it.
@@ -61,6 +78,8 @@ pub struct SystemAdapter {
     pub listen_ports: Vec<(String, Vec<u16>)>,
     /// Where what happens is logged (`app.log`).
     pub log: Option<std::path::PathBuf>,
+    /// What the page says of the routes the last look at the machine's other adapters left out.
+    pub notes: Vec<OverlapNote>,
 }
 
 /// The Wintun adapter and the claim that tells the mesh engine it is ours (its routes are never read back as another
@@ -127,9 +146,43 @@ impl AdapterSystem for SystemAdapter {
     }
 
     fn overlapping(&mut self, routes: &[String]) -> Vec<String> {
-        engine_embedded::mesh_host::route_conflicts(routes)
-            .map(|found| found.into_iter().map(|conflict| conflict.route).collect())
-            .unwrap_or_default()
+        // A read that fails leaves the routes alone and the last answer standing.
+        let Some(found) = engine_embedded::mesh_host::route_conflicts(routes) else {
+            return self.notes.iter().map(|note| note.route.clone()).collect();
+        };
+        self.notes = found
+            .into_iter()
+            .map(|conflict| OverlapNote {
+                route: conflict.route,
+                kind: conflict.kind.to_string(),
+                interface: conflict.interface,
+                prefix: conflict.prefix,
+            })
+            .collect();
+        self.notes.iter().map(|note| note.route.clone()).collect()
+    }
+
+    fn overlap_notes(&self) -> Vec<OverlapNote> {
+        self.notes.clone()
+    }
+
+    fn put_addresses(
+        &mut self,
+        adapter: &mut OwnedAdapter,
+        addresses: &[(IpAddr, u8)],
+    ) -> Result<(), SystemFault> {
+        adapter
+            .tun
+            .set_extra_addresses(addresses)
+            .map_err(|error| SystemFault {
+                denied: error.kind() == std::io::ErrorKind::PermissionDenied
+                    || error.raw_os_error() == Some(5),
+                message: format!("the mesh addresses could not be put on the adapter: {error}"),
+            })
+    }
+
+    fn addresses(&self, adapter: &OwnedAdapter) -> Vec<(IpAddr, u8)> {
+        adapter.tun.extra_addresses().to_vec()
     }
 
     fn apply_dns(&mut self, plan: Option<&Plan>, interface: u32) -> Result<Applied, String> {
@@ -185,6 +238,8 @@ pub struct WindowsAdapterHost<S: AdapterSystem, B: FilterBackend> {
     left_out: Vec<String>,
     /// Whether name resolution rules may be in place.
     dns_set: bool,
+    /// The device's own region's suffix, a search domain for bare host names (not part of the controller's plan).
+    search: Option<String>,
     detail: Option<String>,
 }
 
@@ -206,6 +261,7 @@ impl<S: AdapterSystem, B: FilterBackend> WindowsAdapterHost<S, B> {
             routes: Vec::new(),
             left_out: Vec::new(),
             dns_set: false,
+            search: None,
             detail: None,
         }
     }
@@ -216,14 +272,50 @@ impl<S: AdapterSystem, B: FilterBackend> WindowsAdapterHost<S, B> {
         self.block.found()
     }
 
-    /// The scope to hand to `AdapterController::with_existing_block`, `None` when there is no block (one whose ranges
-    /// cannot be read counts as blocked with an empty scope: the controller's first block replaces it).
-    pub fn existing_scope(&mut self) -> Result<Option<MeshScope>, FaultCode> {
+    /// The scope to hand to `AdapterController::with_existing_block`, `None` when there is no block. Filters whose
+    /// ranges cannot be read are adopted with `saved`, the ranges of the networks saved now (they stay until the
+    /// controller replaces or lifts them): lifting them after an empty first plan would leave nothing protected.
+    /// `saved` is empty only when no mesh network is configured; the caller then removes the filters.
+    pub fn existing_scope(&mut self, saved: &MeshScope) -> Result<Option<MeshScope>, FaultCode> {
         Ok(match self.find_leftover()? {
             Leftover::None => None,
             Leftover::Block(scope) => Some(scope),
-            Leftover::Unreadable => Some(MeshScope::default()),
+            Leftover::Unreadable => Some(saved.clone()),
         })
+    }
+
+    /// The device's own region's suffix, a search domain for bare host names; takes effect with the next `set_dns`.
+    pub fn set_search(&mut self, search: Option<String>) {
+        self.search = search;
+    }
+
+    /// Makes `addresses` the addresses beyond its own that the adapter carries (Windows answers a ping to them itself
+    /// and sources the mesh's traffic from them).
+    pub fn set_extra_addresses(&mut self, addresses: &[(IpAddr, u8)]) -> Result<(), FaultCode> {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return Err(FaultCode::AdapterUnavailable);
+        };
+        match self.system.put_addresses(adapter, addresses) {
+            Ok(()) => Ok(()),
+            Err(fault) => Err(self.fail(FaultCode::AdapterUnavailable, fault)),
+        }
+    }
+
+    /// The addresses beyond its own that the adapter carries now.
+    pub fn extra_addresses(&self) -> Vec<(IpAddr, u8)> {
+        self.adapter
+            .as_ref()
+            .map(|adapter| self.system.addresses(adapter))
+            .unwrap_or_default()
+    }
+
+    /// What the page says of the routes left off the adapter.
+    pub fn overlap_notes(&self) -> Vec<OverlapNote> {
+        self.system.overlap_notes()
+    }
+
+    pub fn system_mut(&mut self) -> &mut S {
+        &mut self.system
     }
 
     /// The adapter while the host has one, for the engine that runs on it.
@@ -346,7 +438,7 @@ impl<S: AdapterSystem, B: FilterBackend> AdapterHost for WindowsAdapterHost<S, B
                 .map(|suffix| format!(".{}", suffix.trim_matches('.')))
                 .collect(),
             servers: servers.iter().map(IpAddr::to_string).collect(),
-            search: None,
+            search: self.search.clone(),
         });
         // A failed write may have left rules: they are taken away with the adapter.
         self.dns_set = true;
@@ -413,6 +505,8 @@ mod tests {
         overlapping: Vec<String>,
         routes: Vec<Vec<CaptureRoute>>,
         plans: Vec<Option<Plan>>,
+        address_fault: Option<SystemFault>,
+        addresses: Vec<(IpAddr, u8)>,
     }
 
     impl FakeSystem {
@@ -427,6 +521,8 @@ mod tests {
                 overlapping: Vec::new(),
                 routes: Vec::new(),
                 plans: Vec::new(),
+                address_fault: None,
+                addresses: Vec::new(),
             }
         }
     }
@@ -496,6 +592,23 @@ mod tests {
 
         fn remove_firewall(&mut self) {
             self.log.borrow_mut().push("firewall.remove".into());
+        }
+
+        fn put_addresses(
+            &mut self,
+            _: &mut FakeAdapter,
+            addresses: &[(IpAddr, u8)],
+        ) -> Result<(), SystemFault> {
+            self.log.borrow_mut().push("addresses".into());
+            if let Some(fault) = &self.address_fault {
+                return Err(fault.clone());
+            }
+            self.addresses = addresses.to_vec();
+            Ok(())
+        }
+
+        fn addresses(&self, _: &FakeAdapter) -> Vec<(IpAddr, u8)> {
+            self.addresses.clone()
         }
     }
 
@@ -710,7 +823,7 @@ mod tests {
         let log = Log::default();
         let mut host = host(&log);
         host.block.backend_mut().found = Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
-        let existing = host.existing_scope().unwrap().unwrap();
+        let existing = host.existing_scope(&MeshScope::default()).unwrap().unwrap();
         assert_eq!(existing.ranges, vec![IpNet::parse("192.0.2.0/24").unwrap()]);
         // Found, not removed.
         assert!(!calls(&log).contains(&"block.delete".to_string()));
@@ -734,12 +847,16 @@ mod tests {
     }
 
     #[test]
-    fn no_leftover_means_no_existing_block_and_unreadable_filters_an_empty_one() {
+    fn no_leftover_means_no_existing_block_and_unreadable_filters_the_saved_scope() {
         let log = Log::default();
         let mut host = host(&log);
-        assert_eq!(host.existing_scope().unwrap(), None);
+        assert_eq!(host.existing_scope(&scope()).unwrap(), None);
         host.block.backend_mut().found = Found::Unreadable;
-        assert_eq!(host.existing_scope().unwrap(), Some(MeshScope::default()));
+        assert_eq!(host.existing_scope(&scope()).unwrap(), Some(scope()));
+        assert_eq!(
+            host.existing_scope(&MeshScope::default()).unwrap(),
+            Some(MeshScope::default())
+        );
     }
 
     #[test]
@@ -827,5 +944,75 @@ mod tests {
         host.close(1);
         assert!(host.interface_index().is_some());
         assert!(!calls(&log).contains(&"firewall.remove".to_string()));
+    }
+
+    #[test]
+    fn the_search_domain_reaches_the_name_resolution_plan() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.set_search(Some("region.mesh.example".to_string()));
+        host.open(1).unwrap();
+        host.set_dns(
+            &["192.0.2.53".parse().unwrap()],
+            &["mesh.example".to_string()],
+        )
+        .unwrap();
+        let plan = host.system_ref().plans[0].clone().unwrap();
+        assert_eq!(plan.search.as_deref(), Some("region.mesh.example"));
+        assert_eq!(plan.namespaces, [".mesh.example"]);
+        // Without one the plan carries none.
+        host.set_search(None);
+        host.set_dns(
+            &["192.0.2.53".parse().unwrap()],
+            &["mesh.example".to_string()],
+        )
+        .unwrap();
+        assert_eq!(host.system_ref().plans[1].clone().unwrap().search, None);
+    }
+
+    #[test]
+    fn the_mesh_own_addresses_go_on_the_open_adapter_and_a_refusal_keeps_its_detail() {
+        let log = Log::default();
+        let mut host = host(&log);
+        let wanted: Vec<(IpAddr, u8)> = vec![("192.0.2.7".parse().unwrap(), 24)];
+        // No adapter, no addresses.
+        assert_eq!(
+            host.set_extra_addresses(&wanted),
+            Err(FaultCode::AdapterUnavailable)
+        );
+        assert_eq!(host.extra_addresses(), Vec::new());
+        host.open(1).unwrap();
+        host.set_extra_addresses(&wanted).unwrap();
+        assert_eq!(host.extra_addresses(), wanted);
+        host.system_mut().address_fault = Some(fault(false, "the address is in use"));
+        assert_eq!(
+            host.set_extra_addresses(&[]),
+            Err(FaultCode::AdapterUnavailable)
+        );
+        assert_eq!(host.last_detail(), Some("the address is in use"));
+        // What stood stays when the change is refused.
+        assert_eq!(host.extra_addresses(), wanted);
+        host.system_mut().address_fault = Some(fault(true, "denied"));
+        assert_eq!(
+            host.set_extra_addresses(&[]),
+            Err(FaultCode::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn readable_filters_are_adopted_as_they_are_whatever_is_saved() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.block.backend_mut().found =
+            Found::Ranges(vec![IpNet::parse("192.0.2.0/24").unwrap()]);
+        // Readable filters win over what is saved.
+        let adopted = host
+            .existing_scope(&MeshScope {
+                ranges: vec![IpNet::parse("198.51.100.0/24").unwrap()],
+                suffixes: Vec::new(),
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(adopted.ranges, vec![IpNet::parse("192.0.2.0/24").unwrap()]);
     }
 }
