@@ -794,7 +794,13 @@ mod tests {
             .expect("an earlier run's filters are removed");
         let _cleanup = Cleanup;
         assert_ne!(connect_error(V4), Some(ACCESS), "no block yet, IPv4");
-        assert_ne!(connect_error(V6), Some(ACCESS), "no block yet, IPv6");
+        let before_v6 = connect_error(V6);
+        assert_ne!(
+            before_v6,
+            Some(10051), // WSAENETUNREACH
+            "runner has no IPv6 route to the target range; the workflow must add one"
+        );
+        assert_ne!(before_v6, Some(ACCESS), "no block yet, IPv6");
         assert!(!listed_by_the_system());
 
         let mut block = WfpScopeBlock::new(SystemWfp);
