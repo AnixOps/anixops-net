@@ -103,15 +103,44 @@ pub(super) fn runs_mesh(open: bool) -> bool {
     })
 }
 
-/// Whether `config` has no `node.address`. The kernel requires it for every network; a panel's
-/// `address_allocations` are display evidence only and do not stand in for it. Such a network never starts,
-/// whatever the engine says, so the page names it at once (`address_missing`).
+/// Whether this build's kernel takes a `legacy` network with no `node.address` (an automatic address). The kernel
+/// accepts the blank address only through its automatic-address entry point; while the release path refuses it
+/// this is `false`, and a blank address stays `address_missing`.
+pub fn auto_address_accepted() -> bool {
+    static ACCEPTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ACCEPTED.get_or_init(|| accepts_auto_address(ENABLED))
+}
+
+/// [`auto_address_accepted`] with the gate as a value, as [`runs_mesh`].
+pub(super) fn accepts_auto_address(open: bool) -> bool {
+    let probe = json!({
+        "config_version": 1,
+        "network": { "name": "probe", "secret": "probe", "kind": "legacy", "secure_mode": false },
+        "node": { "role": "access" },
+        "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }],
+    });
+    let networks = [SavedNetwork {
+        name: "probe".to_string(),
+        joined: true,
+        config: probe,
+    }];
+    only_profile(&outbounds(&networks)).is_some_and(|mut profile| {
+        set_allow_mesh(&mut profile, open);
+        engine_embedded::config::RuntimeConfig::from_json(profile.to_string().as_bytes()).is_ok()
+    })
+}
+
+/// Whether `config` has no `node.address` and is not asking for an automatic one. The kernel gives an automatic
+/// address only to a `legacy` network ([`auto_address_accepted`]); a panel's `address_allocations` are display
+/// evidence only and do not stand in for an address. Such a network never starts, whatever the engine says, so the
+/// page names it at once (`address_missing`).
 pub fn address_missing(config: &Value) -> bool {
-    !config
+    let blank = !config
         .get("node")
         .and_then(|node| node.get("address"))
         .and_then(Value::as_str)
-        .is_some_and(|address| !address.trim().is_empty())
+        .is_some_and(|address| !address.trim().is_empty());
+    blank && !(config["network"]["kind"] == "legacy" && auto_address_accepted())
 }
 
 /// The snapshot a window shows while no engine runs, on a build whose engine runs mesh networks: the joined

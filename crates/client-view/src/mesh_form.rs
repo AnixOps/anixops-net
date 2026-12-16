@@ -153,6 +153,9 @@ pub fn review(args: &Value) -> Value {
         if super::text(current, "address").trim() != super::text(initial, "address").trim() {
             fields.push("address");
         }
+        if super::text(current, "range").trim() != super::text(initial, "range").trim() {
+            fields.push("range");
+        }
         if current["standard"] != initial["standard"] {
             fields.push("standard");
         }
@@ -169,7 +172,9 @@ pub fn review(args: &Value) -> Value {
         "fields": fields,
         "listen": next.filter(|_| write_port).map(|p| p.to_string()),
         "invalidPeer": parsed.as_ref().err(),
-        "invalidAddress": address(super::text(current, "address")).is_none(),
+        // A blank address is the automatic one (`mesh_address::plan` says whether it may be).
+        "invalidAddress": !super::text(current, "address").trim().is_empty()
+            && address(super::text(current, "address")).is_none(),
         "invalidListen": !listen.is_empty() && next.is_none(),
         "peers": parsed.as_ref().ok().and_then(Option::as_ref),
     })
@@ -237,7 +242,25 @@ mod tests {
         assert_eq!(review(&args)["invalidAddress"], true);
         assert_eq!(review(&args)["invalidListen"], true);
         args["current"]["address"] = json!("");
+        assert_eq!(review(&args)["invalidAddress"], false);
+        args["current"]["address"] = json!("192.0.2");
         assert_eq!(review(&args)["invalidAddress"], true);
+    }
+
+    #[test]
+    fn a_changed_range_is_a_field_and_a_blank_one_equals_a_missing_one() {
+        let initial = json!({"address": "", "range": "10.9.0.0/24"});
+        let mut args = json!({"current": initial.clone(), "initial": initial});
+        assert_eq!(review(&args)["fields"], json!([]));
+        args["current"]["range"] = json!(" 10.9.0.0/24 ");
+        assert_eq!(review(&args)["fields"], json!([]));
+        args["current"]["range"] = json!("10.10.0.0/24");
+        assert_eq!(review(&args)["fields"], json!(["range"]));
+        args["current"]["address"] = json!("10.9.0.5/24");
+        assert_eq!(review(&args)["fields"], json!(["address", "range"]));
+        args["initial"] = json!({"address": ""});
+        args["current"] = json!({"address": ""});
+        assert_eq!(review(&args)["fields"], json!([]));
     }
 
     #[test]

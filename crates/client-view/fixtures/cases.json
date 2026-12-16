@@ -14871,5 +14871,27 @@
    "total": 2,
    "attention": false
   }
- }
+ },
+ {"command": "view.address_plan", "args": {"address": "", "range": "", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": null}},
+ {"command": "view.address_plan", "args": {"address": "  ", "range": ""}, "answer": {"mode": "auto", "address": null, "range": null, "problem": null}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "10.9.0.0/24", "standard": true}, "answer": {"mode": "auto", "address": null, "range": "10.9.0.0/24", "problem": null}},
+ {"command": "view.address_plan", "args": {"address": " 10.9.0.5/24 ", "range": "", "standard": false}, "answer": {"mode": "fixed", "address": "10.9.0.5/24", "range": null, "problem": null}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "10.9.0.1/24", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "range"}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "192.0.2.0/24", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "range"}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "10.9.0.0/31", "standard": true}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "range"}},
+ {"command": "view.address_plan", "args": {"address": "10.9.0.5/31", "range": "", "standard": true}, "answer": {"mode": "fixed", "address": null, "range": null, "problem": "address"}},
+ {"command": "view.address_plan", "args": {"address": "10.9.0.5/24", "range": "10.9.0.0/24", "standard": true}, "answer": {"mode": "fixed", "address": null, "range": null, "problem": "range_with_address"}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "", "standard": false}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "auto_needs_standard"}},
+ {"command": "view.address_plan", "args": {"address": "", "range": "10.9.0.0/24", "standard": false}, "answer": {"mode": "auto", "address": null, "range": null, "problem": "auto_needs_standard"}},
+ {"command": "view.address_acquiring", "args": {"status": {}}, "answer": null},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "ready", "reason": null}}}}, "answer": null},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "need_range"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.need_range", "action": "network_settings"}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "ambiguous_range"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.ambiguous_range", "action": "network_settings"}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "exhausted"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.exhausted", "action": "network_settings"}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "initial_sync"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.initial_sync", "action": null}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "conflict"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.conflict", "action": null}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "save_failed"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.save_failed", "action": null}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "unavailable"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.unavailable", "action": null}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring", "reason": "later"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": null, "action": null}},
+ {"command": "view.address_acquiring", "args": {"status": {"self": {"addressAcquisition": {"state": "acquiring"}}}}, "answer": {"id": "mesh.joining.assigning_address", "reasonId": null, "action": null}}
 ]

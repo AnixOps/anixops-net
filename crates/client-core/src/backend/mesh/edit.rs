@@ -1,6 +1,6 @@
 //! 编辑只替换表单中的字段。原配置及运行中的请求均不离开服务。
 use super::*;
-use client_view::mesh_form;
+use client_view::{mesh_address, mesh_form};
 
 pub(crate) const OWNER_CONFLICT: &str = "managed_owner_conflict";
 const UNENCRYPTED: &str = "edit_unencrypted";
@@ -37,6 +37,9 @@ pub(crate) struct Edit {
     peers: Option<String>,
     #[serde(default, deserialize_with = "present")]
     address: Option<String>,
+    /// The network of an automatic address (`node.auto_network`); blank removes it.
+    #[serde(default, deserialize_with = "present")]
+    range: Option<String>,
     #[serde(default, deserialize_with = "present")]
     standard: Option<bool>,
     #[serde(default, deserialize_with = "present")]
@@ -161,9 +164,17 @@ pub(crate) fn form(dir: &Path, status: &Value, name: &str) -> Result<Value, Stri
         "fieldEdits": true,
         "peers": peers,
         "address": config["node"]["address"].as_str().unwrap_or_default(),
+        "range": config["node"]["auto_network"].as_str().unwrap_or_default(),
         "standard": standard(&config["network"]),
         "listen": listen,
     }))
+}
+
+fn auto_eligible(config: &Value) -> bool {
+    let advertised = config["subnets"]["advertise"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty());
+    standard(&config["network"]) && !advertised && config["node"]["waypoint_relay"] != true
 }
 
 impl Edit {
@@ -181,8 +192,44 @@ impl Edit {
             config["network"]["kind"] = json!(if next { "legacy" } else { "managed" });
             config["network"]["secure_mode"] = json!(!next);
         }
-        if let Some(address) = self.address {
-            config["node"]["address"] = json!(mesh_form::address(&address)?);
+        let planned = self.address.is_some() || self.range.is_some();
+        if planned {
+            let node = &config["node"];
+            let text = |value: Option<String>, key: &str| {
+                value.unwrap_or_else(|| node[key].as_str().unwrap_or_default().to_owned())
+            };
+            let address = text(self.address, "address");
+            let range = text(self.range, "auto_network");
+            let plan = mesh_address::plan(&address, &range, Some(standard(&config["network"])))
+                .ok()?;
+            if !config["node"].is_object() {
+                config["node"] = json!({});
+            }
+            let node = config["node"].as_object_mut()?;
+            match plan.address {
+                Some(address) => {
+                    node.insert("address".into(), json!(address));
+                }
+                None => {
+                    node.remove("address");
+                }
+            }
+            match plan.range {
+                Some(range) => {
+                    node.insert("auto_network".into(), json!(range));
+                }
+                None => {
+                    node.remove("auto_network");
+                }
+            }
+        }
+        // An automatic address needs the standard mode, no advertised subnet and no waypoint role: the kernel
+        // refuses the whole configuration otherwise.
+        let automatic = config["node"]["address"]
+            .as_str()
+            .is_none_or(|address| address.trim().is_empty());
+        if automatic && (planned || self.standard.is_some()) && !auto_eligible(&config) {
+            return None;
         }
         if let Some(listen) = self.listen {
             update_listen(&mut config["node"], &listen)?;
@@ -267,6 +314,7 @@ mod tests {
             standard: Some(true),
             secret: None,
             listen: None,
+            range: None,
         }
     }
 
@@ -294,7 +342,7 @@ mod tests {
         let prefill = form(&dir, &status, "orchard").unwrap();
         assert_eq!(
             prefill,
-            json!({"name": "orchard", "fieldEdits": true, "address": "192.0.2.5/24",
+            json!({"name": "orchard", "fieldEdits": true, "address": "192.0.2.5/24", "range": "",
                    "peers": "tcp://198.51.100.1:11010", "standard": false, "listen": null})
         );
         let mut sent = Vec::new();
@@ -324,6 +372,75 @@ mod tests {
         ] {
             assert!(config.pointer(field) == original.pointer(field));
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_blank_address_makes_the_address_automatic_and_a_range_is_kept_with_it() {
+        let (dir, mut status, _) = setup("auto");
+        // A running engine checks the configuration itself; this build's kernel does not take a blank address yet.
+        status["network"]["engineRunning"] = json!(true);
+        // The forward-secrecy network of the fixture is refused an automatic address.
+        let mut blank = draft();
+        blank.standard = None;
+        blank.address = Some("  ".into());
+        let refused = save(&dir, &status, blank, |_| panic!("unexpected request")).unwrap();
+        assert_eq!(refused["error"]["code"], "invalid_argument");
+        // The standard mode takes it: no `node.address`, the range beside it.
+        let mut auto = draft();
+        auto.address = Some(String::new());
+        auto.range = Some(" 10.9.0.0/24 ".into());
+        let answer = save(&dir, &status, auto, |_| Some(json!({"ok": true}))).unwrap();
+        assert_eq!(answer["ok"], true);
+        let config = load(&dir).unwrap().remove(0).config;
+        assert!(config["node"].get("address").is_none());
+        assert_eq!(config["node"]["auto_network"], "10.9.0.0/24");
+        let prefill = form(&dir, &status, "orchard").unwrap();
+        assert_eq!((prefill["address"].as_str(), prefill["range"].as_str()), (Some(""), Some("10.9.0.0/24")));
+        // A fixed address again drops the range.
+        let fixed: Edit =
+            serde_json::from_value(json!({"network": "orchard", "address": "192.0.2.9/24"})).unwrap();
+        assert_eq!(save(&dir, &status, fixed, |_| None).unwrap()["ok"], true);
+        let config = load(&dir).unwrap().remove(0).config;
+        assert_eq!(config["node"]["address"], "192.0.2.9/24");
+        assert!(config["node"].get("auto_network").is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn automatic_address_negatives_leave_the_file_intact() {
+        let (dir, status, original) = setup("auto-negative");
+        let edit = |fields: Value| -> Edit {
+            let mut fields = fields;
+            fields["network"] = json!("orchard");
+            fields["standard"] = json!(true);
+            serde_json::from_value(fields).unwrap()
+        };
+        for fields in [
+            json!({"address": "", "range": "192.0.2.1/24"}),
+            json!({"address": "", "range": "203.0.114.0/24"}),
+            json!({"address": "192.0.2.5/24", "range": "192.0.2.0/24"}),
+            json!({"address": "192.0.2.5/31"}),
+        ] {
+            let result = save(&dir, &status, edit(fields), |_| panic!("unexpected request")).unwrap();
+            assert_eq!(result["error"]["code"], "invalid_argument");
+        }
+        // Advertising a subnet or relaying for waypoints needs a fixed address.
+        for field in ["subnets", "node"] {
+            let mut networks = load(&dir).unwrap();
+            networks[0].config["network"]["kind"] = json!("legacy");
+            networks[0].config["network"]["secure_mode"] = json!(false);
+            match field {
+                "subnets" => networks[0].config["subnets"] = json!({"advertise": ["192.0.2.0/25"]}),
+                _ => networks[0].config["node"]["waypoint_relay"] = json!(true),
+            }
+            store(&dir, &networks).unwrap();
+            let blank = edit(json!({"address": ""}));
+            let result = save(&dir, &status, blank, |_| panic!("unexpected request")).unwrap();
+            assert_eq!(result["error"]["code"], "invalid_argument");
+            store(&dir, &[SavedNetwork { name: "orchard".into(), joined: true, config: original.clone() }]).unwrap();
+        }
+        assert!(load(&dir).unwrap()[0].config == original);
         fs::remove_dir_all(dir).unwrap();
     }
 

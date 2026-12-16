@@ -600,3 +600,20 @@ fn the_exit_probe_hands_the_open_gate_to_its_engine() {
     let error = super::super::engine::through_proxy_gated(&text, false, |port| port).unwrap_err();
     assert!(is_gated_refusal(&error), "{error}");
 }
+
+#[test]
+fn a_blank_address_is_missing_unless_the_kernel_gives_a_legacy_network_an_automatic_one() {
+    let blank = |kind: &str| {
+        let mut network = with_address(config("a", "s"), " ");
+        network["network"]["kind"] = json!(kind);
+        network
+    };
+    // A forward-secrecy network never gets an automatic address.
+    assert!(address_missing(&blank("managed")));
+    // The standard mode does exactly when this build's kernel takes a blank address.
+    assert_eq!(address_missing(&blank("legacy")), !accepts_auto_address(true));
+    assert_eq!(auto_address_accepted(), accepts_auto_address(true));
+    // A closed gate runs no mesh network at all.
+    assert!(!accepts_auto_address(false));
+    assert!(!address_missing(&with_address(blank("legacy"), "10.0.0.2/24")));
+}
