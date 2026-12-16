@@ -80,6 +80,9 @@ pub struct SystemAdapter {
     pub log: Option<std::path::PathBuf>,
     /// What the page says of the routes the last look at the machine's other adapters left out.
     pub notes: Vec<OverlapNote>,
+    /// The routes the other adapters were last checked for, and the notes already logged (each logged once per change).
+    asked: Vec<String>,
+    logged: Vec<OverlapNote>,
 }
 
 /// The Wintun adapter and the claim that tells the mesh engine it is ours (its routes are never read back as another
@@ -147,18 +150,57 @@ impl AdapterSystem for SystemAdapter {
 
     fn overlapping(&mut self, routes: &[String]) -> Vec<String> {
         // A read that fails leaves the routes alone and the last answer standing.
-        let Some(found) = engine_embedded::mesh_host::route_conflicts(routes) else {
-            return self.notes.iter().map(|note| note.route.clone()).collect();
-        };
-        self.notes = found
-            .into_iter()
-            .map(|conflict| OverlapNote {
-                route: conflict.route,
-                kind: conflict.kind.to_string(),
-                interface: conflict.interface,
-                prefix: conflict.prefix,
-            })
-            .collect();
+        let found = engine_embedded::mesh_host::route_conflicts(routes);
+        if self.asked != routes {
+            // Once per change of the routes asked about: whether the other adapters could be read, so that a range
+            // left on (or off) the adapter can be traced in app.log.
+            let line = match &found {
+                Some(found) => format!(
+                    "other adapters checked for [{}]: {} overlap(s)",
+                    routes.join(", "),
+                    found.len()
+                ),
+                None => format!(
+                    "other adapters could not be read for [{}]; the routes are applied unchecked",
+                    routes.join(", ")
+                ),
+            };
+            self.say(app_log::Level::Info, &line);
+            self.asked = routes.to_vec();
+        }
+        if let Some(found) = found {
+            self.notes = found
+                .into_iter()
+                .map(|conflict| OverlapNote {
+                    route: conflict.route,
+                    kind: conflict.kind.to_string(),
+                    interface: conflict.interface,
+                    prefix: conflict.prefix,
+                })
+                .collect();
+        }
+        if self.notes != self.logged {
+            if !self.notes.is_empty() {
+                let list: Vec<String> = self
+                    .notes
+                    .iter()
+                    .map(|note| {
+                        format!(
+                            "{} (overlaps {} of {})",
+                            note.route, note.prefix, note.interface
+                        )
+                    })
+                    .collect();
+                self.say(
+                    app_log::Level::Warn,
+                    &format!(
+                        "routes kept off the adapter (another adapter of this machine has the range): {}",
+                        list.join(", ")
+                    ),
+                );
+            }
+            self.logged = self.notes.clone();
+        }
         self.notes.iter().map(|note| note.route.clone()).collect()
     }
 

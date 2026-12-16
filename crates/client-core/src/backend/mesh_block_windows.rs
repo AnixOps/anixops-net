@@ -215,9 +215,12 @@ pub struct SystemWfp;
 /// (`apps/windows-service/src/cleanup.rs`), since a block outlasts the service by design and nothing else would take it
 /// away once the client is gone. Nothing there counts as removed.
 pub fn remove_leftover() -> Result<(), String> {
-    SystemWfp
-        .remove_all()
-        .map_err(|error| format!("the mesh's scope block could not be removed: {}", error.message))
+    SystemWfp.remove_all().map_err(|error| {
+        format!(
+            "the mesh's scope block could not be removed: {}",
+            error.message
+        )
+    })
 }
 
 struct Engine(HANDLE);
