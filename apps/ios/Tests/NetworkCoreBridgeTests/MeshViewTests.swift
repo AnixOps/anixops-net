@@ -67,13 +67,21 @@ final class MeshViewTests: XCTestCase {
         let invalidListen = !rawListen.isEmpty && (!listenDigits || (UInt16(rawListen) ?? 0) == 0)
         let answer = current.review(from: draft(args["initial"]), listen: MeshView.text(args["current"], "listen"),
                                     initialListen: MeshView.text(args["initial"], "listen"))
+        // 地址段 (range) is a shared-layer field the native draft does not hold yet: compared here as text.
+        var fields = answer.fields.map(\.rawValue)
+        let range = { (form: Any?) in MeshView.text(form, "range").trimmingCharacters(in: .whitespacesAndNewlines) }
+        if args["initial"] is [String: Any], range(args["current"]) != range(args["initial"]) {
+            let after = ["peers", "address"].compactMap { fields.firstIndex(of: $0) }.max().map { $0 + 1 } ?? 0
+            fields.insert("range", at: after)
+        }
+        let address = current.address.trimmingCharacters(in: .whitespacesAndNewlines)
         return [
-            "changed": answer.changed,
-            "fields": answer.fields.map(\.rawValue),
+            "changed": answer.changed || fields.contains("range"),
+            "fields": fields,
             "listen": answer.listen.map { String($0) } as Any? ?? NSNull(),
             "peers": answer.peers.isEmpty ? NSNull() as Any : answer.peers.map(\.json),
             "invalidPeer": answer.invalidPeer as Any? ?? NSNull(),
-            "invalidAddress": !MeshNetworkDraft.validAddress(current.address.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "invalidAddress": !address.isEmpty && !MeshNetworkDraft.validAddress(address),
             "invalidListen": invalidListen,
         ]
     }

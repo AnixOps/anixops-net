@@ -1,4 +1,5 @@
 use super::*;
+use crate::mesh_own::NetworkForm;
 
 #[test]
 fn pending_edit_blocks_close_and_refusal_restores_the_dialog() {
@@ -29,7 +30,10 @@ fn pending_edit_blocks_close_and_refusal_restores_the_dialog() {
     let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
     let mut current = initial.clone();
     current.listen = "11011".into();
-    let edit = Change::Edit { current, initial };
+    let edit = Change::Edit {
+        current,
+        initial: Box::new(initial),
+    };
     frame.send(words, &submit, edit.clone());
     frame.send(words, &submit, edit);
     assert!(!frame.close.is_sensitive());

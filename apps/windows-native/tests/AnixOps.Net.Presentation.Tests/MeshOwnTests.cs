@@ -309,11 +309,13 @@ public sealed class MeshOwnTests
     }
 
     [Fact]
-    public void TheDomainCommandNamesNoNetworkAndThePolicyDoes()
+    public void TheDomainCommandNamesTheNetworkLikeThePolicy()
     {
-        var dns = MeshControl.SetDns(true, "lab.internal").GetProperty("request");
+        var dns = MeshControl.SetDns("office", true, "lab.internal").GetProperty("request");
         Assert.Equal("mesh_set_dns", dns.GetProperty("cmd").GetString());
-        Assert.False(dns.TryGetProperty("network", out _));
+        // Naming the network makes the core keep the choice in that network's saved configuration.
+        Assert.Equal("office", dns.GetProperty("network").GetString());
+        Assert.True(dns.GetProperty("enabled").GetBoolean());
         Assert.Equal("lab.internal", dns.GetProperty("suffix").GetString());
         var policy = MeshControl.SetPolicy("office", "hops").GetProperty("request");
         Assert.Equal("office", policy.GetProperty("network").GetString());
@@ -323,7 +325,7 @@ public sealed class MeshOwnTests
     [Fact]
     public void SavingAndRemovingANetworkAreTheCoresOwnCommands()
     {
-        var form = new MeshNetworkForm("lab", "s3cret", "203.0.113.10", "10.0.0.2/24", false);
+        var form = new MeshNetworkForm("lab", "s3cret", "203.0.113.10", "10.0.0.2/24", false) { Plan = Fixed("10.0.0.2/24") };
         var save = MeshControl.Save(form.Config()!.Value);
         Assert.Equal("lab", save.GetProperty("config").GetProperty("network").GetProperty("name").GetString());
         Assert.Equal("office", MeshControl.Remove("office").GetProperty("network").GetString());
@@ -331,7 +333,13 @@ public sealed class MeshOwnTests
         Assert.Empty(MeshControl.SavedNames(Parse("{}")));
     }
 
-    // The form of 添加网络.
+    // The form of 添加网络. What the address and range fields say is the shared layer's (view.address_plan); a plan stands in for it here.
+
+    private static MeshAddressPlan Fixed(string address) => new("fixed", address, null, null);
+
+    private static MeshAddressPlan Auto(string? range = null) => new("auto", null, range, null);
+
+    private static MeshAddressPlan Refused(string mode, string problem) => new(mode, null, null, problem);
 
     [Fact]
     public void TheFormIsCheckedInTheOrderOfItsFields()
@@ -344,34 +352,96 @@ public sealed class MeshOwnTests
         var bad = new MeshNetworkForm("lab", "s", "a.example\nbad host:1\nb.example", "", false);
         Assert.Equal(MeshFormProblem.Peer, bad.Problem);
         Assert.Equal("bad host:1", bad.ProblemLine);
-        Assert.Equal(MeshFormProblem.Address, new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/31", false).Problem);
-        Assert.Null(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Problem);
-        Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Config());
+        Assert.Equal(MeshFormProblem.Address, new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/31", false) { Plan = Refused("fixed", "address") }.Problem);
+        Assert.Null(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false) { Plan = Fixed("10.0.0.2/24") }.Problem);
+        Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false) { Plan = Fixed("10.0.0.2/24") }.Config());
+        // Until the shared layer has judged the address and range nothing can be saved.
+        var unjudged = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false);
+        Assert.Equal(MeshFormProblem.AddressPending, unjudged.Problem);
+        Assert.Null(unjudged.Config());
     }
 
     [Fact]
     public void TheEncryptionModeIsChosenByTheUser()
     {
         // The form starts without a mode and never picks one.
-        var none = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", null);
+        var none = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", null) { Plan = Fixed("10.0.0.2/24") };
         Assert.Equal(MeshFormProblem.EncryptionMissing, none.Problem);
         Assert.Null(none.Config());
         Assert.Null((none with { Standard = false }).Problem);
         Assert.Null((none with { Standard = true }).Problem);
         // Every earlier problem is still said first.
-        Assert.Equal(MeshFormProblem.AddressMissing, (none with { Address = "" }).Problem);
+        Assert.Equal(MeshFormProblem.Address, (none with { Address = "10.0.0.2", Plan = Refused("fixed", "address") }).Problem);
         Assert.Equal(MeshFormProblem.Name, (none with { Name = "" }).Problem);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void TheVirtualAddressIsRequired(string address)
+    public void ABlankVirtualAddressIsTheAutomaticOneAndWritesNoNodeAddress(string address)
     {
-        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
-        var form = new MeshNetworkForm("lab", "s", "a.example", address, false);
-        Assert.Equal(MeshFormProblem.AddressMissing, form.Problem);
+        var form = new MeshNetworkForm("lab", "s", "a.example", address, true) { Plan = Auto() };
+        Assert.Null(form.Problem);
+        var node = form.Config()!.Value.GetProperty("node");
+        Assert.False(node.TryGetProperty("address", out _));
+        Assert.False(node.TryGetProperty("auto_network", out _));
+        // The range goes with it, as the network the address is taken from.
+        var ranged = (form with { Range = "10.9.0.0/24", Plan = Auto("10.9.0.0/24") }).Config()!.Value.GetProperty("node");
+        Assert.Equal("10.9.0.0/24", ranged.GetProperty("auto_network").GetString());
+        Assert.False(ranged.TryGetProperty("address", out _));
+    }
+
+    [Theory]
+    [InlineData("auto", "range", MeshFormProblem.Range)]
+    [InlineData("fixed", "range_with_address", MeshFormProblem.RangeWithAddress)]
+    [InlineData("auto", "auto_needs_standard", MeshFormProblem.AutoNeedsStandard)]
+    [InlineData("fixed", "address", MeshFormProblem.Address)]
+    [InlineData("fixed", "a-code-from-a-later-service", MeshFormProblem.Address)]
+    public void AProblemTheSharedLayerNamesRefusesTheFormAndSavesNothing(string mode, string code, MeshFormProblem problem)
+    {
+        var form = new MeshNetworkForm("lab", "s", "a.example", "", true) { Plan = Refused(mode, code) };
+        Assert.Equal(problem, form.Problem);
         Assert.Null(form.Config());
+    }
+
+    [Fact]
+    public void TheDomainNamesSwitchStartsOnAndIsWrittenAsDnsEnabled()
+    {
+        var form = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", true) { Plan = Fixed("10.0.0.2/24") };
+        Assert.True(form.Dns);
+        Assert.True(form.Config()!.Value.GetProperty("dns").GetProperty("enabled").GetBoolean());
+        Assert.False((form with { Dns = false }).Config()!.Value.GetProperty("dns").GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
+    public void AnAnswerThatIsNotAPlanIsAServiceOfAnotherVersion()
+    {
+        foreach (var json in new[] { "null", "[]", "{}", """{"mode": ""}""" })
+        {
+            var error = Assert.Throws<JsonException>(() => MeshAddressPlan.Read(Parse(json)));
+            Assert.True(CoreCompat.Incompatible(error));
+        }
+    }
+
+    [Fact]
+    public void TheAcquiringBannerNamesTheReasonAndOffersTheRangeOnlyWhenTheUserMustSetIt()
+    {
+        foreach (var strings in Languages)
+        {
+            var need = MeshAcquiring.Read(Parse("""{"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.need_range", "action": "network_settings"}"""))!;
+            var shown = need.Shown(strings);
+            Assert.Equal(strings["mesh.joining.assigning_address"] + "\n" + strings["mesh.acquire.need_range"], shown.Text);
+            Assert.Equal(MeshAcquiring.RangeAction, shown.Action);
+            Assert.Equal(strings["mesh.action.network_settings"], shown.ActionText);
+            var waiting = MeshAcquiring.Read(Parse("""{"id": "mesh.joining.assigning_address", "reasonId": "mesh.acquire.initial_sync", "action": null}"""))!.Shown(strings);
+            Assert.Null(waiting.Action);
+            Assert.Null(waiting.ActionText);
+            // An unknown or missing reason shows the title alone.
+            var unknown = MeshAcquiring.Read(Parse("""{"id": "mesh.joining.assigning_address", "reasonId": null, "action": null}"""))!.Shown(strings);
+            Assert.Equal(strings["mesh.joining.assigning_address"], unknown.Text);
+        }
+        Assert.Null(MeshAcquiring.Read(Parse("null")));
+        Assert.Null(MeshAcquiring.Read(Parse("{}")));
     }
 
     [Fact]
@@ -423,7 +493,7 @@ public sealed class MeshOwnTests
     [Fact]
     public void TheConfigurationIsTheKernelsStructureWithTheSecret()
     {
-        var config = new MeshNetworkForm(" lab ", "s3cret", "203.0.113.10\nudp://b.example:443", "10.0.0.2/24", false).Config()!.Value;
+        var config = new MeshNetworkForm(" lab ", "s3cret", "203.0.113.10\nudp://b.example:443", "10.0.0.2/24", false) { Plan = Fixed("10.0.0.2/24") }.Config()!.Value;
         Assert.Equal(1, config.GetProperty("config_version").GetInt32());
         var network = config.GetProperty("network");
         Assert.Equal("lab", network.GetProperty("name").GetString());
@@ -440,7 +510,7 @@ public sealed class MeshOwnTests
         Assert.Equal(11010, peers[0].GetProperty("port").GetInt32());
         Assert.Equal("udp", peers[1].GetProperty("transport").GetString());
 
-        var standard = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", true).Config()!.Value;
+        var standard = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", true) { Plan = Fixed("10.0.0.2/24") }.Config()!.Value;
         Assert.Equal("legacy", standard.GetProperty("network").GetProperty("kind").GetString());
         Assert.False(standard.GetProperty("network").GetProperty("secure_mode").GetBoolean());
         Assert.Equal("10.0.0.2/24", standard.GetProperty("node").GetProperty("address").GetString());

@@ -77,6 +77,27 @@ internal static class MeshDialogs
         return note;
     }
 
+    /// <summary>A line with a label and the platform's own switch at its end (an instant-effect or form setting is a switch, never a check box).</summary>
+    public static (Grid Row, ToggleSwitch Switch) SwitchRow(string label, string id, bool on)
+    {
+        var row = new Grid { ColumnSpacing = 16 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new TextBlock
+        {
+            Text = label,
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var toggle = new ToggleSwitch { IsOn = on, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
+        AutomationProperties.SetAutomationId(toggle, id);
+        AutomationProperties.SetName(toggle, label);
+        Grid.SetColumn(toggle, 1);
+        row.Children.Add(toggle);
+        return (row, toggle);
+    }
+
     /// <summary>Where a refusal or a mistake of the form is said, in the dialog itself.</summary>
     public static InfoBar ErrorBar(string id)
     {
@@ -89,6 +110,28 @@ internal static class MeshDialogs
     {
         bar.Message = message ?? "";
         bar.IsOpen = message is not null;
+    }
+
+    /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).
+    /// The dialog's scroll viewer is also moved to the top: the bar is the first thing of the form.</summary>
+    public static void Reveal(InfoBar bar)
+    {
+        bar.StartBringIntoView();
+        bar.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            bar.UpdateLayout();
+            bar.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            for (DependencyObject? parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(bar); parent is not null;
+                parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is ScrollViewer viewer)
+                {
+                    viewer.UpdateLayout();
+                    viewer.ChangeView(null, 0, null, disableAnimation: true);
+                    break;
+                }
+            }
+        });
     }
 
     public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)
@@ -153,7 +196,7 @@ internal static class MeshDialogs
                     if (dialog is MeshNetworkDialog)
                     {
                         AutomationProperties.SetName(bar, bar.Message);
-                        bar.StartBringIntoView();
+                        Reveal(bar);
                     }
                 }
             }
@@ -240,14 +283,14 @@ internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
     }
 }
 
-/// <summary>添加或编辑网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
+/// <summary>添加或编辑网络: name, secret, peers, virtual address (blank is automatic), the range of an automatic address, encryption, and (add only) the switch 内网域名. The region is the network's to assign.</summary>
 internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
     private readonly Func<bool> dirty;
     public bool IsDirty => dirty();
 
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
-        Func<JsonElement, Task<JsonElement>> reviewForm,
+        Func<JsonElement, Task<JsonElement>> reviewForm, Func<JsonElement, Task<JsonElement>> planForm,
         Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
     {
         var submission = new MeshNetworkSubmission(prefill);
@@ -278,10 +321,17 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         peers.Text = prefill?.Peers ?? "";
         AutomationProperties.SetAutomationId(peers, id + "Peers");
         AutomationProperties.SetName(peers, strings["mesh.add.peers"]);
-        var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = "10.144.144.5/24", IsSpellCheckEnabled = false };
+        // The example is the catalogue's (a documentation range); the hint says that blank is automatic.
+        var address = new TextBox { Header = strings["mesh.address"], IsSpellCheckEnabled = false };
         address.Text = prefill?.Address ?? "";
         AutomationProperties.SetAutomationId(address, id + "Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
+        var range = new TextBox { Header = strings["mesh.add.range"], IsSpellCheckEnabled = false };
+        range.Text = prefill?.Range ?? "";
+        AutomationProperties.SetAutomationId(range, id + "Range");
+        AutomationProperties.SetName(range, strings["mesh.add.range"]);
+        // 内网域名: on at first for a network of one's own (1.4.0); a saved network's switch is in its settings.
+        var (dnsRow, dns) = MeshDialogs.SwitchRow(strings["mesh.add.dns"], id + "Dns", true);
         var security = new RadioButtons { Header = strings["mesh.security"], MaxColumns = 1 };
         // No selection until the user picks a mode (add): nothing is preselected.
         var forwardSecrecy = new RadioButton { Content = strings["mesh.security.forward_secrecy"] };
@@ -307,13 +357,26 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         progress.Children.Add(ring);
         progress.Children.Add(saving);
 
+        // The bar is the first thing of the form: a narrow dialog scrolls, and a refusal or a mistake said at the end of the form was
+        // outside the viewport (the dialog opens at its top, and the scroll viewer is moved back there to say it).
+        column.Children.Add(bar);
         column.Children.Add(name);
         column.Children.Add(secret);
         var peerBlock = new StackPanel { Spacing = 4 };
         peerBlock.Children.Add(peers);
         peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], id + "PeersHint"));
         column.Children.Add(peerBlock);
-        column.Children.Add(address);
+        var addressBlock = new StackPanel { Spacing = 4 };
+        addressBlock.Children.Add(address);
+        // Until the shared layer has answered, the note is the required one and there is no range field; its answer replaces both.
+        var addressHint = MeshDialogs.Note(strings[MeshAddressPlan.DefaultHint], id + "AddressHint");
+        addressBlock.Children.Add(addressHint);
+        column.Children.Add(addressBlock);
+        var rangeBlock = new StackPanel { Spacing = 4 };
+        rangeBlock.Children.Add(range);
+        rangeBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.range_hint"], id + "RangeHint"));
+        rangeBlock.Visibility = Visibility.Collapsed;
+        column.Children.Add(rangeBlock);
         TextBox? listen = null;
         if (prefill?.Listen is { } port)
         {
@@ -326,11 +389,14 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         securityBlock.Children.Add(security);
         securityBlock.Children.Add(standardNote);
         column.Children.Add(securityBlock);
+        if (!editing)
+        {
+            column.Children.Add(dnsRow);
+        }
         if (editing)
         {
             column.Children.Add(MeshDialogs.Note(strings["mesh.edit.reconnect"], id + "Reconnect"));
         }
-        column.Children.Add(bar);
         if (editing)
         {
             column.Children.Add(progress);
@@ -345,6 +411,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             security.SelectedIndex switch { 0 => false, 1 => true, _ => null })
         {
             Listen = listen?.Text,
+            Range = range.Text,
+            Dns = dns.IsOn,
         };
         var initial = Form();
         var changed = false;
@@ -369,7 +437,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 
         void Busy(bool pending)
         {
-            name.IsEnabled = secret.IsEnabled = peers.IsEnabled = address.IsEnabled = security.IsEnabled = !pending;
+            name.IsEnabled = secret.IsEnabled = peers.IsEnabled = address.IsEnabled = range.IsEnabled = security.IsEnabled = dns.IsEnabled = !pending;
             if (listen is not null)
             {
                 listen.IsEnabled = !pending;
@@ -381,7 +449,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         }
 
         // The button stays off until the shared layer's review says the form is valid (and, for an edit, changed). The
-        // address and the encryption mode are the last fields that can keep it off, so their problems are said at once;
+        // address, the range and the encryption mode are the last fields that can keep it off, so their problems are said at once;
         // the others are said on pressing the button.
         void Refresh()
         {
@@ -399,15 +467,13 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             var form = Form();
             try
             {
-                if (submission.NeedsReview(form))
+                // Every change asks the shared layer about the address and range: a short pause lets a typed word be one question.
+                await Task.Delay(75);
+                if (version != revision)
                 {
-                    await Task.Delay(75);
-                    if (version != revision)
-                    {
-                        return;
-                    }
+                    return;
                 }
-                form = await submission.CheckAsync(form, reviewForm);
+                form = await submission.CheckAsync(form, reviewForm, planForm);
             }
             catch (Exception error) when (CoreCompat.Caught(error))
             {
@@ -417,13 +483,18 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                     ShowRetry();
                     MeshDialogs.Say(bar, strings["mesh.failure.edit_validation"]);
                     AutomationProperties.SetName(bar, bar.Message);
-                    bar.StartBringIntoView();
+                    MeshDialogs.Reveal(bar);
                 }
                 return;
             }
             if (version != revision || submitting)
             {
                 return;
+            }
+            if (form.Plan is { } plan)
+            {
+                addressHint.Text = strings[plan.HintId];
+                rangeBlock.Visibility = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
             }
             changed = submission.IsDirty(form);
             canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);
@@ -434,8 +505,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 message = MeshNetworkForm.Text(strings, MeshFormProblem.Peer, invalidPeer);
             }
             else if (problem is { } issue
-                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address
-                    or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing))
+                && (editing || issue is MeshFormProblem.Peer or MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.Range
+                    or MeshFormProblem.RangeWithAddress or MeshFormProblem.AutoNeedsStandard or MeshFormProblem.EncryptionMissing))
             {
                 message = MeshNetworkForm.Text(strings, issue, line);
             }
@@ -459,7 +530,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             try
             {
                 Busy(true);
-                var save = submission.SendAsync(Form(), reviewForm, submit, static _ => { });
+                var save = submission.SendAsync(Form(), reviewForm, planForm, submit, static _ => { });
                 var problem = editing
                     ? await MeshDialogs.WithProgressAsync(save, progress, ring, saving, strings["mesh.edit.saving"])
                     : await save;
@@ -486,6 +557,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         secret.PasswordChanged += (_, _) => Refresh();
         peers.TextChanged += (_, _) => Refresh();
         address.TextChanged += (_, _) => Refresh();
+        range.TextChanged += (_, _) => Refresh();
+        dns.Toggled += (_, _) => Refresh();
         if (listen is not null)
         {
             listen.TextChanged += (_, _) => Refresh();

@@ -10948,6 +10948,175 @@
      }
     ]
    }
+  },
+  {
+   "id": "M3",
+   "title": "自行添加网络：虚拟地址留空即自动分配，可填网段；添加表单有原生开关「内网域名」（默认打开）",
+   "core_commands": [
+    "save_mesh_network",
+    "edit_mesh_network",
+    "mesh_set_dns"
+   ],
+   "windows": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "Mesh.Add.Range",
+      "kind": "field",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "Mesh.Add.Dns",
+      "kind": "switch",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.add.range",
+      "kind": "field",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "mesh.add.dns",
+      "kind": "switch",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.add.range",
+      "kind": "field",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     },
+     {
+      "locator": "mesh.add.dns",
+      "kind": "switch",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.add.range",
+      "kind": "field",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     },
+     {
+      "locator": "mesh.add.dns",
+      "kind": "switch",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.add.range",
+      "kind": "field",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     },
+     {
+      "locator": "mesh.add.dns",
+      "kind": "switch",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   }
+  },
+  {
+   "id": "M4",
+   "title": "组网「正在取得虚拟地址」提示条：写明原因，需要网段时带「网络设置」按钮",
+   "core_commands": [],
+   "windows": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "Mesh.Notice",
+      "kind": "view",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.joining.assigning_address",
+      "kind": "view",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.acquire.need_range",
+      "kind": "view",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.acquire.need_range",
+      "kind": "view",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.acquire.need_range",
+      "kind": "view",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   }
   }
  ],
  "platform_exceptions": [

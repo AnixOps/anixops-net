@@ -10,17 +10,25 @@
 #                                               With a version vMAJOR.MINOR.PATCH[-pre] the run may also come from
 #                                               release/MAJOR.MINOR (a 1.3.x tag from release/1.3), never another branch.
 #   require-post-merge.sh release-branch <version>  prints release/MAJOR.MINOR for a version, or exits 1
-#   require-post-merge.sh check-jobs <jobs.json>   the jobs of one run (the API's {"jobs": [...]}); prints what is wrong
-#                                               and exits 1, or exits 0. Used by the issue job and the tests.
+#   require-post-merge.sh check-jobs <jobs.json> [<patterns file>...]   the jobs of one run (the API's {"jobs": [...]});
+#                                               prints what is wrong and exits 1, or exits 0. Default pattern file is
+#                                               post-merge-jobs.txt. Used by the issue job and the tests.
 # The job list is .github/scripts/post-merge-jobs.txt (one regular expression per line, matched against job names).
+# The Apple compile jobs (nightly-compile-jobs.txt) are not listed there: they run on every full run, so a green run
+# of ci.yml (CI summary) already requires them; only the nightly issue (post-merge-issue.sh) reads that list.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-patterns() { jq -R . "${here}/post-merge-jobs.txt" | jq -s 'map(select(length > 0))'; }
+patterns() { # <pattern file>...
+    local f
+    for f in "$@"; do jq -R . "${f}"; done | jq -s 'map(select(length > 0))'
+}
 
-check_jobs() {
+check_jobs() { # <jobs.json> [<pattern file>...]
     local file="$1" pats problems
-    pats="$(patterns)"
+    shift
+    [ "$#" -gt 0 ] || set -- "${here}/post-merge-jobs.txt"
+    pats="$(patterns "$@")"
     problems="$(jq -r --argjson pats "${pats}" '
         .jobs as $jobs
         | $pats[] as $p
@@ -48,7 +56,8 @@ if [ "${1:-}" = release-branch ]; then
 fi
 
 if [ "${1:-}" = check-jobs ]; then
-    check_jobs "$2"
+    shift
+    check_jobs "$@"
     exit $?
 fi
 
