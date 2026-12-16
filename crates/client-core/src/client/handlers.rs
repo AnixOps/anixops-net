@@ -514,9 +514,7 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             let Interval { id, hours } = parse(args)?;
             json(client.backend().set_subscription_interval(&id, hours)?)
         },
-        "restore_network_settings" => {
-            |client, _| json(client.restore_network_settings()?)
-        }
+        "restore_network_settings" => |client, _| json(client.restore_network_settings()?),
         "set_routing_mode" => |client, args| {
             let Mode { mode } = parse(args)?;
             let mode = RoutingMode::parse(&mode).ok_or("unknown routing mode")?;

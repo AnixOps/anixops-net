@@ -1281,7 +1281,10 @@ impl Backend {
                 OperationResult { message, ..result }.with("winhttp_address", from)
             }
             Err(error) => {
-                let message = format!("{}; the WinHTTP proxy could not be put back", result.message);
+                let message = format!(
+                    "{}; the WinHTTP proxy could not be put back",
+                    result.message
+                );
                 OperationResult { message, ..result }.with("winhttp_error", error)
             }
             Ok(None) => result,
