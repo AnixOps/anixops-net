@@ -30388,6 +30388,230 @@
       }
     }
   },
+  "尚无成员可用于推断网段，请在网络设置中指定网段。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No member shows the range yet. Set the range in the network settings."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚無成員可用於推斷網段，請在網路設定中指定網段。"
+        }
+      }
+    }
+  },
+  "成员使用了多个网段，请在网络设置中指定网段。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Members use more than one range. Set the range in the network settings."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "成員使用了多個網段，請在網路設定中指定網段。"
+        }
+      }
+    }
+  },
+  "网段内没有可用地址，请在网络设置中更换网段。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No address is free in the range. Change the range in the network settings."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "網段內沒有可用位址，請在網路設定中更換網段。"
+        }
+      }
+    }
+  },
+  "正在同步成员信息。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Synchronising member information."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在同步成員資訊。"
+        }
+      }
+    }
+  },
+  "地址与其他成员冲突，正在重新选择。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The address conflicts with another member. Choosing another one."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "位址與其他成員衝突，正在重新選擇。"
+        }
+      }
+    }
+  },
+  "无法保存选定的地址。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The chosen address could not be saved."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法儲存選定的位址。"
+        }
+      }
+    }
+  },
+  "此设备或网络配置无法自动分配地址。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This device or network configuration cannot be given an automatic address."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此裝置或網路設定無法自動分配位址。"
+        }
+      }
+    }
+  },
+  "留空自动分配，或填写固定地址，如 192.0.2.5/24。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Leave blank to assign automatically, or enter a fixed address such as 192.0.2.5/24."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "留空自動分配，或填寫固定位址，如 192.0.2.5/24。"
+        }
+      }
+    }
+  },
+  "必填，格式如 192.0.2.5/24。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Required. Use a form such as 192.0.2.5/24."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "必填，格式如 192.0.2.5/24。"
+        }
+      }
+    }
+  },
+  "网段无效，须是私有地址范围内的网段，如 10.88.0.0/24。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The range is not valid. Use a private range such as 10.88.0.0/24."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "網段無效，須是私有位址範圍內的網段，如 10.88.0.0/24。"
+        }
+      }
+    }
+  },
+  "已填写虚拟地址时无需填写网段。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Leave the range blank when a virtual address is entered."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已填寫虛擬位址時無需填寫網段。"
+        }
+      }
+    }
+  },
+  "前向保密网络须填写虚拟地址；自动分配仅适用于标准加密模式。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "A forward-secrecy network needs a virtual address; automatic assignment is for the standard mode only."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "前向保密網路須填寫虛擬位址；自動分配僅適用於標準加密模式。"
+        }
+      }
+    }
+  },
+  "网段（可选）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Range (optional)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "網段（選填）"
+        }
+      }
+    }
+  },
+  "仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Used with automatic assignment. Needed when no member shows the range, such as 10.88.0.0/24."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅自動分配時使用。尚無成員可推斷網段時須填寫，如 10.88.0.0/24。"
+        }
+      }
+    }
+  },
   "双向已生效": {
     "localizations": {
       "en": {
@@ -31172,6 +31396,6 @@
       }
     }
   }
-  },
+},
   "version": "1.0"
 }

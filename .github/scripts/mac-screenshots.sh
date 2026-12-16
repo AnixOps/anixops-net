@@ -490,6 +490,7 @@ shoot terms light
 # 组网 is a folder of the sidebar: 概览 (the page 组网 opens), 成员, 子网, 路径 and, with kernel 0.4, 本机
 # (docs/mesh-ui.md). The fifth argument names the page.
 shoot mesh light proxy "" overview
+shoot mesh light proxy "" overview acquiring
 shoot mesh dark proxy "" overview
 shoot mesh light proxy "" members
 shoot mesh light proxy "" members unmanaged

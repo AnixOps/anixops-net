@@ -357,6 +357,8 @@ data class MeshPage(
     val notices: List<MeshNotice>,
     /** The region panel; null before kernel 0.4 (or when the answer is not there). */
     val region: MeshRegionPanel? = null,
+    /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
+    val bidirectional: MeshBidirectional? = null,
 ) {
     private val networkFields: JsonObject?
         get() = (status as? JsonObject)?.get("network") as? JsonObject

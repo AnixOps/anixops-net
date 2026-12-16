@@ -535,6 +535,15 @@
   组网路由及分域 DNS 分别写入 `includedRoutes` 和 `NEDNSSettings`，在就绪前确认组网入站防火墙生效。
   仅允许本机发起连接的返回流量，阻止经组网接口新发起的入站和转发，保护代理与控制入口。
   首次应用失败恢复仅系统代理设置，更新失败恢复上一份已确认设置。
+  实现（`NetworkCorePacketTunnel/PacketTunnelProvider.swift`、`NetworkCoreBridge/MeshCoexistence.swift`）：仅系统代理时，扩展每 2 秒读 `mesh_status`，按快照随时决定，不只在启动时决定（`MeshScope`）：
+  隧道已连接后才加入网络，第一份带组网路由的快照到达时先装入站防护，再写入设置；最后一个网络退出（快照没有路由）时写回仅系统代理设置、解除封口、适配器回到 `idle`，两种情况都不重启隧道、不碰代理。无法解析的应答不作判断。
+  入站防护（`MeshInboundGuard`，经 `MeshIngress` 作用于引擎写回隧道接口的包）：TCP 只放行非新建连接（SYN 不带 ACK 的丢弃），UDP 只放行本机刚发出过的会话的回包（每条保留 120 秒，最多 4096 条），
+  ICMP 只放行回显应答与差错（IPv4 类型 0、3、11、12；IPv6 类型 1 至 4、129），回显请求、重定向、路由器与邻居发现一律丢弃，目的不是隧道接口自身地址的包（转发）丢弃，代理端口一律不可达；
+  没有接口地址或代理端口可保护时无法确认，报 `firewall_failed`，代理照常运行，不写组网设置。IPv4 后续分片没有端口，有意放行：没有首片系统无法重组，首片已单独判定。
+  提交整份设置（经 `TunnelSettingsWriter`，`routesVersion` 变化时）：沿用原 `NEProxySettings`，`includedRoutes` 只含组网精确前缀与组网 DNS 主机路由，`NEDNSSettings` 的 `matchDomains` 只含组网后缀（无后缀则不设 DNS）。
+  `MeshAdapterLedger` 记录已确认与候选：首次提交被拒时写回仅系统代理设置并报适配器 `failed`（`route_failed` 或 `dns_failed`），之后的候选被拒时写回上一份已确认设置、保持 `ready` 并报候选故障，写回也失败则按适配器故障处理；重试按 5、10、20、40、60 秒退避。
+  被拒时先封口：候选里尚无设置承载的范围，由防护丢弃往返的包（出方向不交给引擎，入方向不放行），并尽力写入只含这些范围路由（无 DNS）的设置，使它们留在隧道内而不走普通出口，再写回已确认设置；候选落实后解除封口。
+  扩展查询（`meshStatusWithCapabilities`）在适配器离开 `idle` 后给出 `capabilities.mesh_local_proxy`、`mesh_adapter.state` / `error_code` 与 `status.meshAdapter`，形态与共享层相同（`ready` 才有 `mesh: true` 与命令表，`failed` 无命令与特性）。
 - 建卡、入站防火墙、路由或 DNS 失败时先封住受影响范围的组网收发与解析，再回滚本次设置。保留代理及无关连接。
   已确认范围仍安全可用时保留其设置及保护，扩展失败由宿主按候选报告并退避重试。首次启动失败或已确认范围无法安全维持时报告适配器失败。
   重试确认系统设置和分域解析实际生效后方可提交。
@@ -654,7 +663,7 @@
   不按版本号推断。规则写在 `client-view` 的 `mesh::bidirectional::capability`，`client-core` 保存前用同一函数。
 - 保存路径列表（`client-core` 的 `mesh::prepare_paths`，在 `save_routing` 之前）：列表含 `bidirectional: true`，或已保存的网络已有双向路径，而引擎没有该能力时，整份不发送，
   答 `bidirectional_unsupported`，不发送省略该选项的替代列表。`bidirectional` 不是布尔值，或双向条目没有途经点，答 `bidirectional_invalid`。
-  条目省略 `bidirectional` 时沿用已保存的同目标条目的取值（`carry_flags`，过渡做法，见 `docs/compat-register.md`）：不显示该选项的窗口（Apple、Android 在补上之前）重建列表也不会把双向路径改成单向；显示该选项的窗口每次都明确写出 `true` 或 `false`。
+  所有窗口（桌面、Android、Apple）每次都明确写出 `true` 或 `false`；单向路径不写该字段时按单向处理，核心不再替省略的条目沿用已保存的取值。
 - 显示：`view.mesh_bidirectional`（参数 `status`、`capabilities`、可选 `target`）给出每条双向路径的状态词、原因和后果（均为字典键，原因附成员名）、按网关汇总的目的结果（`scoped`、`mixed`）、
   能力、`target` 是否位于外部桥接之后，以及途经点设置。每条路径行带 `notes`（来源、桥接（目标在桥接之后时）、回包、MTU 说明的字典键，按此顺序），各窗口在路径详情（提示）里逐条显示；`status` 缺失时该路径显示「状态未知」，不显示为生效。
   按网关汇总的每条问题带 `state`（「双向不可用」）、`key`/`member`（原因；原因没有成员可填时 `key` 为 `null`）和 `consequence`（新流的处理），窗口逐条显示。窗口按路径 `id` 与 `view.mesh_paths` 的行对应。状态词：`active` 为「双向已生效」，`fallback` 为「双向不可用」，`first_hop_only` 沿用
