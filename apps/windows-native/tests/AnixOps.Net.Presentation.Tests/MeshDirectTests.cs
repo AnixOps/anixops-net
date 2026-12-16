@@ -94,12 +94,12 @@ public sealed class MeshDirectTests
         }
         // The samples cover every state, every reason with a sentence and every NAT type there is.
         Assert.Equal(
-            ["backoff", "backoff_wait", "connected", "connected_listener", "connected_punch", "disabled", "not_attempted", "trying"],
+            new[] { "backoff", "backoff_wait", "connected", "connected_listener", "connected_punch", "disabled", "not_attempted", "trying" },
             states.Order().ToArray());
         Assert.Equal(
-            ["no_candidates", "nat_unknown", "on_demand_idle", "peer_disable_p2p", "punch_failed", "symmetric_nat"].Order().ToArray(),
+            new[] { "no_candidates", "nat_unknown", "on_demand_idle", "peer_disable_p2p", "punch_failed", "symmetric_nat" }.Order().ToArray(),
             reasons.Order().ToArray());
-        Assert.Equal(["cone", "open", "symmetric", "unknown"], natTypes.Order().ToArray());
+        Assert.Equal(new[] { "cone", "open", "symmetric", "unknown" }, natTypes.Order().ToArray());
     }
 
     [Fact]

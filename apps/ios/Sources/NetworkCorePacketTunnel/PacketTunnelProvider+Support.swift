@@ -179,6 +179,14 @@ extension PacketTunnelProvider {
         let exceptions: ProxyExceptions
     }
 
+    /// What the extension needs to carry the mesh beside the system proxy: the proxy to keep in every settings
+    /// object, the interface's own addresses and MTU, and the settings that restore the proxy alone.
+    struct MeshBesideProxy {
+        let proxy: SystemProxyEndpoint
+        let base: TunnelInterface
+        let proxyOnly: NEPacketTunnelNetworkSettings
+    }
+
     static var isMac: Bool {
         #if os(macOS)
         true
@@ -230,13 +238,16 @@ extension PacketTunnelProvider {
     /// that does not parse.
     ///
     /// Without `routesTraffic` (the macOS system proxy mode) the interface takes no routes and no DNS: only the
-    /// system proxy, when there is one, sends traffic to the engine.
+    /// system proxy, when there is one, sends traffic to the engine. With `carriesMesh` the interface takes the
+    /// routes and the DNS it is given anyway: the caller passes only the mesh's exact routes and the mesh DNS server
+    /// (`MeshTunnel.interface`), with `matchDomains` limiting the resolver to the mesh's suffixes.
     static func networkSettings(
         _ interface: TunnelInterface,
         remoteAddress: String,
         routesTraffic: Bool = true,
         proxy: SystemProxyEndpoint? = nil,
-        matchDomains: [String] = [""]
+        matchDomains: [String] = [""],
+        carriesMesh: Bool = false
     ) -> NEPacketTunnelNetworkSettings? {
         let addresses = interface.addresses.map(CIDR.parse)
         let routes = interface.includedRoutes.map(CIDR.parse)
@@ -245,8 +256,9 @@ extension PacketTunnelProvider {
         }
         let v4Addresses = addresses.compactMap { $0 }.filter { !$0.isIPv6 }
         let v6Addresses = addresses.compactMap { $0 }.filter { $0.isIPv6 }
-        let v4Routes = routesTraffic ? routes.compactMap { $0 }.filter { !$0.isIPv6 } : []
-        let v6Routes = routesTraffic ? routes.compactMap { $0 }.filter { $0.isIPv6 } : []
+        let keepsRoutes = routesTraffic || carriesMesh
+        let v4Routes = keepsRoutes ? routes.compactMap { $0 }.filter { !$0.isIPv6 } : []
+        let v6Routes = keepsRoutes ? routes.compactMap { $0 }.filter { $0.isIPv6 } : []
 
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: remoteAddress)
         if !v4Addresses.isEmpty {
@@ -273,7 +285,7 @@ extension PacketTunnelProvider {
             }
             settings.ipv6Settings = ipv6
         }
-        if routesTraffic, !interface.dnsServers.isEmpty {
+        if keepsRoutes, !interface.dnsServers.isEmpty {
             let dns = NEDNSSettings(servers: interface.dnsServers)
             dns.matchDomains = matchDomains
             settings.dnsSettings = dns

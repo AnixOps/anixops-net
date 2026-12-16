@@ -201,6 +201,7 @@ private final class PacketWriter {
             families.reserveCapacity(packets.count)
             #if os(macOS)
             let ports = meshIngress.ports
+            let inboundGuard = meshIngress.inboundGuard
             #endif
             for packet in packets {
                 guard let pointer = packet.ptr, packet.len > 0 else {
@@ -208,6 +209,10 @@ private final class PacketWriter {
                 }
                 #if os(macOS)
                 if !ports.isEmpty, MeshIngress.blocks(UnsafeBufferPointer(start: pointer, count: packet.len), ports: ports) {
+                    continue
+                }
+                if let inboundGuard,
+                   !inboundGuard.allowsInbound(UnsafeBufferPointer(start: pointer, count: packet.len)) {
                     continue
                 }
                 #endif

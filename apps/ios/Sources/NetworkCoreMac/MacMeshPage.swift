@@ -125,12 +125,13 @@ struct MacMeshPage: View {
             model: model,
             showsOwn: true,
             fixed: current.segment,
-            overview: { addNetwork in
+            overview: { addNetwork, editNetwork in
                 AnyView(
                     MacMeshOverview(
                         tunnel: tunnel,
                         model: model,
                         addNetwork: addNetwork,
+                        editNetwork: editNetwork,
                         show: { state.meshSection = $0 }
                     )
                 )

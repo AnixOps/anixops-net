@@ -634,7 +634,7 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
 
 1. **PR 和合并队列里阻塞（`CI summary` 必需）**：各平台的编译和单元测试，Apple 的 Swift 包、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 应用和功能对等清单的改动在 PR 上也须通过这些检查，其他 Apple 输入可推迟到合并队列），以及界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明等快速检查。
-2. **夜间和发布验证（每天 02:17 UTC 的 `schedule`、发布候选的 push 到 main、main 和 `release/**` 的手动触发、`release/**` 的 push）**：Apple 的 UI 测试和无障碍审计（“macOS UI tests and accessibility audit”、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度）、截图比对和几何门禁（“macOS screenshots and comparison with main”、“iOS screenshots”）。主窗口侧栏几何矩阵（“macOS sidebar geometry”）也在此层运行，四个分片都须通过。这些 job 在 PR、合并队列、main 的普通 push 和其他分支的手动运行里一律跳过（没有标签能在白天运行 macOS）；在夜间和发布验证运行里它们必须全部 `success`，`CI summary` 才通过。
+2. **夜间和发布验证（每天伦敦时间 04:00 的 `schedule`、发布候选的 push 到 main、main 和 `release/**` 的手动触发、`release/**` 的 push）**：Apple 的 UI 测试和无障碍审计（“macOS UI tests and accessibility audit”、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度）、截图比对和几何门禁（“macOS screenshots and comparison with main”、“iOS screenshots”）。主窗口侧栏几何矩阵（“macOS sidebar geometry”）也在此层运行，四个分片都须通过。这些 job 在 PR、合并队列、main 的普通 push 和其他分支的手动运行里一律跳过（没有标签能在白天运行 macOS）；在夜间和发布验证运行里它们必须全部 `success`，`CI summary` 才通过。
 3. **发布 tag**：rc 和正式 tag 都要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 的 `require-post-merge.sh`；接受 main 的 push 运行或 main 上手动触发的完整 ci.yml 运行，不接受 `schedule`）。
 
 合并后的失败：自动开一个标签为 `post-merge-failure` 的 issue，标题和正文点名自上一次这些 job 全绿以来合入的 PR（取提交标题末尾的 `(#N)` 或 `commits/<sha>/pulls`），规则是**当天修根因**：当天提交修复根因的 PR，不重跑掩盖，也不放宽断言、容差或超时。之后 main 上这些 job 全绿的运行会在 issue 里评论并关闭它。
