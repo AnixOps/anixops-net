@@ -6,7 +6,7 @@ const BASE: &str =
 
 /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
 /// advertises custom paths without entries (the base snapshot omits the field).
-pub const VARIANTS: [&str; 9] = [
+pub const VARIANTS: [&str; 10] = [
     "pending",
     "rejected",
     "joining",
@@ -16,6 +16,7 @@ pub const VARIANTS: [&str; 9] = [
     "edit",
     "edit-hidden",
     "edit-error",
+    "acquiring",
 ];
 
 /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
@@ -25,7 +26,7 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
     let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
     // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
     // file lists none, as the Windows window injects them too; a network still being joined has none.
-    if !matches!(variant, Some("joining" | "offline")) {
+    if !matches!(variant, Some("joining" | "offline" | "acquiring")) {
         if let Some(root) = root.as_object_mut() {
             root.insert(
                 "links".into(),
@@ -47,7 +48,7 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         root["self"]["address"] = json!("192.0.2.5/24");
         return root;
     }
-    if variant == "joining" || variant == "offline" {
+    if matches!(variant, "joining" | "offline" | "acquiring") {
         if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
             network.insert("state".into(), json!("joining"));
             network.insert("joining".into(), json!({ "stage": "assigning_address" }));
@@ -63,6 +64,12 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
             for key in ["self", "members", "regions", "subnets", "links"] {
                 root.remove(key);
             }
+        }
+        // A network of one's own with a blank address and no member to read the range from: the banner says why and
+        // offers 「网络设置」 (`mesh-members-acquiring-*`).
+        if variant == "acquiring" {
+            root["network"]["canEdit"] = json!(true);
+            root["self"] = json!({"addressAcquisition": {"state": "acquiring", "reason": "need_range"}});
         }
         return root;
     }

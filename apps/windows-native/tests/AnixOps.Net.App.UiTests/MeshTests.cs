@@ -388,6 +388,7 @@ public sealed class MeshTests
     [InlineData("en", "light")]
     public void TheFormOfAddingANetworkIsPictured(string language, string theme)
     {
+        var strings = Strings.For(language);
         using var service = ServiceProcess.Start();
         using var app = AppSession.Start(
             "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
@@ -400,7 +401,38 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Peers");
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
+        // A blank address is the automatic one, and the range belongs to it (1.4.0): both fields say so, with the example of
+        // a documentation range. The switch for internal domain names is the platform's own, on at first.
+        app.Find("Mesh.Add.Range");
+        Assert.Equal(strings["mesh.add.address_hint"], app.Find("Mesh.Add.AddressHint").Current.Name);
+        Assert.Equal(strings["mesh.add.range_hint"], app.Find("Mesh.Add.RangeHint").Current.Name);
+        var dns = app.Find("Mesh.Add.Dns");
+        Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
+        Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
         app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void AnAddressThatIsStillBeingAcquiredSaysWhyAndOpensTheEditorForTheRange(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh,
+            "--demo-mesh", "--mesh-variant", "acquiring", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The banner is the shared layer's (view.address_acquiring): the title and the reason, and the button 「网络设置」 for the range.
+        string? action = null;
+        app.WaitUntil(() => (action = app.Elements().Select(element => element.Current.AutomationId)
+            .FirstOrDefault(id => id.StartsWith("Mesh.Notice.", StringComparison.Ordinal) && id.EndsWith(".Range", StringComparison.Ordinal))) is not null,
+            "the banner of the address that is being acquired offered no button for the range");
+        Assert.Equal(strings["mesh.action.network_settings"], app.Find(action!).Current.Name);
+        app.Screenshot($"mesh-acquiring-{theme}-{language}");
+        app.Select(action!);
+        app.Find("Mesh.Edit.Dialog");
+        app.Find("Mesh.Edit.Range");
     }
 
     [Fact]

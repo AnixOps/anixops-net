@@ -39,6 +39,10 @@ impl NetworkForm {
                 .as_str()
                 .ok_or("invalid_argument")?
                 .to_owned(),
+            // A service that does not know the field has no range.
+            range: answer["range"].as_str().unwrap_or_default().to_owned(),
+            // Only the add form has the switch; the network's settings change it later.
+            dns: true,
             standard: Some(answer["standard"].as_bool().ok_or("invalid_argument")?),
             listen: listen.unwrap_or_default().to_owned(),
         };
@@ -55,7 +59,7 @@ impl NetworkForm {
 
     fn review_fields(&self) -> Value {
         json!({
-            "peers": self.peers, "address": self.address,
+            "peers": self.peers, "address": self.address, "range": self.range,
             "standard": self.standard, "listen": self.listen,
         })
     }
@@ -77,11 +81,18 @@ impl NetworkForm {
             args[key] = match key {
                 "peers" => json!(self.peers),
                 "address" => json!(self.address),
+                "range" => json!(self.range),
                 "standard" => json!(self.standard),
                 "listen" => json!(review["listen"].as_str().ok_or("invalid_argument")?),
                 "secret" => json!(self.secret),
                 _ => return Err("invalid_argument"),
             };
+        }
+        // The address and the range are one plan: the service reads the one not sent from the saved file, which may
+        // still hold the old range of an address that is fixed now.
+        if args.get("address").is_some() || args.get("range").is_some() {
+            args["address"] = json!(self.address);
+            args["range"] = json!(self.range);
         }
         Ok(Request {
             command: "edit_mesh_network",
@@ -135,9 +146,48 @@ mod tests {
             let request = form.edit_request(&editable(), &initial).unwrap();
             assert_eq!(
                 request.args,
-                json!({"network":"office","address":"192.0.2.6/24"})
+                json!({"network":"office","address":"192.0.2.6/24","range":""})
             );
         }
+    }
+
+    #[test]
+    fn the_range_is_prefilled_and_travels_with_the_address() {
+        let mut answer = demo::answer("mesh_network_form");
+        answer["address"] = json!("");
+        answer["range"] = json!("10.9.0.0/24");
+        answer["standard"] = json!(true);
+        let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
+        assert_eq!((initial.address.as_str(), initial.range.as_str()), ("", "10.9.0.0/24"));
+        assert_eq!(initial.problem_for(true), None);
+        let forms = editable();
+        // Nothing changed, nothing to send.
+        assert_eq!(initial.review(Some(&initial))["changed"], false);
+        let mut form = initial.clone();
+        form.range = " 10.10.0.0/24 ".into();
+        assert_eq!(
+            form.edit_request(&forms, &initial).unwrap().args,
+            json!({"network": "office", "address": "", "range": " 10.10.0.0/24 "})
+        );
+        // A range that is not private is refused before anything is sent.
+        form.range = "198.51.100.0/24".into();
+        assert_eq!(form.problem_for(true), Some(FormProblem::Range));
+        assert!(form.edit_request(&forms, &initial).is_err());
+        // A fixed address cannot keep the range; clearing both sends the plan whole.
+        form.address = "10.9.0.5/24".into();
+        assert_eq!(form.problem_for(true), Some(FormProblem::RangeWithAddress));
+        form.range.clear();
+        assert_eq!(
+            form.edit_request(&forms, &initial).unwrap().args,
+            json!({"network": "office", "address": "10.9.0.5/24", "range": ""})
+        );
+        // Forward secrecy needs the fixed address.
+        let mut secure = initial.clone();
+        secure.standard = Some(false);
+        assert_eq!(secure.problem_for(true), Some(FormProblem::AutoNeedsStandard));
+        // A service that does not know the field has no range.
+        answer.as_object_mut().unwrap().remove("range");
+        assert_eq!(NetworkForm::prefill(&answer, "office").unwrap().0.range, "");
     }
 
     #[test]

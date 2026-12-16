@@ -54,8 +54,16 @@ public sealed class MeshTests
         Assert.Single(Cases("view.mesh_form"), sample => JsonElement.DeepEquals(sample.GetProperty("args"), args))
             .GetProperty("answer");
 
+    // The shared layer's judgement of the address and range fields: a fixture whose arguments are exactly the ones sent.
+    private static JsonElement PlanAnswer(JsonElement args) =>
+        Assert.Single(Cases("view.address_plan"), sample => JsonElement.DeepEquals(sample.GetProperty("args"), args))
+            .GetProperty("answer");
+
+    private static MeshNetworkForm Planned(MeshNetworkForm form) =>
+        form with { Plan = MeshAddressPlan.Read(PlanAnswer(MeshControl.Plan(form))) };
+
     private static MeshNetworkForm Reviewed(MeshNetworkForm form) =>
-        form with { Review = MeshFormReview.Read(ReviewAnswer(MeshControl.Review(MeshNetworkForm.Prefill(MeshDemo.EditForm), form))) };
+        Planned(form with { Review = MeshFormReview.Read(ReviewAnswer(MeshControl.Review(MeshNetworkForm.Prefill(MeshDemo.EditForm), form))) });
 
     [Fact]
     public void EditingRequiresExplicitFieldEditSupportAndPreservesRefusals()
@@ -100,6 +108,7 @@ public sealed class MeshTests
         var initial = MeshNetworkForm.Prefill(MeshDemo.EditForm);
         var submission = new MeshNetworkSubmission(initial);
         var result = await submission.SendAsync(initial, args => Task.FromResult(ReviewAnswer(args)),
+            args => Task.FromResult(PlanAnswer(args)),
             _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
         Assert.Equal("invalid_argument", result);
         Assert.False(submission.Pending);
@@ -120,7 +129,7 @@ public sealed class MeshTests
         }
         foreach (var port in new[] { "+1", "0", "65536", "1 2" })
         {
-            var invalid = initial with { Listen = port };
+            var invalid = Planned(initial) with { Listen = port };
             Assert.Equal(MeshFormProblem.Listen, invalid.Validate(out _, keepSecret: true));
             Assert.False(submission.CanSubmit(invalid));
         }
@@ -138,7 +147,9 @@ public sealed class MeshTests
             Assert.True(submission.CanSubmit(moved));
             var addressOnly = MeshControl.Edit(initial.Name, moved);
             Assert.Equal(moved.Address, addressOnly.GetProperty("address").GetString());
-            Assert.Equal(new[] { "network", "address" }, addressOnly.EnumerateObject().Select(item => item.Name));
+            // The address and the range are one plan: the range goes with the address, blank when it is cleared.
+            Assert.Equal(new[] { "network", "address", "range" }, addressOnly.EnumerateObject().Select(item => item.Name));
+            Assert.Equal("", addressOnly.GetProperty("range").GetString());
         }
         foreach (var json in new[] { "{}", """{"listen":null}""" })
         {
@@ -183,7 +194,7 @@ public sealed class MeshTests
             Assert.True(JsonElement.DeepEquals(answer, ReviewAnswer(args)));
             Assert.Equal("2001:db8::2%0003", answer.GetProperty("peers")[2].GetProperty("server").GetString());
             return checkedPeers.Task;
-        }, value =>
+        }, args => Task.FromResult(PlanAnswer(args)), value =>
         {
             sent.SetResult(value);
             return saving.Task;
@@ -191,14 +202,14 @@ public sealed class MeshTests
         Assert.True(submission.Pending);
         Assert.False(submission.CanSubmit(form));
         checkedPeers.SetResult(answer);
-        Assert.Equal(form, await sent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(Planned(form), await sent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.True(submission.Pending);
         Assert.False(submission.CanSubmit(form));
         saving.SetResult("not_allowed");
         Assert.Equal("not_allowed", await pending);
         Assert.False(submission.ReviewFailed);
         Assert.False(submission.Pending);
-        Assert.True(submission.CanSubmit(form));
+        Assert.True(submission.CanSubmit(Planned(form)));
         Assert.Equal(new[] { true, false }, busy);
     }
 
@@ -214,12 +225,13 @@ public sealed class MeshTests
         var submission = new MeshNetworkSubmission(initial);
         Task<JsonElement> Check(JsonElement _) =>
             Task.FromResult(response is null ? default : JsonSerializer.Deserialize<JsonElement>(response));
-        var error = await Assert.ThrowsAsync<JsonException>(() => submission.CheckAsync(form, Check));
+        Task<JsonElement> NoPlan(JsonElement _) => throw new Xunit.Sdk.XunitException("the address is asked about after the review");
+        var error = await Assert.ThrowsAsync<JsonException>(() => submission.CheckAsync(form, Check, NoPlan));
         Assert.True(CoreCompat.Incompatible(error));
         Assert.True(submission.IsDirty(form));
         Assert.False(submission.IsDirty(initial));
         Assert.False(submission.CanSubmit(form));
-        var result = await submission.SendAsync(form, Check,
+        var result = await submission.SendAsync(form, Check, NoPlan,
             _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
         Assert.Equal("unsupported", result);
         Assert.True(submission.ReviewFailed);
@@ -234,6 +246,7 @@ public sealed class MeshTests
         var submission = new MeshNetworkSubmission(initial);
         var result = await submission.SendAsync(form,
             _ => Task.FromException<JsonElement>(new IOException()),
+            args => Task.FromResult(PlanAnswer(args)),
             _ => throw new Xunit.Sdk.XunitException("unexpected save"), _ => { });
         Assert.Equal("other", result);
         Assert.True(submission.IsDirty(form));
@@ -241,9 +254,10 @@ public sealed class MeshTests
         Assert.False(submission.Pending);
 
         Task<JsonElement> Check(JsonElement args) => Task.FromResult(ReviewAnswer(args));
-        var reviewed = await submission.CheckAsync(form, Check);
+        Task<JsonElement> Plan(JsonElement args) => Task.FromResult(PlanAnswer(args));
+        var reviewed = await submission.CheckAsync(form, Check, Plan);
         Assert.True(submission.CanSubmit(reviewed));
-        Assert.Null(await submission.SendAsync(form, Check, value =>
+        Assert.Null(await submission.SendAsync(form, Check, Plan, value =>
         {
             Assert.Equal(form.Address, value.Address);
             Assert.Empty(value.Secret);
@@ -1355,5 +1369,104 @@ public sealed class MeshTests
         var shown = Network(English, answers);
         Assert.Equal(5, shown.Subnets!.Rows.Count);
         Assert.Equal("Lowest latency", shown.Paths!.Policy);
+    }
+
+    // The shared layer's own samples of view.address_plan: what the form sends, and what it reads back.
+    [Fact]
+    public void TheAddressPlanSamplesAreWhatTheFormSendsAndReads()
+    {
+        var samples = Cases("view.address_plan");
+        Assert.NotEmpty(samples);
+        foreach (var sample in samples)
+        {
+            var args = sample.GetProperty("args");
+            bool? standard = args.TryGetProperty("standard", out var chosen) ? chosen.GetBoolean() : null;
+            var form = new MeshNetworkForm("lab", "s", "a.example", args.GetProperty("address").GetString()!, standard)
+            {
+                Range = args.GetProperty("range").GetString()!,
+            };
+            // The two fields go trimmed; the mode only once it is chosen.
+            var sent = JsonNode.Parse(args.GetRawText())!.AsObject();
+            sent["address"] = form.Address.Trim();
+            sent["range"] = form.Range.Trim();
+            Assert.True(JsonElement.DeepEquals(MeshControl.Element(sent), MeshControl.Plan(form)), args.GetRawText());
+
+            var answer = sample.GetProperty("answer");
+            var plan = MeshAddressPlan.Read(answer);
+            Assert.Equal(answer.GetProperty("mode").GetString(), plan.Mode);
+            var judged = form with { Plan = plan };
+            if (plan.Problem is { } problem)
+            {
+                var expected = problem switch
+                {
+                    "range" => MeshFormProblem.Range,
+                    "range_with_address" => MeshFormProblem.RangeWithAddress,
+                    "auto_needs_standard" => MeshFormProblem.AutoNeedsStandard,
+                    _ => MeshFormProblem.Address,
+                };
+                Assert.Equal(expected, judged.Validate(out _));
+                Assert.Null(judged.Config());
+                continue;
+            }
+            Assert.Equal(standard is null ? MeshFormProblem.EncryptionMissing : null, judged.Validate(out _));
+            if (standard is null)
+            {
+                continue;
+            }
+            var node = judged.Config()!.Value.GetProperty("node");
+            Assert.Equal(plan.Address, node.TryGetProperty("address", out var address) ? address.GetString() : null);
+            Assert.Equal(plan.Range, node.TryGetProperty("auto_network", out var range) ? range.GetString() : null);
+        }
+    }
+
+    [Fact]
+    public void TheAcquiringSamplesAreReadIntoTheBanner()
+    {
+        var samples = Cases("view.address_acquiring");
+        Assert.NotEmpty(samples);
+        foreach (var sample in samples)
+        {
+            var answer = sample.GetProperty("answer");
+            var acquiring = MeshAcquiring.Read(answer);
+            if (answer.ValueKind == JsonValueKind.Null)
+            {
+                Assert.Null(acquiring);
+                continue;
+            }
+            foreach (var strings in new[] { English, Chinese, Traditional })
+            {
+                var shown = acquiring!.Shown(strings);
+                var reason = answer.GetProperty("reasonId").GetString();
+                Assert.Equal(reason is null ? strings["mesh.joining.assigning_address"] : strings["mesh.joining.assigning_address"] + "\n" + strings[reason], shown.Text);
+                Assert.Equal(answer.GetProperty("action").GetString() == "network_settings", shown.Action is not null);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnAcquiringDeviceShowsTheBannerAfterTheOtherNoticesAndNotWhileOffline()
+    {
+        var acquiring = new MeshAcquiring("mesh.joining.assigning_address", "mesh.acquire.need_range", "network_settings");
+        var answers = Regions() with { Acquiring = acquiring };
+        foreach (var strings in new[] { English, Chinese, Traditional })
+        {
+            var banner = Assert.Single(Network(strings, answers).Notices, notice => notice.Key == "mesh.acquiring");
+            Assert.Contains(strings["mesh.acquire.need_range"], banner.Text);
+            Assert.Equal(strings["mesh.action.network_settings"], banner.ActionText);
+        }
+        Assert.DoesNotContain(Network(English, Regions()).Notices, notice => notice.Key == "mesh.acquiring");
+        // No engine runs: the offline notice says so, and no reason is shown for an address nothing is looking for.
+        Assert.DoesNotContain(Network(English, Offline() with { Acquiring = acquiring }).Notices, notice => notice.Key == "mesh.acquiring");
+    }
+
+    [Fact]
+    public void TheAcquiringDemoVariantWaitsForARange()
+    {
+        Assert.Contains("acquiring", MeshDemo.Variants);
+        var status = MeshStatus.Read(MeshDemo.Status(English, "acquiring"));
+        Assert.Equal("joining", status.Network!.State);
+        Assert.True(status.Network.CanEdit);
+        Assert.Equal("need_range", status.Raw.GetProperty("self").GetProperty("addressAcquisition").GetProperty("reason").GetString());
+        Assert.False(MeshDemo.Status(English, "joining").TryGetProperty("self", out _));
     }
 }

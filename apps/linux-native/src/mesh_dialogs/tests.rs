@@ -1,4 +1,5 @@
 use super::*;
+use crate::mesh_own::NetworkForm;
 
 #[test]
 fn pending_edit_blocks_close_and_refusal_restores_the_dialog() {
