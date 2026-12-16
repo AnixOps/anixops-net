@@ -1286,7 +1286,6 @@
     <string name="mesh_waypoint_grants">Grants</string>
     <string name="mesh_waypoint_grant_add">Add grant</string>
     <string name="mesh_waypoint_grant_none">No grants</string>
-    <string name="mesh_waypoint_grant_remove">Remove grant</string>
     <string name="mesh_waypoint_grant_removed">The grant for %1$s (%2$s) was removed.</string>
     <string name="mesh_waypoint_member">Member</string>
     <string name="mesh_waypoint_target">Target range</string>

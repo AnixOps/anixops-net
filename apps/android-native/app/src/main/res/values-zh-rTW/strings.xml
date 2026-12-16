@@ -1233,7 +1233,6 @@
     <string name="mesh_waypoint_grants">授權</string>
     <string name="mesh_waypoint_grant_add">新增授權</string>
     <string name="mesh_waypoint_grant_none">暫無授權</string>
-    <string name="mesh_waypoint_grant_remove">移除授權</string>
     <string name="mesh_waypoint_grant_removed">已移除 %1$s 的授權：%2$s。</string>
     <string name="mesh_waypoint_member">成員</string>
     <string name="mesh_waypoint_target">目標範圍</string>
