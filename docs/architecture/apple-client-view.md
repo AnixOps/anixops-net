@@ -2,6 +2,8 @@
 
 状态：设计已审定（1.4 T9a，只有文档，没有代码）。核对基准：main `1153add`。落地由 T9b 分几个 PR 完成，见「迁移步骤」。
 
+T9b-1 进展（2026-12-16）：`crates/client-view-ffi`（net #758）与 Apple 打包、`NetworkCoreView` 目标、`ClientViewFixtureTests`、`check-extension-isolation.sh` 已按本页实现；按用户决定 D4，1.4.0 先用 Swift 镜像，本接入不在 rc 关键路径上。§2.3 的链接试验、§2.6 的体积实测和 §7 第 4 条（并入 `NetworkCoreMeshC`）要等 Apple 夜间作业的结果，写回本页；在那之前本页的数字仍是估算。
+
 背景：[架构 §5「共享层优先」](../architecture.md)规定，自 1.4.x 起客户端逻辑只在 Rust 共享层写一次，平台只写界面，
 Apple 端「从组网开始接入共享层，不改变 Packet Tunnel 的进程边界」。本页回答怎么接：iOS 应用与原生 macOS 应用
 （`NetworkCoreMac`，同在 `apps/ios`）怎样调用 `crates/client-view`，先迁组网页，再删手写移植。

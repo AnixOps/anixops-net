@@ -83,6 +83,10 @@ targets:
     dependencies:
       - package: NetworkCoreIOS
         product: NetworkCoreIOS
+      # The shared layer (crates/client-view through crates/client-view-ffi), a dynamic framework embedded in the app
+      # only. No extension, no widget and not NetworkCoreBridge may depend on it (.github/scripts/check-extension-isolation.sh).
+      - package: NetworkCoreIOS
+        product: NetworkCoreView
       - target: NetworkCorePacketTunnel
         embed: true
       # The TestFlight workflow drops this target when no widget provisioning profile is configured.
@@ -320,6 +324,9 @@ targets:
     dependencies:
       - package: NetworkCoreIOS
         product: NetworkCoreIOS
+      # The shared layer, embedded in the app only; see NetworkCoreApp.
+      - package: NetworkCoreIOS
+        product: NetworkCoreView
       - target: NetworkCoreMacTunnel
         embed: true
       # The `anixops` command-line tool, at Contents/MacOS/anixops.

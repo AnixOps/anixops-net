@@ -1187,3 +1187,11 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - [ ] `mesh_block_windows` 的 WFP 过滤器只在 Windows 的 CI 里做单元测试（假后端），没有真系统验证。需要在 Windows 真机（管理员）上确认：阻断后向组网范围内的地址发起 TCP 连接立即失败（不是超时）、
   `ping` 与 UDP 不通；扩大范围期间没有空窗；结束服务后再启动能读到遗留的过滤器并在适配器就绪后撤掉；`netsh wfp show filters` 里只有本程序的 provider 与 sublayer。
   卸载（`--purge`）现在会调用 `mesh_block_windows::remove_leftover` 删除持久过滤器、sublayer 与 provider：需在真机上让阻断存在（例如临时让路由写入失败）后卸载，确认 `netsh wfp show filters` 里不再有本程序的条目；升级不清理，新服务启动后应接管。
+
+## Apple：共享层动态框架 `AnixOpsView.framework`（1.4 T9b-1）的真机与上架核对
+
+框架由 `.github/scripts/build-client-view-xcframework.sh` 在 CI 里生成，本机没有构建过；以下几项只能在真机或上架流程里确认。设计见 `docs/architecture/apple-client-view.md` §2.3、§5。
+
+- [ ] 隐私清单：框架里的 Rust 标准库可能引用文件时间戳等需要说明理由的系统接口。夜间构建的日志里有「undefined symbols that name a system API」一段，对照它给 `AnixOpsView.framework` 附 `PrivacyInfo.xcprivacy`（只声明实际引用的类别，理由与应用已有清单一致），再用 App Store Connect 的上传检查验证。
+- [ ] iOS 嵌入签名与 macOS 公证：发布构建里框架随应用一起签名；确认归档导出后 `codesign --verify --deep --strict` 通过，公证不报「库验证」错误。这一步由私有仓库的专用 Apple 构建机完成（见上文「iOS 内部 TestFlight」）。
+- [ ] 体积：夜间 Apple 作业的步骤摘要给出应用主程序与框架的字节数。T9b-1 的 PR 没有界面使用它，所以此时的差值就是框架本身；超过 3 MB 回到设计 §2.3 的静态库方案。

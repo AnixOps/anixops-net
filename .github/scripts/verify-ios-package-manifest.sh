@@ -35,7 +35,7 @@ fi
 
 # Product and target names fixed by the manifest-only contract.
 grep -q 'name: "NetworkCoreIOS"' "${manifest}" || fail "product NetworkCoreIOS is missing"
-for target in NetworkCoreBridge NetworkCoreApp NetworkCoreBridgeTests; do
+for target in NetworkCoreBridge NetworkCoreApp NetworkCoreBridgeTests NetworkCoreView NetworkCoreViewTests AnixOpsViewRust; do
   grep -q "name: \"${target}\"" "${manifest}" || fail "target ${target} is missing"
 done
 
@@ -50,8 +50,16 @@ if grep -Eq "${forbidden}" "${manifest}"; then
   fail "Package.swift contains forbidden signing, path, identifier or dependency material"
 fi
 
-# Every target path must stay under Sources/ or Tests/ inside apps/ios.
-paths="$(grep -o 'path: "[^"]*"' "${manifest}" | sed -E 's/^path: "(.*)"$/\1/' || true)"
+# Every target path must stay under Sources/ or Tests/ inside apps/ios. The one exception is the binary target of
+# the shared-layer framework, which is generated in CI at a fixed path and is not Swift source.
+binary_path="Generated/AnixOpsView.xcframework"
+paths="$(grep -o 'path: "[^"]*"' "${manifest}" | sed -E 's/^path: "(.*)"$/\1/' | grep -v -x -F "${binary_path}" || true)"
+if [[ "$(grep -c 'path: "Generated/' "${manifest}")" != "1" ]] || ! grep -q "path: \"${binary_path}\"" "${manifest}"; then
+  fail "the only target path outside Sources and Tests is the binary target ${binary_path}"
+fi
+if ! grep -A3 'binaryTarget' "${manifest}" | grep -q "path: \"${binary_path}\""; then
+  fail "${binary_path} must be declared by a binaryTarget"
+fi
 while IFS= read -r p; do
   [[ -z "${p}" ]] && continue
   case "${p}" in
@@ -59,6 +67,12 @@ while IFS= read -r p; do
     *) fail "target path must stay under Sources or Tests: ${p}" ;;
   esac
 done <<< "${paths}"
+
+# The shared-layer library must not reach the extensions through NetworkCoreBridge (docs/architecture/apple-client-view.md 2.4).
+bridge_block="$(awk '/name: "NetworkCoreBridge",/{f=1} f{print} f&&/\),/{exit}' "${manifest}")"
+if grep -Eq 'NetworkCoreView|AnixOpsView' <<< "${bridge_block}"; then
+  fail "NetworkCoreBridge must not depend on NetworkCoreView or AnixOpsView"
+fi
 
 if [[ "${phase}" == "manifest-only" ]]; then
   if find apps/ios/Sources apps/ios/Tests -name '*.swift' -print 2>/dev/null | grep -q .; then

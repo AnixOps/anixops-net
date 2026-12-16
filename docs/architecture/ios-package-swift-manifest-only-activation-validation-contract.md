@@ -145,3 +145,7 @@ Current `.github/workflows/ci.yml` must check:
   `.entitlements`, ExportOptions.plist, `.ipa`, `.xcarchive`, `.xcresult`, dSYM bundle, signing config, TestFlight upload,
   App Store upload, App Review submission or iOS release asset is added.
 - Linux artifact release path is confirmed; iOS release asset remains undefined/blocked.
+
+## 共享层目标（1.4 T9b-1）
+
+`Package.swift` 另声明库 `NetworkCoreView`、目标 `NetworkCoreView`、`NetworkCoreViewTests` 与二进制目标 `AnixOpsViewRust`（路径 `Generated/AnixOpsView.xcframework`，由 CI 生成、不提交）。二进制目标是 `Sources`、`Tests` 之外唯一允许的目标路径；`NetworkCoreBridge` 不得依赖这些目标，扩展与 Widget 因此不会链接共享层库。`verify-ios-package-manifest.sh` 与 `check-extension-isolation.sh` 检查这些约束。
