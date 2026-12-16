@@ -2669,6 +2669,75 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+  # Several mesh nodes on one runner (network namespaces): the real daemon with headless members built from the kernel
+  # revision this repository pins. Path probes (ICMP, UDP, TCP SYN) show the members on the way in order in the mesh
+  # alone and in TUN proxy mode, member ping, TCP and internal domain names work in both, and the relay switch carries
+  # and stops traffic through the daemon. Windows has no namespaces; its checklist is docs/manual-intervention.md.
+  linux-mesh-paths:
+    name: Linux mesh paths with several nodes
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+    needs: changes
+    if: ${{ needs.changes.outputs.linux_native == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the test tools
+        shell: bash
+        run: bash .github/scripts/apt-install.sh nftables traceroute
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # The kernel's mesh node at the revision Cargo.toml pins for the embedded engine, so that both ends speak the
+      # same protocol. Only used as the other members of the test network; nothing of it is shipped.
+      - name: Fetch the kernel's mesh node source
+        shell: bash
+        run: |
+          set -euo pipefail
+          rev=$(sed -n 's/^engine-embedded = { git = "[^"]*", rev = "\([0-9a-f]\{40\}\)".*/\1/p' Cargo.toml | head -1)
+          [[ ${#rev} -eq 40 ]] || { echo "::error::no pinned kernel revision in Cargo.toml"; exit 1; }
+          core="${RUNNER_TEMP}/core"
+          git init -q "${core}"
+          for attempt in 1 2 3 4; do
+            git -C "${core}" fetch -q --depth 1 https://github.com/AnixOps/networkcore_anixops.git "${rev}" && break
+            [[ ${attempt} -lt 4 ]] || exit 1
+            sleep $((attempt * 5))
+          done
+          git -C "${core}" checkout -q FETCH_HEAD
+          echo "kernel ${rev}"
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            . -> target
+            ${{ runner.temp }}/core -> target
+          key: linux-mesh-paths
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
+
+      - name: Build the daemon and the mesh node
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p anixops-netd --release
+          (cd "${RUNNER_TEMP}/core" && cargo build --locked --release -p mesh-node)
+          test -x target/release/anixops-netd
+          test -x "${RUNNER_TEMP}/core/target/release/anixops-mesh"
+
+      - name: Path probes, member traffic and the relay switch
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo modprobe tun || true
+          sudo python3 .github/scripts/linux-mesh-paths-e2e.py target/release/anixops-netd \
+            "${RUNNER_TEMP}/core/target/release/anixops-mesh"
+
   # The native app on an x86_64 emulator: libanixops_net.so loads, the Rust client opens and each page shows
   # what it answers (app/src/androidTest). Only for the emulator; the APK stays arm64.
   android-native-smoke:
@@ -3003,6 +3072,7 @@ jobs:
       - windows
       - windows-native
       - linux-native
+      - linux-mesh-paths
       - swift
       - apple-ios-runtime
       - ios-xcode-build

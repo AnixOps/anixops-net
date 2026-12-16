@@ -26,6 +26,7 @@ while IFS= read -r path; do
     .github/scripts/linux-native-a11y.py | .github/scripts/linux_native_mesh_dialogs.py \
       | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
       | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py \
+      | .github/scripts/linux-mesh-paths-e2e.py \
       | .github/scripts/linux_native_a11y_parts/__init__.py | .github/scripts/linux_native_a11y_parts/common.py \
       | .github/scripts/linux_native_a11y_parts/network_proxies.py | .github/scripts/linux_native_a11y_parts/subscriptions_groups.py \
       | .github/scripts/linux_native_a11y_parts/settings_connections.py | .github/scripts/linux_native_a11y_parts/activity_extensions.py)
