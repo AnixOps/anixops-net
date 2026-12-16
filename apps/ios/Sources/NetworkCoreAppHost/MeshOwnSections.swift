@@ -17,6 +17,10 @@ struct MeshOwnSections: View {
             identity(own)
             region(own)
             roles(own)
+            #if os(macOS)
+            // iOS is an access node: no waypoint setting there.
+            MeshWaypointSections(tunnel: tunnel, model: model)
+            #endif
             advertising(own)
             running(own)
         } else {

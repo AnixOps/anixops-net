@@ -17,9 +17,12 @@ class MeshNetworksTest {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "10.144.144.5/24",
+        address: String = "192.0.2.5/24",
         forwardSecrecy: Boolean? = true,
     ) = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
+
+    private val fixed = MeshAddressPlan(mode = "fixed", address = "192.0.2.5/24")
+    private val missing = MeshAddressPlan(mode = "auto", problem = "address_missing")
 
     @Test
     fun problemsComeInFormOrder() {
@@ -33,15 +36,9 @@ class MeshNetworksTest {
         assertEquals(MeshNetworkDraft.Problem.Peer("[2001:db8::1"), draft(peers = "[2001:db8::1").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("a:b:c"), draft(peers = "a:b:c").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("bad host"), draft(peers = "bad host").problem)
-        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
-        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "").problem)
-        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "   ").problem)
-        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5").problem)
-        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "auto").problem)
-        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "fd00::1/64").problem)
-        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5/31").problem)
-        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.300/24").problem)
-        assertNull(draft(address = "10.144.144.5/24").problem)
+        // The address and range are read by the shared view, not by the form.
+        assertNull(draft(address = "").problem)
+        assertNull(draft(address = "not an address").problem)
         assertNull(draft(name = "办公室").problem)
     }
 
@@ -61,13 +58,14 @@ class MeshNetworksTest {
     fun aDraftWithoutAnEncryptionModeIsInvalid() {
         // The form starts without a mode and never picks one.
         assertNull(MeshNetworkDraft().forwardSecrecy)
-        assertEquals(MeshNetworkDraft.Problem.EncryptionMissing, draft(forwardSecrecy = null).problem)
-        assertNull(draft(forwardSecrecy = null).config())
-        assertNull(draft(forwardSecrecy = true).problem)
-        assertNull(draft(forwardSecrecy = false).problem)
+        assertNull(draft(forwardSecrecy = null).problem)
+        assertEquals(MeshNetworkDraft.Problem.EncryptionMissing, draft(forwardSecrecy = null).problem(fixed))
+        assertNull(draft(forwardSecrecy = null).config(fixed))
+        assertNull(draft(forwardSecrecy = true).problem(fixed))
+        assertNull(draft(forwardSecrecy = false).problem(fixed))
         // Every earlier problem is still said first.
-        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "", forwardSecrecy = null).problem)
-        assertEquals(MeshNetworkDraft.Problem.Name, draft(name = "", forwardSecrecy = null).problem)
+        assertEquals(MeshNetworkDraft.Problem.Name, draft(name = "", forwardSecrecy = null).problem(fixed))
+        assertEquals(MeshNetworkDraft.Problem.Name, draft(name = "", forwardSecrecy = null).problem(missing))
     }
 
     @Test
@@ -76,9 +74,9 @@ class MeshNetworksTest {
             name = " office ",
             secret = "s3cret",
             peers = "203.0.113.10\n\nudp://[2001:db8::1]:11011",
-            address = "10.144.144.5/24",
+            address = "192.0.2.5/24",
             forwardSecrecy = false,
-        ).config()!!
+        ).config(fixed)!!
         assertEquals(1, config["config_version"]!!.jsonPrimitive.int)
         val network = config["network"]!!.jsonObject
         assertEquals("office", network["name"]!!.jsonPrimitive.content)
@@ -87,7 +85,7 @@ class MeshNetworksTest {
         assertEquals(false, network["secure_mode"]!!.jsonPrimitive.boolean)
         val node = config["node"]!!.jsonObject
         assertEquals("access", node["role"]!!.jsonPrimitive.content)
-        assertEquals("10.144.144.5/24", node["address"]!!.jsonPrimitive.content)
+        assertEquals("192.0.2.5/24", node["address"]!!.jsonPrimitive.content)
         val peers = config["peers"]!!.jsonArray
         assertEquals(2, peers.size)
         assertEquals(
@@ -101,11 +99,46 @@ class MeshNetworksTest {
             peers[1],
         )
 
-        val managed = draft().config()!!
+        val managed = draft().config(fixed)!!
         assertEquals("managed", managed["network"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
         assertEquals(true, managed["network"]!!.jsonObject["secure_mode"]!!.jsonPrimitive.boolean)
-        assertEquals("10.144.144.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
-        assertNull(draft(secret = "").config())
-        assertNull(draft(address = "").config())
+        assertEquals("192.0.2.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
+        assertNull(draft(secret = "").config(fixed))
+        // Nothing is saved before the shared view has read the fields, or when it found a problem in them.
+        assertNull(draft().config(null))
+        assertNull(draft(address = "").config(missing))
+        assertEquals(MeshNetworkDraft.Problem.AddressPending, draft().problem(null))
+    }
+
+    @Test
+    fun theSharedPlanDecidesTheAddressAndRangeProblems() {
+        for ((code, problem) in listOf(
+            "address_missing" to MeshNetworkDraft.Problem.AddressMissing,
+            "address" to MeshNetworkDraft.Problem.Address,
+            "range" to MeshNetworkDraft.Problem.Range,
+            "range_with_address" to MeshNetworkDraft.Problem.RangeWithAddress,
+            "auto_needs_standard" to MeshNetworkDraft.Problem.AutoNeedsStandard,
+        )) {
+            assertEquals(code, problem, draft(address = "").problem(MeshAddressPlan(problem = code)))
+        }
+    }
+
+    @Test
+    fun anAutomaticAddressWritesNoAddressAndTheRangeBesideIt() {
+        val auto = MeshAddressPlan(mode = "auto", range = "10.88.0.0/24", autoAddress = true)
+        val node = draft(address = "", forwardSecrecy = false).copy(range = "10.88.0.0/24").config(auto)!!["node"]!!.jsonObject
+        assertEquals(null, node["address"])
+        assertEquals("10.88.0.0/24", node["auto_network"]!!.jsonPrimitive.content)
+        val bare = draft(address = "", forwardSecrecy = false).config(MeshAddressPlan(mode = "auto", autoAddress = true))!!
+        assertEquals(setOf("role"), bare["node"]!!.jsonObject.keys)
+    }
+
+    @Test
+    fun theInternalDomainNameSwitchIsSavedAndStartsOn() {
+        assertEquals(true, MeshNetworkDraft().dns)
+        val on = draft().config(fixed)!!["dns"]!!.jsonObject
+        assertEquals(true, on["enabled"]!!.jsonPrimitive.boolean)
+        val off = draft().copy(dns = false).config(fixed)!!["dns"]!!.jsonObject
+        assertEquals(false, off["enabled"]!!.jsonPrimitive.boolean)
     }
 }
