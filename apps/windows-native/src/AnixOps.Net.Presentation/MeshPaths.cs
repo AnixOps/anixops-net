@@ -96,7 +96,8 @@ public sealed record MeshLinkShown(string Title, string State, MeshTone StateTon
 /// <param name="State">Pending, active, first hop only or fallen back.</param>
 /// <param name="StateTone">The dot in front of the state.</param>
 /// <param name="Problem">Why it is not fully in effect ("sha-host unreachable"), else null.</param>
-public sealed record MeshCustomShown(string Id, string Target, bool Mono, string? Detail, string Via, string State, MeshTone StateTone, string? Problem);
+/// <param name="Note">The explanations of a bidirectional path (source, bridge, reply, MTU), one per line, shown in the row's tooltip; else null.</param>
+public sealed record MeshCustomShown(string Id, string Target, bool Mono, string? Detail, string Via, string State, MeshTone StateTone, string? Problem, string? Note = null);
 
 /// <summary>The paths view as it is drawn: three sections, read only.</summary>
 /// <param name="Policy">The default routing in words.</param>
