@@ -4,7 +4,7 @@
 
 ## 三层 CI
 
-**GitHub 托管的 macOS（`macos-26`）白天不得用于任何事。** 所有 macOS job（Apple 编译和合并后的 UI、截图、功能对等）只在两处运行：每天 02:17 UTC 的 `schedule` 全量运行，以及发布验证（main 或 `release/**` 上的 `workflow_dispatch`、改动发布说明或 `release-platforms.json` 的发布候选 push 到 main、对 `release/**` 的 push）。PR、合并队列、main 的普通 push、其他分支上的手动运行都不跑任何 macOS job，不论有没有标签（`ci:apple` 已取消）。
+**GitHub 托管的 macOS（`macos-26`）白天不得用于任何事。** 所有 macOS job（Apple 编译和合并后的 UI、截图、功能对等）只在两处运行：每天伦敦时间 04:00 的 `schedule` 全量运行，以及发布验证（main 或 `release/**` 上的 `workflow_dispatch`、改动发布说明或 `release-platforms.json` 的发布候选 push 到 main、对 `release/**` 的 push）。PR、合并队列、main 的普通 push、其他分支上的手动运行都不跑任何 macOS job，不论有没有标签（`ci:apple` 已取消）。
 
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
