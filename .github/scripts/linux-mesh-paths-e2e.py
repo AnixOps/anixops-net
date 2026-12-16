@@ -485,8 +485,12 @@ def chain(lab: Lab) -> None:
     # The mesh alone: the daemon's device with the subnet routed to it.
     poll(lambda: a.devices("anxmesh"), lambda: lab.failure("no mesh device came up"), 60)
     device = a.devices("anxmesh")[0]
-    if a.route_device(ADDRESS["c"]) != device:
-        raise lab.failure(f"{ADDRESS['c']} is not routed to {device}")
+    # The device exists before the engine has joined the network and installed the subnet's route, so the route is awaited.
+    poll(
+        lambda: a.route_device(ADDRESS["c"]) == device,
+        lambda: lab.failure(f"{ADDRESS['c']} is not routed to {device}: {a.route_device(ADDRESS['c'])}"),
+        60,
+    )
     probes(lab, a, daemon, "mesh only")
 
     # The TUN proxy mode: the proxy connected with direct egress carries the joined network on its own device.
