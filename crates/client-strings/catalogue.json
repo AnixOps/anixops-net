@@ -588,7 +588,7 @@
   "mesh.failure.unreachable_peers": { "zh": "无法加入：对端均不可达。", "zh-Hant": "無法加入：對端均無法連線。", "en": "Cannot join: no peer is reachable." },
   "mesh.failure.unsupported": { "zh": "当前内核不支持此操作。", "zh-Hant": "目前核心不支援此操作。", "en": "The current engine does not support this operation." },
   "mesh.failure.waypoint_forward_off": { "zh": "请先在网络配置中开启途经点中转。", "zh-Hant": "請先在網路設定中開啟途經點中轉。", "en": "Turn on waypoint relaying in the network configuration first." },
-  "mesh.failure.waypoint_invalid": { "zh": "授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。", "zh-Hant": "授權無效，請檢查成員與目標範圍。目標不能是本機位址，也不能與本網路網段重疊。", "en": "A grant is not valid. Check the member and the target range. The target cannot be this device's address or overlap this network's segment." },
+  "mesh.failure.waypoint_invalid": { "zh": "授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。", "zh-Hant": "授權無效，請檢查成員與目標範圍。目標不能是本機位址，也不能與本網路網段重疊。", "en": "A grant is not valid. The target cannot be this device's address or overlap this network's segment." },
   "mesh.failure.waypoint_not_full": { "zh": "仅完整节点可作为双向途经点。", "zh-Hant": "僅完整節點可作為雙向途經點。", "en": "Only a full node can serve as a bidirectional waypoint." },
   "mesh.failure.waypoint_not_restored": { "zh": "双向途经点设置未能保存，也未能恢复原设置；重新加入网络后将使用已保存的设置。", "zh-Hant": "雙向途經點設定未能儲存，也未能還原原設定；重新加入網路後將使用已儲存的設定。", "en": "The waypoint setting could not be saved, and the previous one could not be restored. The saved setting applies after the network is joined again." },
   "mesh.failure.waypoint_not_saved": { "zh": "双向途经点设置未能保存，已恢复原设置。", "zh-Hant": "雙向途經點設定未能儲存，已還原原設定。", "en": "The waypoint setting could not be saved. The previous setting was restored." },
