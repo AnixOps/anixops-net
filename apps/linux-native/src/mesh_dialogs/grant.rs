@@ -16,6 +16,7 @@ pub fn grant(language: Language, waypoint: &WaypointShown, submit: Submit) -> ad
     let members = waypoint.members.clone();
     let member = adw::ComboRow::new();
     member.set_widget_name("mesh-grant-member");
+    member.add_css_class("mesh-combo");
     member.set_title(&words.get("mesh.waypoint.member"));
     let names: Vec<&str> = members.iter().map(|member| member.name.as_str()).collect();
     member.set_model(Some(&gtk::StringList::new(&names)));

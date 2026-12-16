@@ -169,7 +169,15 @@ public sealed class MeshTests
         Assert.Contains(strings["mesh.path.bidirectional_active"], active.Current.Name);
         Assert.Contains(strings["mesh.path.bidirectional_fallback"], fallback.Current.Name);
         Assert.Contains(strings["mesh.path.bidirectional"], fallback.Current.Name);
-        app.WaitUntil(() => !active.Current.IsOffscreen && !fallback.Current.IsOffscreen, "both bidirectional paths in view");
+        // The paths sit below the policy and the links: scrolled to the end as a person would.
+        var viewport = app.Find("Mesh.ListScroll");
+        if (viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) &&
+            pattern is ScrollPattern scroll && scroll.Current.VerticallyScrollable)
+        {
+            scroll.SetScrollPercent(ScrollPattern.NoScroll, 100);
+        }
+        app.WaitUntil(() => new[] { active, fallback }.All(row => !row.Current.IsOffscreen &&
+            viewport.Current.BoundingRectangle.Contains(row.Current.BoundingRectangle)), "both bidirectional paths in view");
         app.Screenshot($"mesh-bidirectional-paths-{theme}-{language}");
     }
 

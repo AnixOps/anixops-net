@@ -361,7 +361,10 @@ fn the_bidirectional_demo_has_a_path_in_effect_one_that_fell_back_and_two_grants
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["stateKey"], "mesh.path.bidirectional_active");
     assert_eq!(rows[1]["stateKey"], "mesh.path.bidirectional_fallback");
-    assert_eq!(rows[1]["problem"]["key"], "mesh.path.bidirectional_unavailable");
+    assert_eq!(
+        rows[1]["problem"]["key"],
+        "mesh.path.bidirectional_unavailable"
+    );
     let offered = crate::mesh_own::waypoint_shown(&words, &snapshot);
     let waypoint = offered.expect("the setting is offered");
     assert!(waypoint.enabled && waypoint.can_edit);
@@ -370,6 +373,9 @@ fn the_bidirectional_demo_has_a_path_in_effect_one_that_fell_back_and_two_grants
         .iter()
         .map(|grant| (grant.name.as_str(), grant.target.as_str()))
         .collect();
-    assert_eq!(named, [("fra-border", "192.0.2.0/24"), ("ams-gw", "10.144.144.12")]);
+    assert_eq!(
+        named,
+        [("fra-border", "192.0.2.0/24"), ("ams-gw", "10.144.144.12")]
+    );
     assert_eq!(waypoint.members.len(), 2);
 }

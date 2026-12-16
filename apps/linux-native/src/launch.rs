@@ -207,10 +207,17 @@ impl Launch {
                 }
                 "--mesh-select" if !value.is_empty() => launch.mesh_select = Some(value),
                 "--mesh-dialog" => {
-                    if let Some(dialog) =
-                        ["settings", "add", "edit", "region", "path-edit", "grant", "remove"]
-                            .into_iter()
-                            .find(|dialog| *dialog == value)
+                    if let Some(dialog) = [
+                        "settings",
+                        "add",
+                        "edit",
+                        "region",
+                        "path-edit",
+                        "grant",
+                        "remove",
+                    ]
+                    .into_iter()
+                    .find(|dialog| *dialog == value)
                     {
                         launch.mesh_dialog = Some(dialog);
                     }
@@ -338,7 +345,10 @@ mod tests {
         assert_eq!(edit.mesh_variant, Some("edit"));
         assert_eq!(edit.mesh_dialog, Some("edit"));
         assert_eq!(Launch::parse(["--mesh-dialog", "other"]).mesh_dialog, None);
-        assert_eq!(Launch::parse(["--mesh-dialog", "grant"]).mesh_dialog, Some("grant"));
+        assert_eq!(
+            Launch::parse(["--mesh-dialog", "grant"]).mesh_dialog,
+            Some("grant")
+        );
     }
 
     #[test]
