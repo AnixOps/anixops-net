@@ -1179,7 +1179,7 @@ impl Change {
                     vec![("network", network()), ("paths", json!(paths))],
                 )
             }
-            Change::Edit { current, initial } => return current.edit_request(forms, &initial),
+            Change::Edit { current, initial } => return current.edit_request(forms, initial),
             Change::Save(config) => Request {
                 command: SAVE_COMMAND,
                 args: json!({ "config": config }),

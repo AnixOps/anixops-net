@@ -158,7 +158,10 @@ mod tests {
         answer["range"] = json!("10.9.0.0/24");
         answer["standard"] = json!(true);
         let (initial, _) = NetworkForm::prefill(&answer, "office").unwrap();
-        assert_eq!((initial.address.as_str(), initial.range.as_str()), ("", "10.9.0.0/24"));
+        assert_eq!(
+            (initial.address.as_str(), initial.range.as_str()),
+            ("", "10.9.0.0/24")
+        );
         assert_eq!(initial.problem_for(true), None);
         let forms = editable();
         // Nothing changed, nothing to send.
@@ -184,7 +187,10 @@ mod tests {
         // Forward secrecy needs the fixed address.
         let mut secure = initial.clone();
         secure.standard = Some(false);
-        assert_eq!(secure.problem_for(true), Some(FormProblem::AutoNeedsStandard));
+        assert_eq!(
+            secure.problem_for(true),
+            Some(FormProblem::AutoNeedsStandard)
+        );
         // A service that does not know the field has no range.
         answer.as_object_mut().unwrap().remove("range");
         assert_eq!(NetworkForm::prefill(&answer, "office").unwrap().0.range, "");

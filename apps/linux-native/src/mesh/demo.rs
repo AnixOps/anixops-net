@@ -69,7 +69,8 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
         // offers 「网络设置」 (`mesh-members-acquiring-*`).
         if variant == "acquiring" {
             root["network"]["canEdit"] = json!(true);
-            root["self"] = json!({"addressAcquisition": {"state": "acquiring", "reason": "need_range"}});
+            root["self"] =
+                json!({"addressAcquisition": {"state": "acquiring", "reason": "need_range"}});
         }
         return root;
     }

@@ -112,11 +112,26 @@ internal static class MeshDialogs
         bar.IsOpen = message is not null;
     }
 
-    /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).</summary>
+    /// <summary>Scrolls the bar into view, again once the layout that opening it caused is done (the form is taller than a narrow dialog).
+    /// The dialog's scroll viewer is also moved to the end: the bar is the last thing the form shows after a refusal.</summary>
     public static void Reveal(InfoBar bar)
     {
         bar.StartBringIntoView();
-        bar.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => bar.StartBringIntoView());
+        bar.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            bar.UpdateLayout();
+            bar.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            for (DependencyObject? parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(bar); parent is not null;
+                parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is ScrollViewer viewer)
+                {
+                    viewer.UpdateLayout();
+                    viewer.ChangeView(null, viewer.ScrollableHeight, null, disableAnimation: true);
+                    break;
+                }
+            }
+        });
     }
 
     public static async Task<T> WithProgressAsync<T>(Task<T> operation, Panel progress, ProgressRing ring, TextBlock label, string message)

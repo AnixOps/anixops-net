@@ -619,7 +619,14 @@ fn the_form_wants_a_name_a_secret_and_a_peer() {
         Some(FormProblem::Peers)
     );
     assert_eq!(
-        form("office", "s", "a.example\nnot a peer\n", "10.0.0.5/24", false).problem(),
+        form(
+            "office",
+            "s",
+            "a.example\nnot a peer\n",
+            "10.0.0.5/24",
+            false
+        )
+        .problem(),
         Some(FormProblem::Peer("not a peer".into()))
     );
     assert_eq!(
@@ -657,9 +664,18 @@ fn the_range_belongs_to_the_automatic_address_and_is_a_private_canonical_range()
     for good in ["10.9.0.0/24", " 192.168.50.0/24 "] {
         auto.range = good.into();
         assert_eq!(auto.problem(), None, "{good}");
-        assert_eq!(auto.config().unwrap()["node"], json!({"auto_network": good.trim()}));
+        assert_eq!(
+            auto.config().unwrap()["node"],
+            json!({"auto_network": good.trim()})
+        );
     }
-    for bad in ["10.9.0.1/24", "10.9.0.0", "10.9.0.0/31", "fd00::/8", "192.0.2.0/24"] {
+    for bad in [
+        "10.9.0.1/24",
+        "10.9.0.0",
+        "10.9.0.0/31",
+        "fd00::/8",
+        "192.0.2.0/24",
+    ] {
         auto.range = bad.into();
         assert_eq!(auto.problem(), Some(FormProblem::Range), "{bad}");
         assert_eq!(auto.config(), None);
@@ -670,7 +686,10 @@ fn the_range_belongs_to_the_automatic_address_and_is_a_private_canonical_range()
     assert_eq!(fixed.problem(), Some(FormProblem::RangeWithAddress));
     fixed.range.clear();
     assert_eq!(fixed.problem(), None);
-    assert_eq!(fixed.config().unwrap()["node"], json!({"address": "10.9.0.5/24"}));
+    assert_eq!(
+        fixed.config().unwrap()["node"],
+        json!({"address": "10.9.0.5/24"})
+    );
 }
 
 #[test]
@@ -828,7 +847,10 @@ fn the_configuration_is_the_cores_with_the_secret() {
     assert_eq!(standard["network"]["kind"], "legacy");
     assert_eq!(standard["network"]["secure_mode"], false);
     assert_eq!(standard["node"]["address"], "10.0.0.5/24");
-    assert_eq!(form("", "s", "a.example", "10.0.0.5/24", false).config(), None);
+    assert_eq!(
+        form("", "s", "a.example", "10.0.0.5/24", false).config(),
+        None
+    );
 }
 
 #[test]

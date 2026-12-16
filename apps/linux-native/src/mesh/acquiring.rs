@@ -31,7 +31,10 @@ mod tests {
         assert_eq!(shown.text, words.get("mesh.joining.assigning_address"));
         assert_eq!(shown.detail, Some(words.get("mesh.acquire.need_range")));
         assert_eq!(shown.action, Some(NoticeAction::Range));
-        assert_eq!(NoticeAction::Range.label_id(), "mesh.action.network_settings");
+        assert_eq!(
+            NoticeAction::Range.label_id(),
+            "mesh.action.network_settings"
+        );
     }
 
     #[test]
