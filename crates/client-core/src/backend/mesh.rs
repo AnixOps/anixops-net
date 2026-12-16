@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::mesh_only;
 
+mod bidirectional;
 mod dns;
 pub(crate) mod edit;
 mod listen;
@@ -31,12 +32,19 @@ mod status;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "mesh/tests/bidirectional.rs"]
+mod tests_bidirectional;
+#[cfg(test)]
 #[path = "mesh/tests/gate.rs"]
 mod tests_gate;
 #[cfg(test)]
 #[path = "mesh/tests/relay.rs"]
 mod tests_relay;
 
+pub use self::bidirectional::{
+    prepare_paths, save_waypoint, waypoint_edit, WaypointEdit,
+    UNSUPPORTED as BIDIRECTIONAL_UNSUPPORTED,
+};
 #[cfg(test)]
 #[path = "mesh/tests/dns.rs"]
 mod tests_dns;
