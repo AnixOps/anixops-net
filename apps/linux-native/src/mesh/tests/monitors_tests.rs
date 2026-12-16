@@ -28,7 +28,10 @@ fn the_group_is_folded_titled_counted_and_apart_from_the_others() {
         r#"{{"groupBy":"none","groups":[{{"key":null,"count":1,"rows":[{{"id":"m-1","name":"fra-border","state":"online","connection":"direct","address":"192.0.2.1/24"}}]}}],
             "monitors":{{"count":1,"matched":1,"open":false,"rows":[{ROW}]}}}}"#
     ));
-    for (words, title, count) in [(zh(), "监测节点", "1 台"), (en(), "Monitor nodes", "1 members")] {
+    for (words, title, count) in [
+        (zh(), "监测节点", "1 台"),
+        (en(), "Monitor nodes", "1 members"),
+    ] {
         let shown = members_shown(&words, &members, &Query::default());
         assert_eq!(shown.groups.len(), 1);
         assert_eq!(shown.groups[0].rows.len(), 1);
@@ -63,17 +66,27 @@ fn a_list_of_only_monitors_is_not_empty_and_no_group_is_made_without_them() {
         &Query::default(),
     );
     assert!(only.empty.is_none() && only.groups.is_empty() && only.monitors.is_some());
-    let none = members_shown(&en(), &read(r#"{"groupBy":"none","groups":[]}"#), &Query::default());
+    let none = members_shown(
+        &en(),
+        &read(r#"{"groupBy":"none","groups":[]}"#),
+        &Query::default(),
+    );
     assert!(none.monitors.is_none());
     assert_eq!(none.empty, Some(en().get("mesh.members.empty")));
 }
 
 #[test]
 fn the_demo_variants_add_one_monitor_and_the_others_do_not() {
-    let plain = demo::status(Language::English, None)["members"].as_array().unwrap().len();
+    let plain = demo::status(Language::English, None)["members"]
+        .as_array()
+        .unwrap()
+        .len();
     for variant in ["monitors", "monitors-open"] {
         assert!(demo::VARIANTS.contains(&variant));
-        let members = demo::status(Language::English, Some(variant))["members"].as_array().unwrap().clone();
+        let members = demo::status(Language::English, Some(variant))["members"]
+            .as_array()
+            .unwrap()
+            .clone();
         assert_eq!(members.len(), plain + 1);
         let monitor = members.last().unwrap();
         assert_eq!(monitor["name"], "HealthCheckNode");
