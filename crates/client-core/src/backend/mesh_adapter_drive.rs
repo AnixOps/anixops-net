@@ -28,8 +28,8 @@ use super::mesh_block::{NftBackend, SystemNft};
 #[cfg(target_os = "linux")]
 use super::mesh_device::Device;
 use super::mesh_dns::Plan;
-use super::mesh_only::OverlapNote;
 use super::mesh_only::ErrorBackoff;
+use super::mesh_only::OverlapNote;
 
 /// How long the same plan is left alone before it is applied again while a route is left out for overlapping the
 /// machine's own: the route that stood in the way may be gone. The routes on the device are looked at against the
