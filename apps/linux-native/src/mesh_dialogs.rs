@@ -756,12 +756,6 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
     frame.dialog
 }
 
-            }
-        });
-    }
-    frame.dialog
-}
-
 /// 移除网络: the platform's own question; it names the network and the button repeats the verb (D2), with no name to
 /// type. Cancel is the answer that is ready (D6), and the confirming button is the destructive one (E4). `removed` is
 /// told what came of the removal: the reason the core refused it, or `None`.
