@@ -299,7 +299,7 @@ done
 # and are never public: the checks above pin each call site and each default.
 checks=(
     "crates/client-core/src/backend/engine.rs|start|self.start_gated(envelope, node_id, port, super::mesh::ENABLED)|1"
-    "crates/client-core/src/backend/engine.rs|start|super::mesh::start_envelope(envelope)|1"
+    "crates/client-core/src/backend/engine.rs|start|super::mesh::start_envelope(envelope, |1"
     "crates/client-core/src/backend/engine.rs|start_gated|super::mesh::prepared_start(envelope, open)|1"
     "crates/client-core/src/backend/engine.rs|through_temporary_proxy|through_proxy_gated(envelope, super::mesh::ENABLED, probe)|1"
     "crates/client-core/src/backend/engine.rs|through_proxy_gated|super::mesh::allow_mesh_text(envelope, open)|1"

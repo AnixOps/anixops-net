@@ -1095,12 +1095,12 @@ pub fn refuse_gated_envelope(envelope: &str) -> Result<(), String> {
 /// start; and only when it is an absolute, readable path ([`with_mesh_state_dir`]). `None` where a platform has no
 /// private directory for it yet.
 pub fn start_envelope(envelope: &str, mesh_state_dir: Option<&Path>) -> Result<String, String> {
-    prepared_start_with(
-        envelope,
-        ENABLED,
+    let text = prepared_start(envelope, ENABLED)?;
+    Ok(with_mesh_state_dir_text(
+        text,
         mesh_state_dir,
         engine_lists_auto_address(),
-    )
+    ))
 }
 
 /// The `mesh_features` name of an engine that takes a `legacy` network without an address and chooses one itself.
@@ -1113,7 +1113,20 @@ pub fn engine_lists_auto_address() -> bool {
     engine_embedded::MESH_CONFIG_FEATURES.contains(&AUTO_ADDRESS_FEATURE)
 }
 
+/// Writes the engine's `mesh_state_dir` into `text`, the envelope [`prepared_start`] returned ([`with_mesh_state_dir`]).
+/// Text that is not JSON is left to the engine. Runs after the gate: it never touches `allow_mesh`.
+fn with_mesh_state_dir_text(text: String, dir: Option<&Path>, listed: bool) -> String {
+    match serde_json::from_str::<Value>(&text) {
+        Ok(mut config) => {
+            with_mesh_state_dir(&mut config, dir, listed);
+            config.to_string()
+        }
+        Err(_) => text,
+    }
+}
+
 /// [`start_envelope`] with the gate, the directory and the capability as values (a test's).
+#[cfg(test)]
 pub(crate) fn prepared_start_with(
     envelope: &str,
     open: bool,
@@ -1121,13 +1134,11 @@ pub(crate) fn prepared_start_with(
     auto_address_listed: bool,
 ) -> Result<String, String> {
     let text = prepared_start(envelope, open)?;
-    match serde_json::from_str::<Value>(&text) {
-        Ok(mut config) => {
-            with_mesh_state_dir(&mut config, mesh_state_dir, auto_address_listed);
-            Ok(config.to_string())
-        }
-        Err(_) => Ok(text),
-    }
+    Ok(with_mesh_state_dir_text(
+        text,
+        mesh_state_dir,
+        auto_address_listed,
+    ))
 }
 
 /// The longest directory path the client hands the engine, in bytes.
