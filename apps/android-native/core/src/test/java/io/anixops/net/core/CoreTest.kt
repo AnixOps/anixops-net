@@ -61,6 +61,7 @@ class CoreTest {
                     "mesh_features":["mesh_region_requests","mesh_region_request_state"]}}}}"""
                 "runtime_control" -> """{"ok":{"network":{"state":"joined"}}}"""
                 "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_direct" -> """{"ok":{"direct":null,"nat":null}}"""
                 "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
                 "view.mesh_notices" -> """{"ok":[]}"""
                 "view.address_acquiring" -> """{"ok":null}"""

@@ -66,7 +66,7 @@ import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
 import io.anixops.net.core.MeshGroup
 import io.anixops.net.core.MeshLink
-import io.anixops.net.core.MeshDirect
+import io.anixops.net.core.MeshDirectState
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshNotice
 import io.anixops.net.core.MeshPage
@@ -426,8 +426,8 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
         own?.address?.let { address ->
             InfoRow(stringResource(R.string.mesh_address), address, divider = true, onClick = { copy(context, address) })
         }
-        MeshDirect.nat(page.status)?.let { nat ->
-            InfoRow(stringResource(R.string.mesh_nat), natText(nat), divider = true, tag = "mesh-nat")
+        natText(page.nat)?.let { nat ->
+            InfoRow(stringResource(R.string.mesh_nat), nat, divider = true, tag = "mesh-nat")
         }
         own?.region?.let { code ->
             val name = regionLabel(page.head.regionName(code))
@@ -854,11 +854,11 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
         }
         row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it))) }
         if (!row.isSelf) {
-            MeshDirect.read(MeshDirect.member(page.status, row.id))?.let { direct ->
-                direct.word?.let { word ->
-                    DetailLine(stringResource(R.string.mesh_direct), directText(word), mono = false, tag = "mesh-direct")
-                    direct.shownReason?.let { reason ->
-                        DetailLine(stringResource(R.string.mesh_direct_reason), directReasonText(reason), mono = false, tag = "mesh-direct-reason")
+            page.directs[row.id]?.let { direct ->
+                directText(direct)?.let { word ->
+                    DetailLine(stringResource(R.string.mesh_direct), word, mono = false, tag = "mesh-direct")
+                    directReasonText(direct.reason)?.let { reason ->
+                        DetailLine(stringResource(R.string.mesh_direct_reason), reason, mono = false, tag = "mesh-direct-reason")
                     }
                 }
             }
@@ -886,36 +886,6 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
             Text(stringResource(R.string.mesh_unmanaged_detail), style = MaterialTheme.typography.bodySmall, color = palette.amberText)
         }
     }
-}
-
-@Composable
-private fun directText(word: MeshDirect.Word): String = when (word) {
-    MeshDirect.Word.Connected -> stringResource(R.string.mesh_direct_connected)
-    MeshDirect.Word.ConnectedListener -> stringResource(R.string.mesh_direct_connected_listener)
-    MeshDirect.Word.ConnectedPunch -> stringResource(R.string.mesh_direct_connected_punch)
-    MeshDirect.Word.Trying -> stringResource(R.string.mesh_direct_trying)
-    is MeshDirect.Word.Backoff -> stringResource(R.string.mesh_direct_backoff, word.failures)
-    MeshDirect.Word.BackoffWait -> stringResource(R.string.mesh_direct_backoff_wait)
-    MeshDirect.Word.Disabled -> stringResource(R.string.mesh_direct_disabled)
-    MeshDirect.Word.NotAttempted -> stringResource(R.string.mesh_direct_not_attempted)
-}
-
-@Composable
-private fun directReasonText(reason: MeshDirect.Reason): String = when (reason) {
-    MeshDirect.Reason.PeerDisableP2p -> stringResource(R.string.mesh_direct_reason_peer_disable_p2p)
-    MeshDirect.Reason.SymmetricNat -> stringResource(R.string.mesh_direct_reason_symmetric_nat)
-    MeshDirect.Reason.PunchFailed -> stringResource(R.string.mesh_direct_reason_punch_failed)
-    MeshDirect.Reason.NoCandidates -> stringResource(R.string.mesh_direct_reason_no_candidates)
-    MeshDirect.Reason.NatUnknown -> stringResource(R.string.mesh_direct_reason_nat_unknown)
-    MeshDirect.Reason.OnDemandIdle -> stringResource(R.string.mesh_direct_reason_on_demand_idle)
-}
-
-@Composable
-private fun natText(nat: MeshDirect.Nat): String = when (nat) {
-    MeshDirect.Nat.Open -> stringResource(R.string.mesh_nat_open)
-    MeshDirect.Nat.Cone -> stringResource(R.string.mesh_nat_cone)
-    MeshDirect.Nat.Symmetric -> stringResource(R.string.mesh_nat_symmetric)
-    MeshDirect.Nat.Unknown -> stringResource(R.string.mesh_nat_unknown)
 }
 
 @Composable

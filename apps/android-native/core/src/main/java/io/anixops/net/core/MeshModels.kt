@@ -361,6 +361,10 @@ data class MeshPage(
     val acquiring: MeshAcquiring? = null,
     /** `view.mesh_bidirectional`: the 「双向」 paths and the waypoint setting; null from a core without it. */
     val bidirectional: MeshBidirectional? = null,
+    /** This device's NAT type from `view.mesh_direct`; null where the row is left out. */
+    val nat: String? = null,
+    /** The 「直连」 state of each member that has one (`view.mesh_direct`), by member id. */
+    val directs: Map<String, MeshDirectState> = emptyMap(),
 ) {
     private val networkFields: JsonObject?
         get() = (status as? JsonObject)?.get("network") as? JsonObject

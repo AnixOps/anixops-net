@@ -48,7 +48,7 @@ Windows 与 Linux 是经服务调用，Android 是进程内调用；Apple 没有
 | 手写代码 | 规模 | 对应的共享层 |
 |---|---|---|
 | `Sources/NetworkCoreBridge/MeshView.swift`（`MeshView`：`entry`、`members`、`subnets`、`paths`、`region`、`notices`、`latencyTone`，另有 `markSaved`、`stripV04`、`duplicateNetworks`、`hasUnmanagedAddress`） | 1081 行 | `view.mesh_*`（七个命令）与 `client-core` 的 `mark_saved`、`strip_v04`（后两者在 `client-core`，不在 `client-view`） |
-| `Sources/NetworkCoreBridge/MeshDirect.swift`（直连与中转：`members[].direct`、`self.nat.type`） | 96 行 | 共享层**没有**。Windows（`MeshDirect.cs`）、Android（`MeshDirect.kt`）、Linux（`mesh/detail.rs`）也各写了一份 |
+| `Sources/NetworkCoreBridge/MeshDirect.swift`（直连与中转：`members[].direct`、`self.nat.type`） | 96 行 | 共享层**没有**。Windows（`MeshDirect.cs`）、Linux（`mesh/detail.rs`）也各写了一份（Android 已改用 `view.mesh_direct`，手写副本已删除） |
 | `Tests/…/MeshViewTests.swift`、`MeshDirectTests.swift` | 382 + 86 行 | `cases.json` 与 Rust 单元测试 |
 | 调用方：`NetworkCoreAppHost/MeshModel.swift`、`MeshViews.swift`、`MeshDirectRows.swift`、`MeshPathSheet.swift`；`NetworkCoreMac/MacMeshOverview.swift`、`MacMeshPaths.swift`、`MacMeshTables.swift` | 7 个文件 | 只改调用方式，界面不动 |
 
