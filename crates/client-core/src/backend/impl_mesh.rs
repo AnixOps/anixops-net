@@ -252,7 +252,7 @@ impl Backend {
     /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. Saved
     /// networks that cannot be read now change nothing: what runs keeps running, and the rules stay.
     #[cfg(any(target_os = "linux", windows))]
-    pub fn settle_mesh_only(&mut self, force: bool) {
+    pub fn settle_mesh_only(&mut self, force: bool, firewall_settled: bool) -> mesh_only::Settled {
         let now = std::time::Instant::now();
         if !self.mesh_ending {
             self.settle_proxy_join(now);
@@ -288,7 +288,7 @@ impl Backend {
                         &format!("mesh only: the saved networks cannot be read, nothing changes: {error}"),
                     );
                 }
-                return;
+                return mesh_only::Settled::Done;
             }
         };
         {
@@ -316,11 +316,19 @@ impl Backend {
                         LogLevel::Info,
                         "mesh only: stopped, the TUN carries the mesh",
                     );
-                    return;
+                    return mesh_only::Settled::Done;
                 }
                 self.stop_mesh_only();
             }
             mesh_only::Step::Start => {
+                // The kernel refuses rules for a network whose earlier rules are still being removed, and the start
+                // waits for those removals for up to 30 s: that wait is made by the caller with the backend let go
+                // ([`mesh_only::settle_outside_lock`]), not here, where every window's request would wait for it.
+                #[cfg(windows)]
+                if !firewall_settled {
+                    return mesh_only::Settled::AwaitFirewall;
+                }
+                let _ = firewall_settled;
                 // A proxy engine in TUN mode that ended by itself still holds the adapter (same GUID) and its capture
                 // routes: it is stopped completely first, or the new adapter would fail or share them.
                 if self.engine.release_dead_tunnel() {
@@ -339,6 +347,7 @@ impl Backend {
                 }
             }
         }
+        mesh_only::Settled::Done
     }
 
     /// Sets up the adapter's controller (the Linux daemon as root, the Windows service as LocalSystem, before anything

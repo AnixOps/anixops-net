@@ -65,7 +65,27 @@ impl Client {
         // network saved right at start, or a client without the supervisor) sets it up here, or the start would
         // fail as "not set up" in place of the system's own refusal.
         self.backend().init_mesh_adapter();
-        self.backend().settle_mesh_only(force);
+        mesh_only::settle_outside_lock(
+            |firewall_settled| self.backend().settle_mesh_only(force, firewall_settled),
+            || self.await_mesh_firewall_removals(),
+        );
+    }
+
+    /// The removals of the firewall rules of an engine that just stopped, waited for with the backend let go (Windows;
+    /// the other platforms have no such rules).
+    #[cfg(any(target_os = "linux", windows))]
+    fn await_mesh_firewall_removals(&self) {
+        #[cfg(windows)]
+        {
+            let path = self.backend().log_path();
+            mesh_firewall::finish(mesh_firewall::REPLACE_WAIT, &|message: &str| {
+                let _ = app_log::append(
+                    &path,
+                    app_log::Level::Warn,
+                    &format!("mesh only: {message}"),
+                );
+            });
+        }
     }
 
     /// Removes the name resolution rules and the connection suffix a crash left (once; again after a failed removal)

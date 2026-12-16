@@ -15,7 +15,7 @@
 //! which hand out tokens, and a release only clears the slot while its token is still the current one.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use engine_embedded::protect::{set_socket_protector, SocketProtector};
 
@@ -23,8 +23,14 @@ use engine_embedded::protect::{set_socket_protector, SocketProtector};
 static CURRENT: AtomicU64 = AtomicU64::new(0);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+/// Held across the two steps of [`install`] and of [`release`] (the token and the slot), so that a pair of them from
+/// two threads (the supervisor stopping the mesh engine, the proxy's TUN device opening) cannot interleave and leave
+/// the slot without the protector the last installer put there.
+static SLOT: Mutex<()> = Mutex::new(());
+
 /// Installs `protector` as the process-wide one and returns the token that releases it.
 pub(super) fn install(protector: Arc<dyn SocketProtector>) -> u64 {
+    let _slot = SLOT.lock().unwrap_or_else(PoisonError::into_inner);
     let token = NEXT.fetch_add(1, Ordering::AcqRel);
     CURRENT.store(token, Ordering::Release);
     set_socket_protector(Some(protector));
@@ -34,6 +40,7 @@ pub(super) fn install(protector: Arc<dyn SocketProtector>) -> u64 {
 /// Removes the protector `token` installed. A protector another installer put in its place stays, and so does one
 /// that was never this token's: answers whether the slot was cleared.
 pub(super) fn release(token: u64) -> bool {
+    let _slot = SLOT.lock().unwrap_or_else(PoisonError::into_inner);
     if CURRENT
         .compare_exchange(token, 0, Ordering::AcqRel, Ordering::Acquire)
         .is_ok()
@@ -178,5 +185,27 @@ mod tests {
         assert!(socket_protector_installed());
         assert!(release(foreign_token));
         assert!(!socket_protector_installed());
+    }
+
+    #[test]
+    fn concurrent_installs_and_releases_leave_the_last_installed_protector() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let counter = Arc::new(AtomicUsize::new(0));
+        for _ in 0..200 {
+            let first = install(counting(&counter));
+            let racing = {
+                let counter = counter.clone();
+                std::thread::spawn(move || install(counting(&counter)))
+            };
+            let released = std::thread::spawn(move || release(first));
+            let second = racing.join().unwrap();
+            released.join().unwrap();
+            // Whatever the order, the slot and the token agree: the protector of the last installed token is in
+            // place, and releasing it clears the slot.
+            assert_eq!(CURRENT.load(Ordering::Acquire), second);
+            assert!(socket_protector_installed());
+            release(second);
+            assert!(!socket_protector_installed());
+        }
     }
 }

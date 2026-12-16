@@ -247,6 +247,7 @@
     `Platform` 的默认值与其他系统为 `None`，所以单元测试里的平台不会建 Wintun 网卡。
     是否运行由 `mesh_only::step(wants, running)` 判定：代理断开、本构建的引擎能跑组网且有已加入的网络时启动，否则停止。
   - 何时判定（`Client::settle_mesh` → `Backend::settle_mesh_only`，在同一次持锁内判定并启动）：保存、加入、退出、移除网络之后
+    - Windows：启动前内核可能仍在删除上一个引擎的防火墙规则（负载高时超过 15 秒），启动要等这些删除完成（最多 30 秒）。该等待不在后端锁内：`settle_mesh_only` 在要启动且尚未等待时返回 `Settled::AwaitFirewall`，`Client::settle_mesh` 放开后端锁等待，再重新判定并启动（`mesh_only::settle_outside_lock`），等待期间窗口的状态请求照常应答。
     （立即，不等重试间隔）、代理断开或连接失败之后（立即）、服务启动与此后每 2 秒（监督线程 `mesh-host`，兼管引擎自行退出、
     代理引擎意外退出后的补启动）。连接进行中（`mesh_connecting`）和服务停止中（`mesh_ending`）不启动。服务停止的标记同时在后端锁内
     设置（`Backend::shutdown`）与读取（`Backend::settle_mesh_only` 把它交给 `mesh_only::settle`）：监督线程在检查之后才拿到锁时，
