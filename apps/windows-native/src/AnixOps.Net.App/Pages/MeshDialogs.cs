@@ -269,20 +269,6 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
     /// <summary>Scrolls the form to the refusal once the bar shows it.</summary>
     public Action RevealRefusal { get; private set; } = () => { };
 
-    /// <summary>The dialog template wraps the content in a scroll area of its own (ContentScrollViewer). When the form is taller than
-    /// the room the template leaves, that outer area clips the form's own scroll area below its viewport, so a target the form scrolled
-    /// into its viewport can still be outside the window. Fixing the outer area's height to its room makes the form's scroll area the
-    /// only one that scrolls, whatever the allowance for the dialog's chrome is.</summary>
-    protected override void OnApplyTemplate()
-    {
-        base.OnApplyTemplate();
-        if (GetTemplateChild("ContentScrollViewer") is ScrollViewer outer)
-        {
-            outer.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            outer.VerticalScrollMode = ScrollMode.Disabled;
-        }
-    }
-
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
         Func<JsonElement, Task<JsonElement>> reviewForm, Func<JsonElement, Task<JsonElement>> planForm,
         Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
@@ -419,12 +405,17 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
             }
         }
-        // The scroll is a request that is carried out after the layout pass that follows it: the extent of the form grows or shrinks
-        // when a block above the target is shown or hidden, or a hint wraps differently, and a view change asked for before that clamps
-        // to the old extent and leaves the target below the viewport. The request stays open until the target is wholly in view (or a few
-        // layout passes have run), so a later pass that finishes the extent still moves it, and nothing moves the form without a request.
-        var scrollAttempts = 0;
-        var scrollPending = false;
+        // The scroll is a request, not a single call: the extent of the form changes when a block above the target is shown or hidden,
+        // when a hint wraps differently or when the window is resized, and a view change asked for before that clamps to the old extent
+        // or is undone by the focus (the first field has it when the dialog opens). The request therefore stays open on a short timer
+        // (not on a count of layout passes, which other layout work burns within a frame) until the target has been wholly in view on two
+        // consecutive ticks, or about two seconds have passed. Every new request restarts it. Nothing moves the form without a request.
+        const int tickMs = 50;
+        const int stableTicks = 2;
+        const int maxTicks = 40;
+        var ticks = 0;
+        var stable = 0;
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? scrollTimer = null;
         bool ScrollOnce()
         {
             FrameworkElement? target = bar.IsOpen ? bar
@@ -433,6 +424,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             {
                 return true;
             }
+            scroller.UpdateLayout();
             var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
             var bottom = top + target.ActualHeight;
             var offset = scroller.VerticalOffset;
@@ -445,41 +437,31 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             }
             return true;
         }
-        void FinishScroll()
+        void StopScroll() => scrollTimer?.Stop();
+        void OnScrollTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
         {
-            scrollPending = false;
-            scroller.LayoutUpdated -= OnScrollerLayout;
-        }
-        void OnScrollerLayout(object? sender, object args)
-        {
-            if (!scrollPending)
+            stable = ScrollOnce() ? stable + 1 : 0;
+            if (stable >= stableTicks || ++ticks > maxTicks)
             {
-                scroller.LayoutUpdated -= OnScrollerLayout;
-            }
-            else if (ScrollOnce() || ++scrollAttempts > 6)
-            {
-                FinishScroll();
+                StopScroll();
             }
         }
         void ShowWhatMatters()
         {
-            if (!scrollPending)
+            ticks = 0;
+            stable = 0;
+            if (scrollTimer is null)
             {
-                scrollPending = true;
-                scrollAttempts = 0;
-                scroller.LayoutUpdated += OnScrollerLayout;
+                scrollTimer = DispatcherQueue.CreateTimer();
+                scrollTimer.Interval = TimeSpan.FromMilliseconds(tickMs);
+                scrollTimer.IsRepeating = true;
+                scrollTimer.Tick += OnScrollTick;
             }
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            if (!scrollTimer.IsRunning)
             {
-                if (scrollPending)
-                {
-                    scroller.UpdateLayout();
-                    if (ScrollOnce() || ++scrollAttempts > 6)
-                    {
-                        FinishScroll();
-                    }
-                }
-            });
+                scrollTimer.Start();
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ScrollOnce());
         }
         void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
         XamlRoot? watched = null;
@@ -499,6 +481,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         };
         Closed += (_, _) =>
         {
+            StopScroll();
             if (watched is not null)
             {
                 watched.Changed -= OnRootChanged;
