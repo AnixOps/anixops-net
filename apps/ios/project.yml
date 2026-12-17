@@ -83,6 +83,10 @@ targets:
     dependencies:
       - package: NetworkCoreIOS
         product: NetworkCoreIOS
+      # The shared layer (crates/client-view through crates/client-view-ffi), a dynamic framework embedded in the app
+      # only. No extension, no widget and not NetworkCoreBridge may depend on it (.github/scripts/check-extension-isolation.sh).
+      - package: NetworkCoreIOS
+        product: NetworkCoreView
       - target: NetworkCorePacketTunnel
         embed: true
       # The TestFlight workflow drops this target when no widget provisioning profile is configured.
@@ -91,8 +95,6 @@ targets:
       # The Rust runtime (crates/engine-embedded, which includes crates/node-import): the app uses it for
       # subscription import and the HTTP delay test, never to run the tunnel.
       - framework: Generated/NetworkCoreRuntime.xcframework
-        embed: false
-      - framework: Generated/NetworkCoreMesh.xcframework
         embed: false
 
   # The entry checks of docs/ui-ux.md (入口不变量), run by CI on a simulator against the demo data.
@@ -322,6 +324,9 @@ targets:
     dependencies:
       - package: NetworkCoreIOS
         product: NetworkCoreIOS
+      # The shared layer, embedded in the app only; see NetworkCoreApp.
+      - package: NetworkCoreIOS
+        product: NetworkCoreView
       - target: NetworkCoreMacTunnel
         embed: true
       # The `anixops` command-line tool, at Contents/MacOS/anixops.
@@ -331,8 +336,6 @@ targets:
           destination: executables
       # The macOS slice of the runtime, for subscription import and the HTTP delay test; the tunnel runs in the extension.
       - framework: Generated/NetworkCoreRuntime.xcframework
-        embed: false
-      - framework: Generated/NetworkCoreMesh.xcframework
         embed: false
 
   # The packet tunnel for macOS: the same provider sources as iOS, linked with the macOS slice of the runtime, run as

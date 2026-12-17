@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# The shared-layer library (AnixOpsView.framework, NetworkCoreView) belongs to the apps only. The Packet Tunnel
+# extension, the macOS system extension and the widget run under a system memory limit and must not carry it
+# (docs/architecture/apple-client-view.md 2.5). A failure here fails the Apple job; there is no skip.
+#
+# Usage: check-extension-isolation.sh source
+#          Static: project.yml dependencies and sources of the extension targets, and the Swift sources they share.
+#        check-extension-isolation.sh product <ios|macos> <app bundle>
+#          Built product: no extension bundle contains or links the library, the app contains exactly one copy.
+#          Prints the byte size of every Mach-O it looks at (the recorded footprint; there is no stored baseline yet).
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+project="${root}/apps/ios/project.yml"
+sources="${root}/apps/ios/Sources"
+extension_targets=(NetworkCorePacketTunnel NetworkCoreMacTunnel NetworkCoreWidget)
+# Source directories that extension targets compile, directly or through a shared copy.
+shared_dirs=(NetworkCorePacketTunnel NetworkCoreMacTunnel NetworkCoreWidget NetworkCoreShared NetworkCoreBridge)
+pattern='NetworkCoreView|AnixOpsView|anixops_view_'
+
+fail() {
+  echo "::error::$*"
+  exit 1
+}
+
+check_source() {
+  [[ -f "${project}" ]] || fail "missing ${project}"
+  local target block
+  for target in "${extension_targets[@]}"; do
+    block="$(awk -v name="  ${target}:" '$0 == name {found=1; next} found && /^  [A-Za-z]/ {exit} found {print}' "${project}")"
+    [[ -n "${block}" ]] || fail "target ${target} not found in apps/ios/project.yml"
+    if grep -Eq "${pattern}" <<< "${block}"; then
+      fail "${target} depends on the shared-layer library (apps/ios/project.yml)"
+    fi
+    # The extension must not compile a file of the app that imports the library either.
+    if grep -E 'path: .*NetworkCoreView|path: .*NetworkCoreAppHost$|path: .*NetworkCoreApp$' <<< "${block}"; then
+      fail "${target} compiles a whole app directory (apps/ios/project.yml)"
+    fi
+    local file
+    while IFS= read -r file; do
+      if [[ -f "${root}/apps/ios/${file}" ]] && grep -Eq "${pattern}" "${root}/apps/ios/${file}"; then
+        fail "${target} compiles ${file}, which uses the shared-layer library"
+      fi
+    done < <(grep -oE 'path: Sources/[^ ]+\.swift' <<< "${block}" | sed 's/^path: //' || true)
+  done
+  local dir
+  for dir in "${shared_dirs[@]}"; do
+    [[ -d "${sources}/${dir}" ]] || continue
+    if grep -rEn "${pattern}" "${sources}/${dir}"; then
+      fail "Sources/${dir} refers to the shared-layer library"
+    fi
+  done
+  # NetworkCoreBridge is linked by every extension: it must not depend on the library, in the package manifest either.
+  if awk '/name: "NetworkCoreBridge",/{f=1} f{print} f&&/\),/{exit}' "${root}/apps/ios/Package.swift" | grep -Eq "${pattern}"; then
+    fail "NetworkCoreBridge depends on the shared-layer library (apps/ios/Package.swift)"
+  fi
+  echo "extension isolation (source): ${extension_targets[*]} and ${shared_dirs[*]} do not use the shared-layer library"
+}
+
+# Mach-O files of a bundle, one per line: the main executable and anything next to it with the same prefix.
+macho_files() {
+  local dir="$1" name="$2"
+  find "${dir}" -maxdepth 1 -type f -name "${name}*" -print
+}
+
+size_of() {
+  stat -f '%z' "$1"
+}
+
+check_extension() {
+  local bundle="$1" executables="$2" name="$3"
+  [[ -d "${bundle}" ]] || fail "missing built extension ${bundle}"
+  if find "${bundle}" \( -iname 'AnixOpsView*' -o -iname 'libanixops_view*' \) | grep -q .; then
+    fail "${bundle} contains the shared-layer library"
+  fi
+  local file total=0
+  while IFS= read -r file; do
+    if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsView'; then
+      fail "${file} links AnixOpsView"
+    fi
+    if nm "${file}" 2>/dev/null | grep -q '_anixops_view_'; then
+      fail "${file} has shared-layer symbols"
+    fi
+    echo "  ${file##*/}: $(size_of "${file}") bytes"
+    total=$((total + $(size_of "${file}")))
+  done < <(macho_files "${executables}" "${name}")
+  [[ "${total}" -gt 0 ]] || fail "no executable found for ${bundle}"
+  echo "extension ${bundle##*/}: ${total} bytes in total, no shared-layer library"
+}
+
+check_product() {
+  local platform="$1" app="$2"
+  [[ -d "${app}" ]] || fail "missing built app ${app}"
+  local frameworks main_dir
+  if [[ "${platform}" == macos ]]; then
+    frameworks="${app}/Contents/Frameworks"
+    main_dir="${app}/Contents/MacOS"
+    local bundle
+    for bundle in "${app}"/Contents/Library/SystemExtensions/*.systemextension; do
+      [[ -d "${bundle}" ]] || fail "no system extension in ${app}"
+      check_extension "${bundle}" "${bundle}/Contents/MacOS" "${bundle##*/}" || exit 1
+    done
+  else
+    frameworks="${app}/Frameworks"
+    main_dir="${app}"
+  fi
+  local appex name
+  for appex in "${app}"/PlugIns/*.appex "${app}"/Contents/PlugIns/*.appex; do
+    [[ -d "${appex}" ]] || continue
+    name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${appex}/Info.plist")"
+    if [[ "${platform}" == macos ]]; then
+      check_extension "${appex}" "${appex}/Contents/MacOS" "${name}"
+    else
+      check_extension "${appex}" "${appex}" "${name}"
+    fi
+  done
+  local copies
+  copies="$(find "${app}" -name 'AnixOpsView.framework' -type d -not -path '*/PlugIns/*' -not -path '*/SystemExtensions/*' | wc -l | tr -d ' ')"
+  if [[ "${copies}" != 1 ]]; then
+    find "${app}" -maxdepth 4 -name '*.framework' -print
+    fail "the app must contain exactly one AnixOpsView.framework, found ${copies}"
+  fi
+  [[ -d "${frameworks}/AnixOpsView.framework" ]] || fail "AnixOpsView.framework is not in ${frameworks}"
+  local binary="${frameworks}/AnixOpsView.framework/AnixOpsView"
+  [[ "${platform}" == macos ]] && binary="${frameworks}/AnixOpsView.framework/Versions/A/AnixOpsView"
+  local framework_size main_size=0 file
+  framework_size="$(size_of "${binary}")"
+  while IFS= read -r file; do
+    main_size=$((main_size + $(size_of "${file}")))
+  done < <(find "${main_dir}" -maxdepth 1 -type f \( -name 'NetworkCoreApp*' -o -name 'AnixOps Net*' \) -print)
+  echo "app (${platform}): main program ${main_size} bytes, AnixOpsView.framework ${framework_size} bytes, together $((main_size + framework_size)) bytes"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    {
+      echo "### Shared-layer library footprint (${platform}, Debug build)"
+      echo "- app main program: ${main_size} bytes"
+      echo "- AnixOpsView.framework: ${framework_size} bytes"
+      echo "- extensions: no copy, no link, no symbols"
+    } >> "${GITHUB_STEP_SUMMARY}"
+  fi
+}
+
+case "${1:-}" in
+  source) check_source ;;
+  product)
+    [[ "${2:-}" == ios || "${2:-}" == macos ]] || fail "usage: check-extension-isolation.sh product <ios|macos> <app bundle>"
+    check_product "$2" "${3:?usage: check-extension-isolation.sh product <ios|macos> <app bundle>}"
+    ;;
+  *) fail "usage: check-extension-isolation.sh source | product <ios|macos> <app bundle>" ;;
+esac

@@ -64,7 +64,7 @@ flowchart LR
 - CI 里 Apple 端的运行时库按目标并行编译：“iOS runtime (<target>)” 五个任务各编译一个目标并上传 `libengine_embedded.a`，
   “iOS and macOS Xcode build” 与 “iOS and macOS Release compile” 下载后用 `NETWORKCORE_RUNTIME_PREBUILT_DIR` 打包运行时 XCFramework，
   不再各自串行编译五个目标（Rust 缓存未命中时每个任务原需约 26 分钟，见 run 47646194170）。
-  同一步按目标从本仓库源码编译组网连接决策，生成仅供 iOS 和 macOS App 链接的 `NetworkCoreMesh.xcframework`。
+  同一脚本随后调用 `build-client-view-xcframework.sh package <切片>` 生成仅供 iOS 和 macOS App 链接的 `AnixOpsView.xcframework`（`NETWORKCORE_RUNTIME_PREBUILT_DIR` 里有各目标的 `libanixops_view_ffi.dylib` 就直接打包，没有就从源码构建）；因此任何调用该脚本打包运行时的流程（含下游发布流程）都会得到全部框架，不需要另外的生成步骤。`anixops_mesh_connection` 只由该框架导出。
 
 ## 2. 各平台运行时
 
@@ -186,4 +186,4 @@ flowchart LR
 | Linux | 主要页面（概览、代理、分组、连接、检查、扩展、应用链接、订阅、组网）直接调用 `client-view`。 |
 | Windows | 部分接入：`Checkup`、`Extensions`、`AppLinks`、`Requests`、组网等 Presentation 类型对应 `view.*` 命令；其余模型仍是手写。 |
 | Android | 部分接入：组网、抓包、代理的模型对应 `view.*` 命令；其余模型仍是手写。 |
-| Apple | 部分接入。两端 App 通过 `NetworkCoreMeshC` 调用 `client-view` 的组网连接决策。构建脚本直接编译 `mesh_connection.rs`，同一流程适用于预构建内核运行时。其余组网视图规则仍由 Swift 实现（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`）并使用 `crates/client-view/fixtures/cases.json` 核对。完整接入方案（C ABI、只进应用不进扩展）见 [apple-client-view.md](architecture/apple-client-view.md)。 |
+| Apple | 部分接入。两端 App 通过 `NetworkCoreView` 的 `ClientView.meshConnection` 调用 `client-view` 的组网连接决策，符号由 `AnixOpsView.xcframework` 导出（不再单独编译静态库）。其余组网视图规则仍由 Swift 实现（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`）并使用 `crates/client-view/fixtures/cases.json` 核对。完整接入方案（C ABI、只进应用不进扩展）见 [apple-client-view.md](architecture/apple-client-view.md)。 |
