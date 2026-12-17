@@ -405,25 +405,65 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
             }
         }
-        void ShowWhatMatters()
+        // The scroll is a request that is carried out after the layout pass that follows it: the extent of the form grows or shrinks
+        // when a block above the target is shown or hidden, or a hint wraps differently, and a view change asked for before that clamps
+        // to the old extent and leaves the target below the viewport. The request stays open until the target is wholly in view (or a few
+        // layout passes have run), so a later pass that finishes the extent still moves it, and nothing moves the form without a request.
+        var scrollAttempts = 0;
+        var scrollPending = false;
+        bool ScrollOnce()
         {
             FrameworkElement? target = bar.IsOpen ? bar
                 : security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible ? standardNote : null;
             if (target is null)
             {
-                return;
+                return true;
+            }
+            var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            var bottom = top + target.ActualHeight;
+            var offset = scroller.VerticalOffset;
+            var viewport = scroller.ViewportHeight;
+            var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
+            if (Math.Abs(wanted - offset) > 0.5)
+            {
+                scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                return false;
+            }
+            return true;
+        }
+        void FinishScroll()
+        {
+            scrollPending = false;
+            scroller.LayoutUpdated -= OnScrollerLayout;
+        }
+        void OnScrollerLayout(object? sender, object args)
+        {
+            if (!scrollPending)
+            {
+                scroller.LayoutUpdated -= OnScrollerLayout;
+            }
+            else if (ScrollOnce() || ++scrollAttempts > 6)
+            {
+                FinishScroll();
+            }
+        }
+        void ShowWhatMatters()
+        {
+            if (!scrollPending)
+            {
+                scrollPending = true;
+                scrollAttempts = 0;
+                scroller.LayoutUpdated += OnScrollerLayout;
             }
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                scroller.UpdateLayout();
-                var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                var bottom = top + target.ActualHeight;
-                var offset = scroller.VerticalOffset;
-                var viewport = scroller.ViewportHeight;
-                var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
-                if (Math.Abs(wanted - offset) > 0.5)
+                if (scrollPending)
                 {
-                    scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                    scroller.UpdateLayout();
+                    if (ScrollOnce() || ++scrollAttempts > 6)
+                    {
+                        FinishScroll();
+                    }
                 }
             });
         }
@@ -562,7 +602,9 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             }
             if (form.Plan is { } plan)
             {
-                addressHint.Text = strings[plan.HintId];
+                var hint = strings[plan.HintId];
+                var hintChanged = addressHint.Text != hint;
+                addressHint.Text = hint;
                 var rangeShown = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
                 if (rangeBlock.Visibility != rangeShown)
                 {
@@ -570,6 +612,11 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                     // The range field and its hint lie above the encryption explanation: when the shared layer's answer shows or hides
                     // them after the dialog opened, the explanation moves out of the viewport at an unchanged offset. Only a change of
                     // the block scrolls, so that typing in a field never moves the form.
+                    ShowWhatMatters();
+                }
+                else if (hintChanged && address.FocusState == FocusState.Unfocused)
+                {
+                    // The hint of another kind of address wraps differently at the least width; not while the address is being typed.
                     ShowWhatMatters();
                 }
             }
