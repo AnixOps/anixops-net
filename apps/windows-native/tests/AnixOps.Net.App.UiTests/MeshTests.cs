@@ -661,7 +661,17 @@ public sealed class MeshTests
         app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
         // The dialog scrolls the explanation into view itself; the test does not scroll for it.
         var note = app.Find("Mesh.Edit.StandardNote");
-        app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        try
+        {
+            app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        }
+        catch (TimeoutException)
+        {
+            // Where everything was, for the log and the artifact: the explanation, the dialog and the window.
+            app.Screenshot("mesh-edit-narrow-unscrolled-dark-zh", form: true);
+            throw new TimeoutException($"the standard explanation is outside the viewport: note {note.Current.BoundingRectangle}, "
+                + $"dialog {app.Find("Mesh.Edit.Dialog").Current.BoundingRectangle}, range {app.Find("Mesh.Edit.Range").Current.BoundingRectangle}");
+        }
         var save = app.Find("PrimaryButton");
         Assert.False(save.Current.IsEnabled);
         app.Screenshot("mesh-edit-narrow-dark-zh", form: true);
