@@ -14,6 +14,15 @@ var macTablesInDemo: Bool {
     #endif
 }
 
+/// Column width bounds. In the demo (screenshots, UI tests) a column is pinned to its ideal width: `NSTableView` hands the
+/// slack of a resized table to every column that has room, in proportion to its current width and rounded per step, so
+/// with several flexible columns the final split depends on the intermediate widths of the sidebar's animation and
+/// moved a middle-truncated cell by a character between runs. With one flexible column left the split is a function of
+/// the table width alone. A release build keeps the bounds, and so the user's drag-to-resize.
+func macColumnWidths(min: CGFloat, ideal: CGFloat, max: CGFloat) -> (min: CGFloat, ideal: CGFloat, max: CGFloat) {
+    macTablesInDemo ? (ideal, ideal, ideal) : (min, ideal, max)
+}
+
 /// The stored column layout of one table, as `TableColumnCustomization` encoded in `UserDefaults` under the table's key.
 /// Nothing stored means the defaults; a layout that no longer decodes falls back to them too.
 func macColumnCustomization<Row: Identifiable>(_ stored: Binding<Data?>) -> Binding<TableColumnCustomization<Row>> {

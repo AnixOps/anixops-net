@@ -366,6 +366,11 @@ struct MacMappingsTable: View {
 
     private var mappings: DebugMappings { tunnel.debugMappings }
 
+    // Only the match column stays flexible in the demo, so the target column's width, and where its text is cut, does
+    // not depend on how the sidebar's animation split the slack (see `macColumnWidths`).
+    private static let kindWidths = macColumnWidths(min: 80, ideal: 96, max: 140)
+    private static let targetWidths = macColumnWidths(min: 110, ideal: 150, max: 240)
+
     private var rows: [MacMappingRow] {
         mappings.entries.map { MacMappingRow(entry: $0) }
     }
@@ -389,7 +394,7 @@ struct MacMappingsTable: View {
                         .lineLimit(1)
                 }
             }
-            .width(min: 80, ideal: 96, max: 140)
+            .width(min: Self.kindWidths.min, ideal: Self.kindWidths.ideal, max: Self.kindWidths.max)
             .customizationID("kind")
             TableColumn("目标") { (row: MacMappingRow) in
                 TableCellContent {
@@ -400,7 +405,7 @@ struct MacMappingsTable: View {
                         .help(Text(verbatim: MappingsView.result(row.entry)))
                 }
             }
-            .width(min: 110, ideal: 150, max: 240)
+            .width(min: Self.targetWidths.min, ideal: Self.targetWidths.ideal, max: Self.targetWidths.max)
             .customizationID("target")
             TableColumn("启用") { (row: MacMappingRow) in
                 TableCellContent(label: "启用") {
