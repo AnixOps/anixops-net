@@ -269,6 +269,20 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
     /// <summary>Scrolls the form to the refusal once the bar shows it.</summary>
     public Action RevealRefusal { get; private set; } = () => { };
 
+    /// <summary>The dialog template wraps the content in a scroll area of its own (ContentScrollViewer). When the form is taller than
+    /// the room the template leaves, that outer area clips the form's own scroll area below its viewport, so a target the form scrolled
+    /// into its viewport can still be outside the window. Fixing the outer area's height to its room makes the form's scroll area the
+    /// only one that scrolls, whatever the allowance for the dialog's chrome is.</summary>
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        if (GetTemplateChild("ContentScrollViewer") is ScrollViewer outer)
+        {
+            outer.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            outer.VerticalScrollMode = ScrollMode.Disabled;
+        }
+    }
+
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken,
         Func<JsonElement, Task<JsonElement>> reviewForm, Func<JsonElement, Task<JsonElement>> planForm,
         Func<MeshNetworkForm, Task<string?>> submit, MeshNetworkForm? prefill = null)
