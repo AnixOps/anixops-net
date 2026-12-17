@@ -1190,6 +1190,9 @@ struct MeshNoticeRow: View {
         // The action is a row of its own below the notice: inside the notice's row it stood under the sentence and
         // pushed the sentence off the row's centre (screenshot geometry G6, mesh-members-acquiring).
         noticeRow
+            // The icon moves the system's separator inset to the sentence; start it at the row's edge like the
+            // 编辑网络 row below, so the section's separators share one inset (screenshot geometry G5).
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         if let editNetwork {
             Button("编辑网络", action: editNetwork)
                 .accessibilityIdentifier("mesh-notice-edit")
