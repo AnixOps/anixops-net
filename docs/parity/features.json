@@ -10879,7 +10879,7 @@
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10891,7 +10891,7 @@
       "kind": "button",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10909,7 +10909,7 @@
       "open": [
        "mesh-more"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10925,7 +10925,7 @@
       ],
       "enabled": "conditional",
       "route": "mesh",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10965,14 +10965,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Mesh.Add.Dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -10984,14 +10984,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11003,14 +11003,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11022,14 +11022,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "mesh.add.dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11065,7 +11065,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11077,7 +11077,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11089,7 +11089,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11101,7 +11101,7 @@
       "kind": "view",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11130,7 +11130,7 @@
       "kind": "text",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -11142,7 +11142,7 @@
       "kind": "text",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },

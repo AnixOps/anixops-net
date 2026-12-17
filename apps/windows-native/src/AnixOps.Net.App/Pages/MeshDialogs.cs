@@ -308,10 +308,11 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         AutomationProperties.SetName(address, strings["mesh.address"]);
         var range = new TextBox { Header = strings["mesh.add.range"], IsSpellCheckEnabled = false };
         range.Text = prefill?.Range ?? "";
-        AutomationProperties.SetAutomationId(range, id + "Range");
+        // The ids are whole literals so that the parity gate (docs/parity/features.json, M3) finds them in the package.
+        AutomationProperties.SetAutomationId(range, editing ? "Mesh.Edit.Range" : "Mesh.Add.Range");
         AutomationProperties.SetName(range, strings["mesh.add.range"]);
         // 内网域名: on at first for a network of one's own (1.4.0); a saved network's switch is in its settings.
-        var (dnsRow, dns) = MeshDialogs.SwitchRow(strings["mesh.add.dns"], id + "Dns", true);
+        var (dnsRow, dns) = MeshDialogs.SwitchRow(strings["mesh.add.dns"], editing ? "Mesh.Edit.Dns" : "Mesh.Add.Dns", true);
         var security = new RadioButtons { Header = strings["mesh.security"], MaxColumns = 1 };
         // No selection until the user picks a mode (add): nothing is preselected.
         var forwardSecrecy = new RadioButton { Content = strings["mesh.security.forward_secrecy"] };

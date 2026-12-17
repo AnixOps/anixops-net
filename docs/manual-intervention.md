@@ -1016,6 +1016,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.3.1-rc.2` 发布准备固定内核预发布版 `v0.5.3-rc.2`（`ca1626b2`），`versionCode` 3020（须高于 `v1.3.1-rc.1` 的 3019）；合并后用 `release-tag.yml` 打 tag 并公开发布为预发布版，再发 `v1.3.1`（固定内核 `v0.5.3` 正式版，`versionCode` 须高于 3020）。
   进度：`v1.3.1` 发布准备固定内核 `v0.5.3`（`5c34fddd`），`versionCode` 3021。
 - [ ] `v1.3.2-rc.1` 固定内核预发布版 `v0.5.4-rc.1`（`83d2c070`），`versionCode` 3022。自 1.3.1 之后 1.3.x 补丁都从 `release/1.3` 发：发布候选 PR 的 base 是 `release/1.3`，合并后待 `release/1.3` 上目标提交的 push CI 全绿（`docs/release-strategy.md`「版本线与 release 分支」），在 main 上运行 `release-tag.yml`，`commit` 填 `release/1.3` 上的完整 SHA，打候选版 tag（闸门接受 `release/1.3` 的 CI）。准备 `v1.3.2` 正式版时，固定稳定内核 `v0.5.4`，同步更新 `stable-core-pin.py` 的 `CORE_PATCH_VERSIONS` 和自测，并将 `versionCode` 提高到最后一个候选版之上。
+- [ ] `v1.4.0-rc.1` 固定内核预发布版 `v0.6.0-rc.1`（`release/0.6` 的 `e8da3fe9`），`versionCode` 3023（高于 `v1.3.1` 的 3021，也高于待打的 `v1.3.2-rc.1` 的 3022）。内核 tag `v0.6.0-rc.1` 发布并标记为预发布后，在 main 上手动运行完整 `ci.yml`（所有 job 都运行并成功），再用 `release-tag.yml` 打候选版 tag；`stable-core-pin.py` 核对该内核 tag 指向 `Cargo.toml`、`Cargo.lock` 固定的提交。M3 的 Windows 入口 `Mesh.Add.Range`、`Mesh.Add.Dns` 在包里找不到整串字面量（对话框用前缀拼接标识），本次改成整串字面量；合并后待 `release.yml` 在 main 上的包检查确认这两项通过，再把它们的 `status` 改成 `pass`，打 tag 前清单必须全部为 `pass`。`v1.4.0` 正式版须固定稳定内核 `v0.6.0`，`versionCode` 须高于最后一个候选版。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
