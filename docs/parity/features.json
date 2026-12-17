@@ -10965,14 +10965,14 @@
       "kind": "field",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Mesh.Add.Dns",
       "kind": "switch",
       "page": "mesh",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
