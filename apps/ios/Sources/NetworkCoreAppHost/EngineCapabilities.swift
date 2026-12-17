@@ -5,6 +5,8 @@ import NetworkCoreRuntimeC
 /// Asks the linked engine what it can do (`{"cmd":"capabilities"}`) in the app's own process, before any tunnel runs,
 /// so the 组网 entry can show while disconnected (`MeshSupport.available`). The engine in the probe is built with the
 /// release gate's `allow_mesh` (`EmbeddedRuntimeConfig.withAllowMesh`), never started, and holds no mesh outbound.
+/// The tunnel extensions compile this file too and ask the same question before a start, so the config they send
+/// follows the engine they link (`MeshSupport.listsAutoAddress`).
 enum EngineCapabilities {
     /// Gives `MeshSupport` its probe; the app calls it once at launch.
     static func install() {
