@@ -347,6 +347,9 @@ private struct MacMeshNoticeRow: View {
                 Text(text)
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Marked so the geometry dump counts its lines: a two-line notice (title and reason) is a row of
+                    // another kind than a one-line notice, not a one-line row that is too tall (G6).
+                    .uiGeometry(role: .text, name: "notice", style: .body)
                     .textSelection(.enabled)
                 if let detail {
                     DisclosureGroup {
