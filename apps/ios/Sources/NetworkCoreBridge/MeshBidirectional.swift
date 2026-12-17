@@ -188,7 +188,14 @@ public enum MeshBidirectional {
         let running = ["joined", "partial"].contains(MeshView.text(network, "state"))
         let full = MeshView.optText(own, "role").map { $0 != "client" } ?? false
         let managed = MeshView.bool(network, "deviceManaged") == true
-        let note: Any = managed ? "managed" : (setting == nil ? "not_saved" : NSNull())
+        let note: Any
+        if managed {
+            note = "managed"
+        } else if setting == nil {
+            note = "not_saved"
+        } else {
+            note = NSNull()
+        }
         func flag(_ name: String) -> Bool { MeshView.bool(setting, name) == true }
         let blocker: Any
         if !flag("fullNode") {

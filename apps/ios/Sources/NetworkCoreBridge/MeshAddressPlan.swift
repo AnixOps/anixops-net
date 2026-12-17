@@ -13,7 +13,7 @@ public enum MeshAddressPlan {
     public static let kernelAcceptsAutoAddress = false
 
     /// What is wrong with the address and range fields, as the shared layer's problem codes.
-    public enum Problem: String, Equatable {
+    public enum Problem: String, Error, Equatable {
         /// The address is blank and the kernel does not take a blank one (`address_missing`).
         case addressMissing = "address_missing"
         case address
