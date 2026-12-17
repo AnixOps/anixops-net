@@ -98,7 +98,9 @@ check_product() {
     local bundle
     for bundle in "${app}"/Contents/Library/SystemExtensions/*.systemextension; do
       [[ -d "${bundle}" ]] || fail "no system extension in ${app}"
-      check_extension "${bundle}" "${bundle}/Contents/MacOS" "${bundle##*/}" || exit 1
+      # The executable is named by CFBundleExecutable (the bundle ID), not by the bundle's folder name.
+      check_extension "${bundle}" "${bundle}/Contents/MacOS" \
+        "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${bundle}/Contents/Info.plist")" || exit 1
     done
   else
     frameworks="${app}/Frameworks"
