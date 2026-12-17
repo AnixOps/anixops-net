@@ -22,7 +22,7 @@ CORE_URL = "https://github.com/AnixOps/networkcore_anixops"
 CORE_REPO_PATHS = {"/anixops/anixops-core", "/anixops/networkcore_anixops"}
 CORE_CRATES = {
     "config-core", "control-domain", "engine-embedded",
-    "inbound-mixed", "node-import", "platform-windows",
+    "inbound-mixed", "node-import", "outbound-mesh", "platform-windows",
 }
 CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.2", "1.4": "0.6.0"}
 # Client lines whose stable Core line has no published stable release yet: their prerelease tags may pin a
@@ -126,7 +126,7 @@ def check_cargo(manifest, lock, version, sha):
         if isinstance(dep, dict) and uses_core_repository(dep.get("git", ""))
     }
     if core_deps != CORE_CRATES:
-        raise ValueError("Cargo.toml must declare the six Core workspace dependencies")
+        raise ValueError("Cargo.toml must declare the seven Core workspace dependencies")
     for name in sorted(CORE_CRATES):
         dep = deps[name]
         if (dep.get("git") != CORE_URL or dep.get("rev") != sha
