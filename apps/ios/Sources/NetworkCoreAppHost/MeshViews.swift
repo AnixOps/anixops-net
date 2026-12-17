@@ -1187,6 +1187,17 @@ struct MeshNoticeRow: View {
     @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 28
 
     var body: some View {
+        // The action is a row of its own below the notice: inside the notice's row it stood under the sentence and
+        // pushed the sentence off the row's centre (screenshot geometry G6, mesh-members-acquiring).
+        noticeRow
+        if let editNetwork {
+            Button("编辑网络", action: editNetwork)
+                .accessibilityIdentifier("mesh-notice-edit")
+                .listRowBackground(rowBackground)
+        }
+    }
+
+    private var noticeRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -1214,10 +1225,6 @@ struct MeshNoticeRow: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("关闭提示")
                 }
-            }
-            if let editNetwork {
-                Button("编辑网络", action: editNetwork)
-                    .accessibilityIdentifier("mesh-notice-edit")
             }
             if let detail {
                 DisclosureGroup {
