@@ -823,9 +823,11 @@ impl Backend {
 /// The directory under the data directory where the engine keeps the virtual address it chose for itself (an automatic
 /// address survives a restart there), or `None` where this platform does not give one. Windows: the service's data
 /// directory, which only SYSTEM and Administrators can open (`windows_data::data_dir::secure`), so the folder inherits
-/// that protection. Android passes its own to `start_mesh_only`; Linux passes none until its own change lands.
+/// that protection. Linux: the daemon's data directory (`/var/lib/anixops-net` by default), which the daemon closes to
+/// everyone but its owner (mode 0700, `private_dir`); the engine creates `mesh-state` in it with the same owner and no
+/// group or other bits, as its own check demands. Android passes its own to `start_mesh_only`.
 fn mesh_state_dir(data_dir: &std::path::Path) -> Option<std::path::PathBuf> {
-    cfg!(windows).then(|| data_dir.join("mesh-state"))
+    cfg!(any(windows, target_os = "linux")).then(|| data_dir.join("mesh-state"))
 }
 
 #[cfg(test)]
@@ -834,14 +836,15 @@ mod mesh_state_dir_tests {
     use std::path::Path;
 
     #[test]
-    fn only_windows_names_a_state_directory_under_the_data_directory() {
+    fn the_desktop_service_names_a_state_directory_under_its_data_directory() {
         let root = if cfg!(windows) { "C:\\data" } else { "/data" };
         let found = mesh_state_dir(Path::new(root));
-        if cfg!(windows) {
-            let dir = found.expect("windows names a directory");
+        if cfg!(any(windows, target_os = "linux")) {
+            let dir = found.expect("the desktop service names a directory");
             assert!(dir.is_absolute());
             assert_eq!(dir, Path::new(root).join("mesh-state"));
         } else {
+            // Android hands its own directory to `start_mesh_only`; other platforms have none.
             assert_eq!(found, None);
         }
     }

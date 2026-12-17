@@ -515,14 +515,12 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Peers");
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
-        // The service here is the real one, and the pinned kernel does not take a blank address yet (the shared layer's
-        // autoAddress is false): the note says the address is required, and the range field, which belongs to the blank
-        // address, is not there. The switch for internal domain names is the platform's own, on at first.
-        // TODO(kalijerry, flip when pinned kernel accepts blank addresses): then the note is mesh.add.address_hint and the
-        // range field with mesh.add.range_hint is there.
-        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Add.AddressHint").Current.Name);
-        app.WaitUntilGone("Mesh.Add.Range");
-        app.WaitUntilGone("Mesh.Add.RangeHint");
+        // The service here is the real one, and its engine takes a blank address (the shared layer's autoAddress is true):
+        // once the service has answered, the note says the address may be left blank, and the range field, which belongs to
+        // the blank address, is there with its note. The switch for internal domain names is the platform's own, on at first.
+        app.WaitForName("Mesh.Add.AddressHint", strings["mesh.add.address_hint"]);
+        app.Find("Mesh.Add.Range");
+        app.Find("Mesh.Add.RangeHint");
         var dns = app.Find("Mesh.Add.Dns");
         Assert.Equal(strings["mesh.add.dns"], dns.Current.Name);
         Assert.Equal(ToggleState.On, ((TogglePattern)dns.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
@@ -549,10 +547,9 @@ public sealed class MeshTests
         app.Screenshot($"mesh-acquiring-{theme}-{language}");
         app.Select(action!);
         app.Find("Mesh.Edit.Dialog");
-        // The real service says autoAddress is false with the pinned kernel: the address is required and there is no range
-        // field. TODO(kalijerry, flip when pinned kernel accepts blank addresses): then mesh.add.address_hint and the range.
-        Assert.Equal(strings["mesh.add.address_hint_required"], app.Find("Mesh.Edit.AddressHint").Current.Name);
-        app.WaitUntilGone("Mesh.Edit.Range");
+        // The real service says autoAddress is true: the address may be left blank and the range field is there.
+        app.WaitForName("Mesh.Edit.AddressHint", strings["mesh.add.address_hint"]);
+        app.Find("Mesh.Edit.Range");
     }
 
     [Fact]
@@ -664,7 +661,17 @@ public sealed class MeshTests
         app.WaitForName("Mesh.Edit.StandardNote", strings["mesh.add.standard_note"]);
         // The dialog scrolls the explanation into view itself; the test does not scroll for it.
         var note = app.Find("Mesh.Edit.StandardNote");
-        app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        try
+        {
+            app.WaitUntil(() => !note.Current.IsOffscreen, "the standard explanation is outside the viewport");
+        }
+        catch (TimeoutException)
+        {
+            // Where everything was, for the log and the artifact: the explanation, the dialog and the window.
+            app.Screenshot("mesh-edit-narrow-unscrolled-dark-zh", form: true);
+            throw new TimeoutException($"the standard explanation is outside the viewport: note {note.Current.BoundingRectangle}, "
+                + $"dialog {app.Find("Mesh.Edit.Dialog").Current.BoundingRectangle}, range {app.Find("Mesh.Edit.Range").Current.BoundingRectangle}");
+        }
         var save = app.Find("PrimaryButton");
         Assert.False(save.Current.IsEnabled);
         app.Screenshot("mesh-edit-narrow-dark-zh", form: true);

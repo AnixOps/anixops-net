@@ -405,27 +405,63 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
                 scroller.MaxHeight = Math.Max(160, root.Size.Height - chrome);
             }
         }
-        void ShowWhatMatters()
+        // The scroll is a request, not a single call: the extent of the form changes when a block above the target is shown or hidden,
+        // when a hint wraps differently or when the window is resized, and a view change asked for before that clamps to the old extent
+        // or is undone by the focus (the first field has it when the dialog opens). The request therefore stays open on a short timer
+        // (not on a count of layout passes, which other layout work burns within a frame) until the target has been wholly in view on two
+        // consecutive ticks, or about two seconds have passed. Every new request restarts it. Nothing moves the form without a request.
+        const int tickMs = 50;
+        const int stableTicks = 2;
+        const int maxTicks = 40;
+        var ticks = 0;
+        var stable = 0;
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? scrollTimer = null;
+        bool ScrollOnce()
         {
             FrameworkElement? target = bar.IsOpen ? bar
                 : security.SelectedIndex == 1 && standardNote.Visibility == Visibility.Visible ? standardNote : null;
             if (target is null)
             {
-                return;
+                return true;
             }
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            scroller.UpdateLayout();
+            var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            var bottom = top + target.ActualHeight;
+            var offset = scroller.VerticalOffset;
+            var viewport = scroller.ViewportHeight;
+            var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
+            if (Math.Abs(wanted - offset) > 0.5)
             {
-                scroller.UpdateLayout();
-                var top = target.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                var bottom = top + target.ActualHeight;
-                var offset = scroller.VerticalOffset;
-                var viewport = scroller.ViewportHeight;
-                var wanted = top < offset ? top : bottom > offset + viewport ? bottom - viewport : offset;
-                if (Math.Abs(wanted - offset) > 0.5)
-                {
-                    scroller.ChangeView(null, wanted, null, disableAnimation: true);
-                }
-            });
+                scroller.ChangeView(null, wanted, null, disableAnimation: true);
+                return false;
+            }
+            return true;
+        }
+        void StopScroll() => scrollTimer?.Stop();
+        void OnScrollTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+        {
+            stable = ScrollOnce() ? stable + 1 : 0;
+            if (stable >= stableTicks || ++ticks > maxTicks)
+            {
+                StopScroll();
+            }
+        }
+        void ShowWhatMatters()
+        {
+            ticks = 0;
+            stable = 0;
+            if (scrollTimer is null)
+            {
+                scrollTimer = DispatcherQueue.CreateTimer();
+                scrollTimer.Interval = TimeSpan.FromMilliseconds(tickMs);
+                scrollTimer.IsRepeating = true;
+                scrollTimer.Tick += OnScrollTick;
+            }
+            if (!scrollTimer.IsRunning)
+            {
+                scrollTimer.Start();
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ScrollOnce());
         }
         void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
         XamlRoot? watched = null;
@@ -445,6 +481,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         };
         Closed += (_, _) =>
         {
+            StopScroll();
             if (watched is not null)
             {
                 watched.Changed -= OnRootChanged;
@@ -562,8 +599,23 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
             }
             if (form.Plan is { } plan)
             {
-                addressHint.Text = strings[plan.HintId];
-                rangeBlock.Visibility = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+                var hint = strings[plan.HintId];
+                var hintChanged = addressHint.Text != hint;
+                addressHint.Text = hint;
+                var rangeShown = plan.AutoAddress ? Visibility.Visible : Visibility.Collapsed;
+                if (rangeBlock.Visibility != rangeShown)
+                {
+                    rangeBlock.Visibility = rangeShown;
+                    // The range field and its hint lie above the encryption explanation: when the shared layer's answer shows or hides
+                    // them after the dialog opened, the explanation moves out of the viewport at an unchanged offset. Only a change of
+                    // the block scrolls, so that typing in a field never moves the form.
+                    ShowWhatMatters();
+                }
+                else if (hintChanged && address.FocusState == FocusState.Unfocused)
+                {
+                    // The hint of another kind of address wraps differently at the least width; not while the address is being typed.
+                    ShowWhatMatters();
+                }
             }
             changed = submission.IsDirty(form);
             canSubmit = IsPrimaryButtonEnabled = submission.CanSubmit(form, out var problem, out var line);

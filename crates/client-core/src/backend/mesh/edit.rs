@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(
             prefill,
             json!({"name": "orchard", "fieldEdits": true, "address": "192.0.2.5/24", "range": "",
-                   "autoAddress": false, "peers": "tcp://198.51.100.1:11010", "standard": false, "listen": null})
+                   "autoAddress": auto_address_accepted(), "peers": "tcp://198.51.100.1:11010", "standard": false, "listen": null})
         );
         let mut sent = Vec::new();
         let answer = save(&dir, &status, draft(), |request| {
@@ -531,11 +531,6 @@ mod tests {
             let result = save(&dir, &status, edit, |_| panic!("unexpected request")).unwrap();
             assert_eq!(result["error"]["code"], "invalid_argument");
         }
-        // With nothing said, the pinned kernel's own answer is the one: it refuses too.
-        let mut asked = blank("", None);
-        asked.auto_address = None;
-        let result = save(&dir, &status, asked, |_| panic!("unexpected request")).unwrap();
-        assert_eq!(result["error"]["code"], "invalid_argument");
         assert!(load(&dir).unwrap()[0].config == original);
         // A fixed address is saved as before.
         let fixed = blank("192.0.2.9/24", None);
@@ -544,6 +539,22 @@ mod tests {
             load(&dir).unwrap()[0].config["node"]["address"],
             "192.0.2.9/24"
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn with_nothing_said_a_blank_address_follows_the_engines_capability() {
+        let (dir, mut status, _) = setup("auto-default");
+        // A running engine checks the configuration itself, so only this client's own rule is under test.
+        status["network"]["engineRunning"] = json!(true);
+        let mut asked = draft();
+        asked.address = Some(String::new());
+        asked.auto_address = None;
+        let result = save(&dir, &status, asked, |_| Some(json!({"ok": true}))).unwrap();
+        assert_eq!(result["ok"] == json!(true), auto_address_accepted());
+        if !auto_address_accepted() {
+            assert_eq!(result["error"]["code"], "invalid_argument");
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

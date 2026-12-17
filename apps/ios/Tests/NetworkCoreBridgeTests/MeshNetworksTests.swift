@@ -35,9 +35,13 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(draft(peers: "[2001:db8::1").problem, .peer("[2001:db8::1"))
         XCTAssertEqual(draft(peers: "a:b:c").problem, .peer("a:b:c"))
         XCTAssertEqual(draft(peers: "bad host").problem, .peer("bad host"))
-        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
-        XCTAssertEqual(draft(address: "").problem, .addressMissing)
-        XCTAssertEqual(draft(address: "   ").problem, .addressMissing)
+        // A blank address is the automatic one, which only the standard mode gets: forward secrecy needs a fixed address.
+        XCTAssertEqual(draft(address: "").problem, .autoNeedsStandard)
+        XCTAssertEqual(draft(address: "   ").problem, .autoNeedsStandard)
+        XCTAssertNil(draft(address: "", security: .standard).problem)
+        var withoutAuto = draft(address: "")
+        withoutAuto.autoAddress = false
+        XCTAssertEqual(withoutAuto.problem, .addressMissing)
         XCTAssertEqual(draft(address: "192.0.2.5").problem, .address)
         XCTAssertEqual(draft(address: "auto").problem, .address)
         XCTAssertEqual(draft(address: "fd00::1/64").problem, .address)
@@ -55,7 +59,7 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(draft(security: .forwardSecrecy).problem)
         XCTAssertNil(draft(security: .standard).problem)
         // Every earlier problem is still said first.
-        XCTAssertEqual(draft(address: "", security: nil).problem, .addressMissing)
+        XCTAssertEqual(draft(address: "192.0.2.5/31", security: nil).problem, .address)
         XCTAssertEqual(draft(name: "", security: nil).problem, .name)
     }
 
@@ -207,7 +211,8 @@ final class MeshNetworksTests: XCTestCase {
         let initial = try XCTUnwrap(original.editDraft)
         XCTAssertEqual(initial.security, .standard)
         XCTAssertTrue(initial.secret.isEmpty)
-        XCTAssertEqual(initial.editProblem, .addressMissing)
+        // A blank address is the automatic one of a standard-mode network.
+        XCTAssertNil(initial.editProblem)
         var edit = initial
         edit.peers = " TCP://192.0.2.10\r\n "
         XCTAssertFalse(edit.hasChanges(from: initial))
