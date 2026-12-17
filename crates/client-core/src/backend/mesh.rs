@@ -1088,8 +1088,78 @@ pub fn refuse_gated_envelope(envelope: &str) -> Result<(), String> {
 /// What every engine start hands the engine: `envelope` after the client's own refusal ([`refuse_gated_outbounds`])
 /// and with the engine's gate written ([`with_allow_mesh_text`]). Text that is not JSON is left to the engine unless
 /// the gate is closed and it names mesh.
-pub fn start_envelope(envelope: &str) -> Result<String, String> {
-    prepared_start(envelope, ENABLED)
+///
+/// `mesh_state_dir` is where the engine keeps the address it chose for itself (an automatic address survives a restart
+/// there): written as `mesh_state_dir` only while the engine lists [`AUTO_ADDRESS_FEATURE`] in its `mesh_features`
+/// ([`engine_lists_auto_address`]), because an engine without it refuses any key it does not know and would not
+/// start; and only when it is an absolute, readable path ([`with_mesh_state_dir`]). `None` where a platform has no
+/// private directory for it yet.
+pub fn start_envelope(envelope: &str, mesh_state_dir: Option<&Path>) -> Result<String, String> {
+    let text = prepared_start(envelope, ENABLED)?;
+    Ok(with_mesh_state_dir_text(
+        text,
+        mesh_state_dir,
+        engine_lists_auto_address(),
+    ))
+}
+
+/// The `mesh_features` name of an engine that takes a `legacy` network without an address and chooses one itself.
+pub const AUTO_ADDRESS_FEATURE: &str = "mesh_auto_address";
+
+/// Whether this build's engine lists [`AUTO_ADDRESS_FEATURE`] in `capabilities.mesh_features` (the same list the
+/// `capabilities` command answers, [`engine_embedded::MESH_CONFIG_FEATURES`]). A build of the engine without
+/// `profile-auto-address` does not.
+pub fn engine_lists_auto_address() -> bool {
+    engine_embedded::MESH_CONFIG_FEATURES.contains(&AUTO_ADDRESS_FEATURE)
+}
+
+/// Writes the engine's `mesh_state_dir` into `text`, the envelope [`prepared_start`] returned ([`with_mesh_state_dir`]).
+/// Text that is not JSON is left to the engine. Runs after the gate: it never touches `allow_mesh`.
+fn with_mesh_state_dir_text(text: String, dir: Option<&Path>, listed: bool) -> String {
+    match serde_json::from_str::<Value>(&text) {
+        Ok(mut config) => {
+            with_mesh_state_dir(&mut config, dir, listed);
+            config.to_string()
+        }
+        Err(_) => text,
+    }
+}
+
+/// [`start_envelope`] with the gate, the directory and the capability as values (a test's).
+#[cfg(test)]
+pub(crate) fn prepared_start_with(
+    envelope: &str,
+    open: bool,
+    mesh_state_dir: Option<&Path>,
+    auto_address_listed: bool,
+) -> Result<String, String> {
+    let text = prepared_start(envelope, open)?;
+    Ok(with_mesh_state_dir_text(
+        text,
+        mesh_state_dir,
+        auto_address_listed,
+    ))
+}
+
+/// The longest directory path the client hands the engine, in bytes.
+const MESH_STATE_DIR_MAX: usize = 4096;
+
+/// Sets the engine's `mesh_state_dir` in `config`, a final engine envelope: the directory when `listed` (the engine
+/// lists [`AUTO_ADDRESS_FEATURE`]) and it is an absolute path of valid text without a NUL, at most 4096 bytes; the key
+/// is removed otherwise, so that no profile can name a directory of its own. The only place the client writes it.
+pub fn with_mesh_state_dir(config: &mut Value, dir: Option<&Path>, listed: bool) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    object.remove("mesh_state_dir");
+    let text = dir
+        .filter(|_| listed)
+        .filter(|dir| dir.is_absolute())
+        .and_then(Path::to_str)
+        .filter(|text| text.len() <= MESH_STATE_DIR_MAX && !text.contains('\0'));
+    if let Some(text) = text {
+        object.insert("mesh_state_dir".to_string(), json!(text));
+    }
 }
 
 /// [`start_envelope`] with the gate as a value: the one function the start paths take their envelope from, so that a
@@ -1109,6 +1179,15 @@ pub fn with_allow_mesh(config: &mut Value) {
     set_allow_mesh(config, ENABLED);
 }
 
+/// Drops a `mesh_state_dir` the profile itself carries: the directory is the client's to name
+/// ([`with_mesh_state_dir`], written after [`prepared_start`] only by [`start_envelope`]), so no envelope that reaches
+/// the engine through [`allow_mesh_text`] (every start path and the exit probe) keeps a profile's own.
+fn remove_profile_state_dir(config: &mut Value) {
+    if let Some(object) = config.as_object_mut() {
+        object.remove("mesh_state_dir");
+    }
+}
+
 fn set_allow_mesh(config: &mut Value, open: bool) {
     if let Some(object) = config.as_object_mut() {
         object.insert("allow_mesh".to_string(), Value::Bool(open));
@@ -1126,6 +1205,7 @@ pub(crate) fn allow_mesh_text(envelope: &str, open: bool) -> Result<String, Stri
     match serde_json::from_str::<Value>(envelope) {
         Ok(mut config) => {
             set_allow_mesh(&mut config, open);
+            remove_profile_state_dir(&mut config);
             Ok(config.to_string())
         }
         // Not the gated refusal: the profile is damaged, and mesh may be only a name in it.

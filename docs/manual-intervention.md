@@ -19,7 +19,7 @@
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- macOS 只在每天伦敦时间 04:00 的 `schedule` 和发布验证（main 或 `release/**` 的 `workflow_dispatch`、发布候选的 push 到 main、`release/**` 的 push）里运行，没有标签或手动触发能在白天运行；Apple 缓存由夜间运行刷新（各 `save-if` 同时允许 push 和 schedule）。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列和普通 push 的运行里 Apple job 是跳过的，所以不能单独作为发布依据。
+- macOS 只在夜间运行（main 上 `ci.yml` 的 `workflow_dispatch`，输入 `nightly=true`，由外部定时任务每天伦敦时间 04:00 触发；`ci.yml` 不用 GitHub `schedule`，它会晚点 11–19 小时导致 macOS 在白天运行；定时任务停了就手动触发：`gh api repos/AnixOps/anixops-net/actions/workflows/ci.yml/dispatches -X POST -f ref=main -f 'inputs[nightly]=true'`）和发布验证（main 或 `release/**` 的 `workflow_dispatch`、发布候选的 push 到 main、`release/**` 的 push）里运行，没有标签或手动触发能在白天运行；Apple 缓存由夜间运行刷新（各 `save-if` 同时允许 push 和夜间运行）。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），同样接受夜间运行但前提是所有 job 都成功（夜间运行跳过了后置 Apple job 就不被接受）；合并队列和普通 push 的运行里 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## release/* 分支规则集
 

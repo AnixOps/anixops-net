@@ -271,6 +271,10 @@ fn helper(args: &[String]) -> Result<(), String> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("the TUN helper runs only through pkexec".to_string());
     }
+    // The address command makes no device and hands nothing over; it is the only other thing the helper does.
+    if args.first().map(String::as_str) == Some(ADDRESSES_COMMAND) {
+        return run_address_command(&args[1..]);
+    }
     let (mtu, route_dns) = parse_helper_arguments(args)?;
     // SAFETY: fd 1 stays open for the life of the process; it is borrowed only for this check and the send.
     let out = std::mem::ManuallyDrop::new(unsafe { UnixStream::from_raw_fd(1) });
@@ -309,6 +313,130 @@ fn parse_helper_arguments(args: &[String]) -> Result<(u32, bool), String> {
         .filter(|mtu| (MIN_MTU..=MAX_MTU).contains(mtu))
         .ok_or("the MTU must be a number from 1280 to 9000")?;
     Ok((mtu, route_dns))
+}
+
+/// The helper's address command: `addresses <device> (add=<cidr> | del=<cidr>)...`. It puts the mesh's own virtual
+/// addresses on, or takes them off, a TUN device of the proxy (`anxtunN`), which the root helper may do for nothing
+/// else. Everything is checked before `ip` runs ([`parse_address_arguments`]): the helper is root, and what it is
+/// handed is what the unprivileged app wrote.
+// TODO(kalijerry, remove if the proxy-TUN address watch is not added by 1.5.0): no caller yet; the watch that puts the
+// mesh addresses on the proxy's TUN (1.4 D1 condition 4, Q3) is deferred.
+pub const ADDRESSES_COMMAND: &str = "addresses";
+/// The most addresses one call carries: a node holds a few (one per family and network).
+const MAX_ADDRESS_CHANGES: usize = 32;
+
+/// `name` is the name of one of the proxy's TUN devices: `anxtun` and one to four digits, nothing else (no path, no
+/// space, no option).
+fn tun_device_name(name: &str) -> bool {
+    name.strip_prefix(super::mesh_device::TUN_PREFIX)
+        .is_some_and(|digits| {
+            (1..=4).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+/// What the address command asks for once it has passed every check.
+#[derive(Debug, PartialEq, Eq)]
+struct AddressRequest {
+    device: String,
+    add: Vec<String>,
+    remove: Vec<String>,
+}
+
+fn address_usage() -> String {
+    format!("usage: {HELPER_FLAG} {ADDRESSES_COMMAND} <anxtunN> (add=|del=)<address>...")
+}
+
+/// The arguments after [`ADDRESSES_COMMAND`]. The device must be a proxy TUN device name ([`tun_device_name`]); each
+/// further argument is `add=` or `del=` and an address in the one form the mesh carries
+/// (`mesh_device::host_address`: a canonical private host address, `/32` or `/128`, never the device's own tunnel
+/// address); at least one change, at most [`MAX_ADDRESS_CHANGES`]. Anything else refuses the whole call.
+fn parse_address_arguments(args: &[String]) -> Result<AddressRequest, String> {
+    let [device, changes @ ..] = args else {
+        return Err(address_usage());
+    };
+    if !tun_device_name(device) {
+        return Err("the device is not one of the proxy's TUN devices".to_string());
+    }
+    if changes.is_empty() || changes.len() > MAX_ADDRESS_CHANGES {
+        return Err(address_usage());
+    }
+    let (mut add, mut remove) = (Vec::new(), Vec::new());
+    for change in changes {
+        let (list, text) = if let Some(text) = change.strip_prefix("add=") {
+            (&mut add, text)
+        } else if let Some(text) = change.strip_prefix("del=") {
+            (&mut remove, text)
+        } else {
+            return Err(address_usage());
+        };
+        let address = super::mesh_device::host_address(text)
+            .ok_or_else(|| format!("an address the mesh does not carry was refused: {text:?}"))?;
+        list.push(address);
+    }
+    Ok(AddressRequest {
+        device: device.clone(),
+        add,
+        remove,
+    })
+}
+
+/// The arguments after [`HELPER_FLAG`] for [`parse_address_arguments`]; `None` when a device name or an address would
+/// be refused, so that a call that cannot succeed never starts the helper (and never asks for the password).
+fn address_helper_arguments(
+    device: &str,
+    add: &[String],
+    remove: &[String],
+) -> Option<Vec<String>> {
+    let mut arguments = vec![ADDRESSES_COMMAND.to_string(), device.to_string()];
+    arguments.extend(add.iter().map(|address| format!("add={address}")));
+    arguments.extend(remove.iter().map(|address| format!("del={address}")));
+    parse_address_arguments(&arguments[1..])
+        .ok()
+        .map(|_| arguments)
+}
+
+fn run_address_command(args: &[String]) -> Result<(), String> {
+    let request = parse_address_arguments(args)?;
+    // Only a device that is there now, and ours by name.
+    super::mesh_device::index_of(&request.device)
+        .ok_or_else(|| format!("{} is not there", request.device))?;
+    let outcome =
+        super::mesh_device::set_addresses(&request.device, true, &request.add, &request.remove);
+    match outcome.errors.first() {
+        None => Ok(()),
+        Some(error) => Err(error.clone()),
+    }
+}
+
+/// Puts the mesh's own addresses on, and takes them off, the proxy's TUN device `device` (the proxy's TUN carries the
+/// mesh itself). As root (the daemon) it is done here; otherwise through the helper, one `pkexec` for the whole
+/// change. A device name or address that [`parse_address_arguments`] would refuse is refused here, before anything
+/// runs.
+pub fn set_addresses(device: &str, add: &[String], remove: &[String]) -> Result<(), String> {
+    let arguments = address_helper_arguments(device, add, remove)
+        .ok_or_else(|| "the address change was refused".to_string())?;
+    // SAFETY: plain getter.
+    if unsafe { libc::geteuid() } == 0 {
+        return run_address_command(&arguments[1..]);
+    }
+    let program = helper_program()?;
+    let output = Command::new("pkexec")
+        .arg(&program)
+        .arg(HELPER_FLAG)
+        .args(&arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|error| format!("the TUN helper could not start: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the TUN helper failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
 }
 
 /// The `resolvectl` calls that make the engine this link's DNS server and the link the resolver for every name.
@@ -588,5 +716,136 @@ mod tests {
         // Tests do not run as root in CI; when they do, the argument check still refuses.
         assert!(helper(&[]).is_err());
         assert!(helper(&["70000".to_string()]).is_err());
+    }
+
+    fn texts(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn only_the_proxys_own_device_names_are_taken() {
+        for good in ["anxtun0", "anxtun7", "anxtun1234"] {
+            assert!(tun_device_name(good), "{good}");
+        }
+        for bad in [
+            "",
+            "anxtun",
+            "anxtun12345",
+            "anxmesh0",
+            "eth0",
+            "lo",
+            "anxtun0 ",
+            "anxtun0/../x",
+            "anxtun-1",
+            "anxtun0;x",
+            "ANXTUN0",
+            "--help",
+            "anxtun\u{0660}",
+        ] {
+            assert!(!tun_device_name(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_address_command_takes_a_proxy_device_and_canonical_private_host_addresses() {
+        // 10.144.x is the mesh's own range.
+        let request = parse_address_arguments(&texts(&[
+            "anxtun0",
+            "add=10.144.0.9/32",
+            "del=10.144.0.7/32",
+            "add=fd00:1::5/128",
+        ]))
+        .unwrap();
+        assert_eq!(request.device, "anxtun0");
+        assert_eq!(request.add, ["10.144.0.9/32", "fd00:1::5/128"]);
+        assert_eq!(request.remove, ["10.144.0.7/32"]);
+    }
+
+    #[test]
+    fn the_address_command_refuses_everything_else_whole() {
+        let refused = |parts: &[&str]| parse_address_arguments(&texts(parts)).is_err();
+        assert!(refused(&[]));
+        assert!(refused(&["anxtun0"]));
+        // Another device: the mesh's own, the machine's, a name that is not one.
+        assert!(refused(&["anxmesh0", "add=10.144.0.9/32"]));
+        assert!(refused(&["eth0", "add=10.144.0.9/32"]));
+        assert!(refused(&["anxtun0; reboot", "add=10.144.0.9/32"]));
+        // Not an `add=` or `del=` change.
+        assert!(refused(&["anxtun0", "10.144.0.9/32"]));
+        assert!(refused(&["anxtun0", "flush=10.144.0.9/32"]));
+        assert!(refused(&["anxtun0", "add 10.144.0.9/32"]));
+        assert!(refused(&["anxtun0", "ADD=10.144.0.9/32"]));
+        // Not a canonical private host address: no length, another length, public, loopback, link-local, the fake
+        // range, the device's own addresses, padding, extra words.
+        for bad in [
+            "",
+            "10.144.0.9",
+            "10.144.0.9/24",
+            "10.144.0.9/0",
+            "0.0.0.0/0",
+            "198.51.100.7/32",
+            "127.0.0.1/32",
+            "169.254.1.1/32",
+            "198.18.0.1/32",
+            "192.0.2.5/32",
+            "fd00:4e43::1/128",
+            "fd00::5/64",
+            "10.144.0.9/32 10.144.0.10/32",
+            "10.144.0.9/32,10.144.0.10/32",
+            " 10.144.0.9/32",
+            "10.144.0.9/32;",
+        ] {
+            assert!(refused(&["anxtun0", &format!("add={bad}")]), "add={bad:?}");
+            assert!(refused(&["anxtun0", &format!("del={bad}")]), "del={bad:?}");
+        }
+        // One bad change refuses the good ones with it.
+        assert!(refused(&[
+            "anxtun0",
+            "add=10.144.0.9/32",
+            "add=198.51.100.7/32"
+        ]));
+        // Too many.
+        let many: Vec<String> = std::iter::once("anxtun0".to_string())
+            .chain((0..=MAX_ADDRESS_CHANGES).map(|n| format!("add=10.144.1.{n}/32")))
+            .collect();
+        assert!(parse_address_arguments(&many).is_err());
+        let limit: Vec<String> = std::iter::once("anxtun0".to_string())
+            .chain((0..MAX_ADDRESS_CHANGES).map(|n| format!("add=10.144.1.{n}/32")))
+            .collect();
+        assert!(parse_address_arguments(&limit).is_ok());
+    }
+
+    #[test]
+    fn the_app_asks_the_helper_only_for_what_the_helper_takes() {
+        let arguments = address_helper_arguments(
+            "anxtun3",
+            &texts(&["10.144.0.9/32"]),
+            &texts(&["10.144.0.7/32"]),
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            [
+                "addresses",
+                "anxtun3",
+                "add=10.144.0.9/32",
+                "del=10.144.0.7/32"
+            ]
+        );
+        // What the helper would refuse never starts it.
+        assert!(address_helper_arguments("anxmesh0", &texts(&["10.144.0.9/32"]), &[]).is_none());
+        assert!(address_helper_arguments("anxtun3", &texts(&["10.144.0.9/24"]), &[]).is_none());
+        assert!(address_helper_arguments("anxtun3", &[], &[]).is_none());
+        assert!(set_addresses("anxtun3", &texts(&["198.51.100.7/32"]), &[]).is_err());
+    }
+
+    #[test]
+    fn the_helper_command_is_told_apart_from_the_device_command_and_checks_before_it_acts() {
+        // The device command takes a number first; the address command a word.
+        assert!(parse_helper_arguments(&texts(&["addresses", "anxtun0"])).is_err());
+        // Without root, or with a refused request, nothing runs.
+        assert!(helper(&texts(&["addresses"])).is_err());
+        assert!(run_address_command(&texts(&["anxtun0", "add=198.51.100.7/32"])).is_err());
+        assert!(run_address_command(&texts(&["eth0", "add=10.144.0.9/32"])).is_err());
     }
 }

@@ -290,6 +290,10 @@ pub struct Tunnel {
     pub match_domains: Vec<String>,
     /// The engine's routes the tunnel does not carry because they are wider than a mesh's ([`too_wide`]).
     pub refused: Vec<String>,
+    /// The interface addresses the engine chose itself (`tunnel.addresses`, mesh-status.md), as `address/length` in
+    /// normal form, sorted. Only what [`client_view::interface_addresses`] accepts (a private range, a readable
+    /// length); absent in an answer of an engine that never chooses one. A fixed address is not listed.
+    pub addresses: Vec<String>,
 }
 
 /// The widest IPv4 and IPv6 prefixes a mesh route may have (intranet-mesh §15.4, U2): /8 and /7.
@@ -331,6 +335,10 @@ impl Tunnel {
                 .unwrap_or_default()
         };
         let dns = tunnel.get("dns");
+        let (addresses, _) = client_view::interface_addresses::wanted_of(
+            client_view::interface_addresses::tunnel_sources(status),
+            client_view::interface_addresses::Mode::AsGiven,
+        );
         let (refused, routes) = strings(tunnel.get("routes"))
             .into_iter()
             .partition(|route| too_wide(route));
@@ -343,6 +351,10 @@ impl Tunnel {
                 .unwrap_or(0),
             dns_servers: strings(dns.and_then(|dns| dns.get("servers"))),
             match_domains: strings(dns.and_then(|dns| dns.get("matchDomains"))),
+            addresses: addresses
+                .iter()
+                .map(|(address, length)| format!("{address}/{length}"))
+                .collect(),
         })
     }
 

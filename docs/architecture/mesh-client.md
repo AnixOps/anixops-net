@@ -320,7 +320,8 @@
   失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
   与 Tailscale 等其他组网软件长期共存（规范 §15.4）：网卡只添加引擎给出的精确前缀，不改默认路由，也不比 `mesh_only::carried_routes` 的私有范围更宽；
   离开网络或停止引擎时只撤销本客户端自己添加的路由（`tun.set_routes` 按自己记录的集合逐条精确删除，不按前缀匹配，网卡随引擎移除时路由一并消失）。
-  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，带前缀长度）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`），集合变化才下发；失败只记一条警告，不影响隧道。
+  - Linux 同样把固定的本机虚拟地址装到只开组网的 `anxmeshN` 上（与 Windows 对等，是用户可见的变化）：整理规则与 Windows 相同（`view.interface_addresses` 的 `host` 模式，/32、/128，仅私有白名单内的地址），集合变化才下发；删除失败的地址继续记在账上，下一轮重试；整组失败后不在每次读状态时重复尝试，隔 10 次读状态再试一次，集合变化时立即重试。仅用于只开组网的模式；代理 TUN 上的地址监视尚未加入。Linux 尚未提供 `mesh_state_dir`（传 `None`），所以自动地址在 Linux 上暂不可用，目前生效的只有固定地址。
+  - Windows 把每个已加入网络的本机虚拟地址（`mesh_status` 的 `self.address`，内核给出的带前缀长度的形式只用来取地址）放到只开组网的网卡上（`WindowsTun::set_extra_addresses`，整组下发由内核对账，离开网络时为空组）：系统自己应答对本机虚拟地址的 ping，组网流量的源地址也正确。每次读状态时整理地址（`mesh_only::own_addresses`，建立在 `view.interface_addresses` 的 `host` 模式上：不论内核给出的前缀多长，一律以主机长度 /32（IPv4）、/128（IPv6）装到网卡上，不产生直连路由；装上的固定地址因此也是 /32、/128，且只收私有地址白名单内的地址，白名单之外的丢弃；内核自动取得的地址（`tunnel.addresses`）与固定地址同属一组，见「隧道网卡上的组网地址」），集合变化才下发；失败只记一条警告，不影响隧道。
   Windows 上在添加之前再核对一次：`engine_embedded::mesh_host::route_conflicts` 读取其他网卡的路由与地址网段（隧道自身网卡由 `claim_own_interface` 登记后排除），
   与之重叠的路由不添加，日志写明网卡与网段（`routes kept off the adapter`），组网页的子网行显示「与网卡 X 的路由 Y 重叠，保留本地，未经组网转发」
   （`view.mesh_subnets` 的 `overlapSource` 与标记 `foreign_overlap`）。引擎自己读取其他网卡的路由，已使成员通告的重叠子网保持 `route = local`；
@@ -375,6 +376,9 @@
     与 Linux 一样，DNS 后缀不被阻断。
   - CI：`MeshLocalProxyTests`（Windows）：加入网络后连接本地代理，网卡索引、子网路由与节点自己的地址不变，对自己的组网地址 ping 通，页面没有 `paused_local_proxy` 且声明 `mesh_local_proxy`，经代理监听口取页面成功，
     切到 TUN 模式再切回、断开代理后组网仍在。Linux 的 `linux-mesh-only-e2e.py` 在同一场景里让代理经 SOCKS5 CONNECT 转发到本地回显服务。
+    此外，`MeshLocalProxyTests` 在代理旁、TUN 阶段和切回之后都核对「接受直连」的本机条件：编辑表单读出的监听端口，防火墙规则组 `AnixOps Mesh` 里放行该端口的 TCP 与 UDP 入站和拦截其余入站的规则，范围阻断的过滤器不在，页面没有适配器、防火墙、路由、名称解析的故障码；TUN 阶段另核对组网子网路由与节点自己的地址仍在网卡上（该网卡同时带代理的路由，不再断言没有默认路由）。
+    Linux 的 `linux-mesh-only-e2e.py` 在仅组网和代理旁两个阶段核对节点的监听端口在 TCP 与 UDP 上都有监听（成员据此不再显示「对方不接受直连」；成员一侧的显示需要第二个节点，列入人工补测）。
+    范围阻断本身由 Windows Rust 任务的 `mesh_block_windows` 真实过滤器测试覆盖：被阻断的文档范围（IPv4、IPv6）连接立即以访问错误失败，系统的过滤器列表里有它，第二个读取者把它当作上次遗留的阻断读出，撤销后连接恢复，列表里不再有它。
     CI 没有第二个节点：ping 成员、到成员的 TCP 与内部域名解析尚未覆盖，列入 `docs/manual-intervention.md` 的人工补测。
 - Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
@@ -420,6 +424,8 @@
     守护进程启动时**不**清理这张表：`find_leftover` 用 `nft -j list table` 读出上次遗留的范围，交给 `AdapterController::with_existing_block`，只按常规规则撤销（应用成功、`tun_took_over`、用户停止组网）；
     表存在但读不出范围时按「已阻断、范围为空」接管，下一次 `block_scope` 以新范围整表替换。权限不足（`Operation not permitted`）返回 `permission_denied`，其余失败为 `block_failed`。
     设备、守卫、路由、DNS 各步失败分别对应 `adapter_unavailable`（建卡，`permission_denied` 按系统错误码）、`firewall_failed`、`route_failed`、`dns_failed`。
+  - 组网虚拟地址（1.4.0，`backend::mesh_device`、`backend::mesh_adapter_linux`，规则见「隧道网卡上的组网地址」）：只开组网（含本地代理在旁）时，`mesh-host` 线程每轮把引擎的 `tunnel.addresses` 与各已加入网络的 `self.address`、`self.addressV6` 经 `mesh_only::own_addresses`（`host` 模式）整理成期望集合，交给 `LinuxAdapterHost::set_addresses`：与设备现带的差用 `ip addr add` / `ip addr del` 装上或撤下（主机长度 /32、/128，不产生直连路由；已在或已不在不算失败；设备没有 IPv6 时 IPv6 地址不装，不算故障），集合不变不调用 `ip`，失败的集合在变化之前不再试，只记一条警告（`adapter_unavailable`，权限被拒为 `permission_denied`），不影响路由和隧道。应答没有 `tunnel` 或另一个网络的应答读不出时本轮不动地址，一次失败的轮询不会撤掉地址。新设备不带任何地址，换设备后重新装。只有 `mesh_device::host_address` 认可的文本才会到 `ip`：规范写法的私有范围主机地址（`/32`、`/128`），不是设备自己的隧道地址（`198.18.0.1`、`fd00:4e43::1`）；不合格的一律拒绝，不执行。`ip` 在后端锁放开之后运行（`AdapterWork::run_addresses`）。
+  - 代理 TUN（`anxtun*`）的地址命令（`tun_helper::set_addresses`，1.4.0 只提供命令，尚无监视调用它，完整代理隧道不新增地址处理，见「隧道网卡上的组网地址」「范围」）：守护进程（root）直接执行，其余经 `pkexec` 运行同一程序的 `--tun-helper addresses <设备> (add=<地址>|del=<地址>)...`。助手以 root 运行，所以输入逐项严格校验后才执行：设备名只能是 `anxtun` 加一到四位数字且现在存在；每项必须以 `add=` 或 `del=` 开头，地址同样只收 `mesh_device::host_address` 认可的写法；至少一项、至多 32 项；任何一项不合格，整条命令拒绝。应用侧在不合格时不启动助手（不弹出密码框）。
   - Windows 的宿主（共存 C3b，`backend::mesh_adapter_windows`、`backend::mesh_block_windows`）：`WindowsAdapterHost` 同样实现 `AdapterHost`。`open` 建只开组网用的 Wintun 适配器
     （`mesh_only_settings`，登记为本程序自己的接口，路由不会被读成别家软件的），`apply_firewall` 沿用 Windows 防火墙规则（`mesh_firewall`，端口取自已加入的网络），`set_routes` 用 `WindowsTun::set_routes` 差量设置，
     与其他适配器重叠的范围让出（记为「已让出」，不是故障），`set_dns` 写 NRPT 分域规则，组策略覆盖时答 `policy_override`；`close` 先撤 DNS 规则，再删适配器（路由随之消失），再撤防火墙规则，**不**撤销范围阻断。
@@ -743,6 +749,28 @@
   `mesh_set_relay`、`mesh_set_host_mode`、`mesh_advertise`、`mesh_withdraw`、`mesh_request_region`、`mesh_withdraw_region_request`
   被拒绝（`unsupported`）。
 
+## 隧道网卡上的组网地址
+
+引擎自己取得的虚拟地址（`legacy` 网络的 `node.address` 留空，1.4.0）由内核在 `mesh_status` 里给出，客户端把它放到系统隧道网卡上：
+内核答复里有 `tunnel.addresses`（`"10.144.0.9/24"` 形式，带所选网络的前缀长度，只含已运行并已装上地址的网络，固定地址不在其中），
+`tunnel.routesVersion` 在 `routes`、`addresses` 或 `dns` 变化时加一，`self.address`、`self.addressV6`（裸地址）同步变化。
+
+规则只在共享层写一次，`view.interface_addresses`（`crates/client-view/src/interface_addresses.rs`）：
+
+- 期望集合 `wanted` 由 `tunnel.addresses`、`fixed` 与各已加入网络（`network.state` 为 `joined`、`joining`、`partial`）的 `self.address`、`self.addressV6` 合并；同一个 IP 只算一条，内核给出的前缀压过裸地址。排序，IPv4 在前，规范写法（IPv6 压缩、小写）。
+- 只收私有地址白名单内的地址（10/8、172.16/12、192.168/16、100.64/10、fc00::/7）；未指定、环回、链路本地、198.18/15、公网地址，以及前缀比所在白名单范围更宽、长度不可读的条目丢弃，原因编号记入 `ignored`（`not_private`、`prefix_too_wide`、`unreadable`）。IPv4 与 IPv6 同一规则。
+- `mode`：`as_given` 保留内核给出的前缀（系统 VPN：iOS 与 macOS 的隧道设置、Android 的 VpnService），裸地址为主机长度；`host` 一律取主机长度（Windows 与 Linux 的网卡，不产生直连路由，路由由引擎另给）。
+- `add`、`remove` 是 `wanted` 与 `applied` 的差；`applied` 里读不出的条目不计。应答没有 `tunnel`（引擎没起、`unsupported`、轮询失败）时 `ready` 为 `false`，`wanted`、`add`、`remove` 全空：不加也不删，一次失败的轮询不会撤掉地址。`version` 是 `routesVersion`（没有为 `null`）。
+
+客户端侧：
+
+- `mesh::Tunnel.addresses` 是 `tunnel.addresses` 经上述规则（`as_given`）整理后的集合；`TunnelInterface::mesh` 把它接在代理自己的地址之后，所以地址变化本身就是网卡变化，Android 的路由监视（`watch_mesh_routes`）按已有的比较重新打开隧道，不需要新的循环。轮询比较 `routesVersion` 与 `addresses` 集合，只有地址变化的快照也能发现。
+- 范围：自动地址今天只放到 Windows 与 Linux 的组网网卡上（`host` 模式，固定地址同样放在这两处）；Android 与 Apple 的隧道今天没有把固定地址放到网卡上，自动地址随 `as_given` 模式的整理结果接入各自的隧道设置，该接入是否在这两个平台生效以各平台的验证为准；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- `backend::mesh::start_envelope(envelope, mesh_state_dir)` 只在引擎的 `capabilities.mesh_features` 列出 `mesh_auto_address` 时，把应用私有的绝对路径写入运行配置的 `mesh_state_dir`（引擎保存自己选的地址）；其他情况不写。配置里自带的该键在所有启动路径（代理与 VPN 启动、只开组网启动）和出口探测的引擎配置里一律删除（`prepared_start` 与 `allow_mesh_text` 共用同一处删除），只有 `start_envelope` 写入。固定的内核版本的运行配置不认识的键会整体失败，所以这是能力闸门，不是开关。各平台提供的目录见各自平台的条目，未提供的传 `None`。
+- Windows 的只开组网启动传服务数据目录下的 `mesh-state`（该数据目录只对 SYSTEM 与 Administrators 开放，内核在 Windows 上不检查目录权限，保护靠这份访问控制；该目录只在以服务方式运行时才设为这份受限访问控制，非服务方式打开（开发或测试）时数据目录不经此设置，`mesh-state` 也就没有这份限制）；Android、Linux 与 Apple 尚未提供目录，传 `None`。
+- Android 的接入：只开组网的 VPN 由 `watch_mesh_routes` 每 2 秒读一次引擎的 `tunnel`，地址、路由或 DNS 变化即按新的集合重开 VPN（新描述符换到运行中的引擎上）；一次读取没有 `tunnel` 段（`mesh_status` 失败或引擎未答）时跳过本轮，不重开 VPN，路由与已装的自动地址原样保留，只有答复里有 `tunnel` 而地址为空时才撤回地址。Android 上两者不对等：自动地址上网卡，固定地址不上；完整代理隧道不新增地址处理（后续项，见 `d1-cond4-host-reapply-plan.md`）。
+- Android 在只开组网的启动路径上提供目录：`Platform::mesh_state_dir`（`meshStateDir`，应用的 `noBackupFilesDir/mesh-state`，不进入备份，由引擎创建为仅应用可访问）在 `Client::open_mesh_only` 里每次启动读一次，作为参数交给 `Backend::start_mesh_only`，再传给 `MeshOnly::start` 与 `start_envelope`；没有进程级的目录来源。读取失败或不是绝对路径时记一条警告，引擎不带目录启动。代理与 VPN 启动路径暂传 `None`。
+
 ## 共用的界面逻辑
 
 成员、子网、路径和入口分区的取舍规则只写一次，在 `crates/client-view/src/mesh.rs`，以 `view.mesh_*` 命令提供：
@@ -755,6 +783,7 @@
 | `view.mesh_form` | `current`、可选的 `initial`（两者只含 `peers` 多行文本、`address`、`standard` 和 `listen`）、`secretEntered` 布尔值 | 返回 `changed`、相对预填值的改动字段名数组 `fields`（按 `peers`、`address`、`standard`、`listen`、`secret` 排列，添加时为空数组）、解析后的 `peers` 数组、首个无效对端 `invalidPeer` 和需要写入的端口字符串 `listen`。无对应值时为 `null`。不传密钥。按预填值判断实际改动，忽略对端默认值的写法及地址首尾空白。端口留空或数值与预填值相同时不写入 |
 | `view.address_plan` | `address`、`range`（两栏的文本）、可省的 `standard`（所选加密模式，`true` 为标准，未选择时省略）；`autoAddress`（本机内核是否接受空地址）由本机服务填入，窗口不发送 | `{ mode, address, range, problem, hintId, autoAddress }`（`autoAddress` 是应答依据的标志，窗口据此决定是否显示网段栏）：`mode` 为 `auto`（地址留空）或 `fixed`；`hintId` 是地址输入框说明的词条（`mesh.add.address_hint`，内核不接受空地址时为 `mesh.add.address_hint_required`）；`problem` 为 `null`、`address_missing`（地址留空而内核尚不接受空地址）、`address`、`range`（须是私有地址范围内、主机位为零、/8 至 /30、前缀不带前导零的 IPv4 网段）、`range_with_address` 或 `auto_needs_standard`（内核只对 `legacy` 网络分配）；有问题时 `address` 与 `range` 为 `null`。写入配置：自动时不写 `node.address`，网段写 `node.auto_network` |
 | `view.address_acquiring` | `status` | 快照 `self.addressAcquisition` 为 `acquiring` 时返回 `{ id, reasonId, action }`（`mesh.joining.assigning_address`、`mesh.acquire.<原因>` 或 `null`、`network_settings` 或 `null`），否则 `null` |
+| `view.interface_addresses` | `status`（`mesh_status` 应答）、`networks`（其余网络各自的应答，可省略）、`fixed`（用户配置里的固定地址，可省略）、`applied`（主机认为网卡现带的地址，可省略）、`mode`（`as_given` 或 `host`，缺省与其他取值都按 `as_given`） | `{ wanted, add, remove, version, ready, ignored }`，规则见「隧道网卡上的组网地址」，样例在 `fixtures/interface_addresses.json` |
 | `view.mesh_peer_lines` | `peers` | 对端数组对应的多行文本，无法表示时返回 `null`。IPv6 作用域须为十进制无符号 32 位整数，保留原文 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |

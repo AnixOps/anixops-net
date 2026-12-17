@@ -102,6 +102,14 @@ tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach
     outputs.dir(project.layout.buildDirectory.dir("layout-dumps")).withPropertyName("layoutDumps")
 }
 
+// The shared cases of the interface addresses (crates/client-view/fixtures), which the Rust tests also replay: the
+// addresses the engine chose must read as the tunnel request the service hands to VpnService.Builder.
+tasks.withType<Test>().configureEach {
+    val cases = rootDir.resolve("../../crates/client-view/fixtures/interface_addresses.json")
+    inputs.file(cases).withPropertyName("interfaceAddressCases")
+    systemProperty("interfaceAddressCases", cases.absolutePath)
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.androidx.core.ktx)

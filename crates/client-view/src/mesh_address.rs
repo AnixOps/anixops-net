@@ -7,14 +7,14 @@ use serde_json::{json, Value};
 use std::net::Ipv4Addr;
 
 /// 私有地址白名单：10/8、172.16/12、192.168/16、100.64/10。
-const PRIVATE: [(u32, u8); 4] = [
+pub(crate) const PRIVATE: [(u32, u8); 4] = [
     (0x0A00_0000, 8),
     (0xAC10_0000, 12),
     (0xC0A8_0000, 16),
     (0x6440_0000, 10),
 ];
 
-fn mask(prefix: u8) -> u32 {
+pub(crate) fn mask(prefix: u8) -> u32 {
     u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)
 }
 

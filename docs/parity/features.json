@@ -11117,6 +11117,50 @@
      }
     ]
    }
+  },
+  {
+   "id": "M5",
+   "title": "本地代理模式下组网保持运行：组网页显示「已加入」，不再显示「组网已暂停」",
+   "core_commands": [],
+   "windows": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "Mesh.State",
+      "kind": "text",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.4.0",
+    "entries": [
+     {
+      "locator": "mesh.state.joined",
+      "kind": "text",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.4.0",
+    "applicable": false,
+    "reason": "iOS 没有本地代理模式，代理与组网始终共用同一个系统隧道。"
+   },
+   "macos": {
+    "since": "1.4.0",
+    "applicable": false,
+    "reason": "macOS「仅系统代理」下的组网共存尚未提供：保持原行为（组网页写明已暂停，改用 TUN 模式可同时使用代理和组网）。共存功能合入时在此补上条目。"
+   },
+   "android": {
+    "since": "1.4.0",
+    "applicable": false,
+    "reason": "Android 没有本地代理模式，代理与组网始终共用同一个系统隧道。"
+   }
   }
  ],
  "platform_exceptions": [

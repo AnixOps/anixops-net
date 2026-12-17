@@ -304,6 +304,28 @@ impl Client {
                             ),
                         ),
                     }
+                    drop(backend);
+                    // The mesh's own addresses: after the device is open and has its routes, with the backend let go.
+                    if let Some(result) = work.run_addresses() {
+                        let backend = client.backend();
+                        match result {
+                            Ok((0, 0)) => {}
+                            Ok((added, removed)) => backend.log(
+                                app_log::Level::Info,
+                                &format!(
+                                    "mesh only: own addresses on the device: {added} added, {removed} removed"
+                                ),
+                            ),
+                            Err(code) => backend.log(
+                                app_log::Level::Warn,
+                                &format!(
+                                    "mesh only: the mesh addresses could not be put on the device ({}): {}",
+                                    code.as_str(),
+                                    work.adapter.host.last_detail().unwrap_or_default()
+                                ),
+                            ),
+                        }
+                    }
                 }
                 thread::sleep(MESH_ROUTES_POLL);
             });
@@ -346,6 +368,7 @@ impl Client {
             .spawn(move || {
                 let mut applied = applied;
                 let mut since = Instant::now();
+                let mut unanswered = false;
                 loop {
                     thread::sleep(MESH_ROUTES_POLL);
                     // Held while the interface is replaced, so a connect waits for it rather than cross it.
@@ -354,8 +377,23 @@ impl Client {
                         return;
                     }
                     let tunnel = guard.mesh_only_tunnel();
-                    let next = TunnelInterface::mesh(tunnel.as_ref());
-                    if next == applied || since.elapsed() < MESH_ROUTES_GAP {
+                    // A poll without a `tunnel` section (it failed, or the engine did not answer) changes nothing:
+                    // opening the VPN again from it would drop the routes and the addresses the engine chose.
+                    if tunnel.is_some() {
+                        // Any poll that read the tunnel ends the run of misses, so the next one is logged again.
+                        unanswered = false;
+                    }
+                    let Some(next) = interface_to_apply(tunnel.as_ref(), &applied) else {
+                        if tunnel.is_none() && !unanswered {
+                            unanswered = true;
+                            guard.log(
+                                app_log::Level::Warn,
+                                "mesh only: the engine's tunnel was not read, the interface stays as it is",
+                            );
+                        }
+                        continue;
+                    };
+                    if since.elapsed() < MESH_ROUTES_GAP {
                         continue;
                     }
                     if let Some(refused) = tunnel
@@ -377,7 +415,11 @@ impl Client {
                             engine::attach_tunnel(fd);
                             guard.log(
                                 app_log::Level::Info,
-                                &format!("mesh only: {} routes applied", next.routes.len()),
+                                &format!(
+                                    "mesh only: {} routes and {} addresses applied",
+                                    next.routes.len(),
+                                    next.addresses.len()
+                                ),
                             );
                             applied = next;
                         }
@@ -385,7 +427,9 @@ impl Client {
                             engine::tunnel_replacement_failed();
                             guard.log(
                                 app_log::Level::Error,
-                                &format!("mesh only: the routes could not be applied: {error}"),
+                                &format!(
+                                    "mesh only: the routes and addresses could not be applied: {error}"
+                                ),
                             );
                         }
                     }
@@ -399,4 +443,16 @@ impl Client {
             );
         }
     }
+}
+
+/// The interface the route watch opens the VPN with next: `None` when the poll has no `tunnel` section (a failed or
+/// unanswered `mesh_status` says nothing about the interface, so it is neither emptied nor reopened without the
+/// addresses the engine chose) or when it is what is applied already.
+#[cfg(any(target_os = "android", test))]
+pub(super) fn interface_to_apply(
+    tunnel: Option<&mesh::Tunnel>,
+    applied: &TunnelInterface,
+) -> Option<TunnelInterface> {
+    let next = TunnelInterface::mesh(Some(tunnel?));
+    (next != *applied).then_some(next)
 }

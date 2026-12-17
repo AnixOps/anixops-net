@@ -1,4 +1,4 @@
-"""Require every selected CI job. macOS jobs run only in the nightly schedule and in release validation."""
+"""Require every selected CI job. macOS jobs run only in the nightly run (a dispatch with nightly=true on main) and in release validation."""
 
 import json
 import os
@@ -27,9 +27,9 @@ def evaluate(layer, event, flags, results, ref=""):
     required = {"changes"}
     # A dispatch on a branch that is not main or release/* is classified like a pull request (changed paths only).
     branch_run = event == "workflow_dispatch" and ref != "refs/heads/main" and not ref.startswith("refs/heads/release/")
-    # A schedule run may skip the post-merge jobs when an earlier run on the same commit already passed them
+    # A nightly run (a dispatch with nightly=true on main; main() passes it as the event "nightly") may skip the post-merge jobs when an earlier run on the same commit already passed them
     # (ci.yml, "Classify changed paths"); it says so with apple_post_verified.
-    verified = event == "schedule" and flags.get("apple_post_verified") == "true"
+    verified = event == "nightly" and flags.get("apple_post_verified") == "true"
     if layer == "build":
         required.update({"ui-rules", "parity-static"})
         for flag, jobs in PLATFORMS.items():
@@ -53,14 +53,14 @@ def evaluate(layer, event, flags, results, ref=""):
     for key in FLAGS:
         if flags.get(key) not in ("true", "false"):
             errors.append(f"Missing or invalid classification for {key}")
-    if event == "schedule" or (event == "workflow_dispatch" and not branch_run):
+    if event == "nightly" or (event == "workflow_dispatch" and not branch_run):
         if any(flags.get(key) != "true" for key in PLATFORMS):
             errors.append("A full run must select every platform")
     if event in ("pull_request", "merge_group") or branch_run:
         if flags.get("apple") != "false" or flags.get("apple_post") != "false":
             errors.append("No macOS job runs on a pull request, in the merge queue or on a feature branch")
-    if flags.get("apple_post_verified") == "true" and (event != "schedule" or flags.get("apple_post") != "false"):
-        errors.append("Only a schedule run can skip the post-merge checks as already verified")
+    if flags.get("apple_post_verified") == "true" and (event != "nightly" or flags.get("apple_post") != "false"):
+        errors.append("Only a nightly run can skip the post-merge checks as already verified")
     # An ordinary push to main selects no Apple job; a release run (nightly, release candidate, release/**) selects both.
     if flags.get("apple") != flags.get("apple_post") and not verified:
         errors.append("Apple builds must include the post-merge checks")
@@ -105,8 +105,8 @@ def self_test():
     # An ordinary push to main must not have selected only part of the Apple layer.
     assert evaluate("build", "push", dict(flags, apple="true"), builds, main_ref)[0]
 
-    # Full runs (nightly schedule, release dispatch, release-candidate push) require every compile and post job.
-    for event, ref in (("schedule", main_ref), ("workflow_dispatch", main_ref), ("workflow_dispatch", "refs/heads/release/1.3"), ("push", "refs/heads/release/1.3")):
+    # Full runs (nightly run, release dispatch, release-candidate push) require every compile and post job.
+    for event, ref in (("nightly", main_ref), ("workflow_dispatch", main_ref), ("workflow_dispatch", "refs/heads/release/1.3"), ("push", "refs/heads/release/1.3")):
         assert not evaluate("build", event, full, builds, ref)[0]
         for job in builds:
             assert evaluate("build", event, full, dict(builds, **{job: "skipped"}), ref)[0]
@@ -117,23 +117,23 @@ def self_test():
             assert evaluate("post", event, full, dict(post, **{job: "skipped"}), ref)[0]
             assert evaluate("post", event, full, {k: v for k, v in post.items() if k != job}, ref)[0]
         assert evaluate("post", event, full, dict(post, **{"build-summary": "failure"}), ref)[0]
-    for event in ("schedule", "workflow_dispatch"):
+    for event in ("nightly", "workflow_dispatch"):
         assert evaluate("build", event, dict(full, windows="false"), builds, main_ref)[0]
     # A release-candidate push to main selects both layers like a dispatch.
     assert not evaluate("post", "push", full, post, main_ref)[0]
     assert evaluate("post", "push", full, dict(post, **{"apple-ios-tests": "skipped"}), main_ref)[0]
 
-    # A schedule run that skipped the post-merge jobs because an earlier run passed them: only with the verified flag.
+    # A nightly run that skipped the post-merge jobs because an earlier run passed them: only with the verified flag.
     verified = dict(full, apple_post="false", apple_post_verified="true")
     skipped = dict(post, **dict.fromkeys(POST, "skipped"))
-    assert not evaluate("post", "schedule", verified, skipped)[0]
-    assert not evaluate("build", "schedule", verified, builds)[0]
-    assert evaluate("build", "schedule", verified, dict(builds, swift="failure"))[0]
-    assert evaluate("post", "schedule", dict(verified, apple_post_verified="false"), skipped)[0]
+    assert not evaluate("post", "nightly", verified, skipped)[0]
+    assert not evaluate("build", "nightly", verified, builds)[0]
+    assert evaluate("build", "nightly", verified, dict(builds, swift="failure"))[0]
+    assert evaluate("post", "nightly", dict(verified, apple_post_verified="false"), skipped)[0]
     assert evaluate("post", "push", verified, skipped, main_ref)[0]
     assert evaluate("post", "workflow_dispatch", verified, skipped, main_ref)[0]
-    assert evaluate("post", "schedule", verified, dict(skipped, **{"apple-mac-ui-tests": "failure"}))[0]
-    assert evaluate("post", "schedule", dict(full, apple_post="false"), skipped)[0]
+    assert evaluate("post", "nightly", verified, dict(skipped, **{"apple-mac-ui-tests": "failure"}))[0]
+    assert evaluate("post", "nightly", dict(full, apple_post="false"), skipped)[0]
     # Invalid classification.
     assert evaluate("post", "push", dict(flags, apple_post="true"), post, main_ref)[0]
     assert evaluate("build", "push", {}, base, main_ref)[0]
@@ -148,9 +148,12 @@ def main():
     results = {job: info["result"] for job, info in needs.items()}
     for job, result in sorted(results.items()):
         print(f"{job}={result}")
-    errors, notes = evaluate(
-        layer, os.environ["GITHUB_EVENT_NAME"], needs["changes"]["outputs"], results, os.environ.get("GITHUB_REF", "")
-    )
+    event = os.environ["GITHUB_EVENT_NAME"]
+    ref = os.environ.get("GITHUB_REF", "")
+    # The nightly run is a dispatch with nightly=true on main (ci.yml sets NIGHTLY); it is judged like the former schedule run.
+    if event == "workflow_dispatch" and ref == "refs/heads/main" and os.environ.get("NIGHTLY") == "true":
+        event = "nightly"
+    errors, notes = evaluate(layer, event, needs["changes"]["outputs"], results, ref)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         for note in notes:
             print(f"- {note}", file=summary)
