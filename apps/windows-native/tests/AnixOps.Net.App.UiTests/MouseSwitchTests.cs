@@ -71,6 +71,8 @@ public sealed class MouseSwitchTests
                 continue;
             }
             app.WaitUntil(() => State(app, id) != before, $"'{id}' ignored a click of the real mouse");
+            // A switch that asks the service is disabled until the answer is in; a press before that is not a press.
+            app.WaitUntil(() => element.Current.IsEnabled, $"'{id}' stayed disabled after the first click of the real mouse");
             // Put it back, with the mouse too.
             app.ClickWithMouse(id);
             app.WaitUntil(() => State(app, id) == before, $"'{id}' did not return after a second click of the real mouse");
