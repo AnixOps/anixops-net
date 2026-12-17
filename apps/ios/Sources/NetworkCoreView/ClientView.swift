@@ -81,10 +81,10 @@ public enum ClientView {
 
 /// Carries a JSON value (arrays, dictionaries, numbers, strings) across a task boundary. It is only read after the
 /// producing call has finished and is never mutated, so sharing it is safe.
-private struct UncheckedBox: @unchecked Sendable {
-    let value: Any
+private struct UncheckedBox<Value>: @unchecked Sendable {
+    let value: Value
 
-    init(_ value: Any) {
+    init(_ value: Value) {
         self.value = value
     }
 }
