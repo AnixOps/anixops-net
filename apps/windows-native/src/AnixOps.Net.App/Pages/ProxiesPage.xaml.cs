@@ -873,6 +873,9 @@ public sealed partial class ProxiesPage : Page
         var wanted = DirectEgressSwitch.IsOn;
         var asking = era;
         directEgressBusy = true;
+        // Busy is shown at once, not at the next redraw: a second press while the core is still answering would
+        // flip the switch back on screen, be ignored above, and then be overwritten by the answer.
+        DirectEgressSwitch.IsEnabled = false;
         failure = null;
         string? problem = null;
         try
