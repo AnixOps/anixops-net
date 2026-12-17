@@ -16,6 +16,9 @@ let package = Package(
     products: [
         // NetworkCoreApp is compiled directly by the XcodeGen app target, so it is not a product.
         .library(name: "NetworkCoreIOS", targets: ["NetworkCoreBridge"]),
+        // The shared layer (crates/client-view) for the apps only. NetworkCoreBridge must never depend on it: the
+        // tunnel extensions and the widget link NetworkCoreBridge (.github/scripts/check-extension-isolation.sh).
+        .library(name: "NetworkCoreView", targets: ["NetworkCoreView"]),
     ],
     targets: [
         .target(
@@ -27,6 +30,21 @@ let package = Package(
             dependencies: ["NetworkCoreBridge"],
             path: "Sources/NetworkCoreApp",
             exclude: ["Resources"]
+        ),
+        // Built by .github/scripts/build-client-view-xcframework.sh; never committed.
+        .binaryTarget(
+            name: "AnixOpsViewRust",
+            path: "Generated/AnixOpsView.xcframework"
+        ),
+        .target(
+            name: "NetworkCoreView",
+            dependencies: ["AnixOpsViewRust"],
+            path: "Sources/NetworkCoreView"
+        ),
+        .testTarget(
+            name: "NetworkCoreViewTests",
+            dependencies: ["NetworkCoreView"],
+            path: "Tests/NetworkCoreViewTests"
         ),
         .testTarget(
             name: "NetworkCoreBridgeTests",

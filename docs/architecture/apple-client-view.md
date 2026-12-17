@@ -2,6 +2,8 @@
 
 状态：设计已审定（1.4 T9a，只有文档，没有代码）。核对基准：main `1153add`。落地由 T9b 分几个 PR 完成，见「迁移步骤」。
 
+T9b-1 进展（2026-12-16）：`crates/client-view-ffi`（net #758）与 Apple 打包、`NetworkCoreView` 目标、`ClientViewFixtureTests`、`check-extension-isolation.sh` 已按本页实现；按用户决定 D4，1.4.0 先用 Swift 镜像，本接入不在 rc 关键路径上。§2.3 的链接试验、§2.6 的体积实测和 §7 第 4 条（并入 `NetworkCoreMeshC`）要等 Apple 夜间作业的结果，写回本页；在那之前本页的数字仍是估算。
+
 背景：[架构 §5「共享层优先」](../architecture.md)规定，自 1.4.x 起客户端逻辑只在 Rust 共享层写一次，平台只写界面，
 Apple 端「从组网开始接入共享层，不改变 Packet Tunnel 的进程边界」。本页回答怎么接：iOS 应用与原生 macOS 应用
 （`NetworkCoreMac`，同在 `apps/ios`）怎样调用 `crates/client-view`，先迁组网页，再删手写移植。
@@ -34,7 +36,7 @@ Windows 与 Linux 是经服务调用，Android 是进程内调用；Apple 没有
 - Apple 不使用 `client-core`：Swift 自己保存状态、生成引擎配置；引擎是内核的静态库
   `NetworkCoreRuntime.xcframework`（`engine-embedded` 与 `node-import`，`.github/scripts/build-ios-runtime-xcframework.sh`）。
   扩展用它跑隧道；应用只用它做订阅导入、延迟测试等，不跑隧道（`project.yml` 注释）。
-- 已有一条窄通路（net #696）：`crates/client-view/src/mesh_connection.rs` 单文件、无依赖，由 `build-ios-runtime-xcframework.sh`
+- 已有一条窄通路（net #696，T9b-1 起并入 `AnixOpsView`，下文为并入前的状况）：`crates/client-view/src/mesh_connection.rs` 单文件、无依赖，由 `build-ios-runtime-xcframework.sh`
   直接用 `rustc` 编成 `libnetworkcore_mesh.a`，以模块 `NetworkCoreMeshC`（头文件 `crates/client-view/include/mesh_connection.h`）
   供两端 App 判断组网时能否连接。它只适用于不依赖其他 crate 的单个函数，`view.*` 需要 serde 与整个 crate，不能照此扩展。
 - CI：`apple-ios-runtime` 作业按 5 个目标（`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`x86_64-apple-ios`、两个 darwin）并行
@@ -241,5 +243,5 @@ void anixops_view_free(char *answer);
 1. 默认动态框架；最终采用动态框架还是静态库，以 T9b-1 的链接试验结果决定，结果写回 §2.3。
 2. `view.mesh_direct` 作为共享层补齐（步骤 0）。Windows、Android 的手写副本在 T7、T8 中迁移并删除，Linux 的副本随 Linux 组网页下一次改动迁移；不得长期保留第二份判断。
 3. 体积门槛 3 MB：实测应用增长超过 3 MB 即回到静态方案再评估，不接受超出。
-4. 已有的 `NetworkCoreMeshC`（§1.2）在 T9b-1 并入新库：`anixops_mesh_connection` 改由 `client-view-ffi` 导出，头文件与 Swift 调用不变，
-   删去构建脚本里单独的 `rustc` 步骤，App 里只保留一份 `client-view`。并入前后由同一组样例核对结果一致。
+4. 已有的 `NetworkCoreMeshC`（§1.2）在 T9b-1 并入新库：`anixops_mesh_connection` 只由 `client-view-ffi` 导出，Swift 经 `ClientView.meshConnection` 调用，
+   删去 `NetworkCoreMesh.xcframework` 与构建脚本里单独的 `rustc` 步骤（避免静态库与动态框架导出同名符号），App 里只保留一份 `client-view`。并入前后由同一组样例核对结果一致。

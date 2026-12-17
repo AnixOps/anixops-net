@@ -1,6 +1,6 @@
 import Foundation
 import NetworkCoreBridge
-import NetworkCoreMeshC
+import NetworkCoreView
 import NetworkExtension
 
 /// The removal row in Settings (`VPNConfigurationSection`).
@@ -28,9 +28,9 @@ extension TunnelController {
             let pointers = offsets.map { strings.baseAddress?.advanced(by: $0) }
             return pointers.withUnsafeBufferPointer { joined in
                 if let name {
-                    return name.withCString { anixops_mesh_connection($0, joined.baseAddress, joined.count) }
+                    return name.withCString { ClientView.meshConnection($0, joined.baseAddress, joined.count) }
                 }
-                return anixops_mesh_connection(nil, joined.baseAddress, joined.count)
+                return ClientView.meshConnection(nil, joined.baseAddress, joined.count)
             }
         }
         switch decision {

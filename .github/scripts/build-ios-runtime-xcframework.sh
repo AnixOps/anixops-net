@@ -24,8 +24,8 @@
 # Output: apps/ios/Generated/NetworkCoreRuntime.xcframework, whose headers expose two Clang
 # modules: NetworkCoreRuntimeC (tunnel runtime and delay test) and NetworkCoreImportC (the
 # node-import C ABI, whose symbols the engine-embedded library carries).
-# The packaging modes also build apps/ios/Generated/NetworkCoreMesh.xcframework from the
-# standalone client-view mesh decision source, exposed to the host apps as NetworkCoreMeshC.
+# The packaging modes also build apps/ios/Generated/AnixOpsView.xcframework (crates/client-view-ffi, see
+# build-client-view-xcframework.sh) for the same slices.
 set -euo pipefail
 
 slices="${1:-all}"
@@ -60,8 +60,7 @@ case "${slices}" in
   build-target) targets=("${single_target}") ;;
 esac
 
-# Needed on every path: with prebuilt runtime libraries the cargo build is skipped, but the mesh
-# decision object below is still compiled with rustc for every target and needs its std.
+# Needed on every path that runs cargo; with prebuilt runtime libraries the framework build adds its own targets.
 rustup target add "${targets[@]}"
 
 # Matches the apps' deployment targets; release settings keep the extension binary small.
@@ -167,18 +166,19 @@ package "${target_dir}" libengine_embedded.a NetworkCoreRuntime \
   "${kernel}/crates/engine-embedded/include/networkcore_ios_runtime.h:NetworkCoreRuntimeC" \
   "${kernel}/crates/node-import/include/networkcore_import.h:NetworkCoreImportC"
 
-# The mesh decision has no Rust library dependencies and can be compiled as a single object.
-# Keep these artifacts separate so packaging never changes a supplied runtime archive.
-mesh_target_dir="${RUNNER_TEMP:-${root}/target}/networkcore-mesh-objects"
-for target in "${targets[@]}"; do
-  mesh_slice="${mesh_target_dir}/${target}/release"
-  mkdir -p "${mesh_slice}"
-  rustc --edition=2021 --crate-type lib --emit=obj -C panic=abort -C codegen-units=1 -O \
-    --target "${target}" "${root}/crates/client-view/src/mesh_connection.rs" -o "${mesh_slice}/mesh_connection.o"
-  xcrun libtool -static -o "${mesh_slice}/libnetworkcore_mesh.a" "${mesh_slice}/mesh_connection.o"
-done
-package "${mesh_target_dir}" libnetworkcore_mesh.a NetworkCoreMesh \
-  "${root}/crates/client-view/include/mesh_connection.h:NetworkCoreMeshC"
+# The shared-layer framework (AnixOpsView.xcframework, which also exports the network connection decision) is
+# packaged here too, so every flow that packages the runtime, the release workflows of downstream builds included,
+# gets everything the apps link from this one script. The per-target libraries come from ANIXOPS_VIEW_PREBUILT_DIR,
+# or from NETWORKCORE_RUNTIME_PREBUILT_DIR when it holds all of them (the apple-ios-runtime job puts both libraries
+# there); otherwise the framework is built from source.
+view_prebuilt="${ANIXOPS_VIEW_PREBUILT_DIR:-}"
+if [[ -z "${view_prebuilt}" && -n "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
+  view_prebuilt="${NETWORKCORE_RUNTIME_PREBUILT_DIR}"
+  for target in "${targets[@]}"; do
+    [[ -f "${view_prebuilt}/${target}/release/libanixops_view_ffi.dylib" ]] || view_prebuilt=""
+  done
+fi
+ANIXOPS_VIEW_PREBUILT_DIR="${view_prebuilt}" bash "${root}/.github/scripts/build-client-view-xcframework.sh" package "${slices}"
 
 # The macOS app also bundles the MCP program (docs/mcp-desktop.md).
 if [[ "${slices}" != device ]]; then

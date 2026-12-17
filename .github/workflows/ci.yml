@@ -683,6 +683,24 @@ jobs:
         shell: bash
         run: bash .github/scripts/verify-ios-package-manifest.sh source
 
+      # Extensions and the widget never see the shared-layer library: project.yml and the Swift sources they compile.
+      - name: Extension isolation (source)
+        shell: bash
+        run: bash .github/scripts/check-extension-isolation.sh source
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Package.swift declares AnixOpsView.xcframework as a binary target, so `swift test` needs the runner's own
+      # macOS slice of the shared-layer library (no kernel checkout, two dependencies).
+      - name: Build the shared-layer framework for this runner
+        shell: bash
+        run: bash .github/scripts/build-client-view-xcframework.sh package host
+
       # The gate must keep working with macOS bash 3.2; this keeps the script working there.
       - name: Mesh release gate runs with the macOS bash
         shell: bash
@@ -760,6 +778,12 @@ jobs:
       - name: Build the embedded runtime library
         shell: bash
         run: bash .github/scripts/build-ios-runtime-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
+
+      # The shared layer's C interface (crates/client-view-ffi), one dynamic library per target, next to the runtime
+      # library in the same artifact. It needs no kernel checkout and is packaged as AnixOpsView.xcframework by the jobs below.
+      - name: Build the shared-layer library
+        shell: bash
+        run: bash .github/scripts/build-client-view-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
 
       # The artifact holds <target>/release/libengine_embedded.a (and anixops-mcp on macOS), the layout NETWORKCORE_RUNTIME_PREBUILT_DIR reads.
       # overwrite: a re-run of this job in the same run replaces its artifact instead of failing on the name.
@@ -895,6 +919,12 @@ jobs:
           grep -q '_networkcore_ios_measure_delay$' "${RUNNER_TEMP}/app-symbols.txt"
           grep -q '_networkcore_ios_checkup$' "${RUNNER_TEMP}/app-symbols.txt"
 
+      # The shared-layer library is in the app only: no extension carries, links or has symbols of it. The step also
+      # records the byte sizes (docs/architecture/apple-client-view.md 2.6).
+      - name: Check the iOS extensions do not carry the shared-layer library
+        shell: bash
+        run: bash .github/scripts/check-extension-isolation.sh product ios apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app
+
       - name: Build the macOS app without signing
         shell: bash
         run: |
@@ -945,6 +975,10 @@ jobs:
           grep -q '_networkcore_ios_checkup$' "${RUNNER_TEMP}/mac-app-symbols.txt"
           lipo -archs "${appex}/Contents/MacOS/${tunnel_id}" | tee "${RUNNER_TEMP}/mac-archs.txt"
           grep -q arm64 "${RUNNER_TEMP}/mac-archs.txt"
+
+      - name: Check the macOS extensions do not carry the shared-layer library
+        shell: bash
+        run: bash .github/scripts/check-extension-isolation.sh product macos "apps/ios/build/Build/Products/Debug/AnixOps Net.app"
 
       # The command-line tool ships in the app and must parse, report its version and use the documented exit codes
       # without the app running (docs/macos-cli.md).
