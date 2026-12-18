@@ -137,6 +137,7 @@ struct MacPluginsTable: View {
             .width(52)
             .customizationID("enabled")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in
             if ids.isEmpty {
@@ -431,6 +432,7 @@ struct MacMappingsTable: View {
             .width(52)
             .customizationID("enabled")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in
             if ids.isEmpty {
