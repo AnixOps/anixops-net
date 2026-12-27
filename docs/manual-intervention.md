@@ -4,9 +4,19 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
+只属于 1.4 之前某个版本发布本身的未完成项移到了 [manual-intervention-archive.md](manual-intervention-archive.md)；功能的真机验收仍留在本文件。
+
 ## macOS 组网入站验收
 
 在已签名的系统扩展上分别验证仅组网和代理共用隧道。确认新建及升级后的网络默认不替其他成员中转，另一成员可经物理接口向选定端口发起 TCP、UDP 直连，经本扩展虚拟接口访问同一端口则被拦截。切换网络后复查，并验证手动选路仍生效。记录系统防火墙是否允许入站。其他虚拟接口的限制见[默认监听](architecture/mesh-client.md#默认监听)。
+
+## 下一版发布说明待补的已知限制
+
+已发布的 `docs/release-notes/v1.4.0.md` 不回改：改动该目录下的文件会被当作发布候选，main 的 push 会跑含 macOS 的完整矩阵（`docs/release-strategy.md`），
+而且不会更新已发布的 GitHub Release 正文。
+
+- [ ] 写下一个版本（1.4.x 或 1.5.0）的发布说明时，在「已知限制」里加入：macOS 仅系统代理与组网共存时，组网设置与只含路由的设置都被系统拒绝的情况下，发往组网范围的包可能走普通出口（自 1.4.0 起；见 `docs/system-proxy.md`、`docs/compat-register.md`，#794）。修复已随该版本合入则改为不写。
+- [ ] 可选：在 GitHub 的 v1.4.0 Release 正文「已知限制」里手工补同一条。
 
 ## 合并队列与 Apple 检查
 
@@ -23,11 +33,12 @@
 
 ## release/* 分支规则集
 
-`release/1.3` 是 1.3.x 的长期稳定线（`docs/release-strategy.md`）。2026-12 检查：`gh api repos/AnixOps/anixops-net/rulesets` 只有 `main` 一条规则集，`release/1.3` 没有分支保护（`branches/release%2F1.3/protection` 返回 404），需要仓库管理员设置一次：
+`release/1.3` 是 1.3.x 的长期稳定线（`docs/release-strategy.md`）。2026-12-27 检查：`gh api repos/AnixOps/anixops-net/rulesets` 有 `main` 和 `release` 两条规则集，`release`（`refs/heads/release/*`，Active）已禁止删除和强推，`branches/release%2F1.3` 的 `protected` 为 `true`；它还不要求经 PR，也没有必需检查（`gh api repos/AnixOps/anixops-net/rules/branches/release%2F1.3` 只返回 `deletion`、`non_fast_forward`）。还需要仓库管理员补齐：
 
-- [ ] Settings → Rules → Rulesets → New ruleset → New branch ruleset。Name `release`，Enforcement status `Active`。
-- [ ] Target branches → Add target → Include by pattern：`release/*`。
-- [ ] Rules：勾选 Restrict deletions、Block force pushes、Require a pull request before merging（Required approvals 0，与 main 相同；Allowed merge methods 只留 Squash）、Require status checks to pass（添加 `CI summary`，来源 GitHub Actions）。
+- [x] Settings → Rules → Rulesets → New ruleset → New branch ruleset。Name `release`，Enforcement status `Active`。
+- [x] Target branches → Add target → Include by pattern：`release/*`。
+- [x] Rules：勾选 Restrict deletions、Block force pushes。
+- [ ] 编辑 `release` 规则集，Rules 再勾选 Require a pull request before merging（Required approvals 0，与 main 相同；Allowed merge methods 只留 Squash）、Require status checks to pass（添加 `CI summary`，来源 GitHub Actions）。
 - [ ] 不要勾选 Require merge queue（`release/*` 不用队列，所有检查全绿后直接 squash 合并）。
 - [ ] 不设 bypass 名单；如果要保留管理员应急通道，只给 Repository admin 角色的 `Always allow` 并在使用后记录。
 - [ ] 设好后再向 `release/1.3` 开一个回补 PR，确认 `CI summary` 被要求、直接推送被拒绝。
@@ -711,9 +722,6 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 - [ ] 仓库级 secrets `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`
   （Google Play 应用签名密钥，别名 `anixops`）。没有设置时 APK 用每次构建临时生成的密钥签名，以后的版本无法覆盖安装，
   发布说明会提示先卸载。2026-11-16 main 上的 CI 显示这组 secrets 仍为空。
-- [ ] 推送 tag `v0.3.0-beta.7`（云端会话推 tag 会被拒，维护者在本机推）。
-- [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核一致后，再触发 anx 的 iOS / macOS / Windows / Linux / Android
-  ANX 构建和 `publish-client.yml`。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -730,6 +738,8 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 secret 值的 job output（安卓 artifact 名和 APK 名都含 `anixops`）丢弃，发布步骤拿不到安卓包。修复后 release.yml 由版本号直接推出这两个名字。
 tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修复的 commit 再推（Release 没有发出，移动 tag 不影响用户）。
 
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
+
 ## 按 tag 扣留 Windows / Linux 发布包
 
 `.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（可含 `windows`、`linux`、`ios`、`macos`、`android`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`、`build_android`：为 `false` 时对应的打包、签名与证明任务跳过（扣留 Android 时同时不发布 APK、不检查 versionCode），`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。`v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；`v1.2.1` 按 2026-12-08 的用户决定（决定卡 cmsg_01SYEwEh8DZtPhYUGNWtEqqm6sHTAeHLG9RGiV2qzsJA74）扣留 iOS、macOS、Android，只发布 Windows 与 Linux，其发布说明必须含 `notes_phrase` 的原句。`release-tag.yml` 只对未被扣留的平台做打 tag 前对等检查，全部扣留则失败。iOS、macOS 的构建在私有仓库 anx：它的构建工作流必须拒绝扣留这两个平台的 tag（待在 anx 跟进）。发布时删去相应条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
@@ -738,22 +748,19 @@ tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修�
 
 版本号由 `version.py set 1.0.4` 设置，安卓 versionCode 3012。发布说明在 `docs/release-notes/v1.0.4.md`，tag 由 “Release tag”（`release-tag.yml`）打。内核为 1ebef29（含 AnixOps-core #282）。ANX 版构建按客户端 tag 固定的内核编译，anx 的 Cargo.lock 不需要改。
 
-- [ ] 发布流程中维护者批准 `android-release`、`apple-anx`、`anx-release`。
-- [ ] TestFlight 构建页回答加密问题：使用标准算法，不在法国销售。
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## v1.0.3 发布前后的人工事项
 
 版本号由 `version.py set 1.0.3` 设置，安卓 versionCode 3011。发布说明在 `docs/release-notes/v1.0.3.md`，tag 由 “Release tag”（`release-tag.yml`）打。内核仍为 8a06911，anx 的 Cargo.lock 不需要改。
 
-- [ ] 发布流程中维护者批准 `android-release`、`apple-anx`、`anx-release`。
-- [ ] TestFlight 构建页回答加密问题：使用标准算法，不在法国销售。
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## v1.0.2 发布前后的人工事项
 
 版本号由 `version.py set 1.0.2` 设置，安卓 versionCode 3010。发布说明在 `docs/release-notes/v1.0.2.md`，tag 由 “Release tag”（`release-tag.yml`）打。
 
-- [ ] 发布流程中维护者批准 `android-release`、`apple-anx`、`anx-release`。
-- [ ] TestFlight 构建页回答加密问题：使用标准算法，不在法国销售。
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## v1.0.1 发布前后的人工事项
 
@@ -761,20 +768,19 @@ tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修�
 维护者决定保留 1.0.0，iOS 和 macOS 随 1.0.1 发出。1.0.1 含 #285（握手修复）、#286（新图标）、#288（自动重连降速）。版本号由 `version.py set 1.0.1` 设置，安卓 versionCode 3009。
 发布说明在 `docs/release-notes/v1.0.1.md`，tag 由 “Release tag”（`release-tag.yml`）打。
 
-- [ ] anx 的 ANX 构建（含 iOS 上传 TestFlight）和 `publish-client.yml` 需要维护者批准 `apple-anx` / `anx-release`。
-- [ ] TestFlight 构建页回答加密问题：使用标准算法，不在法国销售。
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## v1.0.0 发布前后的人工事项
 
 发布说明在 `docs/release-notes/v1.0.0.md`，版本号由 `version.py set 1.0.0` 统一设置，安卓 versionCode 3008（beta.11 是 3007）。
 tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta.11。内核 networkcore cb7f768，anx 的 Cargo.lock 已一致（anx #293）。
 
-- [ ] anx 的 ANX 构建和 `publish-client.yml` 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
-- [ ] Linux 的 ANX 构建只能在带 WebKitGTK 的自托管 runner（标签 `9700x`）上跑，发布时需要它在线。
 - [x] 出口合规：iOS 构建 5036（anx run 45282214166）上传时去掉了 `ITSAppUsesNonExemptEncryption`（anx #295），
   2026-11-23 在 TestFlight 里按构建回答：「代替或补充 Apple 系统加密使用标准算法」，「不在法国分发」，构建进入「准备测试」。
   以后每个 TestFlight 构建都要这样回答一次，直到有合规码（见下文「出口合规」）。
 - [x] App Store 正式上架暂缓（规则 5.4 要求 VPN 类 App 用组织账号，当前是个人账号）；价格免费、173 个地区（不含法国和中国大陆）已设好。
+
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## v0.3.0-beta.11 发布前后的人工事项
 
@@ -782,8 +788,6 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta.10。内核仍是 networkcore cce9d63，anx 的 Cargo.lock 已一致。
 本版不触发 macOS TestFlight（Mac App Store）上传，macOS 仍发 Developer ID 版。
 
-- [ ] anx 的 ANX 构建和 `publish-client.yml` 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
-- [ ] Linux 的 ANX 构建只能在带 WebKitGTK 的自托管 runner（标签 `9700x`）上跑，发布时需要它在线。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -793,13 +797,12 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 - [ ] iOS / macOS 深色模式：导入、编辑弹出页与窗口有层次区分；禁用按钮为中性灰。
 - [ ] 安卓：连接时快速断网 / 恢复数次，VPN 状态正确，不残留连接。
 
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
+
 ## v0.3.0-beta.10 发布前后的人工事项
 
 发布说明在 `docs/release-notes/v0.3.0-beta.10.md`，安卓 versionCode 3005（beta.9 是 3004）。tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta.9。
 
-- [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核一致后，再触发 anx 的 ANX 构建和 `publish-client.yml`；
-  这些 run 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
-- [ ] Linux 的 ANX 构建只能在带 WebKitGTK 的自托管 runner（标签 `9700x`）上跑，发布时需要它在线。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比，节点体检没有接真实节点）：
 
@@ -807,12 +810,12 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 - [ ] iOS / macOS 未连接隧道时节点体检也能完成；连接时不影响正在用的连接。
 - [ ] 节点不通时显示失败和丢包，不卡住界面。
 
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
+
 ## v0.3.0-beta.9 发布前后的人工事项
 
 发布说明在 `docs/release-notes/v0.3.0-beta.9.md`，安卓 versionCode 3004（beta.8 是 3003）。tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta.8。
 
-- [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核（4870006）一致后，再触发 anx 的 ANX 构建和 `publish-client.yml`；
-  这些 run 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -823,6 +826,8 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 - [ ] 解密域名：通配符、排除、停用在 iOS / macOS / Windows / 安卓各验一次；证书固定的 App 出现在“解密失败”并可一键排除。
 - [ ] iOS / macOS 抓包：未解密连接列表显示，断开隧道后抓包停止且会话已保存。
 
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
+
 ## v0.3.0-beta.8 发布前后的人工事项
 
 发布说明在 `docs/release-notes/v0.3.0-beta.8.md`，安卓 versionCode 3003（beta.7 是 3002）。
@@ -831,8 +836,6 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 它先检查版本号、commit 在 main 上、tag 不存在、发布说明存在且无占位符、同一 commit 在 main 上的 CI 已成功，再打 tag，
 然后在该 tag 上以 workflow_dispatch 启动 `release.yml`（GITHUB_TOKEN 推的 tag 不触发 push 事件）。维护者不再需要在本机推 tag。
 
-- [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核（becc3f6）一致后，再触发 anx 的 ANX 构建和 `publish-client.yml`；
-  这些 run 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -841,6 +844,8 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 - [ ] 策略组：拔掉自动测速组当前节点的网络，下一条连接换到其他节点；切换 Wi-Fi 后测速结果清空重测。
 - [ ] REJECT-TINYGIF 对明文 HTTP 回 1x1 GIF；同一主机 30 秒内被拒超过 10 次后改为静默丢弃。
 - [ ] iOS ANX 版：开启设备授权的订阅里 ANX 节点能连接（不再出现 code 6）。
+
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ## 连接质量报告（iOS、macOS，默认关闭）
 
@@ -974,30 +979,24 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 提交里的文件）、`play-bundle.yml`（在 tag 上运行时）还检查来源等于 tag 去掉 `v` 和预发布后缀后的版本。
 源码只写 `X.Y.Z`，`-beta.N` / `-rc.N` 由 tag 带上。
 
-- [ ] 打 `v1.0.0`（或 `v1.0.0-rc.1`）之前，先在一个 PR 里运行 `python3 .github/scripts/version.py set 1.0.0`（只改上面这些字段，
-  `Cargo.lock` 里恰好也是 0.3.0 的第三方包不会被改），同时把 `build.gradle.kts` 的 versionCode 升到下一个值，写好
-  `docs/release-notes/v1.0.0.md`。这个 PR 的 CI 通过后再用 `release-tag.yml` 打 tag。iOS / macOS 的「关于」页会显示新版本，
-  截图对比会变，PR 描述里写明「界面变化：版本号」。
 - [ ] `release-tag.yml` 默认以 `dry_run=true` 核对候选提交、版本说明、Android versionCode 和 CI。
   获得明确发布批准后，再用同一版本与提交、`dry_run=false` 和摘要中的 `approval=VERSION@SHA` 创建 tag 并启动发布。
   `v1.2.0` 和 `v1.3.0` 正式版还要求同版本的 beta 或 RC 已在 GitHub 公开发布为预发布版，且其 tag 指向的提交在候选提交的历史中。
 - [ ] `play-bundle.yml` 在 tag 上运行时用 tag 作为 AAB 的 versionName；不在 tag 上运行时必须填 `version-name`。已经带着
   错误 versionName 上传过的 versionCode 不能复用。
 
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
+
 ### 1.2.0 发布准备
 
 2026-12-05 决定：客户端 1.1.0 不单独发布，1.2.0 直接承接 1.0.4，包含 1.1 的组网功能和 1.2 的功能，配套内核 `v0.4.0`。
 
-- [ ] 内核 `v0.4.0` 正式发布后，在一个 PR 里把 `Cargo.toml` 的六个内核依赖和 `Cargo.lock` 改为该 tag 指向的提交，
-  并写好 `docs/release-notes/v1.2.0-rc.1.md`（预发布 tag 也要求同名版本说明）。`stable-core-pin.py` 对 `v1.2.x` 的
-  beta / RC / 正式 tag 一律要求 `v0.4.0` 是已发布的正式版（非预发布、非草稿），所以内核 `v0.4.0` 先于任何 1.2.0 预发布版。
 - [x] 打开组网发布闸门：1.1 与 1.2 两道闸门已在所有构建里打开（常量，不再有预览开关），`mesh-release-gate.sh` 改为检查「闸门打开、旧预览开关
   不得出现、不得有 1.3 编译闸门」，见 `docs/architecture/mesh-client.md`「发布闸门」。1.3（自定义路径，内核 0.5）没有编译闸门，1.3 手机端保留自定义路径编辑；
   路径编辑、选路策略、中转、宿主模式、通告的控件按运行时能力 `capabilities.mesh_commands` 显示（内核 0.4 没有该字段，这些控件不出现），见「运行时编辑命令的能力」。
-- [ ] 先用 `release-tag.yml` 打 `v1.2.0-rc.1`（或 beta）并公开发布为预发布版，再发 `v1.2.0`；`v1.2.0` 的 `versionCode`
-  须高于预发布版（`version.py android-code` 检查）。
 - [ ] 执行[组网验收](mesh-1.1-acceptance.md)的真机项，并按 1.2 范围补充地区、骨干、宿主组、地址分配、外部网络的真机记录。
-- [ ] 发布前核对 `docs/release-notes/v1.2.0.md` 与实际合入的功能一致。
+
+只属于该版本发布的未完成项已移到[归档](manual-intervention-archive.md)。
 
 ### 1.3.0 发布准备
 
@@ -1018,6 +1017,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.3.2-rc.1` 固定内核预发布版 `v0.5.4-rc.1`（`83d2c070`），`versionCode` 3022。自 1.3.1 之后 1.3.x 补丁都从 `release/1.3` 发：发布候选 PR 的 base 是 `release/1.3`，合并后待 `release/1.3` 上目标提交的 push CI 全绿（`docs/release-strategy.md`「版本线与 release 分支」），在 main 上运行 `release-tag.yml`，`commit` 填 `release/1.3` 上的完整 SHA，打候选版 tag（闸门接受 `release/1.3` 的 CI）。准备 `v1.3.2` 正式版时，固定稳定内核 `v0.5.4`，同步更新 `stable-core-pin.py` 的 `CORE_PATCH_VERSIONS` 和自测，并将 `versionCode` 提高到最后一个候选版之上。
 - [ ] `v1.4.0-rc.1` 固定内核预发布版 `v0.6.0-rc.2`（`release/0.6` 的 `d5553da4`；`v0.6.0-rc.1` 的 tag 未通过内核发布流程的抓包门禁，没有发布），`versionCode` 3023（高于 `v1.3.1` 的 3021，也高于待打的 `v1.3.2-rc.1` 的 3022）。内核 tag `v0.6.0-rc.1` 发布并标记为预发布后，在 main 上手动运行完整 `ci.yml`（所有 job 都运行并成功），再用 `release-tag.yml` 打候选版 tag；`stable-core-pin.py` 核对该内核 tag 指向 `Cargo.toml`、`Cargo.lock` 固定的提交。M3 的 Windows 入口 `Mesh.Add.Range`、`Mesh.Add.Dns` 在包里找不到整串字面量（对话框用前缀拼接标识），本次改成整串字面量；合并后待 `release.yml` 在 main 上的包检查确认这两项通过，再把它们的 `status` 改成 `pass`，打 tag 前清单必须全部为 `pass`。`v1.4.0` 正式版须固定稳定内核 `v0.6.0`，`versionCode` 须高于最后一个候选版。
   进度：`v1.4.0-rc.1` 已于 2026-12-18 打在 `ea4107a5`（`versionCode` 3023）；`v1.4.0` 发布准备固定内核 `v0.6.0`（`release/0.6` 的 `f5280456`），`versionCode` 3024。
+- [ ] `v1.4.1`（安全补丁版）固定内核 `v0.6.1`（`release/0.6` 的 `d948a268`），`versionCode` 3025。先发布内核 `v0.6.1`，再在 main 上手动运行完整 `ci.yml`，全部成功后用 `release-tag.yml` 打 tag。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥

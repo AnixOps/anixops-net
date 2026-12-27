@@ -30,7 +30,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.4.0"
+version = "1.4.1"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/AnixOps/anixops-net"
@@ -43,13 +43,13 @@ repository = "https://github.com/AnixOps/anixops-net"
 # kernel by itself and passes the same feature (.github/scripts/build-ios-runtime-xcframework.sh).
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
-config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9" }
-control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9", features = ["profile-auto-address"] }
-inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9" }
-node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9" }
-outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9", features = ["profile-auto-address"] }
-platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "f5280456175bc62f7a550817fbe51aeb891de0f9" }
+config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591" }
+control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591", features = ["profile-auto-address"] }
+inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591" }
+node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591" }
+outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591", features = ["profile-auto-address"] }
+platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "d948a2680bdfb69b0bd835bfaea3aba8e1870591" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
 # config-core = { path = "../networkcore_anixops/crates/config-core" }
