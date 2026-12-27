@@ -31428,18 +31428,18 @@
       }
     }
   },
-  "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。请重试刚才的操作。运行中的连接保持不变。": {
+  "订阅与节点改动未能保存到钥匙串，运行中的连接不变，退出 App 后改动将丢失。请重试刚才的操作。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits. Try the last action again. The running connection is unchanged."
+          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits; the running connection is unchanged. Try the last action again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束 App 後將遺失。請重試剛才的操作。執行中的連線維持不變。"
+          "value": "訂閱與節點變更未能儲存到鑰匙圈，執行中的連線不變，結束 App 後變更將遺失。請重試剛才的操作。"
         }
       }
     }
