@@ -319,7 +319,7 @@ impl SimpleComponent for Shell {
                 .unwrap_or_else(desktop_language),
             current: sections::position(start_page).unwrap_or(0),
             core: LinkState::Connecting,
-            link: Arc::new(link(launch.socket, &sender)),
+            link: Arc::new(link(launch.socket.clone(), &sender)),
             overview: None,
             network: None,
             network_busy: false,
