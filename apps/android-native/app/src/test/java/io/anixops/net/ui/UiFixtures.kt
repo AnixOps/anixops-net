@@ -1,9 +1,12 @@
 package io.anixops.net.ui
 
+import io.anixops.net.core.CheckedRule
+import io.anixops.net.core.ConnectionDetail
 import io.anixops.net.core.ConnectionEntry
 import io.anixops.net.core.ConnectionSnapshot
 import io.anixops.net.core.DebugMapping
 import io.anixops.net.core.DecryptDomain
+import io.anixops.net.core.GroupChoice
 import io.anixops.net.core.HeaderField
 import io.anixops.net.core.HealthStatus
 import io.anixops.net.core.MappingText
@@ -14,7 +17,12 @@ import io.anixops.net.core.NodeSummary
 import io.anixops.net.core.NotificationSettings
 import io.anixops.net.core.OnDemandSettings
 import io.anixops.net.core.Overview
+import io.anixops.net.core.PathHop
+import io.anixops.net.core.PathLatency
+import io.anixops.net.core.PathProbe
+import io.anixops.net.core.PathSlowest
 import io.anixops.net.core.RedirectDraft
+import io.anixops.net.core.RouteTrace
 import io.anixops.net.core.RuntimeSnapshot
 import io.anixops.net.core.StatusFact
 import io.anixops.net.core.Traffic
@@ -72,7 +80,41 @@ internal object UiFixtures {
         connectionEntries = listOf(
             ConnectionEntry(1, "www.example.com:443", "tcp", "DOMAIN-SUFFIX,example.com", listOf("东京 01"), upload = 4_096, download = 1_048_576),
             ConnectionEntry(2, "203.0.113.8:443", "udp", "MATCH", listOf("东京 01"), upload = 2_048, download = 65_536),
-            ConnectionEntry(3, "api.example.org:443", "tcp", "GEOIP,CN", listOf("DIRECT"), upload = 512, download = 2_048),
+            ConnectionEntry(
+                3, "api.example.org:443", "tcp", "GEOIP,CN", listOf("DIRECT"), upload = 512, download = 2_048,
+                trace = RouteTrace(
+                    rule = "GEOIP,CN",
+                    position = 3_501,
+                    checked = listOf(
+                        CheckedRule(1, "DOMAIN,ads.example.com"),
+                        CheckedRule(5, "IP-CIDR,10.0.0.0/8,no-resolve", skipped = true),
+                    ),
+                    omitted = 18,
+                    skippedByIndex = 3_480,
+                    groups = listOf(GroupChoice("Proxy", "DIRECT", "selected")),
+                ),
+                detail = ConnectionDetail(
+                    processPath = "com.example.browser",
+                    pid = 4_321,
+                    remoteIp = "203.0.113.7",
+                    remoteGeo = "CN · AS13335",
+                ),
+            ),
+        ),
+        pathLatency = PathLatency(
+            running = true,
+            measuredAtMs = 1_794_735_660_000L,
+            hops = listOf(
+                PathHop("gateway", "measured", ms = 2, tone = "fast", probes = listOf(PathProbe("192.168.1.1", ms = 2))),
+                PathHop(
+                    "dns", "measured", ms = 14, tone = "fast",
+                    probes = listOf(PathProbe("223.5.5.5", ms = 14), PathProbe("1.1.1.1", error = "timeout")),
+                ),
+                PathHop("node", "measured", ms = 620, tone = "slow"),
+                PathHop("target", "unavailable"),
+            ),
+            totalMs = 636,
+            slowest = PathSlowest("node", 97),
         ),
     )
 

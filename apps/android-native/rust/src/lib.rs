@@ -9,6 +9,7 @@
 //! asks of Kotlin through `bridge.call(method, argsJson)`, which answers in the same envelope ([`BridgePlatform`]).
 //! Uses the same command names and JSON arguments as `client-core`.
 
+use std::net::IpAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -139,6 +140,15 @@ impl<B: Bridge> Platform for BridgePlatform<B> {
             return Some(Network::WifiWithheld);
         }
         Some(Network::from_kind(kind, ssid))
+    }
+
+    fn router(&self) -> Option<IpAddr> {
+        // An address, or `null` without a default route; an app without the method answers an error.
+        self.request("router", json!({}))
+            .ok()?
+            .as_str()?
+            .parse()
+            .ok()
     }
 
     fn post_notice(&self, notice: &Notice) {
@@ -468,6 +478,20 @@ mod tests {
             named.current_network(false),
             Some(Network::Wifi(Some("Home".to_string())))
         );
+    }
+
+    #[test]
+    fn the_router_is_an_address_or_nothing() {
+        let (_, given) = platform(vec![("router", r#"{"ok":"192.168.1.1"}"#)]);
+        assert_eq!(given.router(), Some("192.168.1.1".parse().unwrap()));
+        for answer in [
+            r#"{"ok":null}"#,
+            r#"{"ok":"gateway"}"#,
+            r#"{"error":"unknown method"}"#,
+        ] {
+            let (_, absent) = platform(vec![("router", answer)]);
+            assert_eq!(absent.router(), None);
+        }
     }
 
     #[test]

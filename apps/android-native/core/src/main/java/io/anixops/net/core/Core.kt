@@ -87,6 +87,9 @@ class Core(
     suspend fun searchConnections(query: String): ConnectionSearch =
         call("connections", ConnectionSearch.serializer(), args("query" to JsonPrimitive(query)))
 
+    /** The path to the exit, probed now; the engine may take a second to answer. */
+    suspend fun pathLatency(): PathLatency = call("path_latency", PathLatency.serializer())
+
     suspend fun closeAllConnections() {
         controlRequest(buildJsonObject { put("cmd", "close_all") })
     }

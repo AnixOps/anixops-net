@@ -3,6 +3,8 @@
 
 use serde_json::{json, Value};
 
+mod detail;
+
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
     value
         .get(name)
@@ -34,6 +36,8 @@ fn port(destination: &str) -> Option<&str> {
 /// - `startedAtMs`: when it was opened, in milliseconds since 1970.
 /// - `process`: the application that opened it (the engine's process name, else the file name of its process
 ///   path), left out where the engine reports no process.
+/// - `trace`: how the decision was made, and `detail`: where it comes from and goes ([`detail`]); each left out
+///   when the engine says nothing of it.
 fn row(connection: &Value, name: &dyn Fn(&str) -> String) -> Value {
     let destination = text(connection, "destination").unwrap_or_default();
     let target = match (text(connection, "host"), port(destination)) {
@@ -68,6 +72,12 @@ fn row(connection: &Value, name: &dyn Fn(&str) -> String) -> Value {
     });
     if let Some(process) = process {
         row["process"] = Value::String(process);
+    }
+    if let Some(trace) = detail::trace(connection, name) {
+        row["trace"] = trace;
+    }
+    if let Some(detail) = detail::detail(connection) {
+        row["detail"] = detail;
     }
     row
 }
@@ -155,7 +165,8 @@ mod tests {
                   "route": ["DIRECT"], "upload": 1, "download": 2, "startedAtMs": 1_700_000_002_000_u64 },
                 { "id": 1, "target": "www.google.com:443", "network": "tcp",
                   "rule": "DOMAIN-SUFFIX,google.com", "route": ["Proxy", "Tokyo"], "upload": 5,
-                  "download": 6, "startedAtMs": 1_700_000_000_000_u64, "process": "browser.exe" },
+                  "download": 6, "startedAtMs": 1_700_000_000_000_u64, "process": "browser.exe",
+                  "detail": { "processPath": "C:\\Program Files\\Browser\\browser.exe" } },
             ])
         );
     }

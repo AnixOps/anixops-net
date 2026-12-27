@@ -105,6 +105,15 @@ class ScreenshotTest {
     )
 
     @Test
+    fun connectionRoutePhoneLightZh() = capture(
+        "connection-route-phone-light-zh",
+        TALL_PHONE,
+        "zh-rCN",
+        dark = false,
+        openConnection = 3L,
+    )
+
+    @Test
     fun homeConnectedPhoneLightEn() = capture("home-connected-phone-light-en", PHONE, "en", dark = false)
 
     @Test
@@ -783,6 +792,7 @@ class ScreenshotTest {
         mesh: MeshState = MeshState(),
         meshTab: MeshTab? = null,
         meshRegion: Boolean = false,
+        openConnection: Long? = null,
     ) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
@@ -809,6 +819,7 @@ class ScreenshotTest {
                     meshState = mesh,
                     initialMesh = meshTab,
                     initialMeshRegion = meshRegion,
+                    initialOpenConnection = openConnection,
                 )
             }
         }

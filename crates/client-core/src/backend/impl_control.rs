@@ -308,6 +308,16 @@ impl Backend {
             .unwrap_or(empty)
     }
 
+    /// What `path_latency` needs, taken in one short hold of the backend: the running engine to probe, the node
+    /// in use, and whether traffic leaves directly. The probe itself runs after the caller lets go.
+    pub(crate) fn path_probe(&self) -> (Option<engine::EngineHandle>, Option<String>, bool) {
+        let node = self.current_node_id();
+        let direct = self.state.direct_egress
+            || self.state.routing_mode == state::RoutingMode::Direct
+            || node.is_none();
+        (self.engine.handle(), node, direct)
+    }
+
     /// The running engine's answer to `{"cmd":"connections"}`; `null` while there is no engine to ask.
     pub fn connections(&self) -> serde_json::Value {
         if !self.engine.is_running() {

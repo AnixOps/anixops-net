@@ -15,9 +15,12 @@ link to the daemon, whose state the foot of the sidebar shows, and the first rea
 - `src/overview_page.rs`: the overview page's widgets.
 - `src/connections.rs`: the open connections without GTK: the daemon's `connections` answer (where each one
   goes, by which rule and route, what it moved, the ones a search leaves) turned into the list's rows, count
-  and sentences, and what closing one or all of them asks of the daemon.
+  and sentences, what an opened row says about the route decision, and what closing one or all of them asks of
+  the daemon.
 - `src/connection_list.rs`: the list's widgets, a dialog over the overview page opened with the button on
   the row that counts the open connections. It is asked for once a second while it is shown.
+- `src/path_latency.rs` and `src/path_latency_page.rs`: the activity page's path latency section, without GTK
+  and its widgets. The daemon is asked every five seconds while the section is shown and the client is connected.
 - `src/proxies.rs`: the proxies page without GTK: the daemon's `proxies` answer (the nodes a search leaves,
   split by subscription, each with its last delay test) turned into the list's rows and the page's
   sentences, and what the page asks of the daemon (import, test, use a node).

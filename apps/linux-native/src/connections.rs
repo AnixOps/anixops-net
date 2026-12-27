@@ -3,7 +3,8 @@
 //!
 //! Which connections are open, where each goes, by which rule and through which groups and exit, and which
 //! ones a search leaves, are decided by the core (its `connections` command). This module reads that answer
-//! ([`read`]) and turns it into the list's rows ([`shown`]).
+//! ([`read`]) and turns it into the list's rows ([`shown`]), each with what its opened row says about how the
+//! connection was routed ([`Decision`]).
 
 use client_strings::Language;
 use serde_json::{json, Value};
@@ -43,6 +44,57 @@ pub struct Connection {
     pub download: u64,
     /// The application that opened it, where the engine reports one.
     pub process: Option<String>,
+    /// How it was routed; none for a connection opened while the engine kept no record.
+    pub trace: Option<Trace>,
+    /// Where it comes from and goes.
+    pub detail: Detail,
+}
+
+/// A rule tried before the one that matched.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Checked {
+    pub rule: String,
+    /// Passed over because it needs an address and there was none.
+    pub skipped: bool,
+}
+
+/// One policy group and the member it picked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Group {
+    pub group: String,
+    pub picked: String,
+    pub reason: Option<String>,
+}
+
+/// The routing decision as the core describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Trace {
+    /// `rule`, `global` or `direct`.
+    pub mode: String,
+    pub rule: Option<String>,
+    /// The matched rule's place in the list, counted from 1.
+    pub position: Option<u64>,
+    /// The matched rule is the final one.
+    pub last: bool,
+    pub rule_set: Option<String>,
+    pub checked: Vec<Checked>,
+    /// Rules tried before `checked` that the core did not keep.
+    pub omitted: u64,
+    pub skipped_by_index: u64,
+    pub groups: Vec<Group>,
+    /// The exit, where it is not the last group's pick.
+    pub outbound: Option<String>,
+}
+
+/// Where a connection comes from and goes; what the core does not say is absent.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Detail {
+    pub process_path: Option<String>,
+    pub pid: Option<u64>,
+    /// The other device on the local network.
+    pub device: Option<String>,
+    pub remote_ip: Option<String>,
+    pub remote_geo: Option<String>,
 }
 
 /// The core's answer.
@@ -56,51 +108,219 @@ pub struct List {
     pub connections: Vec<Connection>,
 }
 
+/// The words under `name`, if there are any.
+fn word(value: &Value, name: &str) -> Option<String> {
+    value
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn text(value: &Value, name: &str) -> String {
+    word(value, name).unwrap_or_default()
+}
+
+fn number(value: &Value, name: &str) -> u64 {
+    value.get(name).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn items<'a>(value: &'a Value, name: &str) -> &'a [Value] {
+    value
+        .get(name)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+fn read_trace(trace: &Value) -> Trace {
+    Trace {
+        mode: text(trace, "mode"),
+        rule: word(trace, "rule"),
+        position: trace.get("position").and_then(Value::as_u64),
+        last: trace.get("final").and_then(Value::as_bool) == Some(true),
+        rule_set: word(trace, "ruleSet"),
+        checked: items(trace, "checked")
+            .iter()
+            .map(|rule| Checked {
+                rule: text(rule, "rule"),
+                skipped: rule.get("skipped").and_then(Value::as_bool) == Some(true),
+            })
+            .collect(),
+        omitted: number(trace, "omitted"),
+        skipped_by_index: number(trace, "skippedByIndex"),
+        groups: items(trace, "groups")
+            .iter()
+            .map(|step| Group {
+                group: text(step, "group"),
+                picked: text(step, "picked"),
+                reason: word(step, "reason"),
+            })
+            .collect(),
+        outbound: word(trace, "outbound"),
+    }
+}
+
+fn read_detail(detail: &Value) -> Detail {
+    Detail {
+        process_path: word(detail, "processPath"),
+        pid: detail.get("pid").and_then(Value::as_u64),
+        device: word(detail, "device"),
+        remote_ip: word(detail, "remoteIp"),
+        remote_geo: word(detail, "remoteGeo"),
+    }
+}
+
+fn read_connection(row: &Value) -> Connection {
+    Connection {
+        id: number(row, "id"),
+        target: text(row, "target"),
+        network: text(row, "network"),
+        rule: text(row, "rule"),
+        route: items(row, "route")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        upload: number(row, "upload"),
+        download: number(row, "download"),
+        process: word(row, "process"),
+        trace: row
+            .get("trace")
+            .filter(|trace| trace.is_object())
+            .map(read_trace),
+        detail: row.get("detail").map(read_detail).unwrap_or_default(),
+    }
+}
+
 /// Reads the core's answer. What is missing reads as "no engine, no connections".
 pub fn read(answer: &Value) -> List {
-    let text = |row: &Value, name: &str| {
-        row.get(name)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let number = |row: &Value, name: &str| row.get(name).and_then(Value::as_u64).unwrap_or(0);
     List {
         running: answer.get("running").and_then(Value::as_bool) == Some(true),
         total: number(answer, "total"),
-        connections: answer
-            .get("connections")
-            .and_then(Value::as_array)
-            .map(|rows| {
-                rows.iter()
-                    .map(|row| Connection {
-                        id: number(row, "id"),
-                        target: text(row, "target"),
-                        network: text(row, "network"),
-                        rule: text(row, "rule"),
-                        route: row
-                            .get("route")
-                            .and_then(Value::as_array)
-                            .map(|route| {
-                                route
-                                    .iter()
-                                    .filter_map(Value::as_str)
-                                    .map(str::to_owned)
-                                    .collect()
-                            })
-                            .unwrap_or_default(),
-                        upload: number(row, "upload"),
-                        download: number(row, "download"),
-                        process: row
-                            .get("process")
-                            .and_then(Value::as_str)
-                            .filter(|process| !process.is_empty())
-                            .map(str::to_owned),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        connections: items(answer, "connections")
+            .iter()
+            .map(read_connection)
+            .collect(),
     }
+}
+
+/// What one line of an opened row is, which decides how it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// What is said beside the decision: the mode, counts of rules, the place of the matched rule.
+    Note,
+    /// A rule tried without a match, drawn behind a cross.
+    Unmatched,
+    /// The rule that matched.
+    Matched,
+    /// A policy group with its pick, or the exit.
+    Step,
+}
+
+/// What an opened row says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Decision {
+    /// The decision, in the order it was made.
+    pub lines: Vec<(Kind, String)>,
+    /// Name and value of each thing known about where the connection comes from and goes.
+    pub facts: Vec<(String, String)>,
+}
+
+/// The lines of the rules: the ones tried without a match, then the one that matched and where it stands.
+fn rule_lines(language: Language, trace: &Trace, lines: &mut Vec<(Kind, String)>) {
+    let text = |id: &str| client_strings::text(language, id);
+    let counted =
+        |id: &str, count: u64| client_strings::format(language, id, &[&count.to_string()]);
+    if trace.omitted > 0 {
+        let line = counted("connections.trace.omitted", trace.omitted);
+        lines.push((Kind::Note, line));
+    }
+    for rule in &trace.checked {
+        let line = if rule.skipped {
+            format!("{} · {}", rule.rule, text("connections.trace.no_address"))
+        } else {
+            rule.rule.clone()
+        };
+        lines.push((Kind::Unmatched, line));
+    }
+    if trace.skipped_by_index > 0 {
+        let line = counted("connections.trace.by_index", trace.skipped_by_index);
+        lines.push((Kind::Note, line));
+    }
+    if let Some(rule) = &trace.rule {
+        let line = format!("{} · {rule}", text("connections.trace.matched"));
+        lines.push((Kind::Matched, line));
+    }
+    let mut place = Vec::new();
+    if let Some(position) = trace.position {
+        place.push(counted("connections.trace.position", position));
+    }
+    if let Some(set) = &trace.rule_set {
+        place.push(client_strings::format(
+            language,
+            "connections.trace.rule_set",
+            &[set],
+        ));
+    }
+    if trace.last {
+        place.push(text("connections.trace.final").to_owned());
+    }
+    if !place.is_empty() {
+        lines.push((Kind::Note, place.join(" · ")));
+    }
+}
+
+fn trace_lines(language: Language, trace: &Trace) -> Vec<(Kind, String)> {
+    let mut lines = Vec::new();
+    // The usual mode is not said.
+    let mode = format!("connections.trace.mode.{}", trace.mode);
+    if trace.mode != "rule" {
+        if let Some(mode) = client_strings::find(language, &mode) {
+            lines.push((Kind::Note, mode.to_owned()));
+        }
+    }
+    rule_lines(language, trace, &mut lines);
+    for step in &trace.groups {
+        let mut line = format!("{} › {}", step.group, step.picked);
+        let reason = step.reason.as_ref().and_then(|reason| {
+            client_strings::find(language, &format!("connections.trace.reason.{reason}"))
+        });
+        if let Some(reason) = reason {
+            line = format!("{line} · {reason}");
+        }
+        lines.push((Kind::Step, line));
+    }
+    if let Some(outbound) = &trace.outbound {
+        lines.push((Kind::Step, format!("› {outbound}")));
+    }
+    lines
+}
+
+/// What the opened row of a connection says.
+pub fn decision(language: Language, connection: &Connection) -> Decision {
+    let lines = match &connection.trace {
+        Some(trace) => trace_lines(language, trace),
+        None => vec![(
+            Kind::Note,
+            client_strings::text(language, "connections.trace.none").to_owned(),
+        )],
+    };
+    let detail = &connection.detail;
+    let pid = detail.pid.map(|pid| pid.to_string());
+    let facts = [
+        ("connections.detail.process", &detail.process_path),
+        ("connections.detail.pid", &pid),
+        ("connections.detail.device", &detail.device),
+        ("connections.detail.remote", &detail.remote_ip),
+        ("connections.detail.region", &detail.remote_geo),
+    ]
+    .into_iter()
+    .filter_map(|(id, value)| {
+        let name = client_strings::text(language, id).to_owned();
+        value.clone().map(|value| (name, value))
+    })
+    .collect();
+    Decision { lines, facts }
 }
 
 /// One connection of the list as it is drawn.
@@ -113,6 +333,8 @@ pub struct Row {
     pub details: String,
     /// Whether the connection can be closed now.
     pub enabled: bool,
+    /// What the row says when it is opened.
+    pub decision: Decision,
 }
 
 /// The list as it is drawn.
@@ -126,6 +348,35 @@ pub struct Shown {
     /// Whether there is something to search and something for "close all" to close.
     pub can_search: bool,
     pub can_close_all: bool,
+}
+
+fn row(language: Language, connection: &Connection, enabled: bool) -> Row {
+    let mut details = Vec::new();
+    // Most connections are TCP; only the other kind is named.
+    if connection.network.eq_ignore_ascii_case("udp") {
+        details.push("UDP".to_owned());
+    }
+    if !connection.rule.is_empty() {
+        details.push(connection.rule.clone());
+    }
+    if !connection.route.is_empty() {
+        details.push(connection.route.join(" → "));
+    }
+    details.push(client_strings::format(
+        language,
+        "connections.traffic",
+        &[
+            size(connection.upload).as_str(),
+            size(connection.download).as_str(),
+        ],
+    ));
+    Row {
+        id: connection.id,
+        title: connection.target.clone(),
+        details: details.join(" · "),
+        enabled,
+        decision: decision(language, connection),
+    }
 }
 
 /// The list for what is known now. `query` is what the search holds; `busy` holds the connections the core
@@ -161,31 +412,8 @@ pub fn shown(
         .connections
         .iter()
         .map(|connection| {
-            let mut details = Vec::new();
-            // Most connections are TCP; only the other kind is named.
-            if connection.network.eq_ignore_ascii_case("udp") {
-                details.push("UDP".to_owned());
-            }
-            if !connection.rule.is_empty() {
-                details.push(connection.rule.clone());
-            }
-            if !connection.route.is_empty() {
-                details.push(connection.route.join(" → "));
-            }
-            details.push(client_strings::format(
-                language,
-                "connections.traffic",
-                &[
-                    size(connection.upload).as_str(),
-                    size(connection.download).as_str(),
-                ],
-            ));
-            Row {
-                id: connection.id,
-                title: connection.target.clone(),
-                details: details.join(" · "),
-                enabled: !closing_all && !busy.contains(&connection.id),
-            }
+            let enabled = !closing_all && !busy.contains(&connection.id);
+            row(language, connection, enabled)
         })
         .collect::<Vec<_>>();
     let notice = if !list.running {
@@ -340,6 +568,99 @@ mod tests {
         let all = super::shown(Language::English, &sample(0), "", &[], true);
         assert!(all.rows.iter().all(|row| !row.enabled));
         assert!(!all.can_close_all);
+    }
+
+    #[test]
+    fn an_opened_row_says_how_the_connection_was_routed() {
+        let list = sample(3);
+        let shown = shown(Language::English, &list, "", &[], false);
+        let said = |row: usize| -> Vec<(Kind, &str)> {
+            shown.rows[row]
+                .decision
+                .lines
+                .iter()
+                .map(|(kind, line)| (*kind, line.as_str()))
+                .collect()
+        };
+        assert_eq!(
+            said(0),
+            [
+                (Kind::Matched, "Matched · FINAL"),
+                (Kind::Note, "Final rule"),
+                (Kind::Step, "Proxy › Tokyo · Selected"),
+            ]
+        );
+        assert_eq!(
+            said(1),
+            [
+                (Kind::Note, "18 more not shown"),
+                (Kind::Unmatched, "DOMAIN,ads.example"),
+                (
+                    Kind::Unmatched,
+                    "IP-CIDR,10.0.0.0/8,no-resolve · No address, skipped"
+                ),
+                (Kind::Note, "3480 skipped by domain index"),
+                (Kind::Matched, "Matched · RULE-SET,media"),
+                (Kind::Note, "No. 3501 · Rule set media"),
+                (Kind::Step, "Proxy › Auto · Selected"),
+                (Kind::Step, "Auto › Tokyo · Chosen by latency"),
+            ]
+        );
+        let facts = |row: usize| -> Vec<(&str, &str)> {
+            shown.rows[row]
+                .decision
+                .facts
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str()))
+                .collect()
+        };
+        assert_eq!(facts(0), [("Device", "tv")]);
+        assert_eq!(
+            facts(1),
+            [
+                ("Process", "/usr/bin/curl"),
+                ("PID", "4321"),
+                ("Remote address", "203.0.113.7"),
+                ("Region", "CN · AS13335"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_connection_without_a_record_says_so_and_nothing_more() {
+        let shown = shown(Language::English, &sample(3), "", &[], false);
+        let decision = &shown.rows[2].decision;
+        assert!(decision.facts.is_empty());
+        assert_eq!(decision.lines.len(), 1);
+        assert_eq!(
+            decision.lines[0].1,
+            client_strings::text(Language::English, "connections.trace.none")
+        );
+    }
+
+    #[test]
+    fn a_mode_and_an_exit_of_its_own_are_said() {
+        let mut connection = Connection {
+            trace: Some(Trace {
+                mode: "global".to_owned(),
+                outbound: Some("DIRECT".to_owned()),
+                ..Trace::default()
+            }),
+            ..Connection::default()
+        };
+        let lines = decision(Language::English, &connection).lines;
+        assert_eq!(
+            lines,
+            [
+                (Kind::Note, "Global mode".to_owned()),
+                (Kind::Step, "› DIRECT".to_owned()),
+            ]
+        );
+        connection.trace = Some(Trace {
+            mode: "newer".to_owned(),
+            ..Trace::default()
+        });
+        assert!(decision(Language::English, &connection).lines.is_empty());
     }
 
     #[test]

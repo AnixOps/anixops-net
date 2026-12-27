@@ -1,7 +1,7 @@
 //! The activity page: the state of the session, the packet capture (switch, clear, export, saved sessions), the traffic
-//! statistics and the app log. What the engine answers is read in [`crate::capture`]; this asks the daemon while the
-//! page is shown and draws the answers. The page asks for itself: it owns a timer that runs only while it is mapped,
-//! so a page that is not shown costs the daemon nothing.
+//! statistics, the path latency ([`crate::path_latency_page`]) and the app log. What the engine answers is read in
+//! [`crate::capture`]; this asks the daemon while the page is shown and draws the answers. The page asks for itself:
+//! it owns a timer that runs only while it is mapped, so a page that is not shown costs the daemon nothing.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use crate::capture::{self, LogLine, Session, Status};
 use crate::overview::size;
 use crate::overview_page::{control_row, control_row_named, KeyValue};
+use crate::path_latency_page::PathLatencySection;
 use crate::Language;
 
 /// How long the core gets to answer a question that only reads its state.
@@ -171,6 +172,8 @@ struct Inner {
     traffic_empty: gtk::Label,
     hosts: gtk::ListBox,
     hosts_title: gtk::Label,
+    // The path latency section asks for itself; it is told whether the client is connected.
+    latency: PathLatencySection,
     // The log
     entries: RefCell<Value>,
     level: adw::ComboRow,
@@ -324,6 +327,9 @@ impl ActivityPage {
         traffic.append(&hosts_title);
         traffic.append(&hosts);
 
+        // ---- the path latency
+        let latency = PathLatencySection::new(language, Arc::clone(&link));
+
         // ---- the log
         let level_names: Vec<&str> = LEVELS.iter().map(|(_, id)| text(id)).collect();
         // The two choices are rows of one rounded group: a combo row centres its choice in the row as the other rows do.
@@ -374,6 +380,7 @@ impl ActivityPage {
         column.append(&capture);
         column.append(&saved);
         column.append(&traffic);
+        column.append(latency.widget());
         column.append(&log_box);
         let clamp = adw::Clamp::new();
         clamp.set_maximum_size(COLUMN);
@@ -413,6 +420,7 @@ impl ActivityPage {
             traffic_empty,
             hosts,
             hosts_title,
+            latency,
             entries: RefCell::new(Value::Null),
             level,
             module,
@@ -479,6 +487,7 @@ impl Inner {
 
     /// What the page says before the daemon has answered.
     fn idle(&self) {
+        self.latency.set_connected(false);
         self.state.value.set_label("—");
         self.last_error
             .value
@@ -681,6 +690,8 @@ impl Inner {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
         };
+        self.latency
+            .set_connected(word("connection") == "Connected");
         self.state.value.set_label(match word("connection") {
             "Connected" => self.text("overview.state.connected"),
             "Core error" => self.text("overview.state.core_error"),

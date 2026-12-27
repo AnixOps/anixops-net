@@ -1,6 +1,6 @@
 //! The open connections' widgets: a dialog over the overview page with a search, the count, "close all" and
-//! one row per connection with the button that closes it. What the rows say is decided in
-//! [`crate::connections`]; this only draws it.
+//! one row per connection with the button that opens its route decision and the one that closes it. What the
+//! rows say is decided in [`crate::connections`]; this only draws it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -8,7 +8,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::connections::{Row, Shown};
+use crate::connections::{Decision, Kind, Row, Shown};
 use crate::Language;
 
 /// The names of the two things the dialog can hold under its search.
@@ -33,8 +33,13 @@ pub enum Wish {
 /// One connection's row in the open dialog.
 struct Line {
     id: u64,
-    widget: adw::ActionRow,
+    widget: gtk::ListBoxRow,
+    title: gtk::Label,
+    subtitle: gtk::Label,
     close: gtk::Button,
+    /// The opened part of the row, and what is drawn into it.
+    decision: gtk::Box,
+    drawn: Option<Decision>,
 }
 
 /// The dialog while it is shown.
@@ -181,25 +186,17 @@ impl ConnectionList {
             open.stack.set_visible_child_name(NOTICE);
             return;
         };
-        let rows = &shown.rows;
-        let same = open.lines.len() == rows.len()
-            && open
-                .lines
-                .iter()
-                .zip(rows.iter())
-                .all(|(line, row)| line.id == row.id);
-        if !same {
-            open.list.remove_all();
-            let lines = rows.iter().map(|row| self.line(row)).collect();
-            open.lines = lines;
-            for line in &open.lines {
-                open.list.append(&line.widget);
-            }
-        }
-        for (line, row) in open.lines.iter().zip(rows.iter()) {
-            line.widget.set_title(&row.title);
-            line.widget.set_subtitle(&row.details);
+        self.arrange(open, &shown.rows);
+        for (line, row) in open.lines.iter_mut().zip(shown.rows.iter()) {
+            line.title.set_label(&row.title);
+            line.subtitle.set_label(&row.details);
             line.close.set_sensitive(row.enabled);
+            line.widget
+                .update_property(&[gtk::accessible::Property::Label(&row.title)]);
+            if line.drawn.as_ref() != Some(&row.decision) {
+                self.draw_decision(&line.decision, &row.decision);
+                line.drawn = Some(row.decision.clone());
+            }
         }
         open.count.set_label(&shown.count);
         // The search stays usable while it leaves nothing, so that it can be changed.
@@ -216,13 +213,110 @@ impl ConnectionList {
         }
     }
 
-    /// Makes one connection's row, with the button that closes it.
+    /// Makes the list hold one line per row, in the rows' order. A connection that stays keeps its widgets, so
+    /// that it stays open and the keyboard focus stays where it was while others come and go.
+    fn arrange(&self, open: &mut Open, rows: &[Row]) {
+        let list = &open.list;
+        open.lines.retain(|line| {
+            let stays = rows.iter().any(|row| row.id == line.id);
+            if !stays {
+                list.remove(&line.widget);
+            }
+            stays
+        });
+        for (at, row) in rows.iter().enumerate() {
+            if open.lines.get(at).is_some_and(|line| line.id == row.id) {
+                continue;
+            }
+            let line = match open.lines.iter().position(|line| line.id == row.id) {
+                Some(found) => {
+                    let line = open.lines.remove(found);
+                    list.remove(&line.widget);
+                    line
+                }
+                None => self.line(row),
+            };
+            list.insert(&line.widget, i32::try_from(at).unwrap_or(-1));
+            open.lines.insert(at, line);
+        }
+    }
+
+    /// Makes one connection's row, closed, with the buttons that open and close it.
     fn line(&self, row: &Row) -> Line {
+        let title = written(&[]);
+        let subtitle = written(&["caption", "mesh-quiet"]);
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        words.append(&title);
+        words.append(&subtitle);
+        let decision = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        decision.set_widget_name("connections.decision");
+        // A plain box has no name on the accessibility bus; a group carries the view's name.
+        decision.set_accessible_role(gtk::AccessibleRole::Group);
+        decision.update_property(&[gtk::accessible::Property::Label(client_strings::text(
+            self.language,
+            "connections.trace.title",
+        ))]);
+        decision.set_visible(false);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        header.append(&words);
+        header.append(&self.toggle(&decision));
+        let close = self.close_button(row.id);
+        header.append(&close);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        content.set_margin_top(8);
+        content.set_margin_bottom(8);
+        content.set_margin_start(12);
+        content.set_margin_end(12);
+        content.append(&header);
+        content.append(&decision);
+        let widget = gtk::ListBoxRow::new();
+        widget.set_activatable(false);
+        widget.set_selectable(false);
+        widget.set_child(Some(&content));
+        Line {
+            id: row.id,
+            widget,
+            title,
+            subtitle,
+            close,
+            decision,
+            drawn: None,
+        }
+    }
+
+    /// The button that opens and closes `decision`, named for what it does next.
+    fn toggle(&self, decision: &gtk::Box) -> gtk::ToggleButton {
+        let toggle = gtk::ToggleButton::new();
+        toggle.set_widget_name("connections.detail_toggle");
+        toggle.set_valign(gtk::Align::Center);
+        toggle.add_css_class("flat");
+        let language = self.language;
+        let say = move |toggle: &gtk::ToggleButton| {
+            let (icon, id) = if toggle.is_active() {
+                ("pan-up-symbolic", "connections.trace.hide")
+            } else {
+                ("pan-down-symbolic", "connections.trace.show")
+            };
+            let says = client_strings::text(language, id);
+            toggle.set_icon_name(icon);
+            toggle.set_tooltip_text(Some(says));
+            toggle.update_property(&[gtk::accessible::Property::Label(says)]);
+        };
+        say(&toggle);
+        toggle.connect_toggled({
+            let decision = decision.clone();
+            move |toggle| {
+                decision.set_visible(toggle.is_active());
+                say(toggle);
+            }
+        });
+        toggle
+    }
+
+    fn close_button(&self, id: u64) -> gtk::Button {
         let says = client_strings::text(self.language, "connections.close");
-        let widget = adw::ActionRow::new();
-        // Hosts and rules are shown as they are written, not read as markup.
-        widget.set_use_markup(false);
-        widget.set_subtitle_lines(0);
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.set_widget_name("close");
         close.set_valign(gtk::Align::Center);
@@ -232,14 +326,75 @@ impl ConnectionList {
         close.update_property(&[gtk::accessible::Property::Label(says)]);
         close.connect_clicked({
             let wished = Rc::clone(&self.wished);
-            let id = row.id;
             move |_| wished(Wish::Close(id))
         });
-        widget.add_suffix(&close);
-        Line {
-            id: row.id,
-            widget,
-            close,
+        close
+    }
+
+    /// Draws into the opened part of a row. It holds only text, so redrawing it moves no focus.
+    fn draw_decision(&self, into: &gtk::Box, decision: &Decision) {
+        while let Some(child) = into.first_child() {
+            into.remove(&child);
+        }
+        let heading = written(&["caption-heading"]);
+        heading.set_label(client_strings::text(
+            self.language,
+            "connections.trace.title",
+        ));
+        heading.set_accessible_role(gtk::AccessibleRole::Presentation);
+        into.append(&heading);
+        for (kind, line) in &decision.lines {
+            let classes: &[&str] = match kind {
+                Kind::Note | Kind::Unmatched => &["caption", "mesh-quiet"],
+                Kind::Matched => &["heading"],
+                Kind::Step => &[],
+            };
+            let label = written(classes);
+            label.set_label(line);
+            if *kind == Kind::Unmatched {
+                into.append(&self.crossed(&label));
+            } else {
+                into.append(&label);
+            }
+        }
+        for (name, value) in &decision.facts {
+            let named = written(&["caption", "mesh-quiet"]);
+            named.set_label(name);
+            named.set_valign(gtk::Align::Start);
+            let said = written(&["caption"]);
+            said.set_label(value);
+            said.set_hexpand(true);
+            said.set_xalign(1.0);
+            let fact = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            fact.append(&named);
+            fact.append(&said);
+            into.append(&fact);
         }
     }
+
+    /// A rule that did not match: the line behind a cross.
+    fn crossed(&self, label: &gtk::Label) -> gtk::Box {
+        let cross = gtk::Image::from_icon_name("window-close-symbolic");
+        cross.set_pixel_size(12);
+        cross.add_css_class("mesh-quiet");
+        cross.set_valign(gtk::Align::Start);
+        let says = client_strings::text(self.language, "connections.trace.unmatched");
+        cross.update_property(&[gtk::accessible::Property::Label(says)]);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        line.append(&cross);
+        line.append(label);
+        line
+    }
+}
+
+/// A label for text that is shown as it is written (hosts, rules, paths) and wraps where it must.
+fn written(classes: &[&str]) -> gtk::Label {
+    let label = gtk::Label::new(None);
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    for class in classes {
+        label.add_css_class(class);
+    }
+    label
 }

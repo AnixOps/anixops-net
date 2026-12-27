@@ -11,6 +11,21 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             json(client.backend().snapshot())
         },
         "list_nodes" => |client, _| json(client.backend().nodes()),
+        // The kernel's probe blocks for up to a second, so neither the backend nor the switch lock is held
+        // across it: every other command goes on answering.
+        "path_latency" => |client, _| {
+            let (engine, node, direct) = {
+                let _settled = lock(&client.tun_switch);
+                client.backend().path_probe()
+            };
+            let answer = engine
+                .and_then(|engine| engine.path_latency())
+                .unwrap_or(Value::Null);
+            let delay = node.and_then(|id| lock(&client.delays).get(&id).copied().flatten());
+            Ok(client_view::path_latency::path_latency(
+                &answer, delay, direct,
+            ))
+        },
         // The overview page in one answer, read under one lock so that its parts agree: the state, the node
         // in use, and the engine's counters while it runs. What they mean is `client-view`'s to say.
         "overview" => |client, _| {

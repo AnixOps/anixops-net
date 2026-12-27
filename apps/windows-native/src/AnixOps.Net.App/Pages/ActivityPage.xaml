@@ -3,7 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AnixOps.Net.App.Pages"
-    xmlns:ui="using:AnixOps.Net.App">
+    xmlns:ui="using:AnixOps.Net.App"
+    xmlns:p="using:AnixOps.Net.Presentation">
 
     <Page.Resources>
         <!-- A card as Windows' own settings pages draw one: the section of the screenshot geometry check, with the padding in its rows. -->
@@ -86,6 +87,43 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <TextBlock x:Name="PathHeading" AutomationProperties.HeadingLevel="Level2" Margin="0,16,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <StackPanel x:Name="PathView" AutomationProperties.AutomationId="Activity.PathLatency">
+                    <Border x:Name="PathCard" Style="{StaticResource ActivityCard}">
+                        <StackPanel>
+                            <ItemsControl x:Name="PathRows" IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="p:PathRow">
+                                        <Grid Padding="16,12" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind Says}" ColumnSpacing="8" ui:UiGeometry.Role="row">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
+                                                <TextBlock Style="{StaticResource OpticalBodyFullTextStyle}" Text="{x:Bind Name}" />
+                                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionFullTextStyle}" Text="{x:Bind Probes}" TextWrapping="Wrap" Visibility="{x:Bind HasProbes}" />
+                                            </StackPanel>
+                                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                <Ellipse Width="8" Height="8" ui:UiGeometry.Role="icon" Fill="{ThemeResource BrandSuccessBrush}" Visibility="{x:Bind ShowFastDot}" />
+                                                <Ellipse Width="8" Height="8" ui:UiGeometry.Role="icon" Fill="{ThemeResource BrandWarningBrush}" Visibility="{x:Bind ShowSlowDot}" />
+                                                <Ellipse Width="8" Height="8" ui:UiGeometry.Role="icon" Fill="{ThemeResource BrandDangerBrush}" Visibility="{x:Bind ShowFailedDot}" />
+                                            </Grid>
+                                            <TextBlock Grid.Column="2" MaxWidth="320" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalBodyFullTextStyle}" Text="{x:Bind Value}" TextWrapping="Wrap" Visibility="{x:Bind HasValue}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid x:Name="PathSummaryRow" Padding="16,12" ui:UiGeometry.Role="row" Visibility="Collapsed">
+                                <TextBlock x:Name="PathSummary" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionFullTextStyle}" TextWrapping="Wrap" />
+                            </Grid>
+                            <Grid x:Name="PathNoticeRow" Padding="16,12" ui:UiGeometry.Role="row" Visibility="Collapsed">
+                                <TextBlock x:Name="PathNotice" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalBodyFullTextStyle}" TextWrapping="Wrap" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <TextBlock x:Name="CaptureHeading" AutomationProperties.HeadingLevel="Level2" Margin="0,16,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <Border Style="{StaticResource ActivityCard}">

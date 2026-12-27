@@ -8,18 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -28,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,6 +91,8 @@ data class HomeActions(
     val enableDecryption: () -> Unit = {},
     val disableDecryption: () -> Unit = {},
     val confirmDecryption: () -> Unit = {},
+    /** Reads the path latency while its section shows; see [AppViewModel.pollPathLatency]. */
+    val pollPathLatency: suspend () -> Unit = {},
 )
 
 /** 首页: the connection switch on the brand hero card, live traffic, what the connection uses, open connections. */
@@ -106,16 +106,18 @@ fun HomeScreen(
     openMesh: () -> Unit = {},
     /** Whether the user has confirmed once that decryption is only for traffic they may see. */
     decryptionConsented: Boolean = true,
+    /** Opens the full connection list with this connection's route decision shown (screenshots). */
+    initialOpenConnection: Long? = null,
 ) {
     val snapshot = state.snapshot
     val overview = state.overview
     // The full list of open connections is a page of its own, opened from the row under the exit address.
-    var listing by rememberSaveable { mutableStateOf(false) }
+    var listing by rememberSaveable { mutableStateOf(initialOpenConnection != null) }
     if (listing) {
         BackTo { listing = false }
         Page(stringResource(R.string.home_connections_all), modifier, onBack = { listing = false }) {
             ConnectionsSearch(state, actions)
-            ConnectionsSection(state, actions, limit = null)
+            ConnectionsSection(state, actions, limit = null, initialOpen = initialOpenConnection)
         }
         return
     }
@@ -185,6 +187,7 @@ fun HomeScreen(
         DelaySection(state, actions)
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
+            PathLatencySection(state.pathLatency, actions.pollPathLatency)
             ExitSplitSection(state.connectionEntries)
             RecentSection(state.connections)
             ConnectionsSearch(state, actions)
@@ -508,7 +511,14 @@ private fun ConnectionsSearch(state: UiState, actions: HomeActions) {
 }
 
 @Composable
-private fun ConnectionsSection(state: UiState, actions: HomeActions, limit: Int? = ConnectionRows) {
+private fun ConnectionsSection(
+    state: UiState,
+    actions: HomeActions,
+    limit: Int? = ConnectionRows,
+    initialOpen: Long? = null,
+) {
+    // The route decision is opened from the full list only.
+    val entries = if (limit == null) state.connectionEntries.associateBy { it.id } else emptyMap()
     val connections = visibleConnections(state.connections, state.matchedConnections)
     val searching = state.matchedConnections != null
     Section(
@@ -535,8 +545,16 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions, limit: Int?
         }
         // Newest first.
         (limit?.let { connections.take(it) } ?: connections).forEachIndexed { index, connection ->
-            if (index > 0) RowDivider()
-            ConnectionRow(connection, onClose = { actions.closeConnection(connection.id) }, closeTag = "connections.close".takeIf { index == 0 })
+            key(connection.id) {
+                if (index > 0) RowDivider()
+                ConnectionRow(
+                    connection,
+                    onClose = { actions.closeConnection(connection.id) },
+                    entry = entries[connection.id],
+                    tags = if (index == 0) ConnectionRowTags("connections.close", "connections.detail") else ConnectionRowTags(),
+                    initiallyOpen = connection.id == initialOpen,
+                )
+            }
         }
     }
 }
@@ -653,9 +671,6 @@ private fun ShareBar(fraction: Float, modifier: Modifier = Modifier) {
 
 private val ShareBarHeight = 4.dp
 
-/** The close button's own 4 dp of reach past its icon: with this the row's trailing inset equals its leading one (G7). */
-private val CloseButtonInset = BrandSpacing.md - 4.dp
-
 /** A share as a whole percent, under 1 % as such. */
 internal fun percent(share: Float): String {
     val value = share * 100
@@ -666,43 +681,6 @@ internal const val CONNECTION_SEARCH_TAG = "connections.search"
 internal const val RANKING_TAG = "overview.top_traffic"
 internal const val EXIT_SPLIT_TAG = "overview.egress_split"
 internal const val RECENT_TAG = "overview.recent"
-
-@Composable
-private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit, closeTag: String? = null) {
-    Row(
-        modifier = Modifier
-            .testTag(ROW_ITEM_TAG)
-            .fillMaxWidth()
-            .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = CloseButtonInset, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
-            Text(
-                connection.name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                listOf(connection.network.uppercase(), connection.via, formatBytes(connection.upload + connection.download))
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalBrandPalette.current.text2,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onClose, modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier) {
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = stringResource(R.string.home_close_connection, connection.name),
-                tint = LocalBrandPalette.current.text3,
-            )
-        }
-    }
-}
 
 @Composable
 private fun ErrorCard(message: String) {

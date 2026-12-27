@@ -83,9 +83,11 @@ public sealed partial class ActivityPage : Page
         ReadOnlyList.Keep(Sessions);
         ReadOnlyList.Keep(LogList);
         timer.Tick += (_, _) => _ = RefreshAsync();
+        pathTimer.Tick += (_, _) => _ = AskPathAsync();
         Unloaded += (_, _) =>
         {
             timer.Stop();
+            LeavePath();
             if (core is not null)
             {
                 core.Changed -= OnLinkChanged;
@@ -105,6 +107,7 @@ public sealed partial class ActivityPage : Page
         Words(strings);
         DrawSession(null);
         DrawCapture();
+        DrawPath();
         if (core is not null)
         {
             seenState = core.Status.State;
@@ -121,6 +124,10 @@ public sealed partial class ActivityPage : Page
     private void OnLinkChanged(LinkStatus status) =>
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (status.State != LinkState.Connected)
+            {
+                FollowPath(false);
+            }
             if (seenState == status.State)
             {
                 return;
@@ -152,6 +159,8 @@ public sealed partial class ActivityPage : Page
         AutomationProperties.SetName(ConfigButton, words["activity.config_check.run"] + " " + words["activity.config_check"]);
         SubscriptionLabel.Text = words["activity.subscription"];
         DiagnosticsButton.Content = words["activity.diagnostics"];
+        PathHeading.Text = words["path.title"];
+        AutomationProperties.SetName(PathView, words["path.title"]);
         CaptureHeading.Text = words["activity.capture_section"];
         CaptureLabel.Text = words["activity.capture"];
         AutomationProperties.SetName(CaptureSwitch, words["activity.capture"]);
@@ -288,6 +297,7 @@ public sealed partial class ActivityPage : Page
         {
             return;
         }
+        FollowPath(snapshot is { } said && J.Text(said, "connection") == "Connected");
         if (snapshot is not { } shot)
         {
             StateText.Text = "—";

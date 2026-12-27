@@ -187,3 +187,8 @@ flowchart LR
 | Windows | 部分接入：`Checkup`、`Extensions`、`AppLinks`、`Requests`、组网等 Presentation 类型对应 `view.*` 命令；其余模型仍是手写。 |
 | Android | 部分接入：组网、抓包、代理的模型对应 `view.*` 命令；其余模型仍是手写。 |
 | Apple | 部分接入。两端 App 通过 `NetworkCoreView` 的 `ClientView.meshConnection` 调用 `client-view` 的组网连接决策，符号由 `AnixOpsView.xcframework` 导出（不再单独编译静态库）。其余组网视图规则仍由 Swift 实现（`apps/ios/Sources/NetworkCoreBridge/MeshView.swift`）并使用 `crates/client-view/fixtures/cases.json` 核对。完整接入方案（C ABI、只进应用不进扩展）见 [apple-client-view.md](architecture/apple-client-view.md)。 |
+
+链路时延与连接明细：引擎启动后，`client-core` 立即发送 `set_connection_details`（进程与路由判定；WireGuard 配置拒绝，忽略）。
+页面用 `path_latency` 命令取链路时延。内核的探测最多阻塞约一秒，所以嵌入式引擎与本地代理放在 `RwLock` 里：读包、控制请求和探测
+只取读锁，只有停止取写锁。客户端在持有后台锁时只取引擎句柄，放开后再探测；持读锁时不得再取读锁或写锁。停止会等进行中的探测结束，
+返回时端口已经释放。引擎应答里的进程路径、进程号、来源、远端地址、地区和路由判定只给窗口，不给 AI 工具。

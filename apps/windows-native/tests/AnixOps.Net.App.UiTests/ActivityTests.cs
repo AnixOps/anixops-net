@@ -13,7 +13,7 @@ public sealed class ActivityTests
     [
         "Activity.Session", "Activity.LastError", "Activity.ConfigCheck", "Activity.Diagnostics", "Activity.Capture",
         "Activity.CaptureClear", "Activity.Export", "Activity.Sessions", "Activity.SessionSave", "Activity.Logs",
-        "Activity.LogLevel", "Activity.LogsClear", "Activity.TrafficStats",
+        "Activity.LogLevel", "Activity.LogsClear", "Activity.TrafficStats", "Activity.PathLatency",
     ];
 
     [Theory]

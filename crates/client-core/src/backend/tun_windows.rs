@@ -22,7 +22,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, RwLock};
 
 use engine_embedded::config::RuntimeConfig;
 use engine_embedded::mesh_host::{claim_own_interface, OwnInterface};
@@ -33,6 +33,7 @@ use platform_windows::tun::{
     bind_socket_to_interface, default_wintun_dll_path, WindowsTun, WindowsTunSettings,
 };
 
+use super::engine::{read_engine, write_engine};
 use super::mesh_sockets::Binding;
 
 /// Whether the connection being made, or the one that runs, is in TUN mode.
@@ -109,7 +110,7 @@ pub fn mesh_only_settings() -> WindowsTunSettings {
 
 /// One runtime on its own Wintun adapter.
 pub struct TunEngine {
-    runtime: Arc<Mutex<EmbeddedRuntime>>,
+    runtime: Arc<RwLock<EmbeddedRuntime>>,
     tun: Option<WindowsTun>,
     /// The interface index of an adapter this engine runs on but does not own: the controller's host keeps it
     /// ([`TunEngine::start_on_adapter`]), and it goes when the host closes it, not with this engine.
@@ -120,10 +121,6 @@ pub struct TunEngine {
     /// This engine's claim on the process-wide socket protector ([`super::mesh_sockets`]): released when it stops, and
     /// never a protector another installer put in its place.
     binding: Option<Binding>,
-}
-
-fn lock(runtime: &Mutex<EmbeddedRuntime>) -> MutexGuard<'_, EmbeddedRuntime> {
-    runtime.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl TunEngine {
@@ -247,7 +244,7 @@ impl TunEngine {
         tun: &mut WindowsTun,
         protector: Arc<dyn SocketProtector>,
         beside_proxy: bool,
-    ) -> Result<(Arc<Mutex<EmbeddedRuntime>>, Binding), String> {
+    ) -> Result<(Arc<RwLock<EmbeddedRuntime>>, Binding), String> {
         let binding = Binding::new(protector, beside_proxy);
         let mut runtime = EmbeddedRuntime::from_json(envelope.as_bytes())
             .map_err(|error| error.message.to_string())?;
@@ -258,10 +255,10 @@ impl TunEngine {
                 writer.write(packet);
             })
             .map_err(|error| error.message.to_string())?;
-        let runtime = Arc::new(Mutex::new(runtime));
+        let runtime = Arc::new(RwLock::new(runtime));
         let reading = runtime.clone();
         tun.start_reader(move |packet| {
-            lock(&reading).input_packet(packet);
+            read_engine(&reading).input_packet(packet);
         })
         .map_err(|error| format!("the TUN adapter's reader could not start: {error}"))?;
         Ok((runtime, binding))
@@ -274,7 +271,7 @@ impl TunEngine {
         // The adapter's reader keeps feeding the stopped runtime until the host closes the adapter, so the host must
         // close (or reopen) it before starting another engine on it: stop_engine, then release, never the reverse.
         if self.hosted.take().is_some() {
-            lock(&self.runtime).stop();
+            write_engine(&self.runtime).stop();
             // The engine's own protector goes; one another installer put in its place stays.
             self.binding = None;
             return;
@@ -284,7 +281,7 @@ impl TunEngine {
         };
         drop(tun);
         self.own = None;
-        lock(&self.runtime).stop();
+        write_engine(&self.runtime).stop();
         self.binding = None;
     }
 
@@ -298,13 +295,21 @@ impl TunEngine {
 
     pub fn is_running(&self) -> bool {
         (self.tun.is_some() || self.hosted.is_some())
-            && matches!(lock(&self.runtime).status().state, RuntimeState::Running)
+            && matches!(
+                read_engine(&self.runtime).status().state,
+                RuntimeState::Running
+            )
     }
 
     pub fn control_json(&self, request: &[u8]) -> Result<Vec<u8>, String> {
-        lock(&self.runtime)
+        read_engine(&self.runtime)
             .control_json(request)
             .map_err(|error| error.message.to_string())
+    }
+
+    /// The runtime, for a request made without whatever holds this engine.
+    pub(super) fn runtime(&self) -> Arc<RwLock<EmbeddedRuntime>> {
+        self.runtime.clone()
     }
 }
 

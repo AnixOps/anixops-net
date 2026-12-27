@@ -4,6 +4,7 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -18,6 +19,8 @@ use engine_embedded::config::RuntimeConfig;
 use engine_embedded::delay::measure_delay;
 use engine_embedded::local_proxy::LocalProxy;
 use engine_embedded::nodes::{outbound_for_node, routing_envelope_with_sets, single_node_envelope};
+#[cfg(any(target_os = "android", target_os = "linux", windows))]
+use engine_embedded::{EmbeddedRuntime, RuntimeState};
 use inbound_mixed::MixedSettings;
 
 #[cfg(any(target_os = "linux", windows))]
@@ -42,6 +45,8 @@ pub struct NetworkFacts {
     pub ssid: Option<String>,
     /// The local addresses toward the internet.
     pub addresses: Vec<std::net::IpAddr>,
+    /// The default gateway of the physical network, for the `path_latency` gateway hop and `ROUTER:` rules.
+    pub router: Option<std::net::IpAddr>,
 }
 
 impl NetworkFacts {
@@ -58,6 +63,7 @@ impl NetworkFacts {
             kind,
             ssid,
             addresses,
+            router: None,
         }
     }
 
@@ -73,6 +79,9 @@ impl NetworkFacts {
         if !self.addresses.is_empty() {
             let addresses: Vec<String> = self.addresses.iter().map(ToString::to_string).collect();
             request["addresses"] = json!(addresses);
+        }
+        if let Some(router) = self.router {
+            request["router"] = json!(router.to_string());
         }
         request.to_string().into_bytes()
     }
@@ -633,12 +642,63 @@ mod mesh_only_host;
 #[cfg(any(target_os = "linux", windows))]
 pub use self::mesh_only_host::{DnsWork, RouteWork};
 
+/// The lock of a running engine. Packets, requests and probes take it to read, only stopping takes it to write,
+/// and nothing takes it again while holding it: a waiting writer blocks new readers.
+pub(super) fn read_engine<T>(engine: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    engine.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn write_engine<T>(engine: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
+    engine.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A running engine, cheap to clone out from under the backend's lock for a request that takes long
+/// (`path_latency`, which the kernel answers after up to a second). One that has been stopped answers nothing.
+#[derive(Clone)]
+pub(crate) enum EngineHandle {
+    #[cfg(not(target_os = "android"))]
+    Proxy(Arc<RwLock<LocalProxy>>),
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
+    Tunnel(Arc<RwLock<EmbeddedRuntime>>),
+}
+
+impl EngineHandle {
+    /// The engine's `path_latency` answer; `None` once it stopped. A running engine that refuses the command
+    /// (WireGuard mode) answers `{"error":"unsupported"}`, so it does not read as stopped. Blocks for the probe:
+    /// call it with the backend unlocked.
+    pub(crate) fn path_latency(&self) -> Option<Value> {
+        const REQUEST: &[u8] = br#"{"cmd":"path_latency"}"#;
+        let answer = match self {
+            #[cfg(not(target_os = "android"))]
+            Self::Proxy(proxy) => {
+                let proxy = read_engine(proxy);
+                if !proxy.is_running() {
+                    return None;
+                }
+                proxy.control_json(REQUEST)
+            }
+            #[cfg(any(target_os = "android", target_os = "linux", windows))]
+            Self::Tunnel(runtime) => {
+                let runtime = read_engine(runtime);
+                if !matches!(runtime.status().state, RuntimeState::Running) {
+                    return None;
+                }
+                runtime.control_json(REQUEST)
+            }
+        };
+        let answer = answer
+            .ok()
+            .and_then(|answer| serde_json::from_slice(&answer).ok());
+        Some(answer.unwrap_or_else(|| serde_json::json!({ "error": "unsupported" })))
+    }
+}
+
 /// 当前运行的本地代理或隧道引擎。
 #[derive(Default)]
 pub struct Engine {
     pub(super) mesh_proxy: super::mesh_proxy::Generation,
     #[cfg(not(target_os = "android"))]
-    proxy: Option<LocalProxy>,
+    proxy: Option<Arc<RwLock<LocalProxy>>>,
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     tunnel: Option<TunEngine>,
     /// The running configuration, for the exit address probe ([`Engine::probe_envelope`]).
@@ -682,6 +742,13 @@ impl Engine {
             .start_runtime(&envelope, port)
             .map_err(super::mesh::map_kernel_refusal)?;
         self.node_id = Some(node_id.to_string());
+        // What the connection list and the path latency page show beyond the basics. An engine without the
+        // command (WireGuard) refuses it, and they show what there is.
+        let _ = self.request(&json!({
+            "cmd": "set_connection_details",
+            "process": true,
+            "route_trace": true,
+        }));
         // The lists read the new engine now; a session the viewer held after the last stop is let go.
         desktop_mitm::sessions::close_viewer();
         Ok(address)
@@ -703,7 +770,7 @@ impl Engine {
         let proxy = LocalProxy::start(envelope.as_bytes(), listen, MixedSettings::default())
             .map_err(|error| error.message.to_string())?;
         let address = proxy.local_addr();
-        self.proxy = Some(proxy);
+        self.proxy = Some(Arc::new(RwLock::new(proxy)));
         Ok(address)
     }
 
@@ -717,8 +784,9 @@ impl Engine {
     fn stop_runtime(&mut self) {
         self.mesh_proxy.restart();
         #[cfg(not(target_os = "android"))]
-        if let Some(mut proxy) = self.proxy.take() {
-            proxy.stop();
+        if let Some(proxy) = self.proxy.take() {
+            // Waits for a probe in flight, so that the port is released when this returns.
+            write_engine(&proxy).stop();
         }
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         if let Some(mut tunnel) = self.tunnel.take() {
@@ -778,7 +846,9 @@ impl Engine {
 
     #[cfg(not(target_os = "android"))]
     fn proxy_running(&self) -> bool {
-        self.proxy.as_ref().is_some_and(LocalProxy::is_running)
+        self.proxy
+            .as_ref()
+            .is_some_and(|proxy| read_engine(proxy).is_running())
     }
 
     #[cfg(target_os = "android")]
@@ -804,10 +874,12 @@ impl Engine {
 
     #[cfg(not(target_os = "android"))]
     fn proxy_control(&self, request: &[u8]) -> Result<Vec<u8>, String> {
-        self.proxy
-            .as_ref()
-            .filter(|proxy| proxy.is_running())
-            .ok_or("the engine is not running")?
+        let proxy = self.proxy.as_ref().ok_or("the engine is not running")?;
+        let proxy = read_engine(proxy);
+        if !proxy.is_running() {
+            return Err("the engine is not running".to_string());
+        }
+        proxy
             .control_json(request)
             .map_err(|error| error.message.to_string())
     }
@@ -884,10 +956,25 @@ impl Engine {
         self.control_bytes(&network.request()).map(|_| ())
     }
 
+    /// The running engine for a request made with the backend let go; `None` while nothing runs.
+    pub(crate) fn handle(&self) -> Option<EngineHandle> {
+        #[cfg(any(target_os = "android", target_os = "linux", windows))]
+        if let Some(tunnel) = self.running_tunnel() {
+            return Some(EngineHandle::Tunnel(tunnel.runtime()));
+        }
+        #[cfg(not(target_os = "android"))]
+        if self.proxy_running() {
+            return self.proxy.clone().map(EngineHandle::Proxy);
+        }
+        None
+    }
+
     /// The local proxy's address; none through a TUN interface, where traffic comes in through the device.
     #[cfg(not(target_os = "android"))]
     pub fn address(&self) -> Option<SocketAddr> {
-        self.proxy.as_ref().map(LocalProxy::local_addr)
+        self.proxy
+            .as_ref()
+            .map(|proxy| read_engine(proxy).local_addr())
     }
 
     /// Android has no local proxy: traffic comes in through the VPN.

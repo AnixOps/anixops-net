@@ -14,12 +14,16 @@ namespace AnixOps.Net.App.Pages;
 /// </summary>
 public sealed class ConnectionLine : INotifyPropertyChanged
 {
+    private readonly Strings strings;
     private ConnectionRow row;
+    private DecisionView decision;
+    private bool open;
 
-    public ConnectionLine(ConnectionRow row, string closeSays)
+    public ConnectionLine(ConnectionRow row, Strings strings)
     {
         this.row = row;
-        CloseSays = closeSays;
+        this.strings = strings;
+        decision = row.Decision;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -35,6 +39,11 @@ public sealed class ConnectionLine : INotifyPropertyChanged
                 return;
             }
             row = value;
+            // The same lines stay the same list, so that an open view is not drawn again while the counters move.
+            if (!decision.Equals(value.Decision))
+            {
+                decision = value.Decision;
+            }
             // Everything the row says comes from the one value.
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         }
@@ -48,7 +57,32 @@ public sealed class ConnectionLine : INotifyPropertyChanged
     public bool CanClose => row.Enabled;
 
     /// <summary>What the button that shows only a picture does, for the tooltip and a screen reader.</summary>
-    public string CloseSays { get; }
+    public string CloseSays => strings["connections.close"];
+
+    /// <summary>Whether the route decision is shown; closed until the user opens it.</summary>
+    public bool IsOpen
+    {
+        get => open;
+        set
+        {
+            if (open == value)
+            {
+                return;
+            }
+            open = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+    }
+
+    /// <summary>What the button that opens or closes the decision does.</summary>
+    public string DetailSays => strings[open ? "connections.trace.hide" : "connections.trace.show"];
+
+    /// <summary>The chevron of that button: down to open, up to close.</summary>
+    public string DetailGlyph => open ? "\uE70E" : "\uE70D";
+
+    public string DecisionName => strings["connections.trace.title"];
+
+    public IReadOnlyList<DecisionLine> DecisionLines => decision.Lines;
 }
 
 /// <summary>
@@ -89,8 +123,8 @@ public sealed partial class ConnectionsDialog : ContentDialog
     }
 
     /// <summary>
-    /// Draws what is known now; null while the core has not said. The same connections in the same order keep
-    /// their rows.
+    /// Draws what is known now; null while the core has not said. A connection keeps its row for as long as it is
+    /// listed, so that what is open and what has the keyboard focus stay.
     /// </summary>
     public void Show(ConnectionsShown? shown)
     {
@@ -103,28 +137,43 @@ public sealed partial class ConnectionsDialog : ContentDialog
             NoticeText.Visibility = Visibility.Collapsed;
             return;
         }
-        var rows = shown.Rows;
-        var same = lines.Count == rows.Count && lines.Zip(rows).All(pair => pair.First.Row.Id == pair.Second.Id);
-        if (same)
-        {
-            foreach (var (line, row) in lines.Zip(rows))
-            {
-                line.Row = row;
-            }
-        }
-        else
-        {
-            lines.Clear();
-            foreach (var row in rows)
-            {
-                lines.Add(new ConnectionLine(row, strings["connections.close"]));
-            }
-        }
+        Follow(shown.Rows);
         CountText.Text = shown.Count;
         // The search field is always usable: it can be filled before the first connection arrives and changed while it leaves nothing.
         CloseAllButton.IsEnabled = shown.CanCloseAll;
         NoticeText.Text = shown.Notice ?? "";
         NoticeText.Visibility = shown.Notice is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // Rows are matched by id: those that are gone leave, new ones are put in their place, the others stay.
+    private void Follow(IReadOnlyList<ConnectionRow> rows)
+    {
+        var listed = rows.Select(row => row.Id).ToHashSet();
+        for (var index = lines.Count - 1; index >= 0; index--)
+        {
+            if (!listed.Contains(lines[index].Row.Id))
+            {
+                lines.RemoveAt(index);
+            }
+        }
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var at = index;
+            while (at < lines.Count && lines[at].Row.Id != rows[index].Id)
+            {
+                at++;
+            }
+            if (at == lines.Count)
+            {
+                lines.Insert(index, new ConnectionLine(rows[index], strings));
+                continue;
+            }
+            if (at != index)
+            {
+                lines.Move(at, index);
+            }
+            lines[index].Row = rows[index];
+        }
     }
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -143,6 +192,14 @@ public sealed partial class ConnectionsDialog : ContentDialog
         if ((sender as FrameworkElement)?.DataContext is ConnectionLine { CanClose: true } line)
         {
             close(line.Row.Id);
+        }
+    }
+
+    private void OnDetail(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ConnectionLine line)
+        {
+            line.IsOpen = !line.IsOpen;
         }
     }
 

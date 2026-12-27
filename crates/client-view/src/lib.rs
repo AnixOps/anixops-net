@@ -32,6 +32,7 @@ pub mod mesh_form;
 pub mod mesh_relay;
 pub mod nodes;
 pub mod overview;
+pub mod path_latency;
 pub mod proxies;
 pub mod subscriptions;
 pub mod traffic;
@@ -155,6 +156,11 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             args.get("list").unwrap_or(&Value::Null),
             rows(args, "nodes"),
             text(args, "query"),
+        ),
+        "path_latency" => path_latency::path_latency(
+            args.get("answer").unwrap_or(&Value::Null),
+            args.get("nodeDelay").and_then(Value::as_u64),
+            args.get("direct").and_then(Value::as_bool).unwrap_or(false),
         ),
         "overview" => overview::overview(
             args.get("snapshot").unwrap_or(&Value::Null),
@@ -283,6 +289,7 @@ mod tests {
             "subscriptions",
             "groups",
             "connections",
+            "path_latency",
             "logs",
             "traffic_stats",
             "decrypt_hosts",

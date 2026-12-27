@@ -30,6 +30,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -65,6 +66,7 @@ class AndroidPlatform(context: Context) : PlatformBridge {
             "meshFileKey" -> buildJsonObject { put("keyBase64", JsonPrimitive(sessionKeys.meshKeyBase64())) }
             "meshStateDir" -> buildJsonObject { put("path", JsonPrimitive(MeshStateDir.path(context.noBackupFilesDir))) }
             "currentNetwork" -> currentNetwork()
+            "router" -> router()
             "postNotice" -> postNotice(arguments)
             else -> throw IllegalArgumentException("Unknown platform call $method")
         }
@@ -215,6 +217,20 @@ class AndroidPlatform(context: Context) : PlatformBridge {
                 }
             }
         }
+    }
+
+    /**
+     * The default route's gateway of the network underneath the VPN (the app is left out of its own VPN), for the
+     * path latency page and the router rules; null when there is none, or when the active network is a VPN.
+     */
+    private fun router(): JsonElement {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return JsonNull
+        val active = connectivity.activeNetwork ?: return JsonNull
+        val capabilities = connectivity.getNetworkCapabilities(active) ?: return JsonNull
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return JsonNull
+        val routes = connectivity.getLinkProperties(active)?.routes.orEmpty()
+        val address = routerAddress(routes.filter { it.isDefaultRoute }.map { it.gateway })
+        return address?.let { JsonPrimitive(it) } ?: JsonNull
     }
 
     /**

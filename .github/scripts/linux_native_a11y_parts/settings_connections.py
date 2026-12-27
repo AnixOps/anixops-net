@@ -558,6 +558,33 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
             if not os.path.getsize(picture):
                 fail(f"{picture} is empty")
 
+        def decision(target: str) -> tuple:
+            """The row of `target`, its button under `wording`, and its decision view while that is on screen."""
+            drawn = next(found for found in rows() if (says(found) or [""])[0] == target)
+
+            def button(wording: str):
+                return next(
+                    (node for node, _ in walk(drawn)
+                     if role(node) == "toggle button" and showing(node) and usable(node, text(wording))),
+                    None,
+                )
+
+            view = next(
+                (node for node, _ in walk(drawn)
+                 if role(node) != "label" and node.get_name() == text("connections.trace.title") and showing(node)),
+                None,
+            )
+            return drawn, button, view
+
+        # A row is closed until its button opens the route decision.
+        _, button, view = decision(by_address)
+        if view is not None or button("connections.trace.show") is None:
+            fail(f"the row of {by_address} is not closed with a button that shows its route decision")
+        push(button("connections.trace.show"), f"the button that shows the decision of {by_address}")
+        until(f"the route decision of {by_address}", lambda: decision(by_address)[2] is not None)
+        if decision(by_address)[1]("connections.trace.hide") is None:
+            fail("the button of an opened row does not say that it hides the route decision")
+
         # Closing one connection ends that one, for the program that holds it too.
         drawn = next(found for found in rows() if (says(found) or [""])[0] == by_name)
         push(named_button(text("connections.close"), drawn), f"the button that closes {by_name}")
@@ -566,6 +593,9 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
               lambda: by_name not in titles() and by_address in titles() and listed() is not None)
         if ended(channels[by_address]):
             fail(f"closing the connection to {by_name} closed the one to {by_address} too")
+        # The list was drawn anew around the row that stays: it is still open.
+        if decision(by_address)[2] is None:
+            fail(f"the route decision of {by_address} was closed when the list changed")
 
         # "Close all" ends the rest.
         closer = until("the button that closes every connection",

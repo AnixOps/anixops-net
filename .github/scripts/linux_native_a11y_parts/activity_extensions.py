@@ -50,8 +50,12 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         for wording_id in (
             "activity.diagnostics", "activity.capture", "activity.capture_clear", "activity.export",
             "activity.session_save", "activity.sessions", "activity.logs", "activity.log_level",
-            "activity.logs_clear", "activity.traffic_stats",
+            "activity.logs_clear", "activity.traffic_stats", "path.title",
         ):
+            control(wording_id)
+        # Connected, the path latency section asks the daemon and shows a row for each hop (no node hop while
+        # traffic leaves directly, so that one is not asked for).
+        for wording_id in ("path.hop.device", "path.hop.gateway", "path.hop.dns", "path.hop.target"):
             control(wording_id)
         # The switch is enabled once the daemon has said whether it captures; a person waits for that too.
         def switch_enabled() -> bool:

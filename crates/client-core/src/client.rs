@@ -272,6 +272,12 @@ pub trait Platform: Send + Sync + 'static {
         None
     }
 
+    /// The default gateway of the physical network where the platform reads it (Android); `None` elsewhere, and the
+    /// client reads the routing table itself (`backend::router`).
+    fn router(&self) -> Option<std::net::IpAddr> {
+        None
+    }
+
     /// Shows one system notification; one the system refuses is dropped.
     fn post_notice(&self, notice: &Notice) {
         let _ = notice;
