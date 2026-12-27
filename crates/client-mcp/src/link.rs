@@ -14,6 +14,7 @@
 //! carrier's shared address or a translating port forward looks local too); what keeps others out is the pinned
 //! certificate.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -52,10 +53,11 @@ const IDLE: Duration = Duration::from_secs(15 * 60);
 /// How many computers may be connected to the phone at once.
 const MAX_LINKS: usize = 4;
 /// How many connections may be in their handshake at once, in all and from one address. They do not count
-/// against [`MAX_LINKS`], so callers that are not paired cannot keep a paired computer out.
+/// against [`MAX_LINKS`], and one address cannot take them all. Callers from many addresses at once can still
+/// fill them for as long as a handshake may last.
 const MAX_HANDSHAKES: usize = 16;
 const MAX_HANDSHAKES_PER_ADDRESS: usize = 4;
-/// How many wrong secrets end a pairing.
+/// How many wrong secrets one address may present before a pairing stops listening to it.
 const MAX_ATTEMPTS: u32 = 5;
 /// How many addresses a code or a phone may name.
 const MAX_ADDRESSES: usize = 8;
@@ -380,7 +382,13 @@ impl Read for Timed {
 
 impl Write for Timed {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.socket.set_write_timeout(Some(self.remaining()?))?;
+        // Without a deadline, a write gets no longer than a handshake: a side that stops reading is gone,
+        // however long it may rightly stay silent.
+        let left = match self.until {
+            None => HANDSHAKE_PATIENCE,
+            Some(_) => self.remaining()?,
+        };
+        self.socket.set_write_timeout(Some(left))?;
         self.socket.write(buffer)
     }
 
@@ -536,14 +544,16 @@ impl Pairing {
     }
 
     /// Waits until a phone presents the code's secret, for at most `patience`. The secret is good once: this
-    /// consumes the pairing. After [`MAX_ATTEMPTS`] wrong secrets it gives up; a connection that never gets as
-    /// far as presenting one does not count, and does not hold up the others.
+    /// consumes the pairing. An address that presented [`MAX_ATTEMPTS`] wrong secrets is no longer listened to,
+    /// and one address holds at most [`MAX_HANDSHAKES_PER_ADDRESS`] connections, so no single caller ends the
+    /// pairing or keeps the phone out.
     pub fn wait(self, computer_name: &str, patience: Duration) -> io::Result<PairedPhone> {
         self.listener.set_nonblocking(true)?;
         let until = Instant::now() + patience;
         let (done, attempts) = mpsc::channel::<Attempt>();
-        let pending = Arc::new(());
-        let mut wrong = 0;
+        // One clone of an address's token for each of its connections still being heard.
+        let mut pending: HashMap<IpAddr, Arc<()>> = HashMap::new();
+        let mut wrong: HashMap<IpAddr, u32> = HashMap::new();
         while Instant::now() < until {
             while let Ok(attempt) = attempts.try_recv() {
                 match attempt {
@@ -552,28 +562,34 @@ impl Pairing {
                         answer(&mut connection, request, computer_name)?;
                         return Ok(phone);
                     }
-                    Attempt::WrongSecret => wrong += 1,
+                    Attempt::WrongSecret(from) => *wrong.entry(from).or_default() += 1,
                 }
-            }
-            if wrong >= MAX_ATTEMPTS {
-                return Err(invalid("too many wrong pairing attempts"));
             }
             // An accept error is the caller's doing as often as not (a reset connection): go on.
             let Ok((socket, from)) = self.listener.accept() else {
                 thread::sleep(Duration::from_millis(50));
                 continue;
             };
-            if !is_local(from.ip()) || Arc::strong_count(&pending) > MAX_HANDSHAKES {
+            pending.retain(|_, token| Arc::strong_count(token) > 1);
+            let in_all: usize = pending.values().map(|t| Arc::strong_count(t) - 1).sum();
+            if !is_local(from.ip())
+                || in_all >= MAX_HANDSHAKES
+                || wrong.get(&from.ip()).copied().unwrap_or(0) >= MAX_ATTEMPTS
+            {
                 continue;
             }
-            let (done, pending) = (done.clone(), Arc::clone(&pending));
+            let token = pending.entry(from.ip()).or_default();
+            if Arc::strong_count(token) > MAX_HANDSHAKES_PER_ADDRESS {
+                continue;
+            }
+            let (done, token) = (done.clone(), Arc::clone(token));
             let identity = self.identity.clone();
             let secret = self.code.secret;
             let deadline = until.min(Instant::now() + HANDSHAKE_PATIENCE);
             thread::Builder::new()
                 .name("mcp-pairing".to_string())
                 .spawn(move || {
-                    let _pending = pending;
+                    let _token = token;
                     if let Ok(attempt) = attempt(socket, from, &identity, &secret, deadline) {
                         let _ = done.send(attempt);
                     }
@@ -588,7 +604,7 @@ impl Pairing {
 
 enum Attempt {
     Paired(Box<Framed<ServerStream>>, u64, PairedPhone),
-    WrongSecret,
+    WrongSecret(IpAddr),
 }
 
 /// One caller of a pairing, up to the point where it has or has not presented the secret.
@@ -615,7 +631,7 @@ fn attempt(
             request.id,
             Err("This pairing code is not valid.".to_string()),
         ))?;
-        return Ok(Attempt::WrongSecret);
+        return Ok(Attempt::WrongSecret(from.ip()));
     }
     // The address it called from first, as the socket names it (an IPv6 link-local one keeps its scope).
     let mut first = from;
@@ -899,6 +915,10 @@ fn serve(socket: TcpStream, shared: &Shared, number: u64) -> io::Result<()> {
         if let Some(link) = links.iter_mut().find(|link| link.number == number) {
             link.caller = Some(caller);
         }
+    }
+    // Removed while it was still shaking hands, when `disconnect` could not yet tell it was this computer's.
+    if !(shared.paired)().contains(&caller) {
+        return Ok(());
     }
     connection.0.sock.until = None;
     connection.0.sock.patience = IDLE;

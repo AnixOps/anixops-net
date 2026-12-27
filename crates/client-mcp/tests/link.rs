@@ -110,7 +110,7 @@ fn callers_without_a_secret_neither_end_nor_delay_a_pairing() {
 }
 
 #[test]
-fn five_wrong_secrets_end_a_pairing() {
+fn wrong_secrets_stop_their_sender_without_ending_the_pairing() {
     let pairing = Pairing::new(listener(), identity(), vec![LOOPBACK]).unwrap();
     // The same computer and address with another pairing's secret.
     let other = Pairing::new(listener(), identity(), vec![LOOPBACK]).unwrap();
@@ -119,12 +119,16 @@ fn five_wrong_secrets_end_a_pairing() {
     let mut parts: Vec<&str> = real.splitn(4, ':').collect();
     parts[2] = other.split(':').nth(2).unwrap();
     let forged: PairCode = parts.join(":").parse().unwrap();
-    let waiting = thread::spawn(move || pairing.wait("computer", PATIENCE));
+    let waiting = thread::spawn(move || pairing.wait("computer", Duration::from_secs(8)));
     for _ in 0..5 {
         assert!(join(&forged, &identity(), &phone_info(1)).is_err());
     }
+    // Now not even the right secret is heard from this address, and the pairing runs its full time.
+    thread::sleep(Duration::from_millis(500));
+    let real: PairCode = real.parse().unwrap();
+    assert!(join(&real, &identity(), &phone_info(1)).is_err());
     let error = waiting.join().unwrap().unwrap_err();
-    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
 }
 
 #[test]
