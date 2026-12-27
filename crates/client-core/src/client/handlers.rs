@@ -409,6 +409,11 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             };
             Ok(client.scans.answer(&dir, &status, &json(named)?))
         },
+        "name_subnet_device" => |client, args| {
+            let Device { address, name } = parse(args)?;
+            client.backend().name_subnet_device(&address, &name)?;
+            Ok(serde_json::json!({ "ok": true }))
+        },
         "devices" => |client, _| json(client.backend().devices()),
         "save_device" => |client, args| {
             let Device { address, name } = parse(args)?;

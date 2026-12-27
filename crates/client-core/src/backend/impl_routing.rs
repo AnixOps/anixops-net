@@ -275,6 +275,19 @@ impl Backend {
         self.replace_devices(&next)
     }
 
+    /// The name of a machine behind an advertised mesh subnet, removed when `name` is empty. It is only shown on the
+    /// mesh page, so a running engine is not restarted (which would drop the mesh): `DEVICE-NAME` rules read it on the
+    /// next connection.
+    pub fn name_subnet_device(&mut self, address: &str, name: &str) -> Result<(), String> {
+        let current = desktop_dns::devices::current();
+        let next = if name.trim().is_empty() {
+            desktop_dns::devices::removing(&current, address)
+        } else {
+            desktop_dns::devices::setting(&current, address, name)?
+        };
+        desktop_dns::devices::replace(&next, || Ok(()))
+    }
+
     /// Saves `next` once the engine accepts it, as for the data lists; a running engine restarts with it.
     fn replace_devices(
         &mut self,

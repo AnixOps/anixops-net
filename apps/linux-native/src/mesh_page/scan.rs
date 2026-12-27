@@ -103,15 +103,10 @@ impl Inner {
             let Some(page) = page.upgrade() else {
                 return done(None);
             };
-            let (command, args) = if name.is_empty() {
-                ("remove_device", json!({ "address": target }))
-            } else {
-                ("save_device", json!({ "address": target, "name": name }))
-            };
             (page.send)(
                 Request {
-                    command,
-                    args,
+                    command: Scan::NAME_COMMAND,
+                    args: json!({ "address": target, "name": name }),
                     changes: true,
                 },
                 Box::new(move |outcome| done(outcome.code)),

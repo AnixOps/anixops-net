@@ -18,6 +18,7 @@ public sealed record MeshScan(
 {
     public const string Command = "subnet_devices";
     public const string ScanCommand = "scan_subnet";
+    public const string NameCommand = "name_subnet_device";
 
     public static JsonElement Args(JsonElement status) =>
         JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["status"] = status });

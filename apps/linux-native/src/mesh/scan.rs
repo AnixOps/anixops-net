@@ -39,6 +39,7 @@ pub struct ScanShown {
 impl Scan {
     pub const COMMAND: &'static str = "subnet_devices";
     pub const SCAN_COMMAND: &'static str = "scan_subnet";
+    pub const NAME_COMMAND: &'static str = "name_subnet_device";
 
     pub fn read(answer: &Value) -> Self {
         let scans = member(answer, "scans")

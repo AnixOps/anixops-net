@@ -475,8 +475,8 @@ public sealed partial class MeshPage : Page
             return;
         }
         await ShowDialogAsync(new MeshDeviceDialog(strings, address, name, typed => SendAsync(
-            typed.Length == 0 ? RuleCommands.RemoveDevice : RuleCommands.SaveDevice,
-            typed.Length == 0 ? RuleCommands.Args(("address", address)) : RuleCommands.Args(("address", address), ("name", typed)))));
+            MeshScan.NameCommand,
+            RuleCommands.Args(("address", address), ("name", typed)))));
         if (active)
         {
             Draw(force: true);
