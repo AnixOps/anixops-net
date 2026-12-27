@@ -452,8 +452,8 @@ pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> 
 pub struct MeshOnly {
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     tunnel: Option<TunEngine>,
-    /// The name resolution rules for the internal domain names while the engine runs ([`super::mesh_dns`]); on Linux
-    /// the settings of the device's link in systemd-resolved.
+    /// What the engine named that the name resolution rules leave out, and whether the device can reach its DNS
+    /// servers, for the 组网 page ([`super::mesh_dns`]).
     #[cfg(any(target_os = "linux", windows))]
     dns: super::mesh_dns::MeshDns,
     /// The engine's mesh routes the adapter does not carry ([`mesh_routes`]), so that each change is logged once.
@@ -467,8 +467,8 @@ pub struct MeshOnly {
     /// answer to the command that opened the VPN.
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     failure: Option<&'static str>,
-    /// Counts the starts and stops of the engine: a write of the name resolution rules that began under an older one
-    /// is not recorded ([`MeshOnly::finish_dns`]).
+    /// Counts the starts and stops of the engine: adapter work worked out under an older one is not applied
+    /// ([`super::mesh_adapter_drive::Drive::apply`]).
     #[cfg(any(target_os = "linux", windows))]
     generation: u64,
     /// What went wrong applying the routes, so that it is logged once and tried again after a growing wait.
@@ -639,8 +639,6 @@ fn start_failure_code(code: &'static str, envelope: &str) -> &'static str {
 mod mesh_only_adapter;
 #[cfg(any(target_os = "linux", windows))]
 mod mesh_only_host;
-#[cfg(any(target_os = "linux", windows))]
-pub use self::mesh_only_host::{DnsWork, RouteWork};
 
 /// The lock of a running engine. Packets, requests and probes take it to read, only stopping takes it to write,
 /// and nothing takes it again while holding it: a waiting writer blocks new readers.
@@ -1177,9 +1175,7 @@ mod tests {
         assert!(!mesh_only.is_running());
         assert!(!mesh_only.ended());
         assert!(mesh_only.dns_issues().is_empty());
-        assert!(mesh_only
-            .apply_routes()
-            .is_ok_and(|work| work.applied.is_none() && work.dns.is_none()));
+        assert!(mesh_only.adapter_work().is_ok_and(|work| work.is_none()));
         assert!(mesh_only.request(&json!({ "cmd": "mesh_status" })).is_err());
         assert!(!mesh_only.stop());
         assert_eq!(mesh_only.failure_code(), "other");

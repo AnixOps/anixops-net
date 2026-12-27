@@ -422,16 +422,14 @@ fn left_out_for_overlap(foreign: &[String], route: &str) -> bool {
     !super::mesh_dns::is_tunnel_dns_host_route(route) && conflicting(foreign, route).is_some()
 }
 
-/// What to do to the routes of one device, worked out with the backend held and done outside it (`ip` per route, each
-/// bounded) so that no window waits on it ([`RouteJob::run`]).
+/// What to do to the routes of one device, worked out by the adapter's host ([`super::mesh_adapter_linux`]) and done
+/// with the backend let go (`ip` per route, each bounded) so that no window waits on it ([`RouteJob::run`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteJob {
     pub name: String,
     /// The device's index when this was worked out: a device that has been replaced since is not touched.
     pub index: u32,
     pub ipv6: bool,
-    /// The routes the engine wants on the device.
-    pub desired: Vec<String>,
     pub add: Vec<String>,
     pub remove: Vec<String>,
     /// Routes already on the device, to look at against the machine's own routes again ([`shadows`]).
@@ -442,8 +440,6 @@ pub struct RouteJob {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct RouteOutcome {
     pub added: Vec<String>,
-    /// Removals tried: a route that is not there any more is gone all the same, so it is forgotten either way.
-    pub removed: Vec<String>,
     /// Left out: equal to or overlapping a route the machine already has.
     pub overlapping: Vec<String>,
     /// Left out: IPv6 routes on a device without IPv6.
@@ -469,7 +465,6 @@ impl RouteJob {
             if let Err(error) = delete_route(&self.name, route) {
                 outcome.errors.push(error);
             }
-            outcome.removed.push(route.clone());
         }
         if self.add.is_empty() && self.check.is_empty() {
             return outcome;

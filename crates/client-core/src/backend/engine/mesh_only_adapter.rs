@@ -264,8 +264,8 @@ impl MeshOnly {
         if self.route_errors.waiting(now) {
             return Ok(None);
         }
-        match self.read_and_apply_routes() {
-            Ok(work) => {
+        match self.read_wanted() {
+            Ok(wanted) => {
                 if self.route_errors.recovered() {
                     write_log(&self.log, app_log::Level::Info, "the routes are read again");
                 }
@@ -284,8 +284,8 @@ impl MeshOnly {
                     self.overlap_logged = overlapping;
                 }
                 #[cfg(target_os = "linux")]
-                let addresses = work.addresses;
-                Ok(work.desired.map(|desired| AdapterWork {
+                let addresses = wanted.addresses;
+                Ok(wanted.desired.map(|desired| AdapterWork {
                     adapter,
                     engine: self.generation,
                     desired,

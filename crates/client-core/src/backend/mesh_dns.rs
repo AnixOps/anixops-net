@@ -16,7 +16,7 @@
 //! - rules a domain's group policy sets make Windows ignore the device's own, which is reported ([`Applied`]).
 //!
 //! The rules carry one fixed comment and only those are ever removed. They are machine-wide, and the core runs once
-//! per machine (the Windows service), so it alone changes them: [`MeshDns`] while the engine for the mesh alone runs,
+//! per machine (the Windows service), so it alone changes them: the adapter's host while the engine for the mesh alone runs,
 //! [`clear_leftovers`] for rules a crash left behind (before the first engine starts), and the uninstaller
 //! ([`remove_rules`]).
 //!
@@ -28,6 +28,7 @@
 
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
 use std::time::Instant;
 
 use serde_json::{json, Value};
@@ -505,129 +506,31 @@ pub fn retry_wait(attempt: u32) -> std::time::Duration {
         .map_or(MAX, |wait| wait.min(MAX))
 }
 
-/// The rules while the engine for the mesh alone runs: what is in place, what the engine named that they leave out,
-/// and a write that failed, which is tried again after a growing wait ([`retry_wait`]) and shown on the 组网 page
-/// meanwhile.
+/// What the 组网 page is told of the names while the engine for the mesh alone runs; the rules themselves are written
+/// by the adapter's host ([`super::mesh_adapter_drive`]).
 #[derive(Debug, Default)]
 pub struct MeshDns {
-    applied: Option<Plan>,
-    outcome: Option<Applied>,
+    /// What the engine named that the rules leave out.
     pub left_out: LeftOut,
-    failure: Option<Failure>,
     /// The servers are IPv6 only and this device reaches none of them.
     pub ipv6_unavailable: bool,
 }
 
-#[derive(Debug)]
-struct Failure {
-    plan: Option<Plan>,
-    attempt: u32,
-    retry_at: Instant,
-}
-
 impl MeshDns {
-    /// Whether `plan` is to be written now: it differs from what is in place, or a failed write of it is due again.
-    pub fn due(&self, plan: &Option<Plan>, now: Instant) -> bool {
-        match &self.failure {
-            None => *plan != self.applied,
-            Some(failure) => !(failure.plan == *plan && now < failure.retry_at),
-        }
-    }
-
-    /// Puts `plan` in place with `apply` when [`MeshDns::due`]. `log` is told once per new failure and when a retry
-    /// works.
-    pub fn update(
-        &mut self,
-        plan: Option<Plan>,
-        now: Instant,
-        apply: impl FnOnce(Option<&Plan>) -> Result<Applied, String>,
-        log: &dyn Fn(&str),
-    ) {
-        if !self.due(&plan, now) {
-            return;
-        }
-        let result = apply(plan.as_ref());
-        self.record(plan, now, result, log);
-    }
-
-    /// What writing `plan` came to (the write itself may run outside whatever lock holds this).
-    pub fn record(
-        &mut self,
-        plan: Option<Plan>,
-        now: Instant,
-        result: Result<Applied, String>,
-        log: &dyn Fn(&str),
-    ) {
-        match result {
-            Ok(outcome) => {
-                if self.failure.take().is_some() {
-                    log("the name resolution rules are in place after a retry");
-                }
-                let outcome = plan.as_ref().map(|_| outcome);
-                if outcome.is_some_and(|outcome| outcome.policy_override)
-                    && !self.outcome.is_some_and(|known| known.policy_override)
-                {
-                    log("a group policy sets the name resolution rules; the device's own are ignored");
-                }
-                self.applied = plan;
-                self.outcome = outcome;
-            }
-            Err(error) => {
-                let attempt = match &self.failure {
-                    Some(failure) if failure.plan == plan => failure.attempt.saturating_add(1),
-                    _ => {
-                        log(&error);
-                        0
-                    }
-                };
-                // What the failed write left is not known.
-                self.applied = None;
-                self.outcome = None;
-                self.failure = Some(Failure {
-                    plan,
-                    attempt,
-                    retry_at: now + retry_wait(attempt),
-                });
-            }
-        }
-    }
-
-    /// Whether rules of this program may be in place (a failed write may have left some).
-    pub fn in_place(&self) -> bool {
-        self.applied.is_some() || self.failure.is_some()
-    }
-
     /// What keeps the internal domain names from resolving, for the page ([`issues`]).
     pub fn issues(&self) -> Vec<Value> {
-        issues(
-            self.failure.is_some(),
-            self.ipv6_unavailable,
-            self.outcome,
-            &self.left_out,
-        )
+        issues(self.ipv6_unavailable, &self.left_out)
     }
 }
 
 /// The state of the internal domain names while the engine for the mesh alone runs, as the 组网 page reads it
-/// (`network.local_dns`, Windows only): `[{code, detail}]` with `write_failed` (the rules could not be put in place;
-/// tried again), `ipv6_unavailable` (the servers are IPv6 only and this device reaches none, [`ipv6_only_unreachable`]),
-/// `policy_override` (a group policy's rules take their place) and `suffix_refused` (suffixes outside a mesh's
-/// namespace; `detail` names them).
-pub fn issues(
-    failed: bool,
-    ipv6_unavailable: bool,
-    applied: Option<Applied>,
-    left_out: &LeftOut,
-) -> Vec<Value> {
+/// (`network.local_dns`): `[{code, detail}]` with `ipv6_unavailable` (the servers are IPv6 only and this device
+/// reaches none, [`ipv6_only_unreachable`]) and `suffix_refused` (suffixes outside a mesh's namespace; `detail` names
+/// them). A write the adapter's host could not make is added by the engine's `dns_issues`.
+pub fn issues(ipv6_unavailable: bool, left_out: &LeftOut) -> Vec<Value> {
     let mut issues = Vec::new();
-    if failed {
-        issues.push(json!({ "code": "write_failed", "detail": null }));
-    }
     if ipv6_unavailable {
         issues.push(json!({ "code": "ipv6_unavailable", "detail": null }));
-    }
-    if applied.is_some_and(|applied| applied.policy_override) {
-        issues.push(json!({ "code": "policy_override", "detail": null }));
     }
     if !left_out.suffixes.is_empty() {
         issues.push(json!({ "code": "suffix_refused", "detail": left_out.suffixes.join(", ") }));
@@ -696,7 +599,7 @@ mod tests {
         let (rules, left_out) = super::plan(&strings(&["com"]), &strings(&["198.18.0.2"]), None);
         assert_eq!(rules, None);
         assert_eq!(
-            issues(false, false, None, &left_out),
+            issues(false, &left_out),
             [json!({ "code": "suffix_refused", "detail": "com" })]
         );
     }
@@ -961,73 +864,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_name_rule_write_is_tried_again_after_a_growing_wait() {
-        use std::time::Duration;
-        let plan = Some(Plan {
-            namespaces: vec![".mesh.internal".into()],
-            servers: vec!["198.18.0.2".into()],
-            search: None,
-        });
-        let start = Instant::now();
-        let count = Cell::new(0);
-        let writes = &count;
-        let logged = RefCell::new(Vec::<String>::new());
-        let log = |message: &str| logged.borrow_mut().push(message.to_string());
-        let fail = |_: Option<&Plan>| {
-            writes.set(writes.get() + 1);
-            Err::<Applied, String>("refused".into())
-        };
-        let work = |policy_override| {
-            move |_: Option<&Plan>| {
-                writes.set(writes.get() + 1);
-                Ok(Applied { policy_override })
-            }
-        };
-        let mut dns = MeshDns::default();
-        dns.update(plan.clone(), start, fail, &log);
-        assert_eq!(writes.get(), 1);
-        assert!(dns.in_place(), "a failed write may have left rules");
-        assert_eq!(
-            dns.issues(),
-            [json!({ "code": "write_failed", "detail": null })],
-            "shown on the page"
-        );
-        // Not again before the wait (5 s), then once it is due.
-        dns.update(plan.clone(), start + Duration::from_secs(4), fail, &log);
-        assert_eq!(writes.get(), 1);
-        dns.update(plan.clone(), start + Duration::from_secs(5), fail, &log);
-        assert_eq!(writes.get(), 2);
-        dns.update(plan.clone(), start + Duration::from_secs(14), fail, &log);
-        assert_eq!(writes.get(), 2, "10 s after the second");
-        // The same failure is logged once, not on every retry.
-        assert_eq!(*logged.borrow(), ["refused"]);
-        // New rules from the engine are tried at once.
-        let other = Some(Plan {
-            search: Some("eu.mesh.internal".into()),
-            ..plan.clone().unwrap()
-        });
-        dns.update(
-            other.clone(),
-            start + Duration::from_secs(6),
-            work(true),
-            &log,
-        );
-        assert_eq!(writes.get(), 3);
-        assert_eq!(dns.applied, other);
-        assert_eq!(
-            dns.issues(),
-            [json!({ "code": "policy_override", "detail": null })]
-        );
-        // In place: nothing to write until they change.
-        dns.update(other, start + Duration::from_secs(60), work(false), &log);
-        assert_eq!(writes.get(), 3);
-        dns.update(None, start + Duration::from_secs(61), work(false), &log);
-        assert_eq!(writes.get(), 4);
-        assert!(!dns.in_place());
-        assert!(dns.issues().is_empty());
-    }
-
-    #[test]
     fn a_failed_write_is_tried_again_after_a_growing_wait() {
         let waits: Vec<u64> = (0..7)
             .map(|attempt| retry_wait(attempt).as_secs())
@@ -1047,31 +883,17 @@ mod tests {
 
     #[test]
     fn the_page_reads_what_keeps_the_names_from_resolving() {
-        assert!(issues(
-            false,
-            false,
-            Some(Applied {
-                policy_override: false
-            }),
-            &LeftOut::default()
-        )
-        .is_empty());
+        assert!(issues(false, &LeftOut::default()).is_empty());
         assert_eq!(
             issues(
                 true,
-                true,
-                Some(Applied {
-                    policy_override: true
-                }),
                 &LeftOut {
                     suffixes: strings(&["com", "local"]),
                     ..LeftOut::default()
                 }
             ),
             [
-                json!({ "code": "write_failed", "detail": null }),
                 json!({ "code": "ipv6_unavailable", "detail": null }),
-                json!({ "code": "policy_override", "detail": null }),
                 json!({ "code": "suffix_refused", "detail": "com, local" }),
             ]
         );
@@ -1151,37 +973,6 @@ mod tests {
             super::plan(&strings(&["mesh.internal"]), &strings(&["8.8.8.8"]), None);
         assert_eq!(rules, None);
         assert_eq!(left_out.servers, ["8.8.8.8"]);
-    }
-
-    #[test]
-    fn a_write_can_run_outside_the_lock_and_be_recorded_after() {
-        use std::time::Duration;
-        let start = Instant::now();
-        let log = |_: &str| {};
-        let plan = Some(Plan {
-            namespaces: strings(&[".mesh.internal"]),
-            servers: strings(&["198.18.0.2"]),
-            search: None,
-        });
-        let mut dns = MeshDns::default();
-        assert!(dns.due(&plan, start));
-        dns.record(
-            plan.clone(),
-            start,
-            Ok(Applied {
-                policy_override: false,
-            }),
-            &log,
-        );
-        assert!(!dns.due(&plan, start), "in place");
-        assert!(dns.in_place());
-        assert!(dns.due(&None, start), "removing is a change too");
-        // A failed write is not due before its wait is over, and then it is.
-        let mut dns = MeshDns::default();
-        dns.record(plan.clone(), start, Err("timed out".into()), &log);
-        assert!(!dns.due(&plan, start + Duration::from_secs(4)));
-        assert!(dns.due(&plan, start + Duration::from_secs(5)));
-        assert!(dns.in_place(), "a failed write may have left rules");
     }
 
     /// Writes and removes real rules on this Windows device (needs administrator rights; CI runs it in its own

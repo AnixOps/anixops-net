@@ -112,9 +112,9 @@ pub fn mesh_only_settings() -> WindowsTunSettings {
 pub struct TunEngine {
     runtime: Arc<RwLock<EmbeddedRuntime>>,
     tun: Option<WindowsTun>,
-    /// The interface index of an adapter this engine runs on but does not own: the controller's host keeps it
+    /// The engine runs on an adapter it does not own: the controller's host keeps it
     /// ([`TunEngine::start_on_adapter`]), and it goes when the host closes it, not with this engine.
-    hosted: Option<u32>,
+    hosted: bool,
     /// Tells the mesh engine this adapter is ours, so that the routes the client puts on it are never read back as
     /// another program's (Tailscale and the like) and withdrawn as an overlap. Dropped with the adapter.
     own: Option<OwnInterface>,
@@ -161,7 +161,7 @@ impl TunEngine {
             Ok((runtime, binding)) => Ok(Self {
                 runtime,
                 tun: Some(tun),
-                hosted: None,
+                hosted: false,
                 own: Some(own),
                 binding: Some(binding),
             }),
@@ -186,13 +186,12 @@ impl TunEngine {
     ) -> Result<Self, TunStartError> {
         RuntimeConfig::from_json(envelope.as_bytes())
             .map_err(|error| TunStartError::other(error.message.to_string()))?;
-        let index = adapter.interface_index();
         let protector = Self::following_protector(adapter);
         match Self::launch(envelope, adapter, protector, beside_proxy) {
             Ok((runtime, binding)) => Ok(Self {
                 runtime,
                 tun: None,
-                hosted: Some(index),
+                hosted: true,
                 own: None,
                 binding: Some(binding),
             }),
@@ -270,7 +269,7 @@ impl TunEngine {
         // An engine on an adapter the host keeps stops alone: the adapter goes when the controller closes it.
         // The adapter's reader keeps feeding the stopped runtime until the host closes the adapter, so the host must
         // close (or reopen) it before starting another engine on it: stop_engine, then release, never the reverse.
-        if self.hosted.take().is_some() {
+        if std::mem::take(&mut self.hosted) {
             write_engine(&self.runtime).stop();
             // The engine's own protector goes; one another installer put in its place stays.
             self.binding = None;
@@ -285,16 +284,8 @@ impl TunEngine {
         self.binding = None;
     }
 
-    /// The adapter's interface index while it is open.
-    pub fn interface_index(&self) -> Option<u32> {
-        self.tun
-            .as_ref()
-            .map(WindowsTun::interface_index)
-            .or(self.hosted)
-    }
-
     pub fn is_running(&self) -> bool {
-        (self.tun.is_some() || self.hosted.is_some())
+        (self.tun.is_some() || self.hosted)
             && matches!(
                 read_engine(&self.runtime).status().state,
                 RuntimeState::Running

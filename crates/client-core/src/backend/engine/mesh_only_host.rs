@@ -63,7 +63,7 @@ impl MeshOnly {
 
     pub(super) fn remove_name_rules(&mut self) {
         self.left_out_routes.clear();
-        // A write that runs outside the lock meanwhile is out of date now.
+        // Adapter work worked out for the engine that stops is out of date now.
         self.generation = self.generation.wrapping_add(1);
         // The names go with the adapter: Linux, the link's settings in systemd-resolved go with the device; Windows,
         // the host takes its name resolution rules away before it removes the adapter, and what a crash leaves is
@@ -115,122 +115,16 @@ impl MeshOnly {
         issues
     }
 
-    /// Records what a [`RouteWork::routes`] job did (Linux) and logs what stands out: the routes left out for overlapping
-    /// the machine's own (once per set), the IPv6 routes left out, and what failed, which is answered once and tried
-    /// again after a growing wait.
-    #[cfg(target_os = "linux")]
-    pub fn finish_routes(
-        &mut self,
-        job: &super::super::mesh_device::RouteJob,
-        outcome: &super::super::mesh_device::RouteOutcome,
-    ) -> Result<(), String> {
-        if let Some(tunnel) = self.tunnel.as_mut() {
-            tunnel.record_routes(job, outcome);
-        }
-        let overlapping = self
-            .tunnel
-            .as_ref()
-            .map(TunEngine::overlapping_routes)
-            .unwrap_or_default();
-        if overlapping != self.overlap_logged {
-            if !overlapping.is_empty() {
-                write_log(
-                    &self.log,
-                    app_log::Level::Warn,
-                    &format!(
-                        "routes left out or overridden (the machine has a route that equals or overlaps them): {}",
-                        overlapping.join(", ")
-                    ),
-                );
-            }
-            self.overlap_logged = overlapping;
-        }
-        if !outcome.no_ipv6.is_empty() {
-            write_log(
-                &self.log,
-                app_log::Level::Warn,
-                &format!(
-                    "IPv6 routes left out (the device has no IPv6): {}",
-                    outcome.no_ipv6.join(", ")
-                ),
-            );
-        }
-        if !outcome.added.is_empty() || !outcome.removed.is_empty() {
-            write_log(
-                &self.log,
-                app_log::Level::Info,
-                &format!(
-                    "{} routes added, {} removed",
-                    outcome.added.len(),
-                    outcome.removed.len()
-                ),
-            );
-        }
-        let now = std::time::Instant::now();
-        if outcome.errors.is_empty() {
-            if self.route_errors.recovered() {
-                write_log(
-                    &self.log,
-                    app_log::Level::Info,
-                    "the routes are applied again",
-                );
-            }
-            return Ok(());
-        }
-        let error = format!(
-            "the TUN routes could not be applied: {}",
-            outcome.errors.join("; ")
-        );
-        if self.route_errors.failed(now, &error) {
-            Err(error)
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when the set
-    /// changed (order and repeats do not matter, host bits are cleared, only private ranges are carried:
-    /// [`super::super::mesh_only::carried_routes`]). The name resolution rules for the internal domain names (the mesh's
-    /// suffixes and the reverse zones the engine names go to the mesh's DNS server, every other name keeps the
-    /// device's DNS, [`super::super::mesh_dns`]) are not written here, which takes a PowerShell: what is to be written is
-    /// answered ([`RouteWork::dns`]) for the caller to write with the backend let go ([`DnsWork::apply`]) and record
-    /// ([`MeshOnly::finish_dns`]). A failure is answered once and tried again after a growing wait.
-    pub fn apply_routes(&mut self) -> Result<RouteWork, String> {
-        if self.running_tunnel().is_none() {
-            return Ok(RouteWork::default());
-        }
-        let now = std::time::Instant::now();
-        if self.route_errors.waiting(now) {
-            return Ok(RouteWork::default());
-        }
-        match self.read_and_apply_routes() {
-            Ok(work) => {
-                // Linux: the routes are done outside the lock, and [`MeshOnly::finish_routes`] says how it went.
-                #[cfg(windows)]
-                {
-                    if self.route_errors.recovered() {
-                        write_log(
-                            &self.log,
-                            app_log::Level::Info,
-                            "the routes are applied again",
-                        );
-                    }
-                }
-                Ok(work)
-            }
-            Err(error) => {
-                if self.route_errors.failed(now, &error) {
-                    Err(error)
-                } else {
-                    Ok(RouteWork::default())
-                }
-            }
-        }
-    }
-
-    pub(super) fn read_and_apply_routes(&mut self) -> Result<RouteWork, String> {
+    /// Reads what the engine wants of the adapter now (`mesh_status`'s `tunnel`): the routes (order and repeats do not
+    /// matter, host bits are cleared, only private ranges are carried: [`super::super::mesh_only::carried_routes`]), the
+    /// names of the internal domains (the mesh's suffixes and the reverse zones the engine names go to the mesh's DNS
+    /// server, every other name keeps the device's DNS, [`super::super::mesh_dns`]) and, on Linux, the mesh's own
+    /// addresses. The adapter's controller applies them with the backend let go
+    /// ([`super::super::mesh_adapter_drive::AdapterWork::run`]). What is left out is logged once per set. On Windows the
+    /// mesh's own addresses are also put on the adapter here.
+    pub(super) fn read_wanted(&mut self) -> Result<Wanted, String> {
         let Some(running) = self.running_tunnel() else {
-            return Ok(RouteWork::default());
+            return Ok(Wanted::default());
         };
         let answer = running.control_json(br#"{"cmd":"mesh_status"}"#)?;
         let status: serde_json::Value =
@@ -263,7 +157,6 @@ impl MeshOnly {
             }
             self.dns.left_out = dns_left_out;
         }
-        let interface = self.tunnel.as_ref().and_then(adapter_id);
         let ipv6_unavailable = dns.as_ref().is_some_and(|plan| {
             super::super::mesh_dns::ipv6_only_unreachable(plan, super::super::mesh_dns::reachable)
         });
@@ -288,32 +181,15 @@ impl MeshOnly {
         }
         #[cfg(windows)]
         self.apply_own_addresses(&status);
-        // Worked out here, done by the caller with the lock let go: the adapter's controller takes the routes and the
-        // names, and `ip` the addresses.
-        let applied = None;
-        #[cfg(target_os = "linux")]
-        let job = None;
         #[cfg(target_os = "linux")]
         let addresses = self.wanted_addresses(&status);
-        let desired = Some(super::super::mesh_adapter_drive::desired_of(
-            &routes,
-            dns.as_ref(),
-        ));
-        // After the routes: the first lookup finds the way to the servers.
-        let now = std::time::Instant::now();
-        let dns = self.dns.due(&dns, now).then_some(DnsWork {
-            generation: self.generation,
-            plan: dns,
-            interface,
-        });
-        Ok(RouteWork {
-            applied,
-            dns,
-            #[cfg(target_os = "linux")]
-            routes: job,
+        Ok(Wanted {
             #[cfg(target_os = "linux")]
             addresses,
-            desired,
+            desired: Some(super::super::mesh_adapter_drive::desired_of(
+                &routes,
+                dns.as_ref(),
+            )),
         })
     }
 
@@ -400,25 +276,6 @@ impl MeshOnly {
             }
         }
     }
-
-    /// Records what writing the rules of `work` (written with [`DnsWork::apply`], the backend let go) came to. Answers
-    /// whether the rules may be there although this engine is no longer: the write ran while the engine stopped or
-    /// started again, so its rules are out of date, and the caller removes them
-    /// ([`super::super::mesh_dns::remove_rules`]), before it writes any new ones.
-    pub fn finish_dns(
-        &mut self,
-        work: DnsWork,
-        result: Result<super::super::mesh_dns::Applied, String>,
-    ) -> bool {
-        if work.generation != self.generation {
-            return work.plan.is_some();
-        }
-        let log = self.log.clone();
-        let say = |message: &str| write_log(&log, app_log::Level::Warn, message);
-        self.dns
-            .record(work.plan, std::time::Instant::now(), result, &say);
-        false
-    }
 }
 
 /// The statuses the adapter's addresses are worked out from: `status` and the answer for each of its other networks
@@ -440,71 +297,17 @@ fn statuses_of_networks(
     Some(statuses)
 }
 
-/// What [`MeshOnly::apply_routes`] did and what it leaves to be done with the backend let go.
+/// What [`MeshOnly::read_wanted`] found the engine to want of the adapter.
 #[cfg(any(target_os = "linux", windows))]
 #[derive(Debug, Default)]
-pub struct RouteWork {
-    /// How many routes the adapter carries after a change; `None` when the set did not change.
-    pub applied: Option<usize>,
-    /// The name resolution rules to write, when they are to change.
-    pub dns: Option<DnsWork>,
-    /// The routes to put on, and take off, the device (Linux); the caller does it with the backend let go
-    /// ([`super::super::mesh_device::RouteJob::run`]) and records it ([`MeshOnly::finish_routes`]).
-    #[cfg(target_os = "linux")]
-    pub routes: Option<super::super::mesh_device::RouteJob>,
+pub(super) struct Wanted {
     /// The mesh's own addresses the device is to carry (Linux), `None` while the engine does not say; they go on with
     /// [`super::super::mesh_adapter_drive::AdapterWork::run_addresses`], after the adapter is open.
     #[cfg(target_os = "linux")]
-    pub addresses: Option<Vec<String>>,
-    /// What the engine wants of the adapter now: the adapter's controller takes it
-    /// ([`super::super::mesh_adapter_drive`]); `routes` is no longer made.
-    pub desired: Option<super::super::mesh_adapter_drive::Desired>,
-}
-
-/// A write of the name resolution rules, for the engine of one generation ([`MeshOnly::finish_dns`]).
-#[cfg(any(target_os = "linux", windows))]
-#[derive(Debug)]
-pub struct DnsWork {
-    generation: u64,
-    plan: Option<super::super::mesh_dns::Plan>,
-    interface: Option<AdapterId>,
-}
-
-/// How the engine's adapter is named to the name resolution: the interface index on Windows, the device's name on Linux.
-#[cfg(windows)]
-type AdapterId = u32;
-#[cfg(target_os = "linux")]
-type AdapterId = (String, u32);
-
-#[cfg(windows)]
-fn adapter_id(tunnel: &TunEngine) -> Option<AdapterId> {
-    tunnel.interface_index()
-}
-
-#[cfg(target_os = "linux")]
-fn adapter_id(tunnel: &TunEngine) -> Option<AdapterId> {
-    tunnel.interface_name()
-}
-
-#[cfg(any(target_os = "linux", windows))]
-impl DnsWork {
-    /// Writes the rules (Windows: PowerShell, [`super::super::mesh_dns::apply`]; Linux: `resolvectl`,
-    /// [`super::super::mesh_device::apply_dns`]; both bounded). Holds nothing of the backend.
-    #[cfg(windows)]
-    pub fn apply(&self) -> Result<super::super::mesh_dns::Applied, String> {
-        super::super::mesh_dns::apply(self.plan.as_ref(), self.interface)
-    }
-
-    /// The link is the device's own: without a device there is no link to put them on.
-    #[cfg(target_os = "linux")]
-    pub fn apply(&self) -> Result<super::super::mesh_dns::Applied, String> {
-        match &self.interface {
-            Some((name, index)) => {
-                super::super::mesh_device::apply_dns(name, *index, self.plan.as_ref())
-            }
-            None => Err("the TUN device is closed".to_string()),
-        }
-    }
+    pub(super) addresses: Option<Vec<String>>,
+    /// The routes and names for the adapter's controller ([`super::super::mesh_adapter_drive`]); `None` while no
+    /// engine runs.
+    pub(super) desired: Option<super::super::mesh_adapter_drive::Desired>,
 }
 
 /// Writes one line to the app log, if there is one.
