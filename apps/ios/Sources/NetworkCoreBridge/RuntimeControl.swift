@@ -114,6 +114,9 @@ public enum RuntimeControl {
     /// Joins or leaves a saved mesh network, by its id.
     case meshJoin(network: String)
     case meshLeave(network: String)
+    /// Joins with the scope held back as a candidate until `meshConfirm` (`MeshStaging`), and confirms one.
+    case meshJoinStaged(network: String)
+    case meshConfirm(generation: UInt64)
     /// Saves a mesh network: the kernel's `config_version: 1` structure, as JSON text, secret included (read
     /// from the Keychain just before sending; never stored with the rest of the configuration).
     case meshSaveNetwork(configJSON: String)
@@ -308,6 +311,10 @@ public enum RuntimeControl {
             object = ["cmd": "mesh_status"]
         case let .meshJoin(network):
             object = ["cmd": "mesh_join", "network": network]
+        case let .meshJoinStaged(network):
+            object = ["cmd": "mesh_join", "network": network, "staged": true]
+        case let .meshConfirm(generation):
+            object = ["cmd": "mesh_confirm", "generation": generation]
         case let .meshLeave(network):
             object = ["cmd": "mesh_leave", "network": network]
         case let .meshSaveNetwork(configJSON):
