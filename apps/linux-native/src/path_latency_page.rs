@@ -4,6 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use adw::prelude::*;
@@ -15,6 +16,9 @@ use crate::activity_page::{ask, caption, heading, local_offset, ASK_PATIENCE};
 use crate::optical::OpticalBox;
 use crate::path_latency::{self, Latency, Row, Shown};
 use crate::Language;
+
+/// A screenshot's flag that is set while it waits for the hops (see [`crate::window`]).
+pub type Waiter = Rc<RefCell<Option<Arc<AtomicBool>>>>;
 
 struct Inner {
     language: Language,
@@ -31,6 +35,7 @@ struct Inner {
     era: Cell<u32>,
     latest: RefCell<Option<Latency>>,
     drawn: RefCell<Vec<Row>>,
+    waiter: Waiter,
 }
 
 pub struct PathLatencySection {
@@ -68,6 +73,7 @@ impl PathLatencySection {
             era: Cell::new(0),
             latest: RefCell::new(None),
             drawn: RefCell::new(Vec::new()),
+            waiter: Waiter::default(),
         });
         inner.draw();
         root.connect_map({
@@ -93,6 +99,11 @@ impl PathLatencySection {
 
     pub fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    /// Where a screenshot puts its flag; it is cleared once an answer with the hops is drawn.
+    pub fn waiter(&self) -> Waiter {
+        Rc::clone(&self.inner.waiter)
     }
 
     /// Says whether the client is connected. Disconnecting clears what was measured.
@@ -127,8 +138,15 @@ impl Inner {
                 return;
             }
             if let Ok(answer) = answer {
-                *inner.latest.borrow_mut() = Some(path_latency::read(&answer));
+                let latency = path_latency::read(&answer);
+                let answered = latency.running;
+                *inner.latest.borrow_mut() = Some(latency);
                 inner.draw();
+                if answered {
+                    if let Some(waiting) = inner.waiter.borrow_mut().take() {
+                        waiting.store(false, Ordering::SeqCst);
+                    }
+                }
             }
         });
     }

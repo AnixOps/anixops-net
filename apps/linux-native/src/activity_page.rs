@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use serde_json::{json, Value};
 use crate::capture::{self, LogLine, Session, Status};
 use crate::overview::size;
 use crate::overview_page::{control_row, control_row_named, KeyValue};
-use crate::path_latency_page::PathLatencySection;
+use crate::path_latency_page::{PathLatencySection, Waiter};
 use crate::Language;
 
 /// How long the core gets to answer a question that only reads its state.
@@ -198,6 +199,7 @@ struct Inner {
 
 pub struct ActivityPage {
     root: gtk::ScrolledWindow,
+    path_waiter: Waiter,
 }
 
 const LEVELS: [(&str, &str); 3] = [
@@ -390,6 +392,7 @@ impl ActivityPage {
         root.set_hscrollbar_policy(gtk::PolicyType::Automatic);
         root.set_child(Some(&clamp));
 
+        let path_waiter = latency.waiter();
         let inner = Rc::new(Inner {
             language,
             link,
@@ -467,7 +470,12 @@ impl ActivityPage {
                 glib::ControlFlow::Continue
             }
         });
-        Self { root }
+        Self { root, path_waiter }
+    }
+
+    /// Clears `waiting` once the path latency section shows the hops (`--show path-latency`).
+    pub fn wait_for_path(&self, waiting: Arc<AtomicBool>) {
+        *self.path_waiter.borrow_mut() = Some(waiting);
     }
 
     /// The page, to put into the window.

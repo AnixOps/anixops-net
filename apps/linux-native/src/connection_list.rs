@@ -4,6 +4,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use adw::prelude::*;
 use gtk::glib;
@@ -36,6 +38,7 @@ struct Line {
     widget: gtk::ListBoxRow,
     title: gtk::Label,
     subtitle: gtk::Label,
+    toggle: gtk::ToggleButton,
     close: gtk::Button,
     /// The opened part of the row, and what is drawn into it.
     decision: gtk::Box,
@@ -59,6 +62,8 @@ pub struct ConnectionList {
     /// The list as it is known now, whether or not the dialog is shown.
     shown: RefCell<Option<Shown>>,
     open: Rc<RefCell<Option<Open>>>,
+    /// Set by a screenshot that is to show the first row opened; holds its waiting flag.
+    reveal: RefCell<Option<Arc<AtomicBool>>>,
 }
 
 impl ConnectionList {
@@ -69,6 +74,7 @@ impl ConnectionList {
             wished: Rc::new(wished),
             shown: RefCell::new(None),
             open: Rc::new(RefCell::new(None)),
+            reveal: RefCell::new(None),
         }
     }
 
@@ -81,6 +87,12 @@ impl ConnectionList {
         if let Some(open) = self.open.borrow_mut().as_mut() {
             self.sync(open);
         }
+    }
+
+    /// Opens the first row's route decision as soon as there is a row, and then clears `waiting`
+    /// (`--show connection-decision`).
+    pub fn reveal_first_decision(&self, waiting: Arc<AtomicBool>) {
+        *self.reveal.borrow_mut() = Some(waiting);
     }
 
     /// Shows the dialog over the window `parent` is in, unless it is shown already.
@@ -198,6 +210,12 @@ impl ConnectionList {
                 line.drawn = Some(row.decision.clone());
             }
         }
+        if let Some(first) = open.lines.first() {
+            if let Some(waiting) = self.reveal.borrow_mut().take() {
+                first.toggle.set_active(true);
+                waiting.store(false, Ordering::SeqCst);
+            }
+        }
         open.count.set_label(&shown.count);
         // The search stays usable while it leaves nothing, so that it can be changed.
         open.search
@@ -261,7 +279,8 @@ impl ConnectionList {
         decision.set_visible(false);
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         header.append(&words);
-        header.append(&self.toggle(&decision));
+        let toggle = self.toggle(&decision);
+        header.append(&toggle);
         let close = self.close_button(row.id);
         header.append(&close);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -280,6 +299,7 @@ impl ConnectionList {
             widget,
             title,
             subtitle,
+            toggle,
             close,
             decision,
             drawn: None,

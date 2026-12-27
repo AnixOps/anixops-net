@@ -374,10 +374,8 @@ impl SimpleComponent for Shell {
                 changing: 0,
                 recheck: false,
             },
-            // A screenshot of the demo mesh page is taken once the page has what it shows.
-            waiting: Arc::new(AtomicBool::new(
-                launch.screenshot.is_some() && launch.demo_mesh && launch.page == sections::MESH,
-            )),
+            // Some screenshots are taken once the page has what it shows.
+            waiting: Arc::new(AtomicBool::new(launch.screenshot_waits())),
         };
 
         let style = adw::StyleManager::default();
@@ -518,6 +516,9 @@ impl SimpleComponent for Shell {
             mesh.scroll_on_show(name);
         }
         let activity = ActivityPage::new(model.language, Arc::clone(&model.link));
+        if launch.path_latency {
+            activity.wait_for_path(Arc::clone(&model.waiting));
+        }
         let requests = RequestsPage::new(model.language, Arc::clone(&model.link));
         // The rules page asks the daemon itself; with `--demo-rules` it shows made-up rules and changes nothing.
         let rules = RulesPage::new(
@@ -743,6 +744,11 @@ impl SimpleComponent for Shell {
         }
         if launch.groups {
             widgets.proxies.open_groups();
+        }
+        if launch.connection_decision {
+            widgets
+                .overview
+                .reveal_first_decision(Arc::clone(&model.waiting));
         }
         if launch.connections {
             widgets.overview.open_connections();

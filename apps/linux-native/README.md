@@ -80,8 +80,9 @@ It needs GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 4
 
 Options for tests and screenshots: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`,
 `--size <width>x<height>`, `--socket <path>` (where the daemon listens, instead of
-`/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections` (open the list of subscriptions, the policy groups, the first
-node's details or the open connections), and
+`/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections|connection-decision|path-latency` (open the list of subscriptions,
+the policy groups, the first node's details, the open connections, or those with the first row's route decision
+opened; `path-latency` with `--page activity` makes a screenshot wait for the path's hops), and
 `--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit`, `--mesh-variant edit --mesh-dialog edit`), and
 `--screenshot <file.png>`, which draws the window into the file with the
 window's own renderer and quits. Next to the picture it writes `<name>.layout.json`, the frames, roles and

@@ -132,14 +132,15 @@
                                 <ItemsControl IsTabStop="False" ItemsSource="{x:Bind DecisionLines, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="p:DecisionLine">
-                                            <Grid Padding="0,4,0,4" AutomationProperties.Name="{x:Bind Says}" ColumnSpacing="4" ui:UiGeometry.Role="row">
+                                            <Grid Padding="0,4,0,4" AutomationProperties.Name="{x:Bind Says}" ui:UiGeometry.Role="row">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="16" />
+                                                    <ColumnDefinition Width="20" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <FontIcon
                                                     Grid.Column="0"
+                                                    HorizontalAlignment="Left"
                                                     VerticalAlignment="Center"
                                                     FontSize="{StaticResource BrandTypeCaptionSize}"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -147,9 +148,10 @@
                                                     Visibility="{x:Bind IsChecked}" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    VerticalAlignment="Center"
+                                                    VerticalAlignment="Top"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                                    Margin="0,-3.5,8,-3"
                                                     Text="{x:Bind Label}"
                                                     Visibility="{x:Bind HasLabel}" />
                                                 <!-- One of the three is drawn: the matched rule in the title type step, a rule tried without a match quietly. -->
@@ -173,7 +175,7 @@
                                                     Visibility="{x:Bind IsChecked}" />
                                                 <TextBlock
                                                     Grid.Column="2"
-                                                    VerticalAlignment="Center"
+                                                    VerticalAlignment="Top"
                                                     IsTextSelectionEnabled="True"
                                                     Style="{StaticResource OpticalCaptionFullTextStyle}"
                                                     Text="{x:Bind Text}"

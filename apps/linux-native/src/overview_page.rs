@@ -2,6 +2,9 @@
 //! node in use, the routing mode and TUN mode, and the traffic counters. The row that counts the open connections opens their list
 //! ([`crate::connection_list`]). What they say is decided in [`crate::overview`]; this only draws it.
 
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
 use adw::prelude::*;
 
 use crate::connection_list::{ConnectionList, Wish};
@@ -520,6 +523,11 @@ impl OverviewPage {
     /// Opens the list of open connections over the window the page is in.
     pub fn open_connections(&self) {
         self.list.present(&self.root);
+    }
+
+    /// Has that list open its first row's route decision, for a screenshot that waits on `waiting`.
+    pub fn reveal_first_decision(&self, waiting: Arc<AtomicBool>) {
+        self.list.reveal_first_decision(waiting);
     }
 
     /// Draws what is known now: the page, and the list of open connections while it is shown.

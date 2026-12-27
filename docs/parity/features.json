@@ -8348,6 +8348,7 @@
       "needs": [
        "connected"
       ],
+      "verify": "static",
       "status": "unverified"
      },
      {
@@ -8361,6 +8362,7 @@
       "needs": [
        "connected"
       ],
+      "verify": "static",
       "status": "unverified"
      }
     ]
@@ -8448,6 +8450,7 @@
        "connected"
       ],
       "route": "nav_home",
+      "verify": "static",
       "status": "unverified"
      },
      {
@@ -8462,6 +8465,7 @@
        "connected"
       ],
       "route": "nav_home",
+      "verify": "static",
       "status": "unverified"
      }
     ]
