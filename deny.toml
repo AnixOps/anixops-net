@@ -1,4 +1,5 @@
-# cargo-deny 配置。CI 的 `rust-deps` job 运行 `cargo deny --locked check advisories licenses sources`。
+# cargo-deny 配置。CI 的 `rust-deps` job 运行 `cargo deny --locked check advisories licenses sources`；
+# `dependency-advisories.yml` 每天在 main 上再跑一次 `check advisories`。
 #
 # 许可证政策：与 networkcore_anixops 的 deny.toml 同一份白名单（宽松许可证 + MPL-2.0），
 # 拒绝 GPL / AGPL / LGPL-only / SSPL 与 source-available 许可证。
