@@ -418,7 +418,9 @@ class Checker:
             if node.frame[2] >= width - 2 - EPS:
                 self.fail("G4", node, node.frame[2], width - 2, "full-width band")
                 continue
-            box = pixel_box(self.page, node.x0, node.y0, node.x1, node.y1)
+            # Only the drawn part: under a viewport's cut is the window's own chrome, whose colour is not the card's.
+            drawn_top, drawn_bottom = max(node.y0, node.drawn_top), min(node.y1, node.drawn_bottom)
+            box = pixel_box(self.page, node.x0, drawn_top, node.x1, drawn_bottom)
             if box is None:
                 continue
             fill = background(self.page, box)
@@ -427,6 +429,9 @@ class Checker:
             for cx, cy in ((left, top), (right - 2, top), (left, bottom - 2), (right - 2, bottom - 2)):
                 # A corner that is not on the picture (the section runs on under the edge) cannot be judged.
                 if cx < 0 or cy < 0 or cx + 2 > width or cy + 2 > height:
+                    continue
+                # Nor can one a scrolling viewport cuts away (`visibleFrame`).
+                if cy < drawn_top - EPS or cy + 2 > drawn_bottom + EPS:
                     continue
                 # Nor can a corner whose backdrop is a gradient: the pixels outside the radius are the card's colour there.
                 if not self.backdrop_flat(node, cy):
@@ -1070,6 +1075,10 @@ def self_test() -> int:
     expect("a section cut by the viewport", rules(cut=320), set())
     expect("a section cut by the viewport, separators in the pixels only", rules(cut=320, separator_nodes=False), set())
     expect("G5 a divider drawn twice above the cut still fails", rules(cut=320, double_sep=True), {"G5"})
+    # A list that starts just above the cut: most of its frame is the chrome under the viewport.
+    if "G4" in rules(cut=120):
+        failures.append("G4 on a section cut 20px below its top: expected no G4")
+    expect("G4 square corners above the cut still fail", rules(cut=120, radius=0), {"G4"})
     expect("G5 a divider drawn twice above the cut still fails (pixels)", rules(cut=320, double_sep=True, separator_nodes=False), {"G5"})
     expect("G6 a visible row off centre still fails above the cut", rules(cut=320, ink_dy=[12, 0, 0]), {"G6"})
     expect("G7 top padding still fails above the cut", rules(cut=320, top_pad=20), {"G7"})
