@@ -1103,6 +1103,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         switch message {
         case .runtimeStatus:
             completionHandler?(session?.statusJSON())
+        case let .control(request) where RuntimeControl.waitsForNetwork(request):
+            // Off the main queue, which stop, the watchers and the other messages need. The closure keeps the
+            // session until the answer is in.
+            let current = session
+            DispatchQueue.global(qos: .utility).async {
+                completionHandler?(current?.control(request))
+            }
         case let .control(request):
             // Rollback bypasses key deletion. Record the original app command for outcome tracking.
             let answer = session?.control(withMeshKeys(request))

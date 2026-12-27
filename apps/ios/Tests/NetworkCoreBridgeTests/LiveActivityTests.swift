@@ -534,6 +534,15 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertNil(plain["timeout_ms"])
     }
 
+    func testOnlyTheLatencyProbeWaitsForTheNetwork() {
+        XCTAssertTrue(RuntimeControl.waitsForNetwork(RuntimeControl.pathLatency(timeoutMs: nil).request))
+        XCTAssertTrue(RuntimeControl.waitsForNetwork(RuntimeControl.pathLatency(timeoutMs: 3000).request))
+        XCTAssertFalse(RuntimeControl.waitsForNetwork(RuntimeControl.traffic.request))
+        // The name elsewhere in a request is not the command.
+        XCTAssertFalse(RuntimeControl.waitsForNetwork(RuntimeControl.resumeOutbound(node: "path_latency").request))
+        XCTAssertFalse(RuntimeControl.waitsForNetwork(Data("path_latency".utf8)))
+    }
+
     func testApplicationsAndDevicesAreCounted() throws {
         let list = [
             try make(#","process_path":"/Applications/A.app/Contents/MacOS/A","pid":1"#),

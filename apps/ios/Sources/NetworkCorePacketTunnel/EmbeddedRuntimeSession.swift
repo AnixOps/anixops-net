@@ -110,12 +110,26 @@ final class EmbeddedRuntimeSession {
     }
 
     /// Answers a runtime control request (`RuntimeControl`) with the runtime's JSON; nil when it refuses it.
+    /// A request that waits for the network (`RuntimeControl.waitsForNetwork`) blocks the caller, not the packets.
     func control(_ request: Data) -> Data? {
         lock.lock()
-        defer { lock.unlock() }
         guard let handle = handle else {
+            lock.unlock()
             return nil
         }
+        guard RuntimeControl.waitsForNetwork(request) else {
+            defer { lock.unlock() }
+            return Self.answer(request, handle: handle)
+        }
+        lock.unlock()
+        // Only deinit frees the handle, so it stays valid while self is alive. stop() may run meanwhile: it stops
+        // the tunnel and leaves the handle, and the engine takes calls on one handle from any thread.
+        return withExtendedLifetime(self) {
+            Self.answer(request, handle: handle)
+        }
+    }
+
+    private static func answer(_ request: Data, handle: OpaquePointer) -> Data? {
         var buffer = NetworkCoreBuffer(ptr: nil, len: 0, cap: 0)
         let code = request.withUnsafeBytes { raw -> Int32 in
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else {
