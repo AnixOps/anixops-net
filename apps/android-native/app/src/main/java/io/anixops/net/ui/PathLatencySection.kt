@@ -89,13 +89,13 @@ private fun HopRow(hop: PathHop) {
         PathBlock {
             OpticalColumn(name, Modifier.fillMaxWidth(), spacing = BrandSpacing.xxs) {
                 Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.md)) {
-                    Text(name, style = MaterialTheme.typography.bodyLarge)
+                    Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.alignByBaseline())
                     Text(
                         value,
                         style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                         color = color,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).alignByBaseline(),
                     )
                 }
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.text2) }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -37,7 +38,7 @@ private val CrossSize = 16.dp
  */
 @Composable
 internal fun RouteDecisionView(entry: ConnectionEntry) {
-    Column(Modifier.testTag(ROUTE_DECISION_TAG).fillMaxWidth()) {
+    Column(Modifier.testTag(ROUTE_DECISION_TAG).fillMaxWidth().padding(bottom = BrandSpacing.sm)) {
         val trace = entry.trace
         if (trace == null) {
             DecisionText(stringResource(R.string.connection_trace_none))
@@ -92,6 +93,7 @@ private fun DecisionText(text: String, unmatched: Boolean = false, matched: Bool
         modifier = Modifier
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
+            .heightIn(min = DecisionLineMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
@@ -109,6 +111,9 @@ private fun DecisionText(text: String, unmatched: Boolean = false, matched: Bool
         }
     }
 }
+
+/** Lines of Latin letters alone are lower than those with ideographs; with this all one-line rows are equal (G6). */
+private val DecisionLineMinHeight = 28.dp
 
 private fun joined(first: String, second: String) = "$first · $second"
 
