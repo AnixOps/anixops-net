@@ -21,4 +21,4 @@ serde_json = "1"
 # QuickJS (MITM scripts) ships no prebuilt bindings for Android: generate them with bindgen against the NDK
 # sysroot (BINDGEN_EXTRA_CLANG_ARGS in CI). Cargo unifies the feature into the kernel's rquickjs.
 [target.'cfg(target_os = "android")'.dependencies]
-rquickjs-sys = { version = "0.13", features = ["bindgen"] }
+rquickjs-sys = { version = "0.15", features = ["bindgen"] }
