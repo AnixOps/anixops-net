@@ -980,6 +980,13 @@ public enum RuntimeControl {
         return RuntimeControl.meshRemoveNetwork(network: name).request
     }
 
+    /// Whether the engine answers `request` only after waiting for the network (`path_latency`: seconds when a server
+    /// stays silent). The extension holds neither the packets' lock nor its lifecycle queue for such a request.
+    public static func waitsForNetwork(_ request: Data) -> Bool {
+        let object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any]
+        return object?["cmd"] as? String == "path_latency"
+    }
+
     public static func decodeTraffic(_ data: Data) -> Traffic? {
         try? JSONDecoder().decode(Traffic.self, from: data)
     }
