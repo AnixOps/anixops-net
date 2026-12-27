@@ -1,10 +1,12 @@
 //! Sends the probes of [`super::packet`] to the hosts of one range. A host is online when it answers an echo or a
 //! NetBIOS node status request; a TCP connection proves nothing (a gateway's TCP proxy accepts any of them). Names
-//! come from NetBIOS and from the reverse DNS of the range's first host, the usual address of the LAN's router.
+//! come from NetBIOS and from the reverse DNS of the range's first host, the usual address of the LAN's router. That
+//! is asked over TCP: the proxy's engine takes every UDP packet to port 53 and sends it to its own upstream
+//! resolver, which would tell that resolver which private addresses are in use.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::ErrorKind;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::io::{ErrorKind, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,8 +20,12 @@ const INTERVAL: Duration = Duration::from_millis(1100);
 const TAIL: Duration = Duration::from_millis(4500);
 /// The most the echo and node status probes take (a /22 needs about 80 seconds).
 const TOTAL: Duration = Duration::from_secs(100);
-/// How long one round of name questions is waited for; there are two rounds.
-const DNS_WAIT: Duration = Duration::from_millis(1500);
+/// The name questions, all on one TCP connection: how long it may take to open, to give one answer and to give them
+/// all, and the longest answer that is read.
+const DNS_CONNECT: Duration = Duration::from_secs(3);
+const DNS_READ: Duration = Duration::from_secs(2);
+const DNS_TOTAL: Duration = Duration::from_secs(20);
+const DNS_ANSWER: usize = 4096;
 const POLL: Duration = Duration::from_millis(20);
 const NETBIOS_PORT: u16 = 137;
 const DNS_PORT: u16 = 53;
@@ -40,12 +46,15 @@ fn socket() -> Result<UdpSocket, &'static str> {
     Ok(socket)
 }
 
-/// Gives every datagram waiting on `socket` to `take`.
+/// The most datagrams one [`drain`] takes, so that a flood cannot keep it from returning.
+const PER_DRAIN: usize = 256;
+
+/// Gives the datagrams waiting on `socket` to `take`, at most [`PER_DRAIN`] of them.
 fn drain(socket: &UdpSocket, mut take: impl FnMut(SocketAddr, &[u8])) {
     let mut buffer = [0u8; 2048];
     // Windows reports an unreachable port as an error of a later receive: those are passed over, not for ever.
     let mut errors = 0;
-    loop {
+    for _ in 0..PER_DRAIN {
         match socket.recv_from(&mut buffer) {
             Ok((length, from)) => take(from, &buffer[..length]),
             Err(error) if error.kind() == ErrorKind::WouldBlock => return,
@@ -98,12 +107,14 @@ impl Listening<'_> {
     }
 }
 
-/// Probes `hosts`, telling `progress` how many have been probed; `resolver` is asked their names.
+/// Probes `hosts`, telling `progress` how many have been probed; the first of them is asked their names. `allow` is
+/// asked before anything is sent to an address, and its refusal ends the scan.
 pub fn run(
     hosts: &[Ipv4Addr],
-    resolver: Ipv4Addr,
+    mut allow: impl FnMut(Ipv4Addr) -> Result<(), &'static str>,
     mut progress: impl FnMut(usize),
 ) -> Result<Answers, &'static str> {
+    let resolver = *hosts.first().ok_or("failed")?;
     let pinger = ping::Pinger::open().ok_or("icmp_unavailable")?;
     let netbios = socket()?;
     let mut listening = Listening {
@@ -119,6 +130,7 @@ pub fn run(
             break;
         }
         for (index, host) in batch.iter().enumerate() {
+            allow(*host)?;
             listening.pinger.send(*host);
             let request = packet::node_status_request((sent + index) as u16);
             // A host with no route or a closed port is simply one that does not answer.
@@ -130,65 +142,53 @@ pub fn run(
     }
     listening.until(Instant::now() + TAIL);
     let mut answers = listening.answers;
-    for (address, name) in reverse_names(&answers, resolver)? {
+    for (address, name) in reverse_names(&answers, resolver, allow)? {
         // The router's name (from DHCP) keeps the device's own spelling; NetBIOS upper-cases it.
         answers.insert(address, Some(name));
     }
     Ok(answers)
 }
 
+/// The names `resolver` has for the hosts that answered; none when it takes no TCP connection. It stops at the first
+/// answer that does not come.
 fn reverse_names(
     online: &Answers,
     resolver: Ipv4Addr,
+    mut allow: impl FnMut(Ipv4Addr) -> Result<(), &'static str>,
 ) -> Result<BTreeMap<Ipv4Addr, String>, &'static str> {
-    let asked: Vec<Ipv4Addr> = online.keys().copied().collect();
     let mut names = BTreeMap::new();
-    if asked.is_empty() {
+    if online.is_empty() {
         return Ok(names);
     }
-    let socket = socket()?;
-    for _ in 0..2 {
-        for batch in asked.chunks(BATCH) {
-            for address in batch {
-                if !names.contains_key(address) {
-                    // The identifier is the place in the list, which fits: a range has at most 1022 hosts.
-                    let id = asked.partition_point(|known| known < address) as u16;
-                    let _ = socket.send_to(&packet::ptr_query(id, *address), (resolver, DNS_PORT));
-                }
-            }
-            thread::sleep(POLL);
-            take_names(&socket, resolver, &asked, &mut names);
-        }
-        let until = Instant::now() + DNS_WAIT;
-        while Instant::now() < until && names.len() < asked.len() {
-            thread::sleep(POLL);
-            take_names(&socket, resolver, &asked, &mut names);
-        }
-        // A resolver that names nothing is not asked again.
-        if names.is_empty() {
+    allow(resolver)?;
+    let server = SocketAddr::from((resolver, DNS_PORT));
+    let Ok(mut stream) = TcpStream::connect_timeout(&server, DNS_CONNECT) else {
+        return Ok(names);
+    };
+    if stream.set_read_timeout(Some(DNS_READ)).is_err()
+        || stream.set_write_timeout(Some(DNS_READ)).is_err()
+    {
+        return Ok(names);
+    }
+    let deadline = Instant::now() + DNS_TOTAL;
+    // The identifier is the place in the list, which fits: a range has at most 1022 hosts.
+    for (id, address) in (0u16..).zip(online.keys()) {
+        if Instant::now() >= deadline {
             break;
+        }
+        allow(resolver)?;
+        let query = packet::tcp_frame(&packet::ptr_query(id, *address));
+        if stream.write_all(&query).is_err() {
+            break;
+        }
+        let Some(answer) = packet::read_tcp_frame(&mut stream, DNS_ANSWER, deadline) else {
+            break;
+        };
+        if let Some(name) = packet::ptr_name(id, *address, &answer) {
+            names.insert(*address, name);
         }
     }
     Ok(names)
-}
-
-fn take_names(
-    socket: &UdpSocket,
-    resolver: Ipv4Addr,
-    asked: &[Ipv4Addr],
-    names: &mut BTreeMap<Ipv4Addr, String>,
-) {
-    drain(socket, |from, datagram| {
-        if from != SocketAddr::from((resolver, DNS_PORT)) || datagram.len() < 2 {
-            return;
-        }
-        let id = u16::from_be_bytes([datagram[0], datagram[1]]);
-        if let Some(address) = asked.get(usize::from(id)) {
-            if let Some(name) = packet::ptr_name(id, *address, datagram) {
-                names.insert(*address, name);
-            }
-        }
-    });
 }
 
 /// The payload of this process's echo requests.

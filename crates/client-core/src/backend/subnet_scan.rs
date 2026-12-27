@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -25,6 +25,8 @@ pub const MIN_PREFIX: u8 = 22;
 /// The addresses of the proxy's own tunnel interfaces (Linux and Android; Windows), from which packets into the mesh
 /// leave when the proxy's engine carries it.
 const TUNNEL_SOURCES: [Ipv4Addr; 2] = [Ipv4Addr::new(198, 18, 0, 1), Ipv4Addr::new(172, 19, 0, 1)];
+/// How often a running scan asks for the status again, to see that the range may still be scanned.
+const RECHECK: Duration = Duration::from_secs(5);
 
 /// An IPv4 range that may be scanned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,7 +187,9 @@ struct Plan {
     address: Option<Ipv4Addr>,
 }
 
-/// Whether `subnet` may be scanned now, or why not.
+/// Whether `subnet` may be scanned now, or why not. A range of another member must have a `subnets[]` row whose
+/// `route` is `mesh`, which the engine says only of what it routes into the mesh now; otherwise the probes would
+/// reach this device's own networks and what answered would be shown as the member's.
 fn plan(status: &Value, subnet: &str) -> Result<Plan, &'static str> {
     if !connected(status) {
         return Err("not_connected");
@@ -209,13 +213,15 @@ fn plan(status: &Value, subnet: &str) -> Result<Plan, &'static str> {
                 .iter()
                 .flat_map(|row| list(row, "advertisers"))
                 .any(|advertiser| text(advertiser, "member") == me);
-    // A range the engine keeps local would be scanned on this device's own network and shown as the member's.
-    if !own
-        && rows
+    if !own && !rows.iter().any(|row| text(row, "route") == "mesh") {
+        let overlaps = rows
             .iter()
-            .any(|row| text(row, "route") == "local" || row["localOverlap"].as_bool() == Some(true))
-    {
-        return Err("local_overlap");
+            .any(|row| row["localOverlap"].as_bool() == Some(true));
+        return Err(if overlaps {
+            "local_overlap"
+        } else {
+            "not_routed"
+        });
     }
     let address = text(&status["self"], "address");
     Ok(Plan {
@@ -269,6 +275,40 @@ impl Drop for Running {
     }
 }
 
+impl Running {
+    /// Scans, saves what answered and keeps how it ended as the range's state.
+    fn finish(&self, dir: &Path, mut guard: Guard<impl Fn() -> Value>) {
+        let hosts = guard.plan.range.hosts();
+        let total = hosts.len();
+        let answers = probe::run(
+            &hosts,
+            |target| guard.allow(target),
+            |done| {
+                lock(&self.jobs)
+                    .states
+                    .insert(self.key.clone(), State::Scanning { done, total });
+            },
+        );
+        let state = match answers {
+            Ok(answers) => {
+                let mut saved = load(dir);
+                let (network, range) = self.key.clone();
+                let entry = saved.entry(network).or_default().entry(range).or_default();
+                entry.scanned_at = now();
+                entry.devices = merge(&entry.devices, &answers, entry.scanned_at);
+                match store(dir, &saved) {
+                    Some(()) => State::Done {
+                        found: answers.len(),
+                    },
+                    None => State::Failed("failed"),
+                }
+            }
+            Err(code) => State::Failed(code),
+        };
+        lock(&self.jobs).states.insert(self.key.clone(), state);
+    }
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -280,26 +320,53 @@ fn key(status: &Value, subnet: &str) -> Key {
     (text(&status["network"], "id").to_string(), range)
 }
 
-fn scan(plan: &Plan, progress: impl FnMut(usize)) -> Result<probe::Answers, &'static str> {
-    let hosts = plan.range.hosts();
-    let resolver = *hosts.first().ok_or("failed")?;
-    if !plan.own {
-        let source = probe::source_for(resolver);
-        let through_mesh = matches!(source, Some(IpAddr::V4(source))
-            if Some(source) == plan.address || TUNNEL_SOURCES.contains(&source));
-        if !through_mesh {
-            return Err("not_routed");
-        }
+/// Whether packets that leave from `source` cross the mesh, as those of another member's range must.
+fn through_mesh(plan: &Plan, source: Option<IpAddr>) -> Result<(), &'static str> {
+    let through = matches!(source, Some(IpAddr::V4(source))
+        if Some(source) == plan.address || TUNNEL_SOURCES.contains(&source));
+    if through {
+        Ok(())
+    } else {
+        Err("not_routed")
     }
-    probe::run(&hosts, resolver, progress)
+}
+
+/// What a running scan checks before it sends anything more: the range may still be scanned (asked again every
+/// `every`), and the route to the address is still through the mesh.
+struct Guard<S> {
+    status: S,
+    subnet: String,
+    network: String,
+    plan: Plan,
+    every: Duration,
+    checked: Instant,
+}
+
+impl<S: Fn() -> Value> Guard<S> {
+    fn allow(&mut self, target: Ipv4Addr) -> Result<(), &'static str> {
+        if self.checked.elapsed() >= self.every {
+            let status = (self.status)();
+            if text(&status["network"], "id") != self.network {
+                return Err("not_connected");
+            }
+            self.plan = plan(&status, &self.subnet)?;
+            self.checked = Instant::now();
+        }
+        if self.plan.own {
+            return Ok(());
+        }
+        through_mesh(&self.plan, probe::source_for(target))
+    }
 }
 
 impl Scanner {
-    /// Starts a scan of `subnet` as `status` (a `mesh_status` answer) has it and returns at once. A refusal is
-    /// kept as the range's state, where the page reads it.
-    pub fn start(&self, dir: &Path, status: &Value, subnet: &str) {
-        let key = key(status, subnet);
-        let planned = plan(status, subnet);
+    /// Starts a scan of `subnet` as `status` (which gives a `mesh_status` answer) has it and returns at once; the
+    /// scan asks `status` again while it runs and stops when the range may no longer be scanned. A refusal is kept
+    /// as the range's state, where the page reads it.
+    pub fn start(&self, dir: &Path, status: impl Fn() -> Value + Send + 'static, subnet: &str) {
+        let first = status();
+        let key = key(&first, subnet);
+        let planned = plan(&first, subnet);
         let mut jobs = lock(&self.jobs);
         if jobs.running.as_ref() == Some(&key) {
             return;
@@ -325,41 +392,27 @@ impl Scanner {
             key,
         };
         let dir: PathBuf = dir.to_path_buf();
+        let subnet = subnet.to_string();
         // A thread that cannot start drops `running`, which records the failure.
         let _ = thread::Builder::new()
             .name("subnet-scan".to_string())
             .spawn(move || {
                 // Moved whole: it frees the scanner when it is dropped.
                 let running = running;
-                let answers = scan(&planned, |done| {
-                    lock(&running.jobs)
-                        .states
-                        .insert(running.key.clone(), State::Scanning { done, total });
-                });
-                let state = match answers {
-                    Ok(answers) => {
-                        let mut saved = load(&dir);
-                        let (network, range) = running.key.clone();
-                        let entry = saved.entry(network).or_default().entry(range).or_default();
-                        entry.scanned_at = now();
-                        entry.devices = merge(&entry.devices, &answers, entry.scanned_at);
-                        match store(&dir, &saved) {
-                            Some(()) => State::Done {
-                                found: answers.len(),
-                            },
-                            None => State::Failed("failed"),
-                        }
-                    }
-                    Err(code) => State::Failed(code),
+                let guard = Guard {
+                    status,
+                    subnet,
+                    network: running.key.0.clone(),
+                    plan: planned,
+                    every: RECHECK,
+                    checked: Instant::now(),
                 };
-                lock(&running.jobs)
-                    .states
-                    .insert(running.key.clone(), state);
+                running.finish(&dir, guard);
             });
     }
 
-    /// What the mesh page shows: `{ scannable, scans, devices, scanned }`. `scannable` are the advertised IPv4
-    /// subnets while the network is connected, `scans` how each one's last scan stands (keyed as advertised),
+    /// What the mesh page shows: `{ scannable, scans, devices, scanned }`. `scannable` are the advertised subnets
+    /// that may be scanned now (see `plan`), `scans` how each one's last scan stands (keyed as advertised),
     /// `devices` the named devices and `scanned` what the scans of the advertised subnets found.
     pub fn answer(&self, dir: &Path, status: &Value, named: &Value) -> Value {
         let network = text(&status["network"], "id");
@@ -372,7 +425,7 @@ impl Scanner {
             if subnet.contains(':') {
                 continue;
             }
-            if connected(status) {
+            if plan(status, subnet).is_ok() {
                 scannable.push(subnet);
             }
             let key = key(status, subnet);
@@ -421,7 +474,10 @@ mod tests {
             "self": { "id": "me", "address": "10.144.0.2/24" },
             "members": [{ "id": "gw", "subnets": ["192.168.1.0/24", "10.0.0.0/16", "fd00::/64"] }],
             "subnets": [
-                { "cidr": "172.16.4.0/22", "advertisers": [{ "member": "gw" }], "route": "local" },
+                { "cidr": "192.168.1.0/24", "advertisers": [{ "member": "gw" }], "route": "mesh" },
+                { "cidr": "10.0.0.0/16", "advertisers": [{ "member": "gw" }], "route": "mesh" },
+                { "cidr": "172.16.4.0/22", "advertisers": [{ "member": "gw" }], "route": "local",
+                  "localOverlap": true },
                 { "cidr": "192.168.9.0/24", "advertisers": [{ "member": "me" }], "route": "local" },
                 { "cidr": "192.168.7.0/24", "advertisers": [{ "member": "gw" }], "state": "refused" },
                 { "cidr": "203.0.113.0/24", "advertisers": [{ "member": "gw" }] },
@@ -459,6 +515,15 @@ mod tests {
         assert_eq!(plan(&status, "203.0.113.0/24"), Err("not_private"));
         assert_eq!(plan(&status, "172.16.4.0/22"), Err("local_overlap"));
         assert!(plan(&status, "192.168.9.0/24").unwrap().own);
+        // Another member's range is scanned only while the engine routes it into the mesh, whatever it overlaps.
+        let mut other = status.clone();
+        other["subnets"][0]["route"] = json!("local");
+        assert_eq!(plan(&other, "192.168.1.0/24"), Err("not_routed"));
+        other["subnets"][0]["route"] = json!("mesh");
+        other["subnets"][0]["localOverlap"] = json!(true);
+        assert!(plan(&other, "192.168.1.0/24").is_ok());
+        other["subnets"] = json!([]);
+        assert_eq!(plan(&other, "192.168.1.0/24"), Err("not_routed"));
         for state in ["joining", "not_joined", "failed"] {
             let mut off = status.clone();
             off["network"]["state"] = json!(state);
@@ -467,6 +532,38 @@ mod tests {
         let mut stopped = status;
         stopped["network"]["engineRunning"] = json!(false);
         assert_eq!(plan(&stopped, "192.168.1.0/24"), Err("not_connected"));
+    }
+
+    #[test]
+    fn a_running_scan_stops_when_its_range_may_no_longer_be_scanned() {
+        let now = Arc::new(Mutex::new(status()));
+        let asked = Arc::clone(&now);
+        // A range of this device's own, so that no route of the test machine is read.
+        let mut guard = Guard {
+            status: move || asked.lock().unwrap().clone(),
+            subnet: "192.168.9.0/24".to_string(),
+            network: "office".to_string(),
+            plan: plan(&status(), "192.168.9.0/24").unwrap(),
+            every: Duration::ZERO,
+            checked: Instant::now(),
+        };
+        let host = Ipv4Addr::new(192, 168, 9, 1);
+        assert_eq!(guard.allow(host), Ok(()));
+        now.lock().unwrap()["network"]["id"] = json!("home");
+        assert_eq!(guard.allow(host), Err("not_connected"));
+        now.lock().unwrap()["network"] = json!({ "id": "office", "state": "not_joined" });
+        assert_eq!(guard.allow(host), Err("not_connected"));
+    }
+
+    #[test]
+    fn another_members_range_is_reached_only_from_a_mesh_address() {
+        let plan = plan(&status(), "192.168.1.0/24").unwrap();
+        let from = |a, b, c, d| through_mesh(&plan, Some(IpAddr::V4(Ipv4Addr::new(a, b, c, d))));
+        assert_eq!(from(10, 144, 0, 2), Ok(()));
+        assert_eq!(from(198, 18, 0, 1), Ok(()));
+        assert_eq!(from(172, 19, 0, 1), Ok(()));
+        assert_eq!(from(192, 168, 1, 50), Err("not_routed"));
+        assert_eq!(through_mesh(&plan, None), Err("not_routed"));
     }
 
     #[test]
@@ -514,16 +611,17 @@ mod tests {
         store(&dir, &saved).unwrap();
         let scanner = Scanner::default();
         let status = status();
-        scanner.start(&dir, &status, "10.0.0.0/16");
+        let asked = status.clone();
+        scanner.start(&dir, move || asked.clone(), "10.0.0.0/16");
         let answer = scanner.answer(&dir, &status, &json!([]));
         assert_eq!(answer["scanned"][0]["name"], "tv");
         assert_eq!(answer["scanned"][0]["lastSeen"], 7);
         assert_eq!(answer["scans"]["192.168.1.0/24"]["found"], 1);
         assert_eq!(answer["scans"]["10.0.0.0/16"]["error"], "too_large");
-        assert!(answer["scannable"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("192.168.1.0/24")));
+        assert_eq!(
+            answer["scannable"],
+            json!(["192.168.1.0/24", "192.168.9.0/24"])
+        );
         let mut home = status.clone();
         home["network"]["id"] = json!("home");
         assert_eq!(

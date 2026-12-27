@@ -335,7 +335,8 @@ public sealed partial class MeshPage
         if (child.Kind == "device" && child.Address is { } address && !demo)
         {
             var name = ChildAction(strings!["mesh.device.name"], "Mesh.Name." + owner + "." + address, child.Name);
-            name.Click += async (_, _) => await NameDeviceAsync(address, child.Unnamed ? "" : child.Name);
+            // A name a scan found is not offered as the user's own, which would keep it for good.
+            name.Click += async (_, _) => await NameDeviceAsync(address, child.Named ? child.Name : "");
             line.Children.Add(name);
         }
         return child.Kind == "subnet" ? WithScan(line, child.Name, owner) : line;

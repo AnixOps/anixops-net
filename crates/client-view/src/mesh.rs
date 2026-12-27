@@ -323,11 +323,15 @@ fn local_region(status: &Value) -> Option<&str> {
 }
 
 /// The named devices and what subnet scans found, as one list by address: `[{ name, address, online?,
-/// lastSeen? }]`. A name the user gave wins over a discovered one; a device only a scan knows may have none.
-/// Without scan results the named devices pass as they are.
+/// lastSeen?, named? }]`. A name the user gave wins over a discovered one and is marked `named`; a device only a
+/// scan knows may have none. Without scan results the named devices keep their order.
 pub fn merged_devices(named: &[Value], scanned: &[Value]) -> Vec<Value> {
     if scanned.is_empty() {
-        return named.to_vec();
+        let mut named = named.to_vec();
+        for device in named.iter_mut().filter(|device| device.is_object()) {
+            device["named"] = json!(true);
+        }
+        return named;
     }
     let address = |device: &Value| bare_address(text(device, "address")).parse::<IpAddr>().ok();
     let mut devices: BTreeMap<IpAddr, Value> = scanned
@@ -342,14 +346,15 @@ pub fn merged_devices(named: &[Value], scanned: &[Value]) -> Vec<Value> {
             .entry(address)
             .or_insert_with(|| json!({ "address": text(device, "address") }));
         merged["name"] = json!(text(device, "name"));
+        merged["named"] = json!(true);
     }
     devices.into_values().collect()
 }
 
 /// What a member row unfolds into: a host's virtual machines first, then a gateway's or host's subnets and
 /// the devices inside them (`mesh-ui.md`, 宿主组 and 子网内的设备). `devices` are [`merged_devices`]:
-/// `[{ "name", "address", "online"? }]`. A device without a name is listed by its address and marked
-/// `unnamed`; `online` is there only for one a scan has seen.
+/// `[{ "name", "address", "online"?, "named"? }]`. A device without a name is listed by its address and marked
+/// `unnamed`; `named` marks a name the user gave, and `online` is there only for one a scan has seen.
 fn children(member: &Value, devices: &[Value]) -> Vec<Value> {
     let mut children = Vec::new();
     for vm in list(member, "vms") {
@@ -384,6 +389,9 @@ fn children(member: &Value, devices: &[Value]) -> Vec<Value> {
                 });
                 if opt_text(device, "name").is_none() {
                     child["unnamed"] = json!(true);
+                }
+                if device.get("named") == Some(&Value::Bool(true)) {
+                    child["named"] = json!(true);
                 }
                 if let Some(online) = device.get("online").and_then(Value::as_bool) {
                     child["online"] = json!(online);

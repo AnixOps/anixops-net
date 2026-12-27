@@ -544,7 +544,7 @@
   "mesh.detail.vms": { "zh": "虚拟机", "zh-Hant": "虛擬機", "en": "Virtual machines" },
   "mesh.device.name": { "zh": "命名", "zh-Hant": "命名", "en": "Name" },
   "mesh.device.name_field": { "zh": "设备名", "zh-Hant": "裝置名稱", "en": "Device name" },
-  "mesh.device.name_note": { "zh": "名称仅保存在本机。留空并保存即清除名称。", "zh-Hant": "名稱僅儲存在本機。留空並儲存即清除名稱。", "en": "The name is kept on this device only. Save it empty to clear it." },
+  "mesh.device.name_note": { "zh": "名称仅保存在本机，并按地址生效（所有组网通用）。留空并保存即清除名称。", "zh-Hant": "名稱僅儲存在本機，並依位址生效（所有組網通用）。留空並儲存即清除名稱。", "en": "The name is kept on this device and applies to this address on all networks. Save it empty to clear it." },
   "mesh.device.name_title": { "zh": "命名 {0}", "zh-Hant": "命名 {0}", "en": "Name {0}" },
   "mesh.device.offline": { "zh": "离线", "zh-Hant": "離線", "en": "Offline" },
   "mesh.device.online": { "zh": "在线", "zh-Hant": "線上", "en": "Online" },

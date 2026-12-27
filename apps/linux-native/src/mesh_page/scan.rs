@@ -57,10 +57,11 @@ impl Inner {
         if let Some(address) = &child.address {
             let name = format!("mesh-name-{owner}-{address}");
             let button = child_action(&words.get("mesh.device.name"), &name, &child.name);
-            let current = if child.unnamed {
-                String::new()
-            } else {
+            // A name a scan found is not offered as the user's own, which would keep it for good.
+            let current = if child.named {
                 child.name.clone()
+            } else {
+                String::new()
             };
             let (page, address) = (Rc::downgrade(self), address.clone());
             button.connect_clicked(move |_| {

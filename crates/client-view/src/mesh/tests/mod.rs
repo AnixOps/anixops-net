@@ -584,12 +584,15 @@ fn scanned_and_named_devices_stand_under_their_gateway() {
         [
             json!({ "kind": "device", "name": "192.168.1.4", "address": "192.168.1.4",
                 "unnamed": true, "online": false, "match": false }),
-            json!({ "kind": "device", "name": "printer", "address": "192.168.1.9", "match": false }),
+            json!({ "kind": "device", "name": "printer", "address": "192.168.1.9", "named": true,
+                "match": false }),
             json!({ "kind": "device", "name": "Living room TV", "address": "192.168.1.30",
-                "online": true, "match": false }),
+                "named": true, "online": true, "match": false }),
         ]
     );
     let found = members(&status, "none", "all", "name", "living", &devices);
     assert_eq!(found["groups"][0]["rows"][0]["open"], true);
-    assert_eq!(merged_devices(&named, &[]), named);
+    let only_named = merged_devices(&named, &[]);
+    assert_eq!(only_named.len(), 2);
+    assert!(only_named.iter().all(|device| device["named"] == true));
 }

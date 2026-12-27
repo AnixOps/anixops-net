@@ -393,12 +393,15 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
         // thread of its own, so neither command waits for the scan. The backend is held only to read.
         "scan_subnet" => |client, args| {
             let Subnet { subnet } = parse(args)?;
-            let (status, dir) = {
-                let backend = client.backend();
-                let status = backend.runtime_control(&serde_json::json!({ "cmd": "mesh_status" }));
-                (status.unwrap_or(Value::Null), backend.data_dir())
+            let dir = client.backend().data_dir();
+            let backend = Arc::clone(&client.backend);
+            // Asked again while the scan runs; the backend is let go between two questions.
+            let status = move || {
+                lock(&backend)
+                    .runtime_control(&serde_json::json!({ "cmd": "mesh_status" }))
+                    .unwrap_or(Value::Null)
             };
-            client.scans.start(&dir, &status, &subnet);
+            client.scans.start(&dir, status, &subnet);
             Ok(serde_json::json!({ "ok": true }))
         },
         "subnet_devices" => |client, args| {

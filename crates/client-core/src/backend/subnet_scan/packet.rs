@@ -1,7 +1,9 @@
-//! The bytes of the three probes: ICMP echo, NetBIOS node status (RFC 1002) and reverse DNS (RFC 1035). No sockets
-//! here; [`super::probe`] sends and receives them.
+//! The bytes of the three probes: ICMP echo, NetBIOS node status (RFC 1002) and reverse DNS (RFC 1035, over TCP).
+//! No sockets here; [`super::probe`] sends and receives them.
 
+use std::io::{ErrorKind, Read};
 use std::net::Ipv4Addr;
+use std::time::Instant;
 
 const DNS_HEADER: usize = 12;
 const TYPE_PTR: u16 = 12;
@@ -135,6 +137,49 @@ pub fn ptr_query(id: u16, address: Ipv4Addr) -> Vec<u8> {
     packet
 }
 
+/// `message` as DNS over TCP carries it: its length in two bytes, then itself (RFC 1035, 4.2.2). The queries made
+/// here are far shorter than the 65535 bytes the length can say.
+pub fn tcp_frame(message: &[u8]) -> Vec<u8> {
+    let mut frame = (message.len() as u16).to_be_bytes().to_vec();
+    frame.extend_from_slice(message);
+    frame
+}
+
+/// The next message of a DNS over TCP stream, `None` when the stream ends or fails first, when the message is longer
+/// than `longest` bytes, or when `deadline` passes.
+pub fn read_tcp_frame(
+    stream: &mut impl Read,
+    longest: usize,
+    deadline: Instant,
+) -> Option<Vec<u8>> {
+    let mut length = [0u8; 2];
+    fill(stream, &mut length, deadline)?;
+    let length = usize::from(u16::from_be_bytes(length));
+    if length > longest {
+        return None;
+    }
+    let mut message = vec![0; length];
+    fill(stream, &mut message, deadline)?;
+    Some(message)
+}
+
+/// `Read::read_exact` that also gives up at `deadline`, however slowly the bytes arrive.
+fn fill(stream: &mut impl Read, buffer: &mut [u8], deadline: Instant) -> Option<()> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        match stream.read(&mut buffer[filled..]) {
+            Ok(0) => return None,
+            Ok(length) => filled += length,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(())
+}
+
 /// The host name a response to [`ptr_query`] with the same `id` and `address` gives.
 pub fn ptr_name(id: u16, address: Ipv4Addr, datagram: &[u8]) -> Option<String> {
     let flags = word(datagram, 2)?;
@@ -212,8 +257,14 @@ fn read_name(data: &[u8], mut at: usize) -> Option<(Vec<String>, usize)> {
     }
 }
 
+/// Characters that are not seen but change how a name reads: zero width ones and those that set the direction.
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+}
+
 /// A name a device reported, as it may be stored and shown.
 fn clean_name(name: &str) -> Option<String> {
+    let name: String = name.chars().filter(|c| !invisible(*c)).collect();
     let name = name.trim_matches(|c: char| c == '\0' || c == '.' || c.is_whitespace());
     desktop_dns::devices::normalized_name(name)
 }
@@ -271,6 +322,37 @@ mod tests {
             Some(None)
         );
         assert_eq!(node_status_name(&answer[..60]), None);
+    }
+
+    #[test]
+    fn dns_over_tcp_is_framed_by_length() {
+        let later = Instant::now() + std::time::Duration::from_secs(60);
+        assert_eq!(tcp_frame(b"abc"), b"\x00\x03abc");
+        let mut two = tcp_frame(b"abc");
+        two.extend_from_slice(&tcp_frame(b"de"));
+        let mut stream = two.as_slice();
+        assert_eq!(
+            read_tcp_frame(&mut stream, 16, later),
+            Some(b"abc".to_vec())
+        );
+        assert_eq!(read_tcp_frame(&mut stream, 16, later), Some(b"de".to_vec()));
+        assert_eq!(read_tcp_frame(&mut stream, 16, later), None);
+        // Cut short, too long, and too late.
+        assert_eq!(read_tcp_frame(&mut &two[..4], 16, later), None);
+        assert_eq!(read_tcp_frame(&mut two.as_slice(), 2, later), None);
+        assert_eq!(
+            read_tcp_frame(&mut two.as_slice(), 16, Instant::now()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_reported_name_loses_what_cannot_be_seen() {
+        assert_eq!(
+            clean_name("\u{202e}na\u{200b}s\u{2066}\u{feff}."),
+            Some("nas".to_string())
+        );
+        assert_eq!(clean_name("\u{200f}\u{2069}"), None);
     }
 
     #[test]

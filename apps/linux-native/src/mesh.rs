@@ -327,6 +327,8 @@ pub struct Child {
     pub online: Option<bool>,
     /// A device without a name: `name` is its address.
     pub unnamed: bool,
+    /// `name` is one the user gave this device, not one a scan found.
+    pub named: bool,
 }
 
 /// One member of the list.
@@ -522,6 +524,7 @@ fn read_row(row: &Value) -> MemberRow {
                 matched: member(child, "match") == Some(&Value::Bool(true)),
                 online: member(child, "online").and_then(Value::as_bool),
                 unnamed: member(child, "unnamed") == Some(&Value::Bool(true)),
+                named: member(child, "named") == Some(&Value::Bool(true)),
             })
             .collect(),
         visible_children: int(row, "visibleChildren").unwrap_or(0),
@@ -572,6 +575,8 @@ pub struct ChildShown {
     /// The address of a device: what 命名 names.
     pub address: Option<String>,
     pub unnamed: bool,
+    /// The name is the user's: what 命名 starts from.
+    pub named: bool,
     /// 扫描子网 on a member's subnet.
     pub scan: Option<ScanShown>,
 }
@@ -1232,6 +1237,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
             matched: child.matched,
             address: child.address.clone().filter(|_| child.kind == "device"),
             unnamed: child.unnamed,
+            named: child.named,
             scan: None,
         })
         .collect();
