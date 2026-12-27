@@ -2,7 +2,7 @@
 # Draws the native Linux window into PNG files, one per page, language and theme, and checks what came out.
 # Run inside a display and a session bus:
 #
-#   xvfb-run -a --server-args="-screen 0 2400x1600x24" dbus-run-session -- \
+#   xvfb-run -a --server-args="-screen 0 2400x1900x24" dbus-run-session -- \
 #     linux-native-screenshots.sh <anixops-net> <output directory> [<anixops-netd>]
 #
 # The mesh page is drawn in demo mode (`--demo-mesh`): the CI core has the mesh closed, so the demo snapshot stands in
@@ -49,8 +49,10 @@ MESH_ADD_HEIGHT=900
 # about 1300px with the margin: a window of the usual height cuts it at the bottom, where the status bar is.
 ACTIVITY_HEIGHT=1500
 # The connected activity page: the path latency section now has a row for each hop (about 300px more than the sentence
-# it shows while not connected) and stands under the statistics. The display of this script is 1600 high.
-ACTIVITY_LATENCY_HEIGHT=1560
+# it shows while not connected) and stands under the statistics. Whether the daemon has counted any traffic by then is a
+# matter of timing, and with it the statistics grow by the hour chart and the hosts (about 190px): the window is tall
+# enough for both, so that the log never ends under the status bar. The display of this script is 1900 high.
+ACTIVITY_LATENCY_HEIGHT=1800
 # The rules page with its demo rules: the header, the tabs, the table of seven rules, and the nine busiest rules under it.
 RULES_HEIGHT=1100
 export ACTIVITY_HEIGHT ACTIVITY_LATENCY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_MONITORS_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
