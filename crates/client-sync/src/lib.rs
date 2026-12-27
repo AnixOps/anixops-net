@@ -11,14 +11,18 @@
 //! ahead of the replica loses changes; a base behind it is caught up by the next [`diff`].
 //!
 //! - A device without a base: [`join`] with the documents of every readable device file, then
-//!   [`Changes::apply_to`] the replica and [`Base::record_local`] on a new base, and persist.
+//!   [`Changes::apply_to`] the replica and [`Base::record_local`] on a new base, persist, and apply
+//!   [`Changes::to_apply`] as below.
 //! - At startup, on every local change and before every merge: [`diff`], then [`Changes::apply_to`] and
 //!   [`Base::record_local`], and persist.
-//! - To sync: diff as above, open the device files with [`open_device`], [`Document::merge`] them into the
-//!   replica, persist it, apply it to the local configuration, set the base to [`Base::next`] with the records
-//!   that were applied, persist it, and write [`seal_device`] of the replica. No local change happens between
-//!   the diff and the apply. While a [`PendingDeletion`] is unanswered, nothing is merged or applied; the
-//!   tombstones of [`Changes::lost_to_deletion`] are not applied while it is unanswered.
+//! - To sync: diff as above, open the device files with [`open_device`], pass them to [`merge_and_diff`], then
+//!   [`Changes::apply_to`] and [`Base::record_local`] and persist. Apply [`Changes::to_apply`] of this second
+//!   comparison to the local configuration, set the base to [`Base::next`] with the records that were applied,
+//!   persist it, and write [`seal_device`] of the replica. No local change happens between the first diff and the
+//!   apply. While a [`PendingDeletion`] is unanswered, nothing is merged or applied.
+//!
+//! The second comparison is required: a merge can delete an item this device never agreed to lose, which only a
+//! comparison made after it lists in [`Changes::lost_to_deletion`].
 
 mod base;
 mod choose;
@@ -39,7 +43,7 @@ mod vault;
 pub use base::Base;
 pub use choose::{choose_vault, has_smaller_vault, Chosen};
 pub use clock::{Clock, Timestamp, MAX_TIMESTAMP_MS};
-pub use diff::{diff, join, Changes, DiffOutcome, KindDeletion, PendingDeletion};
+pub use diff::{diff, join, merge_and_diff, Changes, DiffOutcome, KindDeletion, PendingDeletion};
 pub use document::{ClockWarning, Document, FUTURE_LIMIT_MS};
 pub use error::Error;
 pub use managed::{LocalRecord, LocalSet, Managed};

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::base::Applied;
+use crate::managed::{in_scope, Scope};
 use crate::{kind, Base, Clock, Document, LocalRecord, LocalSet, Managed, Record, Timestamp};
 
 /// The number of deletions of one kind below which no confirmation is asked, unless none would be left.
@@ -15,13 +16,16 @@ const GUARD_MINIMUM: usize = 3;
 pub struct Changes {
     pub upserts: Vec<Record>,
     pub tombstones: Vec<Record>,
-    /// Local items that the other devices have deleted and that were never applied here (first join, a lost
-    /// base, a kind this version started to manage). Applying the replica would remove them, so the user is
-    /// asked first, and until then their tombstones are not applied. To remove one, delete it locally; to keep
-    /// it, call [`Base::keep_lost`] and compare again. Unanswered ones are listed by every [`diff`].
+    /// Local items that are deleted elsewhere and that this device did not get or change through sync: it had
+    /// them at its first comparison (first join, a lost base, a kind that was newly managed or could now be
+    /// read), or never applied them. Applying the replica would remove them, so the user is asked first, and
+    /// until then their tombstones are not applied ([`Changes::to_apply`]). To remove one, delete it locally; to
+    /// keep it, call [`Base::keep_lost`] and compare again. Unanswered ones are listed by every comparison.
     pub lost_to_deletion: Vec<String>,
     /// What the local configuration holds where the base does not say so yet, the upserts included.
-    pub(crate) reflected: Vec<Record>,
+    pub(crate) reflected: Vec<Applied>,
+    /// What this comparison covered.
+    pub(crate) compared: Scope,
 }
 
 impl Changes {
@@ -34,6 +38,17 @@ impl Changes {
         for record in self.upserts.iter().chain(&self.tombstones) {
             replica.insert(record.clone());
         }
+    }
+
+    /// The records to apply to the local configuration: those of the kinds that were compared, without the
+    /// deletions of [`Changes::lost_to_deletion`]. Take them from the comparison made after the last merge
+    /// ([`merge_and_diff`] or [`join`]): an earlier one does not know what the merge deleted.
+    pub fn to_apply<'a>(&'a self, replica: &'a Document) -> impl Iterator<Item = &'a Record> {
+        let lost: BTreeSet<&str> = self.lost_to_deletion.iter().map(String::as_str).collect();
+        replica.records().filter(move |record| {
+            in_scope(&self.compared, &record.kind, &record.id)
+                && !(record.deleted && lost.contains(record.id.as_str()))
+        })
     }
 }
 
@@ -90,8 +105,9 @@ struct Comparison<'a> {
     managed: &'a Managed,
     clock: &'a mut Clock,
     now_ms: u64,
-    /// New records get the earliest timestamp: any other device's version of them wins.
-    joining: bool,
+    /// The replica has just been merged with the other devices' files: values no synced version has may be
+    /// filled in.
+    merged: bool,
 }
 
 /// Compares the local configuration with the applied base. `replica` is the merge of everything known: only the
@@ -99,7 +115,10 @@ struct Comparison<'a> {
 ///
 /// Run it on every local change, at startup and before every merge, then [`Changes::apply_to`] the replica and
 /// [`Base::record_local`], and persist in the order the crate documentation gives. A device without a base calls
-/// [`join`] instead.
+/// [`join`] instead, and a sync round merges with [`merge_and_diff`].
+///
+/// The first comparison of a kind or identifier is not a change by the user: items the replica does not have get
+/// the earliest timestamp, so that whatever another device wrote or deleted wins when it is merged.
 ///
 /// A record the base does not have, but the replica does, has never been applied here: the replica's values
 /// win, and only fields it has no value for are taken from the local item.
@@ -117,7 +136,33 @@ pub fn diff(
         managed,
         clock,
         now_ms,
-        joining: false,
+        merged: false,
+    };
+    comparison.run(local)
+}
+
+/// Merges the documents of the other devices' files into `replica` and compares again, before anything is
+/// applied: the local configuration must not have changed since the [`diff`] of this round. The result goes to
+/// [`Changes::apply_to`] and [`Base::record_local`], and [`Changes::to_apply`] says what to apply.
+pub fn merge_and_diff(
+    local: &LocalSet,
+    base: &Base,
+    replica: &mut Document,
+    remote: &[Document],
+    managed: &Managed,
+    clock: &mut Clock,
+    now_ms: u64,
+) -> DiffOutcome {
+    for document in remote {
+        replica.merge(document);
+    }
+    let comparison = Comparison {
+        base,
+        replica,
+        managed,
+        clock,
+        now_ms,
+        merged: true,
     };
     comparison.run(local)
 }
@@ -136,19 +181,8 @@ pub fn join(
     clock: &mut Clock,
     now_ms: u64,
 ) -> Changes {
-    for document in remote {
-        replica.merge(document);
-    }
     let base = Base::new();
-    let comparison = Comparison {
-        base: &base,
-        replica,
-        managed,
-        clock,
-        now_ms,
-        joining: true,
-    };
-    match comparison.run(local) {
+    match merge_and_diff(local, &base, replica, remote, managed, clock, now_ms) {
         DiffOutcome::Changes(changes) => changes,
         // An empty base has nothing to delete.
         DiffOutcome::NeedsConfirmation(pending) => pending.decline(),
@@ -161,7 +195,10 @@ impl Comparison<'_> {
             self.clock.observe(&record.clock, self.now_ms);
         }
         let items = local.by_id();
-        let mut changes = Changes::default();
+        let mut changes = Changes {
+            compared: self.managed.scope(local),
+            ..Changes::default()
+        };
         for item in items.values() {
             self.item(item, &mut changes);
         }
@@ -181,18 +218,34 @@ impl Comparison<'_> {
         let (base, replica) = (self.base, self.replica);
         let applied = base.applied(item.id());
         let held = replica.get(item.id()).or(applied.map(|a| &a.record));
-        if applied.is_none() && held.is_some_and(|h| h.deleted) {
+        let fields = self.managed.fields(item.kind());
+        let live = held.filter(|h| !h.deleted);
+        let Owned { edited, mut fills } = Owned::of(item.payload(), applied, live, &fields);
+        let by_user = edited.is_some();
+        let unasked = applied.is_none_or(|a| a.unconfirmed && !by_user);
+        if unasked && held.is_some_and(|h| h.deleted) {
             changes.lost_to_deletion.push(item.id().to_string());
             return;
         }
-        let fields = self.managed.fields(item.kind());
-        let live = held.filter(|h| !h.deleted);
-        let payload = to_write(item.payload(), applied, live, &fields)
+        let mut owned = edited;
+        // Filled with a change of the user's, or on their own once the other devices' files are merged.
+        if by_user || self.merged && !fills.is_empty() {
+            owned.get_or_insert_with(BTreeSet::new).append(&mut fills);
+        }
+        let payload = owned
             .map(|owned| compose(item.payload(), live, &owned))
             .filter(|payload| live.is_none_or(|h| h.payload != *payload));
+        let first = applied.is_none() && !base.has_compared(item.kind(), item.id());
+        let mut confirmed = false;
         let current = match (payload, live) {
             (Some(payload), _) => {
-                let record = self.stamp(item, payload, held);
+                confirmed = by_user && !first;
+                let clock = match held {
+                    None if first => self.earliest(),
+                    Some(held) if !by_user => self.clock.follow(&held.clock),
+                    _ => self.clock.tick_after(self.now_ms, held.map(|h| &h.clock)),
+                };
+                let record = replacement(item, clock, payload, held);
                 changes.upserts.push(record.clone());
                 record
             }
@@ -200,40 +253,42 @@ impl Comparison<'_> {
             // Deleted elsewhere and unchanged here: the base stays until the deletion is applied.
             (None, None) => return,
         };
-        let view = Record {
-            payload: compose(item.payload(), Some(&current), &fields),
-            ..current
+        // Fields still to be filled stay uncompared.
+        let compared: BTreeSet<String> = fields.difference(&fills).cloned().collect();
+        let view = Applied {
+            record: Record {
+                payload: compose(item.payload(), Some(&current), &compared),
+                ..current
+            },
+            fields: compared,
+            unconfirmed: !confirmed && applied.is_none_or(|a| a.unconfirmed),
         };
-        if applied.is_none_or(|a| a.record != view || a.fields != fields) {
+        if applied != Some(&view) {
             changes.reflected.push(view);
         }
     }
 
-    /// A new version of `item` that replaces `held`.
-    fn stamp(&mut self, item: &LocalRecord, payload: Value, held: Option<&Record>) -> Record {
-        let clock = if self.joining && held.is_none() {
-            Timestamp {
-                ms: 0,
-                counter: 0,
-                device: self.clock.device().to_string(),
-            }
-        } else {
-            self.clock.tick_after(self.now_ms, held.map(|h| &h.clock))
-        };
-        let mut record = item.record(clock);
-        record.payload = payload;
-        record.extra = held.map(|h| h.extra.clone()).unwrap_or_default();
-        record
+    /// Before every timestamp a clock issues: any other version of the record wins.
+    fn earliest(&self) -> Timestamp {
+        Timestamp {
+            ms: 0,
+            counter: 0,
+            device: self.clock.device().to_string(),
+        }
     }
 
     /// Tombstones of items that are not there locally and that the base does not have yet: deleted now or never
     /// there.
-    fn already_gone(&self, local: &LocalSet, items: &BTreeMap<&str, &LocalRecord>) -> Vec<Record> {
+    fn already_gone(&self, local: &LocalSet, items: &BTreeMap<&str, &LocalRecord>) -> Vec<Applied> {
         self.replica
             .records()
             .filter(|r| r.deleted && local.is_loaded(&r.kind) && self.managed.covers(r))
             .filter(|r| !items.contains_key(r.id.as_str()) && self.base.get(&r.id) != Some(*r))
-            .cloned()
+            .map(|r| Applied {
+                record: r.clone(),
+                fields: self.managed.fields(&r.kind),
+                unconfirmed: false,
+            })
             .collect()
     }
 
@@ -274,49 +329,78 @@ impl Comparison<'_> {
     }
 }
 
-/// The fields of a local item to write over `live`, what the replica holds; `None` when the user changed
-/// nothing.
-fn to_write(
-    local: &Value,
-    applied: Option<&Applied>,
-    live: Option<&Record>,
-    fields: &BTreeSet<String>,
-) -> Option<BTreeSet<String>> {
-    let Some(applied) = applied else {
-        // Never applied here. Without a value in the replica, a local one would be reset on apply.
-        let Some(live) = live else {
-            return Some(fields.clone());
+/// A new version of `item` that replaces `held`.
+fn replacement(
+    item: &LocalRecord,
+    clock: Timestamp,
+    payload: Value,
+    held: Option<&Record>,
+) -> Record {
+    let mut record = item.record(clock);
+    record.payload = payload;
+    record.extra = held.map(|h| h.extra.clone()).unwrap_or_default();
+    record
+}
+
+/// The fields of a local item to write over `live`, what the replica holds.
+struct Owned {
+    /// What the user changed or added; `None` when nothing.
+    edited: Option<BTreeSet<String>>,
+    /// Fields not compared before that no synced version has a value for. Without one a local value would be
+    /// reset on apply, but writing it is not a change of the user's.
+    fills: BTreeSet<String>,
+}
+
+impl Owned {
+    fn of(
+        local: &Value,
+        applied: Option<&Applied>,
+        live: Option<&Record>,
+        fields: &BTreeSet<String>,
+    ) -> Owned {
+        let all = |edited: bool| Owned {
+            edited: edited.then(|| fields.clone()),
+            fills: BTreeSet::new(),
         };
-        let gaps: BTreeSet<String> = fields
+        let unsynced = |name: &str| {
+            local.get(name).is_some() && live.is_some_and(|h| h.payload.get(name).is_none())
+        };
+        let Some(applied) = applied else {
+            // Never recorded here: the replica's values win.
+            if live.is_none() {
+                return all(true);
+            }
+            let fills = fields.iter().filter(|f| unsynced(f)).cloned().collect();
+            return Owned {
+                edited: None,
+                fills,
+            };
+        };
+        let old = &applied.record.payload;
+        if applied.record.deleted {
+            return all(true);
+        }
+        if !local.is_object() || !old.is_object() {
+            return all(local != old);
+        }
+        let (compared, new): (Vec<&String>, Vec<&String>) = fields
             .iter()
-            .filter(|f| local.get(f.as_str()).is_some() && live.payload.get(f.as_str()).is_none())
+            .partition(|f| applied.fields.contains(f.as_str()));
+        let edited: BTreeSet<String> = compared
+            .into_iter()
+            .filter(|f| local.get(f.as_str()) != old.get(f.as_str()))
             .cloned()
             .collect();
-        return (!gaps.is_empty()).then_some(gaps);
-    };
-    let old = &applied.record.payload;
-    if applied.record.deleted {
-        return Some(fields.clone());
+        let fills = new
+            .into_iter()
+            .filter(|f| old.get(f.as_str()).is_none() && unsynced(f))
+            .cloned()
+            .collect();
+        Owned {
+            edited: (!edited.is_empty()).then_some(edited),
+            fills,
+        }
     }
-    if !local.is_object() || !old.is_object() {
-        return (local != old).then(|| fields.clone());
-    }
-    let edited: BTreeSet<String> = fields
-        .iter()
-        .filter(|f| {
-            let name = f.as_str();
-            let new = local.get(name);
-            if applied.fields.contains(name) {
-                return new != old.get(name);
-            }
-            // Newly managed: written only when no synced version has a value for it.
-            new.is_some()
-                && old.get(name).is_none()
-                && live.is_some_and(|h| h.payload.get(name).is_none())
-        })
-        .cloned()
-        .collect();
-    (!edited.is_empty()).then_some(edited)
 }
 
 /// The local payload's `owned` fields over everything else the held record has.

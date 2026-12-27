@@ -1,5 +1,5 @@
-//! The applied base: what the local configuration holds, record by record, and the fields this application
-//! managed when it was recorded. Only [`crate::diff`] reads it. It is kept apart from the replica (the full
+//! The applied base: what the local configuration holds, record by record, the fields that were compared, and
+//! which kinds and identifiers have been compared at all. Only [`crate::diff`] reads it. It is kept apart from the replica (the full
 //! merge, which is uploaded): where the replica is ahead (an apply that is pending or failed) the base keeps
 //! the local values, so that the difference is not taken for a change by the user.
 
@@ -8,19 +8,27 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::managed::{in_scope, Scope};
 use crate::{Changes, Document, Managed, Record};
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Applied {
     pub(crate) record: Record,
-    /// The fields managed when this was recorded. A field outside them has not been compared yet.
+    /// The managed fields compared when this was recorded. A field outside them has not been compared yet.
     pub(crate) fields: BTreeSet<String>,
+    /// A comparison found the item here: this device neither applied it nor wrote it as a change of the user's.
+    /// A deletion from elsewhere, however old, is asked about before it removes the item.
+    #[serde(default)]
+    pub(crate) unconfirmed: bool,
 }
 
 /// Persisted by the caller, never ahead of the replica: see the crate documentation.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Base {
     records: BTreeMap<String, Applied>,
+    /// What has been compared at least once. Outside it, a local item is not a change of the user's.
+    #[serde(default)]
+    compared: Scope,
 }
 
 impl fmt::Debug for Base {
@@ -44,15 +52,26 @@ impl Base {
         self.records.get(id)
     }
 
+    pub(crate) fn has_compared(&self, kind: &str, id: &str) -> bool {
+        in_scope(&self.compared, kind, id)
+    }
+
     pub(crate) fn all(&self) -> impl Iterator<Item = &Applied> {
         self.records.values()
     }
 
-    /// Records what [`crate::diff`] or [`crate::join`] found the local configuration to hold. Call it after
-    /// every comparison, also one with [`Changes::is_empty`], once the replica is persisted.
+    /// Records what [`crate::diff`], [`crate::merge_and_diff`] or [`crate::join`] found the local configuration
+    /// to hold. Call it after every comparison, also one with [`Changes::is_empty`], once the replica is
+    /// persisted.
     pub fn record_local(&mut self, changes: &Changes, managed: &Managed) {
-        for record in changes.reflected.iter().chain(&changes.tombstones) {
-            self.insert(record, managed);
+        // A kind that is no longer managed counts as never compared if it comes back.
+        self.compared.retain(|kind, _| managed.has_kind(kind));
+        self.compared.extend(changes.compared.clone());
+        for applied in &changes.reflected {
+            self.insert(applied.clone());
+        }
+        for record in &changes.tombstones {
+            self.insert(Self::confirmed(record, managed));
         }
     }
 
@@ -61,11 +80,14 @@ impl Base {
     pub fn keep_lost(&mut self, replica: &Document, ids: &[String], managed: &Managed) {
         let tombstones = ids.iter().filter_map(|id| replica.get(id));
         for record in tombstones.filter(|r| r.deleted) {
-            self.insert(record, managed);
+            self.insert(Self::confirmed(record, managed));
         }
     }
 
     /// The base after applying the replica to the local configuration.
+    ///
+    /// Call [`crate::merge_and_diff`] (or [`crate::join`]) after merging and before applying, and apply only
+    /// [`Changes::to_apply`].
     ///
     /// `applied_ids` lists every record the local configuration now reflects as the replica has it: additions
     /// and updates that succeeded, records that were already equal, and tombstones whose item is gone (deleted
@@ -80,18 +102,26 @@ impl Base {
     ) -> Base {
         let mut next = self.clone();
         for record in applied_ids.iter().filter_map(|id| replica.get(id)) {
-            next.insert(record, managed);
+            let mut applied = Self::confirmed(record, managed);
+            // Applying an update does not confirm an item; a deletion removes it.
+            applied.unconfirmed =
+                !record.deleted && self.applied(&record.id).is_some_and(|a| a.unconfirmed);
+            next.insert(applied);
         }
         next.records
             .retain(|_, applied| managed.covers(&applied.record));
         next
     }
 
-    fn insert(&mut self, record: &Record, managed: &Managed) {
-        let applied = Applied {
+    fn confirmed(record: &Record, managed: &Managed) -> Applied {
+        Applied {
             record: record.clone(),
             fields: managed.fields(&record.kind),
-        };
-        self.records.insert(record.id.clone(), applied);
+            unconfirmed: false,
+        }
+    }
+
+    fn insert(&mut self, applied: Applied) {
+        self.records.insert(applied.record.id.clone(), applied);
     }
 }

@@ -95,6 +95,15 @@ impl LocalSet {
     }
 }
 
+/// Kinds, each with all identifiers (`None`) or a fixed set of them.
+pub(crate) type Scope = BTreeMap<String, Option<BTreeSet<String>>>;
+
+pub(crate) fn in_scope(scope: &Scope, kind: &str, id: &str) -> bool {
+    scope
+        .get(kind)
+        .is_some_and(|ids| ids.as_ref().is_none_or(|ids| ids.contains(id)))
+}
+
 #[derive(Debug, Clone, Default)]
 struct ManagedKind {
     fields: BTreeSet<String>,
@@ -137,6 +146,19 @@ impl Managed {
                 .as_ref()
                 .is_none_or(|ids| ids.contains(&record.id))
         })
+    }
+
+    pub(crate) fn has_kind(&self, kind: &str) -> bool {
+        self.kinds.contains_key(kind)
+    }
+
+    /// What a comparison of `local` covers: the managed kinds that could be read.
+    pub(crate) fn scope(&self, local: &LocalSet) -> Scope {
+        self.kinds
+            .iter()
+            .filter(|(kind, _)| local.is_loaded(kind))
+            .map(|(kind, managed)| (kind.clone(), managed.ids.clone()))
+            .collect()
     }
 
     pub(crate) fn fields(&self, kind: &str) -> BTreeSet<String> {

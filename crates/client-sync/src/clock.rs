@@ -84,6 +84,17 @@ impl Clock {
         next
     }
 
+    /// The timestamp right after `held`, for a write that is not a change of the user's: it replaces that version
+    /// and nothing written later than it. The clock does not move.
+    pub(crate) fn follow(&self, held: &Timestamp) -> Timestamp {
+        let (ms, counter) = successor(held.ms, held.counter);
+        Timestamp {
+            ms,
+            counter,
+            device: self.device.clone(),
+        }
+    }
+
     /// Takes in another device's timestamp, so that later local ones are after it. A reading more than
     /// [`FUTURE_LIMIT_MS`] ahead of `now_ms` is not followed, so one wrong clock does not spread.
     pub fn observe(&mut self, remote: &Timestamp, now_ms: u64) {

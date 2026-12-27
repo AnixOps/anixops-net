@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::{
-    diff, join, kind, record_id, Base, Changes, Clock, DiffOutcome, Document, LocalRecord,
-    LocalSet, Managed, FUTURE_LIMIT_MS,
+    diff, join, kind, merge_and_diff, record_id, Base, Changes, Clock, DiffOutcome, Document,
+    LocalRecord, LocalSet, Managed, FUTURE_LIMIT_MS,
 };
 
 const DEVICES: usize = 3;
@@ -50,6 +50,9 @@ struct Device {
     skew: u64,
     /// Items ever listed as lost: comparing them may write without a new action of the user's.
     asked: BTreeSet<String>,
+    /// Items held since before the join that the user has neither changed nor been asked and answered about:
+    /// applying must never remove one.
+    before_join: BTreeSet<String>,
 }
 
 impl Device {
@@ -65,6 +68,7 @@ impl Device {
             clock: Clock::new(format!("d{number}")),
             skew: [0, 0, 5_000, 3 * FUTURE_LIMIT_MS][random.below(4)],
             asked: BTreeSet::new(),
+            before_join: BTreeSet::new(),
         }
     }
 
@@ -76,22 +80,23 @@ impl Device {
         LocalSet::new(records.collect())
     }
 
-    /// Compares and persists, the replica first; `killed` drops the base. The first time it joins.
+    /// Compares and persists, the replica first; `killed` drops the base. The first time it joins; later, files
+    /// in `remote` are merged first.
     fn compare(&mut self, remote: &[Document], now: u64, killed: bool) -> Changes {
         let (local, managed, now) = (self.local_set(), managed(), now + self.skew);
-        let found = match &self.base {
-            None => join(
-                &local,
-                &mut self.replica,
-                remote,
-                &managed,
-                &mut self.clock,
-                now,
-            ),
-            Some(base) => match diff(&local, base, &self.replica, &managed, &mut self.clock, now) {
-                DiffOutcome::Changes(changes) => changes,
-                DiffOutcome::NeedsConfirmation(pending) => pending.confirm(),
-            },
+        let (replica, clock) = (&mut self.replica, &mut self.clock);
+        let outcome = match &self.base {
+            None => {
+                self.before_join = self.local.keys().cloned().collect();
+                let joined = join(&local, replica, remote, &managed, clock, now);
+                DiffOutcome::Changes(joined)
+            }
+            Some(base) if remote.is_empty() => diff(&local, base, replica, &managed, clock, now),
+            Some(base) => merge_and_diff(&local, base, replica, remote, &managed, clock, now),
+        };
+        let found = match outcome {
+            DiffOutcome::Changes(changes) => changes,
+            DiffOutcome::NeedsConfirmation(pending) => pending.confirm(),
         };
         found.apply_to(&mut self.replica);
         self.asked.extend(found.lost_to_deletion.iter().cloned());
@@ -104,9 +109,9 @@ impl Device {
     }
 
     /// A comparison without a new action of the user's: it writes nothing.
-    fn quiet_compare(&mut self, now: u64, context: &str) -> Changes {
+    fn quiet_compare(&mut self, remote: &[Document], now: u64, context: &str) -> Changes {
         let joined = self.base.is_some();
-        let found = self.compare(&[], now, false);
+        let found = self.compare(remote, now, false);
         let written = found.upserts.iter().chain(&found.tombstones);
         for record in written.filter(|_| joined) {
             assert!(
@@ -118,15 +123,25 @@ impl Device {
     }
 
     /// Applies the replica, failing for some records; `killed` drops the base.
-    fn apply(&mut self, lost: &[String], random: &mut Random, failures: usize, killed: bool) {
+    fn apply(
+        &mut self,
+        found: &Changes,
+        random: &mut Random,
+        failures: usize,
+        killed: bool,
+        context: &str,
+    ) {
         let mut applied = BTreeSet::new();
-        for record in self.replica.records() {
-            let failed = failures > 0 && random.one_in(failures);
-            if failed || record.deleted && lost.contains(&record.id) {
+        for record in found.to_apply(&self.replica) {
+            if failures > 0 && random.one_in(failures) {
                 continue;
             }
             if record.deleted {
-                self.local.remove(&record.id);
+                let removed = self.local.remove(&record.id).is_some();
+                assert!(
+                    !removed || !self.before_join.contains(&record.id),
+                    "{context}: removed {record:?}, held before join, unasked"
+                );
             } else {
                 self.local.insert(record.id.clone(), record.payload.clone());
             }
@@ -152,6 +167,7 @@ impl Device {
         let item = random.below(ITEMS);
         let key = id(item);
         let was_there = self.local.contains_key(&key);
+        self.before_join.remove(&key);
         let known_gone = self
             .base
             .as_ref()
@@ -183,7 +199,7 @@ impl Device {
         }
         if killed {
             self.restart();
-            self.quiet_compare(now, context);
+            self.quiet_compare(&[], now, context);
         }
     }
 }
@@ -213,26 +229,31 @@ fn sync(
         .map(|(_, d)| d.replica.clone())
         .collect();
     let device = &mut devices[at];
-    let lost = if device.base.is_none() {
-        device.compare(&remote, now, false).lost_to_deletion
+    let found = if device.base.is_none() {
+        device.compare(&remote, now, false)
     } else {
-        device.quiet_compare(now, context).lost_to_deletion
+        device.quiet_compare(&[], now, context);
+        // Killed after the merged replica was saved, before the base.
+        if failures > 0 && random.one_in(8) {
+            device.compare(&remote, now, true);
+            device.restart();
+            device.quiet_compare(&[], now, context);
+        }
+        device.quiet_compare(&remote, now, context)
     };
-    for document in &remote {
-        device.replica.merge(document);
-    }
     let killed = failures > 0 && random.one_in(8);
-    device.apply(&lost, random, failures, killed);
+    device.apply(&found, random, failures, killed, context);
     if killed {
         device.restart();
-        device.quiet_compare(now, context);
+        device.quiet_compare(&[], now, context);
     } else if failures == 0 {
-        let after = device.quiet_compare(now, context);
+        let after = device.quiet_compare(&[], now, context);
         assert!(
             after.upserts.is_empty() && after.tombstones.is_empty(),
             "{context}: an apply echoed back"
         );
     }
+    let lost = found.lost_to_deletion;
     if !lost.is_empty() && (failures == 0 || random.one_in(2)) {
         if random.one_in(2) {
             let base = device.base.as_mut().unwrap();
@@ -241,6 +262,9 @@ fn sync(
             for key in &lost {
                 device.local.remove(key);
             }
+        }
+        for key in &lost {
+            device.before_join.remove(key);
         }
         device.compare(&[], now, false);
     }

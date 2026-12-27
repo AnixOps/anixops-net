@@ -41,13 +41,16 @@ struct Device {
 }
 
 impl Device {
+    /// A device that has joined with nothing: what it adds from now on is a change of the user's.
     fn new(name: &str, managed: Managed) -> Self {
-        Device {
+        let mut device = Device {
             replica: Document::new(),
             base: Base::new(),
             clock: Clock::new(name),
             managed,
-        }
+        };
+        device.edit(Vec::new(), 0);
+        device
     }
 
     fn compare(&mut self, local: Vec<LocalRecord>, now: u64) -> DiffOutcome {
@@ -80,6 +83,22 @@ impl Device {
     /// Diffs and persists.
     fn edit(&mut self, local: Vec<LocalRecord>, now: u64) -> Changes {
         let found = changes(self.compare(local, now));
+        found.apply_to(&mut self.replica);
+        self.base.record_local(&found, &self.managed);
+        found
+    }
+
+    /// Merges another device's replica, compares again and persists; nothing is applied yet.
+    fn merge(&mut self, local: Vec<LocalRecord>, other: &Device, now: u64) -> Changes {
+        let found = changes(merge_and_diff(
+            &LocalSet::new(local),
+            &self.base,
+            &mut self.replica,
+            std::slice::from_ref(&other.replica),
+            &self.managed,
+            &mut self.clock,
+            now,
+        ));
         found.apply_to(&mut self.replica);
         self.base.record_local(&found, &self.managed);
         found
@@ -223,9 +242,13 @@ fn a_newly_managed_field_that_no_record_has_is_written() {
     );
     let mut a = synced(vec![source("u0", "n")]);
     a.managed = newer;
-    let found = a.edit(vec![with.clone()], 20);
+    // Not before the other devices' files are merged, and never as a change made now.
+    assert!(a.edit(vec![with.clone()], 20).is_empty());
+    let other = Device::new("c", managed());
+    let found = a.merge(vec![with.clone()], &other, 30);
     assert_eq!(found.upserts[0].payload["interval"], 6);
-    assert!(a.edit(vec![with], 30).is_empty());
+    assert_eq!(found.upserts[0].clock.ms, 10);
+    assert!(a.edit(vec![with], 40).is_empty());
 }
 
 #[test]
@@ -482,4 +505,71 @@ fn unknown_fields_survive_a_local_edit() {
     let cleared = LocalRecord::new(kind::SOURCE, &["u0"], json!({ "url": "u0" }));
     let found = a.edit(vec![cleared], 40);
     assert_eq!(found.upserts[0].payload, json!({ "url": "u0", "newer": 7 }));
+}
+
+#[test]
+fn the_first_comparison_of_a_kind_overrides_nothing_merged_later() {
+    let newer = managed().kind(kind::PLUGIN, &["enabled"]);
+    let plugin = |key: &str, enabled: bool| {
+        LocalRecord::new(kind::PLUGIN, &[key], json!({ "enabled": enabled }))
+    };
+    let mut b = Device::new("b", newer.clone());
+    b.edit(vec![plugin("p", true), plugin("q", true)], 10);
+    b.edit(vec![plugin("p", false)], 20);
+    let mut a = synced(sources(1));
+    a.managed = newer;
+    let mut local = sources(1);
+    local.extend([plugin("p", true), plugin("q", true)]);
+    // At startup after the upgrade, before anything is merged.
+    let found = a.edit(local.clone(), 30);
+    assert_eq!(found.upserts.len(), 2);
+    assert!(found.upserts.iter().all(|r| r.clock.ms == 0));
+    let merged = a.merge(local, &b, 40);
+    assert!(merged.upserts.is_empty());
+    let (p, q) = (
+        record_id(kind::PLUGIN, &["p"]),
+        record_id(kind::PLUGIN, &["q"]),
+    );
+    assert_eq!(a.replica.get(&p).unwrap().payload["enabled"], json!(false));
+    assert!(a.replica.get(&q).is_some_and(|r| r.deleted));
+    assert_eq!(merged.lost_to_deletion, vec![q]);
+}
+
+#[test]
+fn a_kind_that_could_not_be_read_on_join_is_compared_for_the_first_time_later() {
+    let mut a = Device::new("a", managed());
+    let unread = LocalSet::new(Vec::new()).not_loaded(kind::SOURCE);
+    let found = join(&unread, &mut a.replica, &[], &a.managed, &mut a.clock, 10);
+    a.base = Base::new();
+    a.base.record_local(&found, &a.managed);
+    let found = a.edit(sources(1), 20);
+    assert_eq!(found.upserts[0].clock.ms, 0);
+}
+
+#[test]
+fn a_deletion_that_arrives_after_join_is_asked_about() {
+    let mut b = Device::new("b", managed());
+    b.edit(sources(2), 10);
+    b.edit(vec![source("u1", "n")], 20);
+    // b's file could not be read on join.
+    let mut a = Device::new("a", managed());
+    a.join(sources(1), &[], 500);
+    let u0 = source_id("u0");
+    let merged = a.merge(sources(1), &b, 600);
+    assert_eq!(merged.lost_to_deletion, vec![u0.clone()]);
+    assert!(merged.to_apply(&a.replica).all(|r| r.id != u0));
+    a.restart();
+    assert_eq!(a.edit(sources(1), 700).lost_to_deletion, vec![u0.clone()]);
+
+    // Once the user has changed the item, later deletions of it are followed.
+    let mut local = vec![source("u0", "mine"), source("u1", "n")];
+    assert_eq!(a.edit(local.clone(), 800).upserts.len(), 1);
+    b.receive(&a);
+    b.apply(&[]);
+    b.edit(vec![source("u1", "n")], 900);
+    let merged = a.merge(local.clone(), &b, 1000);
+    assert!(merged.lost_to_deletion.is_empty());
+    assert!(merged.to_apply(&a.replica).any(|r| r.id == u0 && r.deleted));
+    local.remove(0);
+    assert!(a.edit(local, 1100).is_empty());
 }
