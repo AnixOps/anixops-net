@@ -145,7 +145,7 @@ pub(super) fn detail(connection: &Value) -> Option<Value> {
     );
     put("remoteIp", text(connection, "remote_ip").map(Value::from));
     put("remoteGeo", geo(connection).map(Value::from));
-    (!detail.is_empty()).then(|| Value::Object(detail))
+    (!detail.is_empty()).then_some(Value::Object(detail))
 }
 
 #[cfg(test)]
