@@ -209,6 +209,7 @@ jobs:
         run: |
           python3 -I .github/scripts/ci-summary.py --self-test
           bash .github/scripts/require-post-merge.test.sh
+          bash .github/scripts/post-merge-issue.test.sh
 
       # A screenshot baseline counts only with a valid `.complete` marker: a job the platform cancels midway must
       # not leave one that later pull requests compare with (screenshot-complete.sh, screenshot-compare.sh).

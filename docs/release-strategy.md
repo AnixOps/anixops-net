@@ -47,6 +47,10 @@ main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新�
 - 之后沿用原有的闸门：同一提交上的 CI 运行必须所有 job 都运行并成功（Apple 编译 job 也在其中），`release.yml` 的 CI 闸门同样要求。队列和普通 push 运行里 Apple job 是跳过的，所以不能单独作为发布依据。
 - 只改文档的提交，push 运行里所有构建 job 都跳过；但发布候选提交（见下节）的 push 会跑完整矩阵，不需要再手动触发。
 
+## 每日依赖公告检查
+
+公告的发布与本仓库是否有 PR 无关，而 `ci.yml` 的 `rust-deps` 只在改到 Rust 的 PR 上运行。`dependency-advisories.yml` 由 GitHub `schedule` 每天在 main 上运行同一版本的 `cargo deny --locked check advisories`（Linux 托管 runner；晚几个小时无妨），也可手动触发。失败时开一条 `dependency-advisory` issue（已有则追加评论），不点名任何 PR，之后通过的运行评论并关闭它；公告内容只在运行日志里。它不是发布闸门。GitHub 会停用长期没有活动的公开仓库的 `schedule`，停用后需在 Actions 页面重新启用。
+
 ## PR 检查与发布候选
 
 PR 的检查范围取两份差异的并集，一份是分支从共同祖先起的改动，另一份是测试用合并提交相对目标分支的改动。目标分支上其他人的提交不会单独触发本 PR 的平台测试。跨目录移动同时检查原路径和新路径。PR 不运行任何 Apple job：`apps/ios/`、`apps/macos/`、`docs/parity/` 的改动也一样，它们的编译、UI、截图和功能对等检查在当晚的运行里，失败会点名这个 PR（见上）。

@@ -16,6 +16,9 @@
 #   POST_VERIFIED    "true" when the run skipped the post-merge jobs because the commit already passed them (nightly)
 #   CHECKS_NAME      what the jobs are called in the issue text (default: 后置检查（Apple UI 测试和截图比对）)
 #   FIX_HINT, GREEN_TEXT  two phrases of the issue text (defaults: the screenshot confirmation advice; 后置检查全绿的运行)
+#   BLAME            "false": the failure does not come from a merge (a scheduled check of main against news from outside,
+#                    dependency-advisories.yml): no earlier runs or pull requests are looked up and nobody is named or
+#                    assigned; the issue text is the failed jobs, the commit, the run and FIX_HINT, GREEN_TEXT.
 #   GREEN_RUN        "jobs" (default): a run is green when require-post-merge.sh check-jobs accepts its jobs;
 #                    "run": a successful run is green, if one of its jobs named GREEN_JOB_PREFIX... succeeded (a run that
 #                    skipped the slow jobs proves nothing)
@@ -77,6 +80,38 @@ if [ "${#failed[@]}" -eq 0 ]; then
         gh api --method PATCH "repos/${REPO}/issues/${number}" -f state=closed -f state_reason=completed > /dev/null
         echo "Closed issue #${number}"
     done
+    exit 0
+fi
+
+# Opens the issue, or comments on the one already open. Arguments: title, body, then the logins to assign.
+report() {
+    local title="$1" body="$2" existing login
+    shift 2
+    gh api --method POST "repos/${REPO}/labels" -f name="${label}" -f color="B60205" \
+        -f description="${label_desc}" > /dev/null 2>&1 || true
+    existing="$(open_issues | head -n1)"
+    if [ -n "${existing}" ]; then
+        gh api --method POST "repos/${REPO}/issues/${existing}/comments" -f body="${body}" > /dev/null
+        echo "Commented on issue #${existing}"
+        return
+    fi
+    local args=(-f title="${title}" -f body="${body}" -f "labels[]=${label}")
+    for login in "$@"; do
+        args+=(-f "assignees[]=${login}")
+    done
+    gh api --method POST "repos/${REPO}/issues" "${args[@]}" --jq '"Opened issue #\(.number)"' \
+        || gh api --method POST "repos/${REPO}/issues" -f title="${title}" -f body="${body}" -f "labels[]=${label}" --jq '"Opened issue #\(.number)"'
+}
+
+failed_list="$(printf '%s、' "${failed[@]}")"; failed_list="${failed_list%、}"
+
+if [ "${BLAME:-true}" = false ]; then
+    report "${label}: ${failed_list} 在 main ${SHA:0:7} 失败" "main 上的${checks_name}失败：${failed_list}
+
+- 提交：${SHA}
+- 运行：${RUN_URL}
+
+${fix_hint}${green_text}会自动在此评论并关闭这条 issue。"
     exit 0
 fi
 
@@ -144,7 +179,6 @@ for commit in ${commits}; do
 done
 first_pr="$(sed -nE 's/^- #([0-9]+) .*/\1/p' <<< "${suspects}" | head -n1)"
 
-failed_list="$(printf '%s、' "${failed[@]}")"; failed_list="${failed_list%、}"
 body="main 上的${checks_name}失败：${failed_list}
 
 - 提交：${SHA}
@@ -153,19 +187,6 @@ body="main 上的${checks_name}失败：${failed_list}
 ${suspects:-- 未能确定}
 规则：**当天修根因**。优先在当天提交修复根因的 PR（不要重跑掩盖、不要放宽断言、容差或超时）；${fix_hint}${green_text}会自动在此评论并关闭这条 issue。发布 tag 需要这些 job 在目标提交上全部成功（release-tag.yml）。"
 
-gh api --method POST "repos/${REPO}/labels" -f name="${label}" -f color="B60205" \
-    -f description="${label_desc}" > /dev/null 2>&1 || true
-
-existing="$(open_issues | head -n1)"
-if [ -n "${existing}" ]; then
-    gh api --method POST "repos/${REPO}/issues/${existing}/comments" -f body="${body}" > /dev/null
-    echo "Commented on issue #${existing}"
-    exit 0
-fi
-title="${label}: ${failed_list} 在 main ${SHA:0:7} 失败${first_pr:+（疑似 PR #${first_pr}）}"
-args=(-f title="${title}" -f body="${body}" -f "labels[]=${label}")
-for login in $(printf '%s\n' ${logins} | sort -u); do
-    args+=(-f "assignees[]=${login}")
-done
-gh api --method POST "repos/${REPO}/issues" "${args[@]}" --jq '"Opened issue #\(.number)"' \
-    || gh api --method POST "repos/${REPO}/issues" -f title="${title}" -f body="${body}" -f "labels[]=${label}" --jq '"Opened issue #\(.number)"'
+# shellcheck disable=SC2046
+report "${label}: ${failed_list} 在 main ${SHA:0:7} 失败${first_pr:+（疑似 PR #${first_pr}）}" "${body}" \
+    $(printf '%s\n' ${logins} | sort -u)

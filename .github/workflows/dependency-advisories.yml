@@ -1,0 +1,73 @@
+name: Dependency advisories
+
+# Advisories are published whether or not anyone opens a pull request, and ci.yml checks them only on pull requests
+# that touch Rust. This runs the same cargo-deny (version and deny.toml) on main every day; GitHub may start a
+# schedule hours late, which does not matter here. A failure opens one issue (label dependency-advisory), the next
+# successful run closes it (.github/scripts/post-merge-issue.sh with BLAME=false: no pull request is blamed).
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-advisories-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  advisories:
+    name: cargo-deny advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny@0.22.0
+
+      - name: cargo deny check
+        shell: bash
+        run: cargo deny --locked check advisories
+
+  # The advisory text comes from outside and stays in the job log: the issue carries only the job result, the commit
+  # and the run link.
+  issue:
+    name: Dependency advisory issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [advisories]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open, update or close the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+          BLAME: "false"
+          ISSUE_LABEL: dependency-advisory
+          LABEL_DESC: main 上的依赖公告检查失败
+          CHECKS_NAME: 依赖公告检查
+          WATCHED_JOBS: |
+            advisories=cargo-deny advisories
+          FIX_HINT: 在运行日志里查看公告编号（也可能是安装或下载失败）；升级受影响的依赖或固定的内核版本，确认不可达时在 deny.toml 的 ignore 里写明原因。
+          GREEN_TEXT: 之后通过的每日检查
+        run: bash .github/scripts/post-merge-issue.sh
