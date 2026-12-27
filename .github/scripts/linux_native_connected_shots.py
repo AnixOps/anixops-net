@@ -77,6 +77,8 @@ def main() -> None:
     binary, endpoint, catalogue, out, size = sys.argv[1:]
     with open(catalogue, encoding="utf-8") as file:
         wording = json.load(file)
+    # This daemon has no subscription: its traffic leaves directly.
+    core_ask(endpoint, "set_direct_egress", {"enabled": True})
     core_ask(endpoint, "connect", {})
     until("the daemon to be connected",
           lambda: core_ask(endpoint, "runtime_snapshot", {}).get("connection") == "Connected")
