@@ -264,7 +264,12 @@ impl AdapterSystem for SystemAdapter {
     }
 
     fn apply_dns(&mut self, plan: Option<&Plan>, interface: u32) -> Result<Applied, String> {
-        super::mesh_dns::apply(plan, Some(interface))
+        let applied = super::mesh_dns::apply(plan, Some(interface));
+        if plan.is_none() && applied.is_err() {
+            // Rules that could not be removed are leftovers: they go before the next engine starts.
+            super::mesh_dns::leftovers_possible();
+        }
+        applied
     }
 
     fn apply_firewall(&mut self) -> Result<(), String> {

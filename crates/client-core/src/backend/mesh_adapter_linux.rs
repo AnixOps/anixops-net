@@ -205,7 +205,6 @@ impl<S: DeviceSystem, N: NftBackend> LinuxAdapterHost<S, N> {
             name: link.name,
             index: link.index,
             ipv6: link.ipv6,
-            desired: self.routes.clone(),
             add: Vec::new(),
             remove: Vec::new(),
             check: self.routes.clone(),
@@ -410,7 +409,6 @@ impl<S: DeviceSystem, N: NftBackend> AdapterHost for LinuxAdapterHost<S, N> {
             name: link.name,
             index: link.index,
             ipv6: link.ipv6,
-            desired: desired.clone(),
             add,
             remove,
             check: Vec::new(),
@@ -512,6 +510,8 @@ mod tests {
         no_resolver: bool,
         /// Routes of the machine's that shadow ours, as a job's `check` finds them.
         shadowed: Vec<String>,
+        /// The machine's routes cannot be read, so a job's `check` looks at nothing.
+        check_fails: bool,
         guard_error: Option<String>,
         jobs: Vec<RouteJob>,
         address_jobs: Vec<AddressJob>,
@@ -534,6 +534,7 @@ mod tests {
                 dns_error: None,
                 no_resolver: false,
                 shadowed: Vec::new(),
+                check_fails: false,
                 guard_error: None,
                 jobs: Vec::new(),
                 address_jobs: Vec::new(),
@@ -593,11 +594,11 @@ mod tests {
                         .unwrap_or_else(|| "ip: RTNETLINK answers: File exists".into()),
                 );
             }
-            outcome.checked = !job.check.is_empty();
+            outcome.checked = !job.check.is_empty() && !self.check_fails;
             outcome.shadowed = job
                 .check
                 .iter()
-                .filter(|route| self.shadowed.contains(route))
+                .filter(|route| outcome.checked && self.shadowed.contains(route))
                 .cloned()
                 .collect();
             for route in &job.add {
@@ -948,6 +949,7 @@ mod tests {
         assert_eq!(narrower.add, ["192.0.2.0/25"]);
         assert_eq!(narrower.remove, ["192.0.2.0/24"]);
         assert!(host.left_out_routes().is_empty());
+        assert!(host.overlapping_routes().is_empty());
     }
 
     #[test]
@@ -1040,6 +1042,11 @@ mod tests {
         assert_eq!(host.shadowed_routes(), ["192.0.2.0/24"]);
         // Ours stays on the device.
         assert!(host.overlapping_routes().is_empty());
+        // A look that fails keeps what was reported.
+        host.system.check_fails = true;
+        host.check_shadowed();
+        assert_eq!(host.shadowed_routes(), ["192.0.2.0/24"]);
+        host.system.check_fails = false;
         // The machine's route goes.
         host.system.shadowed.clear();
         host.check_shadowed();
@@ -1075,6 +1082,14 @@ mod tests {
         host.open(1).unwrap();
         host.set_routes(&plan().routes).unwrap();
         assert_eq!(host.overlapping_routes(), ["2001:db8::/32"]);
+        // Tried again while the machine still has its route: it stays left out, and is not asked for until the next
+        // wait is over.
+        host.tried = Some(Instant::now() - RETRY_LEFT_OUT);
+        host.set_routes(&plan().routes).unwrap();
+        assert_eq!(host.system.jobs.last().unwrap().add, ["2001:db8::/32"]);
+        assert_eq!(host.overlapping_routes(), ["2001:db8::/32"]);
+        host.set_routes(&plan().routes).unwrap();
+        assert!(host.system.jobs.last().unwrap().add.is_empty());
         // The machine's route is gone, but the wait is not over: the route stays left out.
         host.system.overlapping.clear();
         host.set_routes(&plan().routes).unwrap();
@@ -1091,6 +1106,24 @@ mod tests {
             .unwrap()
             .add
             .contains(&"2001:db8::/32".to_string()));
+    }
+
+    #[test]
+    fn a_new_device_starts_with_no_route_settled() {
+        let log = Log::default();
+        let mut host = host(&log);
+        host.system.overlapping = vec!["2001:db8::/32".into()];
+        host.open(1).unwrap();
+        host.set_routes(&plan().routes).unwrap();
+        assert_eq!(host.left_out_routes(), ["2001:db8::/32"]);
+        host.open(2).unwrap();
+        assert!(host.left_out_routes().is_empty());
+        assert!(host.overlapping_routes().is_empty());
+        host.system.overlapping.clear();
+        host.set_routes(&plan().routes).unwrap();
+        let job = host.system.jobs.last().unwrap();
+        assert_eq!(job.name, "anxmesh2");
+        assert_eq!(job.add, ["192.0.2.0/24", "2001:db8::/32"]);
     }
 
     #[test]

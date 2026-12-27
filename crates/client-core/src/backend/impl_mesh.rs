@@ -208,7 +208,7 @@ impl Backend {
     /// Starts the engine for the mesh alone: the joined networks' outbounds, everything else direct
     /// ([`mesh::only_profile`]), with the chosen DNS. On the kept TUN descriptor, which the caller opened (Android);
     /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
-    /// ([`Self::apply_mesh_routes`]).
+    /// ([`Self::mesh_adapter_work`]).
     pub fn start_mesh_only(&mut self, state_dir: Option<std::path::PathBuf>) -> Result<(), String> {
         #[cfg(any(target_os = "linux", windows))]
         {
@@ -465,37 +465,6 @@ impl Backend {
     #[cfg(any(target_os = "linux", windows))]
     pub fn mesh_adapter_work(&mut self) -> Result<Option<mesh_adapter_drive::AdapterWork>, String> {
         self.mesh_only.adapter_work()
-    }
-
-    /// Reads the engine's mesh routes and puts them on the adapter for the mesh alone when the set changed (Windows;
-    /// [`engine::MeshOnly::apply_routes`]). What it leaves, the write of the name resolution rules (a PowerShell),
-    /// is for the caller to do with the backend let go ([`engine::DnsWork::apply`]) and to record under it again
-    /// ([`Self::finish_mesh_dns`]).
-    #[cfg(any(target_os = "linux", windows))]
-    pub fn apply_mesh_routes(&mut self) -> Result<engine::RouteWork, String> {
-        self.mesh_only.apply_routes()
-    }
-
-    /// Records the routes a [`engine::RouteWork`] job put on and took off the device (Linux), done outside the backend
-    /// ([`engine::MeshOnly::finish_routes`]); an error is new and to be logged.
-    #[cfg(target_os = "linux")]
-    pub fn finish_mesh_routes(
-        &mut self,
-        job: &mesh_device::RouteJob,
-        outcome: &mesh_device::RouteOutcome,
-    ) -> Result<(), String> {
-        self.mesh_only.finish_routes(job, outcome)
-    }
-
-    /// Records a write of the name resolution rules made outside the backend ([`engine::MeshOnly::finish_dns`]);
-    /// answers whether rules of an engine that is gone may stand, which the caller removes.
-    #[cfg(any(target_os = "linux", windows))]
-    pub fn finish_mesh_dns(
-        &mut self,
-        work: engine::DnsWork,
-        result: Result<mesh_dns::Applied, String>,
-    ) -> bool {
-        self.mesh_only.finish_dns(work, result)
     }
 
     /// Whether an engine on the mesh adapter runs now: the one for the mesh alone, or the proxy's in TUN mode
