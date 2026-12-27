@@ -10,21 +10,22 @@
 //! - Afterwards the phone listens ([`PhoneServer`]) while the user keeps it on, and the computer calls in
 //!   ([`LinkBackend`]).
 //!
-//! Every listener refuses a source that is not on a local network, so a port reachable from the internet by
-//! mistake answers nobody there.
+//! Every listener also refuses a source whose address is not a local one. That only narrows who can try (a
+//! carrier's shared address or a translating port forward looks local too); what keeps others out is the pinned
+//! certificate.
 
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use client_ipc::{Connection, Message, Role};
+use client_ipc::{frame, Connection, Message, Role};
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{ring as provider, verify_tls13_signature, CryptoProvider};
@@ -50,8 +51,18 @@ const HANDSHAKE_PATIENCE: Duration = Duration::from_secs(10);
 const IDLE: Duration = Duration::from_secs(15 * 60);
 /// How many computers may be connected to the phone at once.
 const MAX_LINKS: usize = 4;
-/// How many wrong attempts end a pairing.
+/// How many connections may be in their handshake at once, in all and from one address. They do not count
+/// against [`MAX_LINKS`], so callers that are not paired cannot keep a paired computer out.
+const MAX_HANDSHAKES: usize = 16;
+const MAX_HANDSHAKES_PER_ADDRESS: usize = 4;
+/// How many wrong secrets end a pairing.
 const MAX_ATTEMPTS: u32 = 5;
+/// How many addresses a code or a phone may name.
+const MAX_ADDRESSES: usize = 8;
+/// The largest frame before the other side is known, one a phone accepts, and one a computer accepts.
+const HANDSHAKE_FRAME: usize = 4 * 1024;
+const REQUEST_FRAME: usize = 1024 * 1024;
+const ANSWER_FRAME: usize = 16 * 1024 * 1024;
 
 /// The SHA-256 of a certificate: how one side knows the other.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -180,6 +191,9 @@ impl FromStr for PairCode {
             .split(',')
             .map(|address| address.parse().map_err(|_| not_a_code()))
             .collect::<io::Result<Vec<SocketAddr>>>()?;
+        if addresses.len() > MAX_ADDRESSES || !addresses.iter().all(|a| is_local(a.ip())) {
+            return Err(not_a_code());
+        }
         Ok(Self {
             computer,
             secret,
@@ -329,18 +343,63 @@ impl ClientCertVerifier for Pinned {
     }
 }
 
-type ServerStream = StreamOwned<ServerConnection, TcpStream>;
-type ClientStream = StreamOwned<ClientConnection, TcpStream>;
+/// A socket whose reads and writes end by a deadline, when one is set, however slowly the other side feeds
+/// them: a timeout per read alone would let one byte every few seconds hold a connection for ever.
+struct Timed {
+    socket: TcpStream,
+    until: Option<Instant>,
+    /// How long one read or write may wait when there is no deadline.
+    patience: Duration,
+}
+
+impl Timed {
+    fn new(socket: TcpStream, until: Instant) -> Self {
+        Self {
+            socket,
+            until: Some(until),
+            patience: HANDSHAKE_PATIENCE,
+        }
+    }
+
+    fn remaining(&self) -> io::Result<Duration> {
+        match self.until {
+            None => Ok(self.patience),
+            Some(until) => Some(until.saturating_duration_since(Instant::now()))
+                .filter(|left| !left.is_zero())
+                .ok_or_else(|| io::ErrorKind::TimedOut.into()),
+        }
+    }
+}
+
+impl Read for Timed {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.socket.set_read_timeout(Some(self.remaining()?))?;
+        self.socket.read(buffer)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.socket.set_write_timeout(Some(self.remaining()?))?;
+        self.socket.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.socket.flush()
+    }
+}
+
+type ServerStream = StreamOwned<ServerConnection, Timed>;
+type ClientStream = StreamOwned<ClientConnection, Timed>;
 
 /// The listening side of a handshake: the stream and the fingerprint of the caller.
 fn accept(
     socket: TcpStream,
     identity: &Identity,
     known: Option<Vec<Fingerprint>>,
+    until: Instant,
 ) -> io::Result<(ServerStream, Fingerprint)> {
     socket.set_nonblocking(false)?;
-    socket.set_read_timeout(Some(HANDSHAKE_PATIENCE))?;
-    socket.set_write_timeout(Some(HANDSHAKE_PATIENCE))?;
     let provider = Arc::new(provider::default_provider());
     let verifier = Arc::new(Pinned {
         known,
@@ -353,7 +412,7 @@ fn accept(
         .with_single_cert(identity.chain(), identity.private_key())
         .map_err(io::Error::other)?;
     let connection = ServerConnection::new(Arc::new(config)).map_err(io::Error::other)?;
-    let mut stream = StreamOwned::new(connection, socket);
+    let mut stream = StreamOwned::new(connection, Timed::new(socket, until));
     while stream.conn.is_handshaking() {
         stream.conn.complete_io(&mut stream.sock)?;
     }
@@ -373,8 +432,7 @@ fn call(
     expected: Fingerprint,
 ) -> io::Result<ClientStream> {
     let socket = TcpStream::connect_timeout(&address, HANDSHAKE_PATIENCE)?;
-    socket.set_read_timeout(Some(HANDSHAKE_PATIENCE))?;
-    socket.set_write_timeout(Some(HANDSHAKE_PATIENCE))?;
+    let until = Instant::now() + HANDSHAKE_PATIENCE;
     let provider = Arc::new(provider::default_provider());
     let verifier = Arc::new(Pinned {
         known: Some(vec![expected]),
@@ -390,7 +448,7 @@ fn call(
     // The certificate is checked by fingerprint; the name is only what TLS requires to be there.
     let name = ServerName::try_from("anixops").map_err(io::Error::other)?;
     let connection = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
-    let mut stream = StreamOwned::new(connection, socket);
+    let mut stream = StreamOwned::new(connection, Timed::new(socket, until));
     while stream.conn.is_handshaking() {
         stream.conn.complete_io(&mut stream.sock)?;
     }
@@ -478,73 +536,112 @@ impl Pairing {
     }
 
     /// Waits until a phone presents the code's secret, for at most `patience`. The secret is good once: this
-    /// consumes the pairing. After [`MAX_ATTEMPTS`] wrong attempts it gives up.
+    /// consumes the pairing. After [`MAX_ATTEMPTS`] wrong secrets it gives up; a connection that never gets as
+    /// far as presenting one does not count, and does not hold up the others.
     pub fn wait(self, computer_name: &str, patience: Duration) -> io::Result<PairedPhone> {
         self.listener.set_nonblocking(true)?;
         let until = Instant::now() + patience;
+        let (done, attempts) = mpsc::channel::<Attempt>();
+        let pending = Arc::new(());
         let mut wrong = 0;
         while Instant::now() < until {
-            let (socket, from) = match self.listener.accept() {
-                Ok(accepted) => accepted,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(100));
-                    continue;
+            while let Ok(attempt) = attempts.try_recv() {
+                match attempt {
+                    Attempt::Paired(mut connection, request, phone) => {
+                        // The first phone with the secret wins; only it is told so.
+                        answer(&mut connection, request, computer_name)?;
+                        return Ok(phone);
+                    }
+                    Attempt::WrongSecret => wrong += 1,
                 }
-                Err(error) => return Err(error),
-            };
-            if !is_local(from.ip()) {
-                continue;
-            }
-            match self.pair(socket, from.ip(), computer_name) {
-                Ok(phone) => return Ok(phone),
-                Err(_) => wrong += 1,
             }
             if wrong >= MAX_ATTEMPTS {
                 return Err(invalid("too many wrong pairing attempts"));
             }
+            // An accept error is the caller's doing as often as not (a reset connection): go on.
+            let Ok((socket, from)) = self.listener.accept() else {
+                thread::sleep(Duration::from_millis(50));
+                continue;
+            };
+            if !is_local(from.ip()) || Arc::strong_count(&pending) > MAX_HANDSHAKES {
+                continue;
+            }
+            let (done, pending) = (done.clone(), Arc::clone(&pending));
+            let identity = self.identity.clone();
+            let secret = self.code.secret;
+            let deadline = until.min(Instant::now() + HANDSHAKE_PATIENCE);
+            thread::Builder::new()
+                .name("mcp-pairing".to_string())
+                .spawn(move || {
+                    let _pending = pending;
+                    if let Ok(attempt) = attempt(socket, from, &identity, &secret, deadline) {
+                        let _ = done.send(attempt);
+                    }
+                })?;
         }
         Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "no phone paired in time",
         ))
     }
+}
 
-    fn pair(&self, socket: TcpStream, from: IpAddr, name: &str) -> io::Result<PairedPhone> {
-        let (stream, fingerprint) = accept(socket, &self.identity, None)?;
-        let mut connection = Framed::new(stream);
-        let Some(Message::Request(request)) = connection.receive()? else {
-            return Err(invalid("not a pairing request"));
-        };
-        if request.command != PAIR {
-            return Err(invalid("not a pairing request"));
-        }
-        let args: PairRequest =
-            serde_json::from_value(request.args).map_err(|_| invalid("not a pairing request"))?;
-        let secret = URL_SAFE_NO_PAD.decode(&args.secret).unwrap_or_default();
-        if !same(&secret, &self.code.secret) {
-            connection.send(&Message::answer(
-                request.id,
-                Err("This pairing code is not valid.".to_string()),
-            ))?;
-            return Err(invalid("wrong pairing secret"));
-        }
+enum Attempt {
+    Paired(Box<Framed<ServerStream>>, u64, PairedPhone),
+    WrongSecret,
+}
+
+/// One caller of a pairing, up to the point where it has or has not presented the secret.
+fn attempt(
+    socket: TcpStream,
+    from: SocketAddr,
+    identity: &Identity,
+    secret: &[u8],
+    until: Instant,
+) -> io::Result<Attempt> {
+    let (stream, fingerprint) = accept(socket, identity, None, until)?;
+    let mut connection = Framed::new(stream);
+    let Some(Message::Request(request)) = connection.receive(HANDSHAKE_FRAME)? else {
+        return Err(invalid("not a pairing request"));
+    };
+    if request.command != PAIR {
+        return Err(invalid("not a pairing request"));
+    }
+    let args: PairRequest =
+        serde_json::from_value(request.args).map_err(|_| invalid("not a pairing request"))?;
+    let presented = URL_SAFE_NO_PAD.decode(&args.secret).unwrap_or_default();
+    if !same(&presented, secret) {
         connection.send(&Message::answer(
             request.id,
-            Ok(json!(PairAnswer {
-                name: name.to_string()
-            })),
+            Err("This pairing code is not valid.".to_string()),
         ))?;
-        let addresses = std::iter::once(from)
-            .chain(args.addresses.into_iter().filter(|other| *other != from))
-            .filter(|address| is_local(*address))
-            .map(|address| SocketAddr::new(address, args.port))
-            .collect();
-        Ok(PairedPhone {
-            name: args.name,
-            fingerprint,
-            addresses,
-        })
+        return Ok(Attempt::WrongSecret);
     }
+    // The address it called from first, as the socket names it (an IPv6 link-local one keeps its scope).
+    let mut first = from;
+    first.set_port(args.port);
+    let others = args
+        .addresses
+        .into_iter()
+        .filter(|other| *other != from.ip() && !other.is_loopback() && is_local(*other))
+        .take(MAX_ADDRESSES - 1)
+        .map(|address| SocketAddr::new(address, args.port));
+    let phone = PairedPhone {
+        name: args.name,
+        fingerprint,
+        addresses: std::iter::once(first).chain(others).collect(),
+    };
+    Ok(Attempt::Paired(Box::new(connection), request.id, phone))
+}
+
+fn answer(connection: &mut Framed<ServerStream>, request: u64, name: &str) -> io::Result<()> {
+    connection.0.sock.until = Some(Instant::now() + HANDSHAKE_PATIENCE);
+    connection.send(&Message::answer(
+        request,
+        Ok(json!(PairAnswer {
+            name: name.to_string()
+        })),
+    ))
 }
 
 /// Equality that takes the same time wherever the two differ.
@@ -579,7 +676,7 @@ pub fn join(code: &PairCode, identity: &Identity, phone: &PhoneInfo) -> io::Resu
                 addresses: phone.addresses.clone(),
             }),
         ))?;
-        let Some(Message::Response(response)) = connection.receive()? else {
+        let Some(Message::Response(response)) = connection.receive(HANDSHAKE_FRAME)? else {
             return Err(invalid("the computer did not answer"));
         };
         let answer: PairAnswer = serde_json::from_value(response.into_result().map_err(invalid)?)
@@ -605,8 +702,14 @@ impl<S: Read + Write> Framed<S> {
         Connection::new(io::empty(), &mut self.0).send(message)
     }
 
-    fn receive(&mut self) -> io::Result<Option<Message>> {
-        Connection::new(&mut self.0, io::sink()).receive()
+    /// The next message, in a frame of at most `limit` bytes.
+    fn receive(&mut self, limit: usize) -> io::Result<Option<Message>> {
+        let Some(payload) = frame::read_up_to(&mut self.0, limit)? else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&payload)
+            .map(Some)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     }
 
     fn greet(&mut self, role: Role, version: &str, expected: Role) -> io::Result<()> {
@@ -615,7 +718,7 @@ impl<S: Read + Write> Framed<S> {
             role,
             version: version.to_string(),
         }))?;
-        match self.receive()? {
+        match self.receive(HANDSHAKE_FRAME)? {
             Some(Message::Hello(hello))
                 if hello.protocol == client_ipc::PROTOCOL && hello.role == expected =>
             {
@@ -628,10 +731,11 @@ impl<S: Read + Write> Framed<S> {
     }
 }
 
-/// Answers one request of a paired computer: the phone client's gate for AI tools.
-pub type Gate = dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync;
+/// Answers one request of a paired computer: the phone client's gate for AI tools. It is told which computer
+/// asks, so that a confirmation can name it and a grant of 「15 分钟内允许此类操作」 stays that computer's.
+pub type Gate = dyn Fn(Fingerprint, &str, Value) -> Result<Value, String> + Send + Sync;
 /// The fingerprints of the computers paired now. Asked at each connection and each request, so removing a
-/// computer cuts it off at once.
+/// computer refuses its next request; [`PhoneServer::disconnect`] closes its links too.
 pub type Paired = dyn Fn() -> Vec<Fingerprint> + Send + Sync;
 
 struct Shared {
@@ -640,9 +744,32 @@ struct Shared {
     paired: Box<Paired>,
     gate: Box<Gate>,
     stopped: AtomicBool,
-    /// The open links, by number, so that stopping can close them.
-    links: Mutex<Vec<(u64, TcpStream)>>,
+    /// The open connections, so that stopping or removing a computer can close them.
+    links: Mutex<Vec<Link>>,
     next: AtomicU64,
+}
+
+struct Link {
+    number: u64,
+    socket: TcpStream,
+    from: IpAddr,
+    /// Who called, once the handshake has shown it.
+    caller: Option<Fingerprint>,
+}
+
+/// Takes a connection out of the list and closes it, however its thread ends.
+struct Leave<'a>(&'a Shared, u64);
+
+impl Drop for Leave<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.links).retain(|link| {
+            let leaving = link.number == self.1;
+            if leaving {
+                let _ = link.socket.shutdown(std::net::Shutdown::Both);
+            }
+            !leaving
+        });
+    }
 }
 
 /// The phone listening for its paired computers, until dropped.
@@ -679,13 +806,22 @@ impl PhoneServer {
     pub fn port(&self) -> u16 {
         self.address.port()
     }
+
+    /// Closes the links of a computer the user removed.
+    pub fn disconnect(&self, computer: Fingerprint) {
+        for link in lock(&self.shared.links).iter() {
+            if link.caller == Some(computer) {
+                let _ = link.socket.shutdown(std::net::Shutdown::Both);
+            }
+        }
+    }
 }
 
 impl Drop for PhoneServer {
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::SeqCst);
-        for (_, link) in lock(&self.shared.links).drain(..) {
-            let _ = link.shutdown(std::net::Shutdown::Both);
+        for link in lock(&self.shared.links).iter() {
+            let _ = link.socket.shutdown(std::net::Shutdown::Both);
         }
         // Wakes the listening thread, which then sees the flag and closes the port.
         let mut wake = self.address;
@@ -708,40 +844,65 @@ fn listen(listener: TcpListener, shared: Arc<Shared>) {
             thread::sleep(Duration::from_millis(100));
             continue;
         };
-        if !socket.peer_addr().is_ok_and(|from| is_local(from.ip())) {
+        let Ok(from) = socket.peer_addr().map(|from| from.ip()) else {
+            continue;
+        };
+        if !is_local(from) {
             continue;
         }
         let number = shared.next.fetch_add(1, Ordering::Relaxed);
         {
             let mut links = lock(&shared.links);
+            // Checked under the lock: a server stopping now closes everything in the list.
+            if shared.stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            let waiting = links.iter().filter(|link| link.caller.is_none());
+            let from_there = waiting.clone().filter(|link| link.from == from).count();
+            if waiting.count() >= MAX_HANDSHAKES || from_there >= MAX_HANDSHAKES_PER_ADDRESS {
+                continue;
+            }
             let Ok(handle) = socket.try_clone() else {
                 continue;
             };
-            if links.len() >= MAX_LINKS {
-                continue;
-            }
-            links.push((number, handle));
+            links.push(Link {
+                number,
+                socket: handle,
+                from,
+                caller: None,
+            });
         }
         let serving = Arc::clone(&shared);
         let spawned = thread::Builder::new()
             .name("mcp-link-peer".to_string())
             .spawn(move || {
+                let _leave = Leave(&serving, number);
                 // A refused or broken link just closes: there is nobody to tell.
-                let _ = serve(socket, &serving);
-                lock(&serving.links).retain(|(other, _)| *other != number);
+                let _ = serve(socket, &serving, number);
             });
         if spawned.is_err() {
-            lock(&shared.links).retain(|(other, _)| *other != number);
+            drop(Leave(&shared, number));
         }
     }
 }
 
-fn serve(socket: TcpStream, shared: &Shared) -> io::Result<()> {
-    let (stream, caller) = accept(socket, &shared.identity, Some((shared.paired)()))?;
+fn serve(socket: TcpStream, shared: &Shared, number: u64) -> io::Result<()> {
+    let until = Instant::now() + HANDSHAKE_PATIENCE;
+    let (stream, caller) = accept(socket, &shared.identity, Some((shared.paired)()), until)?;
     let mut connection = Framed::new(stream);
     connection.greet(Role::Core, &shared.version, Role::Agent)?;
-    connection.0.sock.set_read_timeout(Some(IDLE))?;
-    while let Some(message) = connection.receive()? {
+    {
+        let mut links = lock(&shared.links);
+        if links.iter().filter(|link| link.caller.is_some()).count() >= MAX_LINKS {
+            return Ok(());
+        }
+        if let Some(link) = links.iter_mut().find(|link| link.number == number) {
+            link.caller = Some(caller);
+        }
+    }
+    connection.0.sock.until = None;
+    connection.0.sock.patience = IDLE;
+    while let Some(message) = connection.receive(REQUEST_FRAME)? {
         let Message::Request(request) = message else {
             return Err(invalid("not a request"));
         };
@@ -749,7 +910,7 @@ fn serve(socket: TcpStream, shared: &Shared) -> io::Result<()> {
             return Ok(());
         }
         let answer = if agent::CALLS.contains(&request.command.as_str()) {
-            (shared.gate)(&request.command, request.args)
+            (shared.gate)(caller, &request.command, request.args)
         } else {
             Err(format!(
                 "{} is not a request of an AI tool",
@@ -806,9 +967,10 @@ impl LinkBackend {
         patience: Duration,
     ) -> io::Result<Result<Value, String>> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        connection.0.sock.set_read_timeout(Some(patience))?;
+        connection.0.sock.until = None;
+        connection.0.sock.patience = patience;
         connection.send(&Message::request(id, command, args))?;
-        match connection.receive()? {
+        match connection.receive(ANSWER_FRAME)? {
             Some(Message::Response(response)) if response.id == id => Ok(response.into_result()),
             _ => Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,

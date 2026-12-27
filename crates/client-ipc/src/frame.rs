@@ -25,6 +25,11 @@ pub fn write(writer: &mut impl Write, payload: &[u8]) -> io::Result<()> {
 /// Reads one frame. `None` when the channel closed before a new frame began; closing inside a frame is an
 /// error.
 pub fn read(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
+    read_up_to(reader, MAX_LENGTH)
+}
+
+/// [`read`] with a smaller limit, for a channel whose other side is not yet trusted with [`MAX_LENGTH`].
+pub fn read_up_to(reader: &mut impl Read, limit: usize) -> io::Result<Option<Vec<u8>>> {
     let mut prefix = [0_u8; 4];
     let mut filled = 0;
     while filled < prefix.len() {
@@ -37,7 +42,7 @@ pub fn read(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
         }
     }
     let length = u32::from_be_bytes(prefix) as usize;
-    if length > MAX_LENGTH {
+    if length > limit.min(MAX_LENGTH) {
         return Err(too_long(length));
     }
     let mut payload = vec![0_u8; length];
@@ -54,7 +59,7 @@ pub fn read(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
 fn too_long(length: usize) -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        format!("a frame of {length} bytes is over the limit of {MAX_LENGTH}"),
+        format!("a frame of {length} bytes is over the limit"),
     )
 }
 
