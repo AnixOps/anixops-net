@@ -299,7 +299,7 @@
   - 每次 PowerShell 调用都有硬超时并在超时后终止进程（`system_programs::run`）：写入 30 秒，删除 10 秒，按失败处理。周期性写入不在后端锁内：
     监督线程在锁内算出方案（`MeshOnly::adapter_work` 返回 `AdapterWork`），锁外由控制器先下发路由、再经宿主写规则（`AdapterWork::run`）；
     引擎停止或重启过（代次不同）时方案不再应用（`Drive::apply`）。适配器关闭时（引擎停止、TUN 接手）在网卡删除之前删除规则，这次删除在后端锁内，
-    最长 10 秒。
+    最长 10 秒。删除失败记为「可能有残留」（`leftovers_possible`），下一个引擎启动前由 `clear_leftovers` 清理。
   - 组策略下发了名称解析策略表规则时（`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
     下有规则），本机规则被系统忽略，组网页提示由组策略管理。
   - 规则只由核心（服务，每台机器一个）改动：只开组网的引擎运行期间由它写入。崩溃残留（规则与按网卡 GUID 保存的连接后缀）由
