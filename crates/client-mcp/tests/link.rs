@@ -100,9 +100,12 @@ fn callers_without_a_secret_neither_end_nor_delay_a_pairing() {
     let pairing = Pairing::new(listener(), identity(), vec![LOOPBACK]).unwrap();
     let code = pairing.code().clone();
     let waiting = thread::spawn(move || pairing.wait("computer", PATIENCE));
+    // One after another, each until the computer closes it: one address holds only a few at once, and the
+    // phone here shares its address with these.
     for _ in 0..8 {
         let mut noise = TcpStream::connect(code.addresses[0]).unwrap();
         noise.write_all(b"not TLS").unwrap();
+        let _ = noise.read_to_end(&mut Vec::new());
     }
     let _silent = TcpStream::connect(code.addresses[0]).unwrap();
     join(&code, &identity(), &phone_info(1)).unwrap();
