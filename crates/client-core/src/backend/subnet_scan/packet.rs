@@ -15,6 +15,10 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 }
 
 /// The Internet checksum (RFC 1071) of `data`.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "android")),
+    allow(dead_code)
+)]
 fn checksum(data: &[u8]) -> u16 {
     let mut sum = 0u32;
     for pair in data.chunks(2) {
@@ -29,7 +33,7 @@ fn checksum(data: &[u8]) -> u16 {
 
 /// An ICMPv4 echo request.
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "android", windows)),
+    not(any(target_os = "linux", target_os = "android")),
     allow(dead_code)
 )]
 pub fn echo_request(id: u16, sequence: u16, payload: &[u8]) -> Vec<u8> {
@@ -45,7 +49,7 @@ pub fn echo_request(id: u16, sequence: u16, payload: &[u8]) -> Vec<u8> {
 /// Whether `datagram` is an echo reply that carries `payload`. A raw socket gives the IPv4 header with it, a
 /// datagram socket does not. The identifier is not compared: a datagram socket's is the system's own.
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "android", windows)),
+    not(any(target_os = "linux", target_os = "android")),
     allow(dead_code)
 )]
 pub fn is_echo_reply(datagram: &[u8], payload: &[u8]) -> bool {
