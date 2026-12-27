@@ -126,7 +126,7 @@ impl Inner {
                 subnet.visible
             };
             for child in subnet.children.iter().take(count) {
-                let row = child_row(child);
+                let row = child_row(child, &[]);
                 row.set_activatable(false);
                 list.append(&row);
                 actions.push(None);

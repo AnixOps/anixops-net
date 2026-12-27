@@ -714,3 +714,41 @@ internal sealed partial class MeshRemoveDialog : ContentDialog
         MeshDialogs.OnPrimary(this, Problem, strings, () => null, remove);
     }
 }
+
+/// <summary>命名: the name of one device of an advertised subnet, kept on this device only.</summary>
+internal sealed class MeshDeviceDialog : ContentDialog, IDirtyDialog
+{
+    private readonly TextBox name = new();
+    private readonly string initial;
+
+    public bool IsDirty => name.Text.Trim() != initial;
+
+    /// <param name="save">Saves the name, or removes it when empty; answers the reason it was refused, or null.</param>
+    public MeshDeviceDialog(Strings strings, string address, string current, Func<string, Task<string?>> save)
+    {
+        initial = current;
+        MeshDialogs.Prepare(this, strings, strings.Format("mesh.device.name_title", address), "Mesh.Device.Dialog");
+        PrimaryButtonText = strings["action.save"];
+        CloseButtonText = strings["action.cancel"];
+        DefaultButton = ContentDialogButton.Primary;
+
+        var column = MeshDialogs.Column(360);
+        var bar = MeshDialogs.ErrorBar("Mesh.Device.Error");
+        name.Header = strings["mesh.device.name_field"];
+        name.Text = current;
+        name.MaxLength = 64;
+        AutomationProperties.SetAutomationId(name, "Mesh.Device.Name");
+        AutomationProperties.SetName(name, strings["mesh.device.name_field"]);
+        column.Children.Add(name);
+        column.Children.Add(MeshDialogs.Note(strings["mesh.device.name_note"], "Mesh.Device.Note"));
+        column.Children.Add(bar);
+        Content = column;
+
+        MeshDialogs.OnPrimary(
+            this,
+            bar,
+            strings,
+            () => name.Text.Contains(',', StringComparison.Ordinal) ? MeshText.Failure(strings, "invalid_argument") : null,
+            () => save(name.Text.Trim()));
+    }
+}

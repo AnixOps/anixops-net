@@ -562,3 +562,37 @@ fn without_names_the_duplicate_mark_comes_from_duplicate_of_only() {
     assert_eq!(second["marks"], json!([]));
     assert!(second.get("duplicateInRegion").is_none());
 }
+
+#[test]
+fn scanned_and_named_devices_stand_under_their_gateway() {
+    let status = json!({
+        "members": [{ "id": "gw", "name": "gw", "role": "gateway", "subnets": ["192.168.1.0/24"] }],
+    });
+    let named = [
+        json!({ "address": "192.168.1.9", "name": "printer" }),
+        json!({ "address": "192.168.1.30", "name": "Living room TV" }),
+    ];
+    let scanned = [
+        json!({ "address": "192.168.1.30", "name": "tv.lan", "online": true, "lastSeen": 7 }),
+        json!({ "address": "192.168.1.4", "online": false, "lastSeen": 3 }),
+    ];
+    let devices = merged_devices(&named, &scanned);
+    let shown = members(&status, "none", "all", "name", "", &devices);
+    let children = &shown["groups"][0]["rows"][0]["children"];
+    assert_eq!(
+        children.as_array().unwrap()[1..],
+        [
+            json!({ "kind": "device", "name": "192.168.1.4", "address": "192.168.1.4",
+                "unnamed": true, "online": false, "match": false }),
+            json!({ "kind": "device", "name": "printer", "address": "192.168.1.9", "named": true,
+                "match": false }),
+            json!({ "kind": "device", "name": "Living room TV", "address": "192.168.1.30",
+                "named": true, "online": true, "match": false }),
+        ]
+    );
+    let found = members(&status, "none", "all", "name", "living", &devices);
+    assert_eq!(found["groups"][0]["rows"][0]["open"], true);
+    let only_named = merged_devices(&named, &[]);
+    assert_eq!(only_named.len(), 2);
+    assert!(only_named.iter().all(|device| device["named"] == true));
+}

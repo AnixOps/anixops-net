@@ -94,9 +94,21 @@ pub(super) fn ask_mesh(
     };
     // The members the core did not answer are an error with a retry (as the subnets and the paths are), not the list
     // that was shown before.
-    let members = ask(mesh::Members::COMMAND, query.args(&status.raw))
-        .ok()
-        .map(|answer| mesh::Members::read(&answer));
+    // The named and the scanned devices stand in the list. A core that cannot answer (an older one), and the demo,
+    // leave the list as it is.
+    let scan = (!demo)
+        .then(|| ask(mesh::Scan::COMMAND, json!({ "status": status.raw })).ok())
+        .flatten()
+        .map(|answer| mesh::Scan::read(&answer));
+    let mut args = query.args(&status.raw);
+    if let Some(scan) = &scan {
+        scan.add_to(&mut args);
+    }
+    let members = ask(mesh::Members::COMMAND, args).ok().map(|answer| {
+        let mut members = mesh::Members::read(&answer);
+        members.scan = scan;
+        members
+    });
     let region = ask(
         MeshRegion::COMMAND,
         MeshRegion::args(&status.raw, &capabilities),

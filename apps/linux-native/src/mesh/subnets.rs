@@ -293,6 +293,7 @@ fn subnet_shown(words: &Words, row: &SubnetRow) -> SubnetShown {
             name: vm.name.clone(),
             detail: vm.domain.clone().or_else(|| vm.address.clone()),
             matched: false,
+            ..ChildShown::default()
         });
     }
     if row.advertisers.len() > 1 {
@@ -306,6 +307,7 @@ fn subnet_shown(words: &Words, row: &SubnetRow) -> SubnetShown {
                     "mesh.advertiser.standby"
                 })),
                 matched: false,
+                ..ChildShown::default()
             });
         }
     }
@@ -315,6 +317,7 @@ fn subnet_shown(words: &Words, row: &SubnetRow) -> SubnetShown {
             name: words.fmt("mesh.subnet.overlap", &[overlap]),
             detail: None,
             matched: false,
+            ..ChildShown::default()
         });
     }
     let visible = children.len().min(FOLDED_CHILDREN);

@@ -41,6 +41,7 @@ pub mod session_key;
 #[path = "session_key_windows.rs"]
 pub mod session_key;
 pub mod state;
+pub mod subnet_scan;
 #[cfg(windows)]
 pub mod system_programs;
 pub mod trust;

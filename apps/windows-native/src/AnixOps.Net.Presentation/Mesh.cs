@@ -155,7 +155,7 @@ public sealed record MeshQuery(string GroupBy = "region", string Filter = "all",
     public bool Narrowed => Search.Trim().Length > 0 || Filter != "all";
 
     /// <summary>The arguments of <see cref="MeshMembers.Command"/> for this status.</summary>
-    public JsonElement Args(JsonElement status) =>
+    public JsonElement Args(JsonElement status, JsonElement? devices = null, JsonElement? scanned = null) =>
         JsonSerializer.SerializeToElement(new Dictionary<string, object>
         {
             ["status"] = status,
@@ -163,7 +163,8 @@ public sealed record MeshQuery(string GroupBy = "region", string Filter = "all",
             ["filter"] = Filter,
             ["sort"] = Sort,
             ["query"] = Search,
-            ["devices"] = Array.Empty<string>(),
+            ["devices"] = devices is { } named ? named : Array.Empty<string>(),
+            ["scanned"] = scanned is { } found ? found : Array.Empty<string>(),
         });
 }
 
@@ -233,7 +234,7 @@ public sealed record MeshNotice(string Id, string Key, IReadOnlyList<JsonElement
 /// <param name="Address">Its address, when it has one.</param>
 /// <param name="Domain">Its internal domain name, when it has one.</param>
 /// <param name="Match">The search found it here.</param>
-public sealed record MeshChild(string Kind, string Name, string? Address, string? Domain, bool Match);
+public sealed record MeshChild(string Kind, string Name, string? Address, string? Domain, bool Match, bool? Online = null, bool Unnamed = false, bool Named = false);
 
 /// <summary>One member of the list.</summary>
 public sealed record MeshRow(
@@ -371,7 +372,10 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
                     MeshJson.Text(child, "name") ?? "",
                     MeshJson.Text(child, "address"),
                     MeshJson.Text(child, "domain"),
-                    MeshJson.Member(child, "match") is { ValueKind: JsonValueKind.True }))
+                    MeshJson.Member(child, "match") is { ValueKind: JsonValueKind.True },
+                    MeshJson.Member(child, "online") is { ValueKind: JsonValueKind.True or JsonValueKind.False } online ? online.ValueKind == JsonValueKind.True : null,
+                    MeshJson.Member(child, "unnamed") is { ValueKind: JsonValueKind.True },
+                    MeshJson.Member(child, "named") is { ValueKind: JsonValueKind.True }))
                 .ToList(),
             MeshJson.Int(row, "visibleChildren") ?? 0,
             MeshJson.Member(row, "open") is { ValueKind: JsonValueKind.True },
@@ -401,13 +405,18 @@ public sealed record MeshAnswers(
     MeshBidirectional? Bidirectional = null,
     MeshAcquiring? Acquiring = null,
     IReadOnlyDictionary<string, MeshDirect>? Directs = null,
-    MeshDirect? OwnDirect = null);
+    MeshDirect? OwnDirect = null,
+    MeshScan? Scan = null);
 
 // What is drawn, every sentence ready.
 
 /// <summary>A child of an expanded row.</summary>
 /// <param name="Kind">`vm`, `subnet` or `device`: picks the picture.</param>
-public sealed record MeshChildShown(string Kind, string Name, string? Detail, bool Match);
+/// <param name="Address">A device's address: what naming it saves under.</param>
+/// <param name="Online">Whether a device answered the last scan; null when no scan has seen it.</param>
+/// <param name="Unnamed">A device without a name, listed by its address.</param>
+/// <param name="Named">The name is one the user gave: what naming starts from.</param>
+public sealed record MeshChildShown(string Kind, string Name, string? Detail, bool Match, string? Address = null, bool? Online = null, bool Unnamed = false, bool Named = false);
 
 /// <summary>One member row of the compact table.</summary>
 /// <param name="Id">The member's id: what the page remembers an unfolded row by.</param>
@@ -789,7 +798,7 @@ public sealed record MeshShown(
             }
         }
         var children = row.Children
-            .Select(child => new MeshChildShown(child.Kind, child.Name, child.Domain ?? child.Address, child.Match))
+            .Select(child => new MeshChildShown(child.Kind, child.Name, child.Unnamed ? null : child.Domain ?? child.Address, child.Match, child.Address, child.Online, child.Unnamed, child.Named))
             .ToList();
         var visible = (int)Math.Clamp(row.VisibleChildren, 0, children.Count);
         string? contains = row.ContainsNoun is null

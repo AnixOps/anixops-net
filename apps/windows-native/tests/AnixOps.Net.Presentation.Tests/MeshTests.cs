@@ -1432,4 +1432,30 @@ public sealed class MeshTests
         Assert.Equal("need_range", status.Raw.GetProperty("self").GetProperty("addressAcquisition").GetProperty("reason").GetString());
         Assert.False(MeshDemo.Status(English, "joining").TryGetProperty("self", out _));
     }
+
+    [Fact]
+    public void AScanSaysWhereItStandsAndWhatCanBeScanned()
+    {
+        var scan = MeshScan.Read(JsonDocument.Parse("""
+            {"scannable":["192.168.1.0/24"],
+             "scans":{"192.168.1.0/24":{"state":"scanning","done":15,"total":254},
+                      "10.0.0.0/16":{"state":"failed","error":"too_large"},
+                      "10.1.0.0/24":{"state":"done","found":0},
+                      "10.2.0.0/24":{"state":"done","found":3},
+                      "10.3.0.0/24":{"state":"failed","error":"something new"}},
+             "devices":[{"address":"192.168.1.9","name":"printer"}],
+             "scanned":[]}
+            """).RootElement);
+        Assert.True(scan.Busy);
+        Assert.Contains("192.168.1.0/24", scan.Scannable);
+        Assert.Equal("Scanning 15/254", scan.Note(English, "192.168.1.0/24"));
+        Assert.Equal(English["mesh.scan.error.too_large"], scan.Note(English, "10.0.0.0/16"));
+        Assert.Equal(English["mesh.scan.empty"], scan.Note(English, "10.1.0.0/24"));
+        Assert.Equal("Devices found: 3", scan.Note(English, "10.2.0.0/24"));
+        Assert.Equal(English["mesh.scan.error.failed"], scan.Note(English, "10.3.0.0/24"));
+        Assert.Null(scan.Note(English, "172.16.0.0/24"));
+        var args = new MeshQuery().Args(MeshDemo.Status(English, null), scan.Devices, scan.Scanned);
+        Assert.Equal(1, args.GetProperty("devices").GetArrayLength());
+        Assert.Equal(0, args.GetProperty("scanned").GetArrayLength());
+    }
 }

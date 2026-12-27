@@ -389,7 +389,9 @@ public sealed partial class MeshPage : Page
                 return;
             }
             var entry = MeshEntry.Read(await core.AskAsync(MeshEntry.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
-            var members = MeshMembers.Read(await core.AskAsync(MeshMembers.Command, asking.Args(status.Raw), patience: AskPatience));
+            // The made-up network of the demo has no devices to ask for.
+            var scan = demo ? null : await AskScanAsync(core, status.Raw);
+            var members = MeshMembers.Read(await core.AskAsync(MeshMembers.Command, asking.Args(status.Raw, scan?.Devices, scan?.Scanned), patience: AskPatience));
             var notices = MeshNotice.Read(await core.AskAsync(MeshNotice.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var acquiring = await AskAcquiringAsync(core, status.Raw);
             var subnets = MeshSubnets.Read(await core.AskAsync(MeshSubnets.Command, MeshSubnets.Args(status.Raw, asking.Search), patience: AskPatience));
@@ -404,7 +406,7 @@ public sealed partial class MeshPage : Page
             var (directs, ownDirect) = await AskDirectsAsync(core, status.Raw);
             if (mine == asked && from == era && Connected)
             {
-                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, bidirectional, acquiring, directs, ownDirect);
+                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region, bidirectional, acquiring, directs, ownDirect, scan);
                 unavailable = false;
             }
         }
@@ -439,6 +441,45 @@ public sealed partial class MeshPage : Page
         catch (Exception error) when (CoreCompat.Incompatible(error))
         {
             return (null, null);
+        }
+    }
+
+    // The devices behind the advertised subnets. A service that does not know the question offers no scan.
+    private static async Task<MeshScan?> AskScanAsync(CoreLink core, JsonElement status)
+    {
+        try
+        {
+            return MeshScan.Read(await core.AskAsync(MeshScan.Command, MeshScan.Args(status), patience: AskPatience));
+        }
+        catch (Exception error) when (CoreCompat.Incompatible(error))
+        {
+            return null;
+        }
+    }
+
+    // Starting a scan returns at once; its progress comes with the next rounds.
+    private async Task ScanAsync(string subnet)
+    {
+        refusal = await SendAsync(MeshScan.ScanCommand, MeshScan.ScanArgs(subnet));
+        if (active)
+        {
+            Draw(force: true);
+        }
+    }
+
+    // 命名: the name kept on this device for an address; saved empty, it is removed.
+    private async Task NameDeviceAsync(string address, string name)
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        await ShowDialogAsync(new MeshDeviceDialog(strings, address, name, typed => SendAsync(
+            MeshScan.NameCommand,
+            RuleCommands.Args(("address", address), ("name", typed)))));
+        if (active)
+        {
+            Draw(force: true);
         }
     }
 

@@ -406,7 +406,10 @@ pub(super) fn subnet_row(
 
 /// What a member unfolds into: a virtual machine, a subnet or a named device, with its domain or address. What
 /// the search found has the soft highlight of the brand behind its name, and is not set in another weight (H10).
-pub(super) fn child_row(child: &crate::mesh::ChildShown) -> gtk::ListBoxRow {
+pub(super) fn child_row(
+    child: &crate::mesh::ChildShown,
+    actions: &[gtk::Button],
+) -> gtk::ListBoxRow {
     let row = line();
     row.append(&spacer(ARROW));
     let icon = gtk::Image::from_icon_name(match child.kind.as_str() {
@@ -434,6 +437,9 @@ pub(super) fn child_row(child: &crate::mesh::ChildShown) -> gtk::ListBoxRow {
     detail.set_hexpand(true);
     detail.set_visible(child.detail.is_some());
     row.append(&detail);
+    for action in actions {
+        row.append(action);
+    }
     let row = frame_with(&row, &name, &[&detail], true, CHILD_HEIGHT);
     row.update_property(&[gtk::accessible::Property::Label(child.name.as_str())]);
     row

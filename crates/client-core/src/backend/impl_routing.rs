@@ -253,6 +253,11 @@ impl Backend {
         }
     }
 
+    /// The client's data folder.
+    pub(crate) fn data_dir(&self) -> std::path::PathBuf {
+        self.store.dir().to_path_buf()
+    }
+
     /// The names given to local network devices for `DEVICE-NAME` rules, by address.
     pub fn devices(&self) -> Vec<desktop_dns::devices::Device> {
         desktop_dns::devices::current()
@@ -268,6 +273,19 @@ impl Backend {
     pub fn remove_device(&mut self, address: &str) -> Result<OperationResult, String> {
         let next = desktop_dns::devices::removing(&desktop_dns::devices::current(), address);
         self.replace_devices(&next)
+    }
+
+    /// The name of a machine behind an advertised mesh subnet, removed when `name` is empty. It is saved with the
+    /// other device names, and a running engine is not restarted (which would drop the mesh): the engine, and with it
+    /// `DEVICE-NAME` rules, gets it only when it next restarts.
+    pub fn name_subnet_device(&mut self, address: &str, name: &str) -> Result<(), String> {
+        let current = desktop_dns::devices::current();
+        let next = if name.trim().is_empty() {
+            desktop_dns::devices::removing(&current, address)
+        } else {
+            desktop_dns::devices::setting(&current, address, name)?
+        };
+        desktop_dns::devices::replace(&next, || Ok(()))
     }
 
     /// Saves `next` once the engine accepts it, as for the data lists; a running engine restarts with it.

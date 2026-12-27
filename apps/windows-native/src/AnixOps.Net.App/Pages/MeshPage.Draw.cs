@@ -47,7 +47,7 @@ public sealed partial class MeshPage
         {
             busyTimer.Stop();
         }
-        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{ownBusy}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{ownBusy}|{answers?.Scan?.Text}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
         DrawMore(shown.Kind);
         if (!force && print == lastDrawn)
         {

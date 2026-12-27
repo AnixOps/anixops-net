@@ -194,7 +194,7 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             text(args, "filter"),
             text(args, "sort"),
             text(args, "query"),
-            rows(args, "devices"),
+            &mesh::merged_devices(rows(args, "devices"), rows(args, "scanned")),
         ),
         "mesh_subnets" => mesh::subnets(
             args.get("status").unwrap_or(&Value::Null),

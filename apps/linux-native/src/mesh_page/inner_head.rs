@@ -476,7 +476,9 @@ impl Inner {
                 member.visible
             };
             for child in member.children.iter().take(count) {
-                add(&list, &mut actions, child_row(child), None);
+                for row in self.child_rows(words, &member.id, child) {
+                    add(&list, &mut actions, row, None);
+                }
             }
             if !everything {
                 if let Some(remaining) = &member.remaining {
