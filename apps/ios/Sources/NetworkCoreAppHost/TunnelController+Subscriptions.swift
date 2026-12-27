@@ -52,11 +52,16 @@ extension TunnelController {
             }
             var groups = subscriptions
             if let report = imported.report {
-                let group = SubscriptionGroup(
+                var group = SubscriptionGroup(
                     name: String(localized: "导入的节点"),
                     library: NodeLibrary(report: report, subscriptionURL: nil, keeping: nil),
                     updateIntervalHours: 0
                 )
+                // Trying an unsaved paste again saves the group it already added rather than a second copy.
+                if subscriptionsUnsaved,
+                   let added = groups.groups.first(where: { $0.url == nil && $0.library.nodes == group.library.nodes }) {
+                    group = added
+                }
                 groups.upsert(group)
                 groups.activeID = group.id
             } else {
@@ -72,7 +77,9 @@ extension TunnelController {
                     return false
                 }
             }
-            store(groups)
+            guard store(groups) else {
+                return false
+            }
             // The extension reads the node and its library only at start: a running tunnel reconnects on what was
             // imported, after `store` put the library where the start reads it, so the home screen, the widget and
             // the Live Activity name the node the traffic really goes through.
@@ -131,6 +138,12 @@ extension TunnelController {
             }
             // A stop notice that the tunnel has left behind meanwhile does not come back.
             notice = shown.flatMap { $0.origin.applies(whileConnected: isConnected) ? $0 : nil }
+            // Unless the changes are still unsaved, or were saved by this run.
+            if subscriptionsUnsaved {
+                showUnsavedNotice()
+            } else if notice?.origin == .unsavedSubscriptions {
+                notice = nil
+            }
         }
         if !failed.isEmpty, AppNotifications.settings.subscriptions {
             // The locale's list format ("A and B", "A、B", "A 和 B"), not a Chinese separator in every language.
@@ -237,9 +250,9 @@ extension TunnelController {
                     return
                 }
             }
-            store(groups)
+            let stored = store(groups)
             latencies = latencies.filter { !$0.key.hasPrefix(Self.latencyKey(group: groupID, node: "")) }
-            if wasActive, groups.active != nil {
+            if stored, wasActive, groups.active != nil {
                 restart()
             }
         }
@@ -252,7 +265,8 @@ extension TunnelController {
             guard var group = subscriptions.group(id: groupID), let old = group.library.node(id: node.id) else {
                 return false
             }
-            guard old != node else {
+            // The same node again after a failed save writes it once more.
+            guard old != node || subscriptionsUnsaved else {
                 return true
             }
             group.library = group.library.replacing(node)
@@ -285,7 +299,9 @@ extension TunnelController {
                 return false
             }
         }
-        store(groups)
+        guard store(groups) else {
+            return false
+        }
         if affectsTunnel {
             restart()
         }
@@ -520,7 +536,9 @@ extension TunnelController {
             } else {
                 return false
             }
-            store(groups)
+            guard store(groups) else {
+                return false
+            }
             return current.routesByRules
         }
         if picked, isConnected {
@@ -549,17 +567,16 @@ extension TunnelController {
             return
         }
         let sameGroup = subscriptions.activeID == groupID
-        if sameGroup, group.library.selectedID == nodeID {
+        if sameGroup, group.library.selectedID == nodeID, !subscriptionsUnsaved {
             return
         }
         group.library.selectedID = nodeID
         var groups = subscriptions
         groups.upsert(group)
         groups.activeID = groupID
-        guard await saveActiveProfile(groups) else {
+        guard await saveActiveProfile(groups), store(groups) else {
             return
         }
-        store(groups)
         if !(sameGroup && group.library.routesByRules) {
             restart()
         }
@@ -588,10 +605,9 @@ extension TunnelController {
         var groups = subscriptions
         groups.upsert(group)
         groups.activeID = groupID
-        guard await saveActiveProfile(groups) else {
+        guard await saveActiveProfile(groups), store(groups) else {
             return
         }
-        store(groups)
         restart()
     }
 
@@ -841,8 +857,11 @@ extension TunnelController {
         }
         latest.upsert(group)
         latest.activeID = groups.activeID
-        store(latest)
+        let stored = store(latest)
         latencies = latencies.filter { !$0.key.hasPrefix(Self.latencyKey(group: group.id, node: "")) }
+        guard stored else {
+            return false
+        }
         // The running tunnel took its node and library at start; one that would now run something else (another
         // node, changed nodes or rules, a new active group) reconnects, after `store` saved what the start reads.
         if SubscriptionRefresh.changesRunningTunnel(
@@ -872,7 +891,8 @@ extension TunnelController {
         group.lastFailureAt = LiveClock.now
         var groups = subscriptions
         groups.upsert(group)
-        store(groups)
+        // Only the failure's time: losing it loses nothing the user did.
+        store(groups, reportingFailure: false)
     }
 
     /// Saves the profile for the active group's selected node, routed when that group follows its rules.
@@ -953,25 +973,62 @@ extension TunnelController {
         return license?.record(url: url, header: header) ?? false
     }
 
-    /// Saves the groups and the library the extension reads, both to the Keychain. Refused while the saved groups
-    /// are unread (`subscriptionsRead`): `groups` was then built on an empty list and would overwrite them.
-    func store(_ groups: SubscriptionGroups) {
+    /// Saves the groups and the library the extension reads, both to the Keychain (`SubscriptionSecrets.write`).
+    /// Refused while the saved groups are unread (`subscriptionsRead`): `groups` was then built on an empty list and
+    /// would overwrite them.
+    ///
+    /// Returns whether they are saved. When the Keychain refuses the write, the change stays in memory, the notice
+    /// says it is not saved, and the caller must neither report success nor restart the tunnel, which would read the
+    /// old values. The next save that succeeds writes everything. `reportingFailure` false is for writes that only
+    /// repeat what is saved elsewhere (the saved groups at launch, the saved profile's mode).
+    @discardableResult
+    func store(_ groups: SubscriptionGroups, reportingFailure: Bool = true) -> Bool {
         guard subscriptionsRead else {
             message = Self.subscriptionsUnreadText
-            return
+            return false
         }
         let next = groups.activeLibrary()
         subscriptions = groups
         library = next
-        if let value = try? groups.keychainValue() {
-            _ = try? NodeSecretStore.save(value, account: SubscriptionGroups.keychainAccount)
+        #if DEBUG
+        // The screenshots' made-up groups are not written to the Keychain.
+        if Self.isDemo {
+            return true
         }
-        if let next, let value = try? next.keychainValue() {
-            _ = try? NodeSecretStore.save(value, account: NodeLibrary.keychainAccount)
+        #endif
+        defer { handOverStartSecrets() }
+        do {
+            try SubscriptionSecrets.write(groups)
+        } catch {
+            if reportingFailure {
+                subscriptionsUnsaved = true
+                showUnsavedNotice()
+                logApp(Self.subscriptionsNotSavedText + Self.errorCode(error), level: .warning)
+            }
+            return false
+        }
+        subscriptionsUnsaved = false
+        if notice?.origin == .unsavedSubscriptions {
+            notice = nil
+        }
+        return true
+    }
+
+    /// The notice for subscription changes the Keychain did not take (`store`).
+    func showUnsavedNotice() {
+        notice = AppNotice(
+            text: isConnected ? Self.subscriptionsNotSavedConnectedText : Self.subscriptionsNotSavedText,
+            origin: .unsavedSubscriptions
+        )
+    }
+
+    /// Clears the notice after a start, unless subscription changes are still unsaved.
+    func clearNoticeKeepingUnsaved() {
+        if subscriptionsUnsaved {
+            showUnsavedNotice()
         } else {
-            try? NodeSecretStore.delete(account: NodeLibrary.keychainAccount)
+            message = nil
         }
-        handOverStartSecrets()
     }
 
     /// iOS runs `refreshDueSubscriptions` in the background around the next group's update time

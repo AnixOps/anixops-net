@@ -171,7 +171,11 @@ public enum NodeSecretStore {
             kSecAttrAccount as String: account,
         ]
         identity.merge(platformAttributes) { _, new in new }
-        let status = SecItemDelete(identity as CFDictionary)
+        try checkDelete(SecItemDelete(identity as CFDictionary))
+    }
+
+    /// An item that is already gone counts as removed.
+    static func checkDelete(_ status: OSStatus) throws {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw Failure(status: status)
         }

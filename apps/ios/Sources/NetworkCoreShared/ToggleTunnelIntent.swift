@@ -17,8 +17,14 @@ struct ToggleTunnelIntent: SetValueIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        // Also after a failure: a disconnect that could not turn On Demand off has still stopped the tunnel.
+        defer {
+            WidgetCenter.shared.reloadAllTimelines()
+            if #available(iOS 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+        }
         try await TunnelSwitch.set(on: value)
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }

@@ -16,12 +16,21 @@ struct StopTunnelActivityIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         // The activity ends whatever the stop says: without a saved profile (`notConfigured`) no tunnel runs either.
-        _ = try? await TunnelSwitch.set(on: false)
+        // On Demand left on is thrown once the activity has ended.
+        var failure: Error?
+        do {
+            try await TunnelSwitch.set(on: false)
+        } catch TunnelSwitch.Failure.reconnectStillOn {
+            failure = TunnelSwitch.Failure.reconnectStillOn
+        } catch {}
         // Awaited before returning, or the process may be suspended before the system has the end.
         await TunnelActivities.endAll()
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadAllControls()
+        }
+        if let failure {
+            throw failure
         }
         return .result()
     }

@@ -11,6 +11,8 @@ enum FastestPickOutcome: Equatable {
     case noneReachable
     /// The subscription's rules choose the nodes, or it does not exist, so there is no node to pick.
     case notApplicable
+    /// The node was made the current one, but the Keychain did not take it; the text says so.
+    case notSaved(String)
     /// Another pick is running.
     case busy
 }
@@ -52,6 +54,9 @@ extension TunnelController {
             }
         }
         await selectNode(best.id, inGroup: groupID, automatic: automatic)
+        if subscriptionsUnsaved {
+            return .notSaved(Self.subscriptionsNotSavedText)
+        }
         return .picked(name: best.displayName, millis: bestMillis)
     }
 
@@ -93,6 +98,8 @@ extension FastestPickOutcome {
             return String(localized: "没有节点测速成功，请检查网络后重试。")
         case .notApplicable:
             return String(localized: "这个订阅按规则分流，节点由策略组决定，不能选择最快节点。")
+        case let .notSaved(text):
+            return text
         case .busy:
             return nil
         }
