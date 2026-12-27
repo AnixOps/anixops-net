@@ -11,6 +11,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use crate::connections::{Decision, Kind, Row, Shown};
+use crate::optical::OpticalBox;
 use crate::Language;
 
 /// The names of the two things the dialog can hold under its search.
@@ -32,16 +33,20 @@ pub enum Wish {
     Closed,
 }
 
-/// One connection's row in the open dialog.
+/// One connection's two rows in the open dialog.
 struct Line {
     id: u64,
     widget: gtk::ListBoxRow,
+    /// The row directly after `widget`, shown while the connection is opened.
+    detail: gtk::ListBoxRow,
     title: gtk::Label,
     subtitle: gtk::Label,
     toggle: gtk::ToggleButton,
     close: gtk::Button,
-    /// The opened part of the row, and what is drawn into it.
+    /// What `detail` holds, its heading (which stays), and the box that centres its text.
     decision: gtk::Box,
+    heading: gtk::Label,
+    centred: OpticalBox,
     drawn: Option<Decision>,
 }
 
@@ -206,7 +211,7 @@ impl ConnectionList {
             line.widget
                 .update_property(&[gtk::accessible::Property::Label(&row.title)]);
             if line.drawn.as_ref() != Some(&row.decision) {
-                self.draw_decision(&line.decision, &row.decision);
+                self.draw_decision(line, &row.decision);
                 line.drawn = Some(row.decision.clone());
             }
         }
@@ -231,14 +236,20 @@ impl ConnectionList {
         }
     }
 
-    /// Makes the list hold one line per row, in the rows' order. A connection that stays keeps its widgets, so
-    /// that it stays open and the keyboard focus stays where it was while others come and go.
+    /// Makes the list hold one line per row, in the rows' order: a line is its header row and, directly after
+    /// it, its decision row, so line `at` is at list indexes `2 * at` and `2 * at + 1`. A connection that stays
+    /// keeps its widgets, so that it stays open and the keyboard focus stays where it was while others come and
+    /// go.
     fn arrange(&self, open: &mut Open, rows: &[Row]) {
         let list = &open.list;
+        let remove = |line: &Line| {
+            list.remove(&line.widget);
+            list.remove(&line.detail);
+        };
         open.lines.retain(|line| {
             let stays = rows.iter().any(|row| row.id == line.id);
             if !stays {
-                list.remove(&line.widget);
+                remove(line);
             }
             stays
         });
@@ -249,65 +260,74 @@ impl ConnectionList {
             let line = match open.lines.iter().position(|line| line.id == row.id) {
                 Some(found) => {
                     let line = open.lines.remove(found);
-                    list.remove(&line.widget);
+                    remove(&line);
                     line
                 }
                 None => self.line(row),
             };
-            list.insert(&line.widget, i32::try_from(at).unwrap_or(-1));
+            let index = i32::try_from(2 * at).unwrap_or(-1);
+            list.insert(&line.widget, index);
+            list.insert(&line.detail, if index < 0 { -1 } else { index + 1 });
             open.lines.insert(at, line);
         }
     }
 
-    /// Makes one connection's row, closed, with the buttons that open and close it.
+    /// Makes one connection's rows, closed, with the buttons that open and close it.
     fn line(&self, row: &Row) -> Line {
         let title = written(&[]);
         let subtitle = written(&["caption", "mesh-quiet"]);
         let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        words.set_hexpand(true);
-        words.set_valign(gtk::Align::Center);
         words.append(&title);
         words.append(&subtitle);
+        // The glyphs of the words are centred in the row (see [`crate::optical`]), and the buttons with it.
+        let named = OpticalBox::new(&words, &title);
+        named.count_also(&[&subtitle]);
+        named.set_hexpand(true);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        header.append(&named);
+
+        let says = client_strings::text(self.language, "connections.trace.title");
         let decision = gtk::Box::new(gtk::Orientation::Vertical, 4);
         decision.set_widget_name("connections.decision");
         // A plain box has no name on the accessibility bus; a group carries the view's name.
         decision.set_accessible_role(gtk::AccessibleRole::Group);
-        decision.update_property(&[gtk::accessible::Property::Label(client_strings::text(
-            self.language,
-            "connections.trace.title",
-        ))]);
-        decision.set_visible(false);
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        header.append(&words);
-        let toggle = self.toggle(&decision);
+        decision.update_property(&[gtk::accessible::Property::Label(says)]);
+        let heading = written(&["caption-heading"]);
+        heading.set_label(says);
+        heading.set_accessible_role(gtk::AccessibleRole::Presentation);
+        decision.append(&heading);
+        let centred = OpticalBox::new(&decision, &heading);
+        let opened = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        opened.append(&centred);
+        let detail = text_row(&opened, &centred);
+        // No line between a connection and its decision.
+        detail.add_css_class("anx-own-divider");
+        detail.set_focusable(false);
+        detail.set_visible(false);
+        detail.update_property(&[gtk::accessible::Property::Label(says)]);
+
+        let toggle = self.toggle(&detail);
         header.append(&toggle);
         let close = self.close_button(row.id);
         header.append(&close);
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        content.set_margin_top(8);
-        content.set_margin_bottom(8);
-        content.set_margin_start(12);
-        content.set_margin_end(12);
-        content.append(&header);
-        content.append(&decision);
-        let widget = gtk::ListBoxRow::new();
-        widget.set_activatable(false);
-        widget.set_selectable(false);
-        widget.set_child(Some(&content));
+        let widget = text_row(&header, &named);
         Line {
             id: row.id,
             widget,
+            detail,
             title,
             subtitle,
             toggle,
             close,
             decision,
+            heading,
+            centred,
             drawn: None,
         }
     }
 
-    /// The button that opens and closes `decision`, named for what it does next.
-    fn toggle(&self, decision: &gtk::Box) -> gtk::ToggleButton {
+    /// The button that shows and hides the row `detail`, named for what it does next.
+    fn toggle(&self, detail: &gtk::ListBoxRow) -> gtk::ToggleButton {
         let toggle = gtk::ToggleButton::new();
         toggle.set_widget_name("connections.detail_toggle");
         toggle.set_valign(gtk::Align::Center);
@@ -326,9 +346,9 @@ impl ConnectionList {
         };
         say(&toggle);
         toggle.connect_toggled({
-            let decision = decision.clone();
+            let detail = detail.clone();
             move |toggle| {
-                decision.set_visible(toggle.is_active());
+                detail.set_visible(toggle.is_active());
                 say(toggle);
             }
         });
@@ -351,18 +371,13 @@ impl ConnectionList {
         close
     }
 
-    /// Draws into the opened part of a row. It holds only text, so redrawing it moves no focus.
-    fn draw_decision(&self, into: &gtk::Box, decision: &Decision) {
-        while let Some(child) = into.first_child() {
+    /// Draws into a decision row, under its heading. It holds only text, so redrawing it moves no focus.
+    fn draw_decision(&self, line: &Line, decision: &Decision) {
+        let into = &line.decision;
+        while let Some(child) = line.heading.next_sibling() {
             into.remove(&child);
         }
-        let heading = written(&["caption-heading"]);
-        heading.set_label(client_strings::text(
-            self.language,
-            "connections.trace.title",
-        ));
-        heading.set_accessible_role(gtk::AccessibleRole::Presentation);
-        into.append(&heading);
+        let mut drawn = Vec::new();
         for (kind, line) in &decision.lines {
             let classes: &[&str] = match kind {
                 Kind::Note | Kind::Unmatched => &["caption", "mesh-quiet"],
@@ -376,6 +391,7 @@ impl ConnectionList {
             } else {
                 into.append(&label);
             }
+            drawn.push(label);
         }
         for (name, value) in &decision.facts {
             let named = written(&["caption", "mesh-quiet"]);
@@ -389,7 +405,9 @@ impl ConnectionList {
             fact.append(&named);
             fact.append(&said);
             into.append(&fact);
+            drawn.extend([named, said]);
         }
+        line.centred.count_also(&drawn.iter().collect::<Vec<_>>());
     }
 
     /// A rule that did not match: the line behind a cross.
@@ -398,6 +416,8 @@ impl ConnectionList {
         cross.set_pixel_size(12);
         cross.add_css_class("mesh-quiet");
         cross.set_valign(gtk::Align::Start);
+        // As high as one line of the label, so that the picture in it sits on the middle of the first line.
+        cross.set_height_request(label.create_pango_layout(Some("M")).pixel_size().1);
         let says = client_strings::text(self.language, "connections.trace.unmatched");
         cross.update_property(&[gtk::accessible::Property::Label(says)]);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -405,6 +425,25 @@ impl ConnectionList {
         line.append(label);
         line
     }
+}
+
+/// A list row around `content`, whose `centred` part fills its height. The row has no padding or border of the
+/// toolkit's (see `anx-textrow` in the style), so the margins of `content` are equal above and below.
+fn text_row(content: &gtk::Box, centred: &OpticalBox) -> gtk::ListBoxRow {
+    centred.set_valign(gtk::Align::Fill);
+    centred.set_vexpand(true);
+    content.set_valign(gtk::Align::Fill);
+    content.set_vexpand(true);
+    content.set_margin_top(8);
+    content.set_margin_bottom(8);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let row = gtk::ListBoxRow::new();
+    row.add_css_class("anx-textrow");
+    row.set_activatable(false);
+    row.set_selectable(false);
+    row.set_child(Some(content));
+    row
 }
 
 /// A label for text that is shown as it is written (hosts, rules, paths) and wraps where it must.

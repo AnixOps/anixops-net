@@ -436,11 +436,15 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
             None,
         )
 
-    def rows() -> list:
+    def items() -> list:
+        """The list's rows on screen: one per connection, and after an opened one the row with its decision."""
         found = listing()
         if found is None:
             return []
         return [node for node, _ in walk(found) if role(node) == "list item" and showing(node)]
+
+    def rows() -> list:
+        return [node for node in items() if node.get_name() != text("connections.trace.title")]
 
     def says(row) -> list[str]:
         return [node.get_name() or "" for node, _ in walk(row) if role(node) == "label" and showing(node)]
@@ -560,7 +564,11 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
 
         def decision(target: str) -> tuple:
             """The row of `target`, its button under `wording`, and its decision view while that is on screen."""
-            drawn = next(found for found in rows() if (says(found) or [""])[0] == target)
+            listed_now = items()
+            at = next(at for at, found in enumerate(listed_now) if (says(found) or [""])[0] == target)
+            drawn = listed_now[at]
+            # The decision is in the row directly after the connection's own.
+            after = [node for item in listed_now[at + 1:at + 2] for node, _ in walk(item)]
 
             def button(wording: str):
                 return next(
@@ -570,8 +578,8 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
                 )
 
             view = next(
-                (node for node, _ in walk(drawn)
-                 if role(node) != "label" and node.get_name() == text("connections.trace.title") and showing(node)),
+                (node for node in after
+                 if role(node) not in ("label", "list item") and node.get_name() == text("connections.trace.title") and showing(node)),
                 None,
             )
             return drawn, button, view
