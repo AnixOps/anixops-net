@@ -339,6 +339,9 @@ final class MacControlService {
             return .failure(.usage, "多个订阅里都有 \(query)，请用 --group 指定订阅")
         }
         await tunnel.selectNode(match.node.id, inGroup: match.group.id)
+        guard !tunnel.subscriptionsUnsaved else {
+            return .failure(.failed, TunnelController.subscriptionsNotSavedText)
+        }
         let current = tunnel.subscriptions
         guard current.activeID == match.group.id, current.group(id: match.group.id)?.library.selectedID == match.node.id else {
             return .failure(.failed, tunnel.message ?? "切换节点失败")
@@ -354,7 +357,8 @@ final class MacControlService {
         let isSubscription = SubscriptionLink.url(from: trimmed) != nil
         guard await tunnel.importLink(trimmed) else {
             // A subscription that does not download is a failure of the attempt, not of the input.
-            return .failure(isSubscription ? .failed : .invalidData, tunnel.message ?? "导入失败")
+            let attempt = isSubscription || tunnel.subscriptionsUnsaved
+            return .failure(attempt ? .failed : .invalidData, tunnel.message ?? "导入失败")
         }
         return ControlResponse(message: "已导入", status: status())
     }

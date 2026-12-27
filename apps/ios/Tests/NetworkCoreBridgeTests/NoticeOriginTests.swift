@@ -12,4 +12,9 @@ final class NoticeOriginTests: XCTestCase {
         XCTAssertTrue(NoticeOrigin.other.applies(whileConnected: true))
         XCTAssertTrue(NoticeOrigin.other.applies(whileConnected: false))
     }
+
+    func testUnsavedSubscriptionChangesStayWhileConnected() {
+        XCTAssertTrue(NoticeOrigin.unsavedSubscriptions.applies(whileConnected: true))
+        XCTAssertTrue(NoticeOrigin.unsavedSubscriptions.applies(whileConnected: false))
+    }
 }

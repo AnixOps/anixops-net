@@ -1219,3 +1219,11 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - [ ] 隐私清单：框架里的 Rust 标准库可能引用文件时间戳等需要说明理由的系统接口。夜间构建的日志里有「undefined symbols that name a system API」一段，对照它给 `AnixOpsView.framework` 附 `PrivacyInfo.xcprivacy`（只声明实际引用的类别，理由与应用已有清单一致），再用 App Store Connect 的上传检查验证。
 - [ ] iOS 嵌入签名与 macOS 公证：发布构建里框架随应用一起签名；确认归档导出后 `codesign --verify --deep --strict` 通过，公证不报「库验证」错误。这一步由私有仓库的专用 Apple 构建机完成（见上文「iOS 内部 TestFlight」）。
 - [ ] 体积：夜间 Apple 作业的步骤摘要给出应用主程序与框架的字节数。T9b-1 的 PR 没有界面使用它，所以此时的差值就是框架本身；超过 3 MB 回到设计 §2.3 的静态库方案。
+
+## Apple：自动重连未能关闭与钥匙串写入失败的真机核对
+
+单元测试用注入的存储覆盖判断逻辑（`OnDemandDisconnectTests`、`SubscriptionSecretsTests`，随夜间和发布验证运行）。以下依赖系统行为，需要真机：
+
+- [ ] iOS：小组件扩展发出的本地通知“AnixOps Net 自动重连未关闭”能否显示（扩展沿用 App 的通知授权）。
+- [ ] iOS：快捷指令执行“断开”且保存失败时，显示的是该错误文字而不是系统的通用提示。
+- [ ] iOS、macOS：钥匙串写入失败时首页与各页提示条显示“订阅与节点改动未能保存到钥匙串”，下一次保存成功后提示消失。

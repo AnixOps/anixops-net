@@ -101,6 +101,8 @@ final class TunnelController {
     /// saved groups with a list built on the empty one. `loaded` alone does not say the groups were read. Observed, so
     /// the welcome screen waits for it (`RootView`).
     var subscriptionsRead = false
+    /// Set while `subscriptions` holds changes the Keychain did not take (`store`); they are lost when the app quits.
+    var subscriptionsUnsaved = false
     /// Whether the last `importLink` reconnected a running tunnel on what it imported, for the import sheet.
     @ObservationIgnored var importReconnected = false
     /// The saved tunnel's mode: by rules, everything through the selected node, or everything direct.
@@ -339,7 +341,7 @@ final class TunnelController {
             if let saved = try? SubscriptionGroups.fromKeychainValue(value) {
                 // Saved again so the tunnel's library has what this version adds to it (the ANX license origin of
                 // each node, anx spec §2.4.1) without waiting for a subscription update.
-                store(saved)
+                store(saved, reportingFailure: false)
             }
             // A value that does not decode will not decode on a later try either: the groups stay empty and the next
             // save replaces it, as before groups were guarded.
@@ -357,7 +359,11 @@ final class TunnelController {
             let previous = (try? NodeSecretStore.value(account: NodeLibrary.keychainAccount))
                 .flatMap { $0 }
                 .flatMap { try? NodeLibrary.fromKeychainValue($0) }
-            store(SubscriptionGroups.migrating(previous, name: String(localized: "导入的节点")))
+            // A failed write leaves the library as it was, so the next launch migrates it again.
+            store(
+                SubscriptionGroups.migrating(previous, name: String(localized: "导入的节点")),
+                reportingFailure: false
+            )
         }
     }
 
@@ -411,7 +417,8 @@ final class TunnelController {
         else {
             return
         }
-        store(groups)
+        // The mode is in the saved profile, so a failed write is followed again from there.
+        store(groups, reportingFailure: false)
     }
 
     /// Runs `operation` in `profileWrites` once the VPN configuration has been read again, so it starts from what
@@ -570,7 +577,7 @@ final class TunnelController {
     /// Saves the profile the mode and exit call for, when it is not the saved one, and reconnects a running tunnel.
     private func applyExit() async {
         await writing {
-            let saved: Bool
+            var saved: Bool
             if usesDirectExit {
                 // Without a saved profile nothing is saved yet: the system asks to add the VPN configuration on the
                 // first connect (`toggle()`), not when a mode is picked.
@@ -581,7 +588,7 @@ final class TunnelController {
             } else if runsDirectProfile, let groups = subscriptions.withSelectedNode() {
                 saved = await saveActiveProfile(groups)
                 if saved {
-                    store(groups)
+                    saved = store(groups)
                 }
             } else {
                 return

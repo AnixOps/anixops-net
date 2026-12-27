@@ -7,6 +7,8 @@ public enum NoticeOrigin: Sendable, Equatable {
     case other
     /// The tunnel stopped on its own ("connection stopped, retry or pick another node").
     case tunnelStopped
+    /// Subscription changes the Keychain did not take; a later save that succeeds removes it.
+    case unsavedSubscriptions
 
     /// Whether a notice of this origin still applies while the tunnel is up (`connected`: connected, connecting or
     /// reasserting). A stop notice is out of date once the tunnel is back, whoever brought it back (On Demand, the

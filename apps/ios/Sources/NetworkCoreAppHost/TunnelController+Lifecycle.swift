@@ -370,7 +370,7 @@ extension TunnelController {
         userStartedAt = Date()
         do {
             try manager.connection.startVPNTunnel(options: Self.startOptions(for: manager))
-            message = nil
+            clearNoticeKeepingUnsaved()
         } catch {
             message = String(localized: "无法启动隧道")
         }

@@ -31411,6 +31411,70 @@
         }
       }
     }
+  },
+  "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束 App 後將遺失。"
+        }
+      }
+    }
+  },
+  "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。运行中的连接保持不变。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits. The running connection is unchanged."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束 App 後將遺失。執行中的連線維持不變。"
+        }
+      }
+    }
+  },
+  "隧道已停止，自动重连未能关闭，系统可能重新连接。如已重新连接，请在 App 内断开。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The tunnel is stopped, but automatic reconnect could not be turned off and the system may connect again. If it reconnects, disconnect in the app."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "通道已停止，自動重新連線未能關閉，系統可能重新連線。如已重新連線，請在 App 內中斷連線。"
+        }
+      }
+    }
+  },
+  "AnixOps Net 自动重连未关闭": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "AnixOps Net automatic reconnect is still on"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "AnixOps Net 自動重新連線未關閉"
+        }
+      }
+    }
   }
 },
   "version": "1.0"

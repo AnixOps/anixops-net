@@ -605,6 +605,12 @@ extension TunnelController {
         localized: "尚未读取已保存的订阅，请先输入锁屏密码，再重试。"
     )
 
+    static let subscriptionsNotSavedText = String(localized: "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。")
+
+    static let subscriptionsNotSavedConnectedText = String(
+        localized: "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。运行中的连接保持不变。"
+    )
+
     /// Shown for an `http://` subscription link: iOS and macOS refuse plain HTTP downloads (App Transport Security).
     static let plainHTTPSubscriptionText = String(
         localized: "只支持 HTTPS 订阅链接：系统不允许 App 用不加密的 http:// 下载订阅。请向服务商索取 https:// 链接。"
