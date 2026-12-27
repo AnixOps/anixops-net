@@ -28,6 +28,8 @@ const DNS_TOTAL: Duration = Duration::from_secs(20);
 const DNS_ANSWER: usize = 4096;
 const POLL: Duration = Duration::from_millis(20);
 const NETBIOS_PORT: u16 = 137;
+/// Queries sent on one connection: dnsmasq, the usual router resolver, closes it after 100.
+const DNS_PER_CONNECTION: usize = 90;
 const DNS_PORT: u16 = 53;
 
 /// The hosts that answered, each with the name it has, when one was learnt.
@@ -160,32 +162,38 @@ fn reverse_names(
     if online.is_empty() {
         return Ok(names);
     }
-    allow(resolver)?;
     let server = SocketAddr::from((resolver, DNS_PORT));
-    let Ok(mut stream) = TcpStream::connect_timeout(&server, DNS_CONNECT) else {
-        return Ok(names);
-    };
-    if stream.set_read_timeout(Some(DNS_READ)).is_err()
-        || stream.set_write_timeout(Some(DNS_READ)).is_err()
-    {
-        return Ok(names);
-    }
     let deadline = Instant::now() + DNS_TOTAL;
     // The identifier is the place in the list, which fits: a range has at most 1022 hosts.
-    for (id, address) in (0u16..).zip(online.keys()) {
+    let asked: Vec<(u16, Ipv4Addr)> = (0u16..).zip(online.keys().copied()).collect();
+    for batch in asked.chunks(DNS_PER_CONNECTION) {
         if Instant::now() >= deadline {
             break;
         }
         allow(resolver)?;
-        let query = packet::tcp_frame(&packet::ptr_query(id, *address));
-        if stream.write_all(&query).is_err() {
-            break;
-        }
-        let Some(answer) = packet::read_tcp_frame(&mut stream, DNS_ANSWER, deadline) else {
+        let Ok(mut stream) = TcpStream::connect_timeout(&server, DNS_CONNECT) else {
             break;
         };
-        if let Some(name) = packet::ptr_name(id, *address, &answer) {
-            names.insert(*address, name);
+        if stream.set_read_timeout(Some(DNS_READ)).is_err()
+            || stream.set_write_timeout(Some(DNS_READ)).is_err()
+        {
+            break;
+        }
+        for &(id, address) in batch {
+            if Instant::now() >= deadline {
+                break;
+            }
+            allow(resolver)?;
+            let query = packet::tcp_frame(&packet::ptr_query(id, address));
+            if stream.write_all(&query).is_err() {
+                return Ok(names);
+            }
+            let Some(answer) = packet::read_tcp_frame(&mut stream, DNS_ANSWER, deadline) else {
+                return Ok(names);
+            };
+            if let Some(name) = packet::ptr_name(id, address, &answer) {
+                names.insert(address, name);
+            }
         }
     }
     Ok(names)
