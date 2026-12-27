@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde_json::json;
 
 use super::*;
@@ -204,7 +206,8 @@ fn devices_settle_on_the_smallest_vault_the_passphrase_opens() {
         ..Vault::create_with("another passphrase", CHEAP).unwrap().0
     };
     let ids: Vec<&str> = vaults.iter().map(Vault::vault_id).collect();
-    let choose = |pinned| choose_with(&vaults, "correct horse", pinned, CHEAP);
+    let none = BTreeSet::new();
+    let choose = |pinned| choose_with(&vaults, "correct horse", pinned, &none, CHEAP);
 
     let chosen = choose(None).unwrap();
     assert_eq!(chosen.vault.vault_id(), ids[1]);
@@ -214,13 +217,34 @@ fn devices_settle_on_the_smallest_vault_the_passphrase_opens() {
     assert_eq!(choose(Some(ids[0])).err(), Some(Error::WrongPassphrase));
     assert_eq!(choose(Some("gone")).err(), Some(Error::VaultMissing));
     assert_eq!(
-        choose_with(&[], "correct horse", None, CHEAP).err(),
+        choose_with(&[], "correct horse", None, &none, CHEAP).err(),
         Some(Error::NoVault)
     );
     assert_eq!(
-        choose_with(&[], "correct horse", Some("pinned"), CHEAP).err(),
+        choose_with(&[], "correct horse", Some("pinned"), &none, CHEAP).err(),
         Some(Error::VaultMissing)
     );
-    assert!(has_smaller_vault(ids.iter().copied(), ids[1]));
-    assert!(!has_smaller_vault(ids.iter().copied(), ids[0]));
+    assert!(has_smaller_vault(ids.iter().copied(), ids[1], &none));
+    assert!(!has_smaller_vault(ids.iter().copied(), ids[0], &none));
+}
+
+#[test]
+fn an_abandoned_vault_is_never_chosen_again() {
+    let mut vaults: Vec<Vault> = (0..2).map(|_| vault().0).collect();
+    vaults.sort_by(|a, b| a.vault_id.cmp(&b.vault_id));
+    let (old, new) = (vaults[0].vault_id(), vaults[1].vault_id());
+    let abandoned = BTreeSet::from([old.to_string()]);
+    let choose = |listed, pinned| choose_with(listed, "correct horse", pinned, &abandoned, CHEAP);
+
+    for pinned in [None, Some(new)] {
+        let chosen = choose(&vaults[..], pinned).unwrap();
+        assert_eq!(chosen.vault.vault_id(), new);
+        assert!(chosen.merge_from.is_empty());
+    }
+    assert!(!has_smaller_vault([old, new], new, &abandoned));
+    assert_eq!(choose(&vaults[..1], None).err(), Some(Error::NoVault));
+    assert_eq!(
+        choose(&vaults[..], Some(old)).err(),
+        Some(Error::VaultMissing)
+    );
 }

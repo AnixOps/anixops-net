@@ -1,7 +1,7 @@
-//! The applied base: for each record the local configuration reflects, the version it reflects and the fields
-//! this application managed when it did. Only [`crate::diff`] reads it. It is kept apart from the replica (the
-//! full merge, which is uploaded): a record that could not be applied stays here as it was, so that the
-//! difference between the old local value and the replica is not taken for a change by the user.
+//! The applied base: what the local configuration holds, record by record, and the fields this application
+//! managed when it was recorded. Only [`crate::diff`] reads it. It is kept apart from the replica (the full
+//! merge, which is uploaded): where the replica is ahead (an apply that is pending or failed) the base keeps
+//! the local values, so that the difference is not taken for a change by the user.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -13,12 +13,11 @@ use crate::{Changes, Document, Managed, Record};
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Applied {
     pub(crate) record: Record,
-    /// The fields managed when the record was first recorded or last applied. A field outside them has not
-    /// reached the local configuration yet.
+    /// The fields managed when this was recorded. A field outside them has not been compared yet.
     pub(crate) fields: BTreeSet<String>,
 }
 
-/// Persisted by the caller together with the replica and the clock.
+/// Persisted by the caller, never ahead of the replica: see the crate documentation.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Base {
     records: BTreeMap<String, Applied>,
@@ -49,19 +48,20 @@ impl Base {
         self.records.values()
     }
 
-    /// Records the changes [`crate::diff`] found: the local configuration already reflects them. A record that
-    /// was here keeps its fields.
+    /// Records what [`crate::diff`] or [`crate::join`] found the local configuration to hold. Call it after
+    /// every comparison, also one with [`Changes::is_empty`], once the replica is persisted.
     pub fn record_local(&mut self, changes: &Changes, managed: &Managed) {
-        for record in changes.upserts.iter().chain(&changes.tombstones) {
-            let fields = match self.records.get(&record.id) {
-                Some(held) if !held.record.deleted => held.fields.clone(),
-                _ => managed.fields(&record.kind),
-            };
-            let applied = Applied {
-                record: record.clone(),
-                fields,
-            };
-            self.records.insert(record.id.clone(), applied);
+        for record in changes.reflected.iter().chain(&changes.tombstones) {
+            self.insert(record, managed);
+        }
+    }
+
+    /// The user keeps these items of [`Changes::lost_to_deletion`]: they count as deleted and then added again,
+    /// which the next [`crate::diff`] writes. An identifier the replica no longer holds as deleted is skipped.
+    pub fn keep_lost(&mut self, replica: &Document, ids: &[String], managed: &Managed) {
+        let tombstones = ids.iter().filter_map(|id| replica.get(id));
+        for record in tombstones.filter(|r| r.deleted) {
+            self.insert(record, managed);
         }
     }
 
@@ -78,15 +78,20 @@ impl Base {
         applied_ids: &BTreeSet<String>,
         managed: &Managed,
     ) -> Base {
-        let mut records = self.records.clone();
+        let mut next = self.clone();
         for record in applied_ids.iter().filter_map(|id| replica.get(id)) {
-            let applied = Applied {
-                record: record.clone(),
-                fields: managed.fields(&record.kind),
-            };
-            records.insert(record.id.clone(), applied);
+            next.insert(record, managed);
         }
-        records.retain(|_, applied| managed.covers(&applied.record));
-        Base { records }
+        next.records
+            .retain(|_, applied| managed.covers(&applied.record));
+        next
+    }
+
+    fn insert(&mut self, record: &Record, managed: &Managed) {
+        let applied = Applied {
+            record: record.clone(),
+            fields: managed.fields(&record.kind),
+        };
+        self.records.insert(record.id.clone(), applied);
     }
 }

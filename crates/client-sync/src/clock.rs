@@ -5,8 +5,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::FUTURE_LIMIT_MS;
 
-/// The largest time accepted when parsing: far beyond any real clock, and far enough below `u64::MAX` that a
-/// clock can always advance past it.
+/// The largest time a clock issues and a parser accepts: far beyond any real clock. At this bound with a full
+/// counter a clock stops advancing, so that what it writes can always be read.
 pub const MAX_TIMESTAMP_MS: u64 = 1 << 53;
 
 /// When a record was written. The field order gives the total order.
@@ -24,6 +24,16 @@ fn bounded_ms<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Erro
         return Err(serde::de::Error::custom("timestamp out of range"));
     }
     Ok(ms)
+}
+
+/// The reading after this one, within the bound.
+fn successor(ms: u64, counter: u32) -> (u64, u32) {
+    let ms = ms.min(MAX_TIMESTAMP_MS);
+    match counter.checked_add(1) {
+        Some(counter) => (ms, counter),
+        None if ms < MAX_TIMESTAMP_MS => (ms + 1, 0),
+        None => (ms, counter),
+    }
 }
 
 /// One device's clock. The caller keeps it between runs.
@@ -47,16 +57,15 @@ impl Clock {
         &self.device
     }
 
-    /// A timestamp later than every one issued or observed so far.
+    /// A timestamp later than every one issued or observed so far. The exception: a clock that is more than
+    /// [`FUTURE_LIMIT_MS`] ahead of `now_ms` (the device's time was wrong) starts again from `now_ms`.
     pub fn tick(&mut self, now_ms: u64) -> Timestamp {
-        if now_ms > self.ms {
+        let now_ms = now_ms.min(MAX_TIMESTAMP_MS);
+        if now_ms > self.ms || self.ms > now_ms.saturating_add(FUTURE_LIMIT_MS) {
             self.ms = now_ms;
             self.counter = 0;
-        } else if let Some(next) = self.counter.checked_add(1) {
-            self.counter = next;
         } else {
-            self.ms = self.ms.saturating_add(1);
-            self.counter = 0;
+            (self.ms, self.counter) = successor(self.ms, self.counter);
         }
         Timestamp {
             ms: self.ms,
@@ -70,10 +79,7 @@ impl Clock {
     pub(crate) fn tick_after(&mut self, now_ms: u64, after: Option<&Timestamp>) -> Timestamp {
         let mut next = self.tick(now_ms);
         if let Some(after) = after.filter(|after| next <= **after) {
-            (next.ms, next.counter) = match after.counter.checked_add(1) {
-                Some(counter) => (after.ms, counter),
-                None => (after.ms.saturating_add(1), 0),
-            };
+            (next.ms, next.counter) = successor(after.ms, after.counter);
         }
         next
     }
@@ -84,8 +90,9 @@ impl Clock {
         if remote.ms > now_ms.saturating_add(FUTURE_LIMIT_MS) {
             return;
         }
-        if (remote.ms, remote.counter) > (self.ms, self.counter) {
-            self.ms = remote.ms;
+        let ms = remote.ms.min(MAX_TIMESTAMP_MS);
+        if (ms, remote.counter) > (self.ms, self.counter) {
+            self.ms = ms;
             self.counter = remote.counter;
         }
     }
@@ -142,13 +149,32 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_that_was_far_ahead_recovers() {
+        let mut clock = Clock::new("a");
+        let fast = clock.tick(10 * FUTURE_LIMIT_MS);
+        assert_eq!(clock.tick(100), at(100, 0, "a"));
+        assert!(clock.tick_after(101, Some(&fast)) > fast);
+        assert_eq!(clock.tick(102), at(102, 0, "a"));
+    }
+
+    #[test]
     fn hostile_readings_neither_overflow_nor_stop_the_clock() {
         let mut clock = Clock::new("a");
         clock.observe(&at(5, u32::MAX, "b"), 5);
         assert_eq!(clock.tick(0), at(6, 0, "a"));
-        let full = at(MAX_TIMESTAMP_MS, u32::MAX, "z");
-        assert!(clock.tick_after(7, Some(&full)) > full);
         let absurd = r#"{"ms":18446744073709551615,"counter":0,"device":"b"}"#;
         assert!(serde_json::from_str::<Timestamp>(absurd).is_err());
+    }
+
+    #[test]
+    fn whatever_a_clock_issues_can_be_read_back() {
+        let mut clock = Clock::new("a");
+        let full = at(MAX_TIMESTAMP_MS, u32::MAX, "z");
+        let replaced = clock.tick_after(7, Some(&full));
+        clock.observe(&full, u64::MAX);
+        for issued in [replaced, clock.tick(u64::MAX), clock.tick(u64::MAX)] {
+            let bytes = serde_json::to_vec(&issued).unwrap();
+            assert_eq!(serde_json::from_slice::<Timestamp>(&bytes).unwrap(), issued);
+        }
     }
 }

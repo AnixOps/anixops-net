@@ -53,12 +53,28 @@ impl Device {
     fn compare(&mut self, local: Vec<LocalRecord>, now: u64) -> DiffOutcome {
         diff(
             &LocalSet::new(local),
-            Some(&self.base),
+            &self.base,
             &self.replica,
             &self.managed,
             &mut self.clock,
             now,
         )
+    }
+
+    /// First join with the other devices' replicas, persisted.
+    fn join(&mut self, local: Vec<LocalRecord>, others: &[&Device], now: u64) -> Changes {
+        let remote: Vec<Document> = others.iter().map(|d| d.replica.clone()).collect();
+        let found = join(
+            &LocalSet::new(local),
+            &mut self.replica,
+            &remote,
+            &self.managed,
+            &mut self.clock,
+            now,
+        );
+        found.apply_to(&mut self.replica);
+        self.base.record_local(&found, &self.managed);
+        found
     }
 
     /// Diffs and persists.
@@ -127,35 +143,119 @@ fn on_first_join_nothing_is_deleted_remote_records_win_and_losses_are_listed() {
     other.edit(vec![source("u0", "remote"), source("u1", "remote")], 10);
     other.edit(vec![source("u0", "remote")], 20);
     let mut a = Device::new("a", managed());
-    a.receive(&other);
     let local = vec![
         source("u0", "local"),
         source("u1", "local"),
         source("u9", "local"),
     ];
-    let found = changes(diff(
-        &LocalSet::new(local.clone()),
-        None,
-        &a.replica,
-        &a.managed,
-        &mut a.clock,
-        500,
-    ));
+    let found = a.join(local.clone(), &[&other], 500);
     assert!(found.tombstones.is_empty());
     assert_eq!(found.upserts.len(), 1);
     assert_eq!(found.lost_to_deletion, vec![source_id("u1")]);
-    found.apply_to(&mut a.replica);
-    a.base.record_local(&found, &a.managed);
     let kept = a.replica.get(&source_id("u0")).unwrap();
     assert_eq!(kept.payload["name"], "remote");
 
-    // The user keeps the deleted item: with its tombstone applied, it counts as added again.
-    a.base = a
-        .base
-        .next(&a.replica, &BTreeSet::from([source_id("u1")]), &a.managed);
+    // The application is killed while the question is open: it is asked again.
+    a.restart();
+    let asked = a.edit(local.clone(), 550);
+    assert_eq!(asked.lost_to_deletion, vec![source_id("u1")]);
+    assert!(asked.upserts.is_empty() && asked.tombstones.is_empty());
+
+    // The user keeps the deleted item: it counts as added again.
+    a.base
+        .keep_lost(&a.replica, &asked.lost_to_deletion, &a.managed);
     let again = a.edit(local, 600);
     assert_eq!(again.upserts.len(), 1);
     assert_eq!(again.upserts[0].id, source_id("u1"));
+}
+
+#[test]
+fn a_device_that_starts_managing_a_kind_is_asked_before_losing_an_item() {
+    let plugin = LocalRecord::new(kind::PLUGIN, &["p"], json!({ "enabled": true }));
+    let newer = managed().kind(kind::PLUGIN, &["enabled"]);
+    let mut b = Device::new("b", newer.clone());
+    let other = LocalRecord::new(kind::PLUGIN, &["q"], json!({ "enabled": true }));
+    b.edit(vec![plugin.clone(), other.clone()], 10);
+    b.edit(vec![other], 20);
+    let mut a = synced(sources(1));
+    a.receive(&b);
+    a.apply(&[]);
+    a.managed = newer;
+    let mut local = sources(1);
+    local.push(plugin.clone());
+    let found = a.edit(local, 30);
+    assert_eq!(found.lost_to_deletion, vec![plugin.id().to_string()]);
+    // Removed locally instead: nothing is written and the question is gone.
+    assert!(a.edit(sources(1), 40).is_empty());
+}
+
+#[test]
+fn a_pending_update_of_one_field_is_not_reverted_by_an_edit_of_another() {
+    let item = |name: &str, url: &str| {
+        LocalRecord::new(kind::SOURCE, &["u0"], json!({ "name": name, "url": url }))
+    };
+    let mut a = synced(vec![item("n", "old")]);
+    let mut b = Device::new("b", managed());
+    b.receive(&a);
+    b.apply(&[]);
+    b.edit(vec![item("n", "new")], 20);
+    a.receive(&b);
+    let id = source_id("u0");
+    a.apply(&[&id]);
+    let renamed = a.edit(vec![item("mine", "old")], 30);
+    assert_eq!(
+        renamed.upserts[0].payload,
+        json!({ "name": "mine", "url": "new" })
+    );
+    a.restart();
+    assert!(a.edit(vec![item("mine", "old")], 40).is_empty());
+    let again = a.edit(vec![item("other", "old")], 50);
+    assert_eq!(again.upserts[0].payload["url"], "new");
+}
+
+#[test]
+fn a_newly_managed_field_that_no_record_has_is_written() {
+    let newer = Managed::new().kind(kind::SOURCE, &["url", "name", "interval"]);
+    let with = LocalRecord::new(
+        kind::SOURCE,
+        &["u0"],
+        json!({ "url": "u0", "name": "n", "interval": 6 }),
+    );
+    let mut a = synced(vec![source("u0", "n")]);
+    a.managed = newer;
+    let found = a.edit(vec![with.clone()], 20);
+    assert_eq!(found.upserts[0].payload["interval"], 6);
+    assert!(a.edit(vec![with], 30).is_empty());
+}
+
+#[test]
+fn a_change_the_replica_already_holds_advances_the_base() {
+    let mut a = synced(vec![source("u0", "old"), source("u1", "n")]);
+    let mut b = Device::new("b", managed());
+    b.receive(&a);
+    b.apply(&[]);
+    b.edit(vec![source("u0", "new")], 20);
+    a.receive(&b);
+    // Applied, then killed before the base was saved.
+    assert!(a.edit(vec![source("u0", "new")], 30).is_empty());
+    // Setting the old name again, and adding the deleted item again, are changes of the user's.
+    let found = a.edit(vec![source("u0", "old"), source("u1", "n")], 40);
+    assert_eq!(found.upserts.len(), 2);
+    assert!(found.tombstones.is_empty());
+    assert!(a.replica.records().all(|r| !r.deleted));
+}
+
+#[test]
+fn a_base_saved_after_the_replica_may_be_lost() {
+    let mut a = synced(vec![source("u0", "old")]);
+    let local = vec![source("u0", "new"), source("u1", "n")];
+    // Only the replica is saved.
+    let found = changes(a.compare(local.clone(), 20));
+    found.apply_to(&mut a.replica);
+    assert!(a.edit(local, 30).is_empty());
+    let back = a.edit(vec![source("u0", "old")], 40);
+    assert_eq!(back.upserts.len(), 1);
+    assert_eq!(back.tombstones.len(), 1);
 }
 
 #[test]
@@ -343,7 +443,7 @@ fn a_kind_that_was_not_loaded_and_missing_settings_delete_nothing() {
     let set = LocalSet::new(Vec::new()).not_loaded(kind::SOURCE);
     let found = changes(diff(
         &set,
-        Some(&a.base),
+        &a.base,
         &a.replica,
         &a.managed,
         &mut a.clock,
