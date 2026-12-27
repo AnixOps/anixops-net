@@ -23,11 +23,12 @@
 | cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
-| cargo | rcgen | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | rcgen | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | reqwest | crates/client-core, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
-| cargo | ring | crates/anx-license, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
+| cargo | ring | crates/anx-license, crates/client-mcp, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
 | cargo | rquickjs-sys | apps/android-native/rust | MIT | 既有依赖（2026-12-09 前引入） |
+| cargo | rustls | crates/client-mcp | Apache-2.0 OR ISC OR MIT | 手机与电脑之间 MCP 通道的 TLS 1.3（docs/mcp-mobile.md）；已随 reqwest 间接引入 |
 | cargo | serde | crates/app-log, crates/app-notifications, crates/client-cli 等 15 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | serde_json | apps/android-native/rust, apps/linux-daemon, apps/linux-native 等 20 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | sha2 | crates/client-health | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
