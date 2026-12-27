@@ -11,6 +11,7 @@ import io.anixops.net.core.CoreException
 import io.anixops.net.core.NetworkProbe
 import io.anixops.net.core.OperationResult
 import io.anixops.net.core.Overview
+import io.anixops.net.core.PathLatency
 import io.anixops.net.core.RuntimeSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What following an `anixops://` link came to, for a snackbar. */
 sealed interface LinkEvent {
@@ -59,6 +62,8 @@ data class UiState(
     val siteDelays: Map<String, Long?> = emptyMap(),
     val testingSites: Boolean = false,
     val updatingSubscription: Boolean = false,
+    /** The last path latency answer while connected; null until the first. */
+    val pathLatency: PathLatency? = null,
 )
 
 /**
@@ -137,6 +142,27 @@ class AppViewModel(
         while (true) {
             refresh()
             delay(POLL_MILLIS)
+        }
+    }
+
+    /** Held across a request: a poll started again while one is still in flight waits for it. */
+    private val pathProbe = Mutex()
+
+    /**
+     * Asks for the path latency every [PATH_MILLIS] until cancelled; the home page's section runs it while it shows.
+     * A failure keeps the last answer and is not reported.
+     */
+    suspend fun pollPathLatency() {
+        while (true) {
+            pathProbe.withLock {
+                try {
+                    val path = core.pathLatency()
+                    _state.update { it.copy(pathLatency = path) }
+                } catch (error: CoreException) {
+                    // The next poll asks again.
+                }
+            }
+            delay(PATH_MILLIS)
         }
     }
 
@@ -314,6 +340,7 @@ class AppViewModel(
                     ?.let { traffic -> it.speed.add(traffic.uploadRate, traffic.downloadRate) }
                     ?: SpeedHistory(),
                 siteDelays = if (connected) it.siteDelays else emptyMap(),
+                pathLatency = if (connected) it.pathLatency else null,
             )
         }
         // Importing nodes in debug mode means they are wanted as the exit.
@@ -373,5 +400,6 @@ class AppViewModel(
         private const val TERMS_KEY = "terms-accepted"
         private const val EXIT_KEY = "debug-exit"
         private const val POLL_MILLIS = 1_000L
+        private const val PATH_MILLIS = 5_000L
     }
 }

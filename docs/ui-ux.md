@@ -146,6 +146,8 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 
 活动页和请求页按 [`guidelines/live-data.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/live-data.md) 排版。内核没有的数据不造数、不写“未知”或“N/A”（L25）；做不到的条文列在表后。
 
+链路时延与路由判定详情的控件标识：Windows 为 `Activity.PathLatency`（分段 `Activity.PathLatency.Hop.Device`、`.Gateway`、`.Dns`、`.Node`、`.Target`）、`Connections.Detail`、`Connections.RouteDecision`；Linux 为 widget 名 `activity.path_latency`（分段 `activity.path_latency.hop.*`）、`connections.detail_toggle`、`connections.decision`；Android 为 `activity.path_latency`（分段 `activity.path_latency.hop.*`）、`connections.detail`、`connections.route_decision`。分段名 `*` 为 `device`、`gateway`、`dns`、`node`、`target`；`device`（本机）不测量，只有名称。三个平台都只在页面显示且已连接时每 5 秒询问一次 `path_latency`，不显示或断开时停止。
+
 | 条文 | 组件 | 位置 |
 |---|---|---|
 | L1 上下文行 | `ActivityContextLine`：网络、配置、出站模式、节点、出口地址 | `LiveViews.swift`，标识 `activity.context` |

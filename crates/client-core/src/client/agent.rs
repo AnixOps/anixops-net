@@ -303,9 +303,38 @@ impl Client {
                 if !backend.engine_running() {
                     return Err(NOT_CONNECTED.to_string());
                 }
-                backend.agent_engine_request(&request)
+                let mut answer = backend.agent_engine_request(&request)?;
+                if request["cmd"] == "connections" {
+                    without_connection_details(&mut answer);
+                }
+                Ok(answer)
             }
             _ => Err(format!("{call} is not a request of an AI tool")),
+        }
+    }
+}
+
+/// What `set_connection_details` adds to a connection row, for the windows' own pages: the program's path and id,
+/// the source and remote addresses and the route decision. No AI tool is given any of it.
+const CONNECTION_DETAILS: [&str; 6] = [
+    "process_path",
+    "pid",
+    "source",
+    "remote_ip",
+    "remote_geo",
+    "route_trace",
+];
+
+/// Takes [`CONNECTION_DETAILS`] out of every row of a `connections` answer.
+fn without_connection_details(answer: &mut Value) {
+    for list in ["active", "closed"] {
+        let rows = answer.get_mut(list).and_then(Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            if let Some(row) = row.as_object_mut() {
+                for field in CONNECTION_DETAILS {
+                    row.remove(field);
+                }
+            }
         }
     }
 }
@@ -335,4 +364,26 @@ fn log_name(call: &str, args: &Value) -> String {
 
 fn agent_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, String> {
     serde_json::from_value(args).map_err(|_| BAD_ARGUMENTS.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ai_tool_gets_no_connection_details() {
+        let row = serde_json::json!({
+            "id": 1, "host": "example.com", "process": "browser",
+            "process_path": "/usr/bin/browser", "pid": 7, "source": "192.168.1.9:1",
+            "remote_ip": "203.0.113.7", "remote_geo": { "country": "CN" },
+            "route_trace": { "checked": [] },
+        });
+        let mut answer = serde_json::json!({ "active": [row.clone()], "closed": [row] });
+        without_connection_details(&mut answer);
+        let kept = serde_json::json!({ "id": 1, "host": "example.com", "process": "browser" });
+        assert_eq!(
+            answer,
+            serde_json::json!({ "active": [kept.clone()], "closed": [kept] })
+        );
+    }
 }

@@ -28,6 +28,8 @@ public sealed class ConnectionsTests
     private const string Count = "Connections.Count";
     private const string CloseAll = "Connections.CloseAll";
     private const string Close = "Connections.Close";
+    private const string Detail = "Connections.Detail";
+    private const string Decision = "Connections.RouteDecision";
     private const string Notice = "Connections.Notice";
 
     // The dialog's own button, as Windows names it.
@@ -279,6 +281,21 @@ public sealed class ConnectionsTests
             await SettledAsync();
             app.Screenshot($"overview-connections-{language}-{theme}", form: true);
 
+            // A row opens to show how the connection was decided, stays open over the refreshes and closes again.
+            AutomationElement Toggle() => Rows(app).First(item => item.Current.Name == byName)
+                .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, Detail));
+            Assert.Null(Present(app, Decision));
+            Assert.Equal(strings["connections.trace.show"], Toggle().Current.Name);
+            Press(Toggle(), $"the button that shows the decision of {byName}");
+            Wait(() => Present(app, Decision) is not null, () => "the route decision did not open");
+            Assert.Equal(strings["connections.trace.title"], app.Find(Decision).Current.Name);
+            await Task.Delay(2500);
+            Assert.NotNull(Present(app, Decision));
+            Assert.Equal(strings["connections.trace.hide"], Toggle().Current.Name);
+            app.Screenshot($"overview-connections-decision-{language}-{theme}", form: true);
+            Press(Toggle(), $"the button that hides the decision of {byName}");
+            app.WaitUntilGone(Decision);
+
             // Closing one connection ends that one, for the program that holds it too.
             var target = Rows(app).First(item => item.Current.Name == byName);
             Press(
@@ -299,6 +316,15 @@ public sealed class ConnectionsTests
 
             Press(app.Find(Leave), "the dialog's close button");
             Wait(() => Present(app, Search) is null, () => "the list of connections did not close");
+
+            // While connected the activity page shows the delays along the way; traffic leaves directly, so no node.
+            app.Select("Nav." + Sections.Activity);
+            app.Find("Activity.PathLatency.Hop.Device");
+            app.Find("Activity.PathLatency.Hop.Gateway");
+            app.Find("Activity.PathLatency.Hop.Dns");
+            app.Find("Activity.PathLatency.Hop.Target");
+            Assert.Null(Present(app, "Activity.PathLatency.Hop.Node"));
+            app.Screenshot($"activity-path-{language}-{theme}");
         }
         finally
         {

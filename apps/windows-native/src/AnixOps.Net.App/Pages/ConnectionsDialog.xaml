@@ -4,10 +4,11 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AnixOps.Net.App.Pages"
     xmlns:ui="using:AnixOps.Net.App"
+    xmlns:p="using:AnixOps.Net.Presentation"
     Style="{StaticResource DefaultContentDialogStyle}">
 
     <!-- The open connections: a search, how many there are, "close all", and one row per connection with the
-         button that closes it. What the rows say is decided in AnixOps.Net.Presentation.Connections; this
+         buttons that show its route decision and close it. What the rows say is decided in AnixOps.Net.Presentation.Connections; this
          draws it. -->
     <Grid
         Width="480"
@@ -57,7 +58,6 @@
             <ListView.ItemContainerStyle>
                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="ui:UiGeometry.Role" Value="row" />
                     <Setter Property="Padding" Value="4,0,4,0" />
                     <!-- The button of a row is reached with Tab. -->
                     <Setter Property="IsTabStop" Value="False" />
@@ -65,42 +65,129 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ConnectionLine">
-                    <Grid Padding="0,8,0,8" ColumnSpacing="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel
-                            Grid.Column="0"
-                            Margin="0,0,8,0"
-                            VerticalAlignment="Center"
-                            Spacing="{StaticResource BrandSpacingXs}">
-                            <TextBlock
-                                Style="{StaticResource OpticalBodyStrongFullTextStyle}"
-                                Text="{x:Bind Title, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis" />
-                            <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalCaptionFullTextStyle}"
-                                Text="{x:Bind Details, Mode=OneWay}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                        <Button
-                            Grid.Column="1"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            AutomationProperties.AutomationId="Connections.Close"
-                            AutomationProperties.Name="{x:Bind CloseSays}"
-                            Click="OnClose"
-                            IsEnabled="{x:Bind CanClose, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind CloseSays}">
-                            <FontIcon FontSize="{StaticResource BrandTypeCaptionSize}" Glyph="&#xE711;" />
-                        </Button>
-                    </Grid>
+                    <StackPanel>
+                        <Grid Padding="0,8,0,8" ColumnSpacing="4" ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel
+                                Grid.Column="0"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Spacing="{StaticResource BrandSpacingXs}">
+                                <TextBlock
+                                    Style="{StaticResource OpticalBodyStrongFullTextStyle}"
+                                    Text="{x:Bind Title, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                    Text="{x:Bind Details, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="1"
+                                Width="36"
+                                Height="32"
+                                Padding="0"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                AutomationProperties.AutomationId="Connections.Detail"
+                                AutomationProperties.Name="{x:Bind DetailSays, Mode=OneWay}"
+                                Click="OnDetail"
+                                ToolTipService.ToolTip="{x:Bind DetailSays, Mode=OneWay}">
+                                <FontIcon FontSize="{StaticResource BrandTypeCaptionSize}" Glyph="{x:Bind DetailGlyph, Mode=OneWay}" />
+                            </Button>
+                            <Button
+                                Grid.Column="2"
+                                Width="36"
+                                Height="32"
+                                Padding="0"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                AutomationProperties.AutomationId="Connections.Close"
+                                AutomationProperties.Name="{x:Bind CloseSays}"
+                                Click="OnClose"
+                                IsEnabled="{x:Bind CanClose, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind CloseSays}">
+                                <FontIcon FontSize="{StaticResource BrandTypeCaptionSize}" Glyph="&#xE711;" />
+                            </Button>
+                        </Grid>
+                        <!-- The route decision, closed by default. It scrolls on its own, so that the keyboard reads all of it. -->
+                        <ScrollViewer
+                            MaxHeight="240"
+                            AutomationProperties.Name="{x:Bind DecisionName}"
+                            IsTabStop="True"
+                            UseSystemFocusVisuals="True"
+                            VerticalScrollBarVisibility="Auto"
+                            Visibility="{x:Bind IsOpen, Mode=OneWay}">
+                            <StackPanel
+                                Padding="0,0,0,8"
+                                AutomationProperties.AutomationId="Connections.RouteDecision"
+                                AutomationProperties.Name="{x:Bind DecisionName}">
+                                <ItemsControl IsTabStop="False" ItemsSource="{x:Bind DecisionLines, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="p:DecisionLine">
+                                            <Grid Padding="0,4,0,4" AutomationProperties.Name="{x:Bind Says}" ui:UiGeometry.Role="row">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="20" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon
+                                                    Grid.Column="0"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="{StaticResource BrandTypeCaptionSize}"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Glyph="&#xE711;"
+                                                    Visibility="{x:Bind IsChecked}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Top"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                                    Margin="0,-3.5,8,-3"
+                                                    Text="{x:Bind Label}"
+                                                    Visibility="{x:Bind HasLabel}" />
+                                                <!-- One of the three is drawn: the matched rule in the title type step, a rule tried without a match quietly. -->
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    IsTextSelectionEnabled="True"
+                                                    Style="{StaticResource OpticalBodyStrongFullTextStyle}"
+                                                    Text="{x:Bind Text}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{x:Bind IsMatched}" />
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    IsTextSelectionEnabled="True"
+                                                    Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                                    Text="{x:Bind Text}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{x:Bind IsChecked}" />
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Top"
+                                                    IsTextSelectionEnabled="True"
+                                                    Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                                    Text="{x:Bind Text}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{x:Bind IsPlain}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

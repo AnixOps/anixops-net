@@ -132,6 +132,60 @@ public sealed class ConnectionsTests
         Assert.NotEqual(Sample(0), Sample(1));
     }
 
+    // The one sample that carries decisions and details, wherever it stands among the samples.
+    private static ConnectionList Traced() =>
+        Enumerable.Range(0, Cases().Count).Select(Sample).Single(list => list.Open.Any(connection => connection.Trace is not null));
+
+    private static (DecisionKind, string, string)[] Lines(ConnectionsShown shown, ulong id) =>
+        shown.Rows.Single(row => row.Id == id).Decision.Lines.Select(line => (line.Kind, line.Label, line.Text)).ToArray();
+
+    [Fact]
+    public void AnOpenedRowSaysHowTheConnectionWasDecided()
+    {
+        var shown = Connections.Show(English, Traced(), "", [], false);
+        Assert.Equal(
+            new[]
+            {
+                (DecisionKind.Note, "", "Route decision"),
+                (DecisionKind.Note, "", "18 more not shown"),
+                (DecisionKind.Checked, "", "DOMAIN,ads.example"),
+                (DecisionKind.Checked, "", "IP-CIDR,10.0.0.0/8,no-resolve · No address, skipped"),
+                (DecisionKind.Note, "", "3480 skipped by domain index"),
+                (DecisionKind.Matched, "", "Matched · RULE-SET,media · Rule set media · No. 3501"),
+                (DecisionKind.Step, "", "Proxy › Auto · Selected"),
+                (DecisionKind.Step, "", "Auto › Tokyo · Chosen by latency"),
+                (DecisionKind.Detail, "Process", "/usr/bin/curl"),
+                (DecisionKind.Detail, "PID", "4321"),
+                (DecisionKind.Detail, "Remote address", "203.0.113.7"),
+                (DecisionKind.Detail, "Region", "CN · AS13335"),
+            },
+            Lines(shown, 2));
+        Assert.Equal(
+            new[] { "Not matched DOMAIN,ads.example", "Not matched IP-CIDR,10.0.0.0/8,no-resolve · No address, skipped" },
+            shown.Rows.Single(row => row.Id == 2).Decision.Lines.Where(line => line.IsChecked).Select(line => line.Says));
+        Assert.Contains((DecisionKind.Matched, "", "Matched · FINAL · Final rule"), Lines(shown, 3));
+        // Each line is drawn one way: the matched rule, a rule tried without a match, or any other line.
+        var drawn = shown.Rows.Single(row => row.Id == 2).Decision.Lines;
+        Assert.All(drawn, line => Assert.Single(new[] { line.IsMatched, line.IsChecked, line.IsPlain }, on => on));
+        Assert.Single(drawn, line => line.IsMatched);
+        Assert.Contains((DecisionKind.Detail, "Device", "tv"), Lines(shown, 3));
+    }
+
+    [Fact]
+    public void AConnectionFromBeforeRecordingSaysSoAndNothingElse()
+    {
+        var shown = Connections.Show(English, Traced(), "", [], false);
+        Assert.Equal(
+            new[]
+            {
+                (DecisionKind.Note, "", "Route decision"),
+                (DecisionKind.Note, "", "This connection was opened before recording began; only its rule and route are shown."),
+            },
+            Lines(shown, 1));
+        Assert.Equal(Traced(), Traced());
+        Assert.NotEqual(Traced().Open[1], Traced().Open[1] with { Trace = null });
+    }
+
     [Fact]
     public void ClosingNamesTheCoresCommands()
     {

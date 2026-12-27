@@ -436,11 +436,15 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
             None,
         )
 
-    def rows() -> list:
+    def items() -> list:
+        """The list's rows on screen: one per connection, and after an opened one the row with its decision."""
         found = listing()
         if found is None:
             return []
         return [node for node, _ in walk(found) if role(node) == "list item" and showing(node)]
+
+    def rows() -> list:
+        return [node for node in items() if node.get_name() != text("connections.trace.title")]
 
     def says(row) -> list[str]:
         return [node.get_name() or "" for node, _ in walk(row) if role(node) == "label" and showing(node)]
@@ -558,6 +562,37 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
             if not os.path.getsize(picture):
                 fail(f"{picture} is empty")
 
+        def decision(target: str) -> tuple:
+            """The row of `target`, its button under `wording`, and its decision view while that is on screen."""
+            listed_now = items()
+            at = next(at for at, found in enumerate(listed_now) if (says(found) or [""])[0] == target)
+            drawn = listed_now[at]
+            # The decision is in the row directly after the connection's own.
+            after = [node for item in listed_now[at + 1:at + 2] for node, _ in walk(item)]
+
+            def button(wording: str):
+                return next(
+                    (node for node, _ in walk(drawn)
+                     if role(node) == "toggle button" and showing(node) and usable(node, text(wording))),
+                    None,
+                )
+
+            view = next(
+                (node for node in after
+                 if role(node) not in ("label", "list item") and node.get_name() == text("connections.trace.title") and showing(node)),
+                None,
+            )
+            return drawn, button, view
+
+        # A row is closed until its button opens the route decision.
+        _, button, view = decision(by_address)
+        if view is not None or button("connections.trace.show") is None:
+            fail(f"the row of {by_address} is not closed with a button that shows its route decision")
+        push(button("connections.trace.show"), f"the button that shows the decision of {by_address}")
+        until(f"the route decision of {by_address}", lambda: decision(by_address)[2] is not None)
+        if decision(by_address)[1]("connections.trace.hide") is None:
+            fail("the button of an opened row does not say that it hides the route decision")
+
         # Closing one connection ends that one, for the program that holds it too.
         drawn = next(found for found in rows() if (says(found) or [""])[0] == by_name)
         push(named_button(text("connections.close"), drawn), f"the button that closes {by_name}")
@@ -566,6 +601,9 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
               lambda: by_name not in titles() and by_address in titles() and listed() is not None)
         if ended(channels[by_address]):
             fail(f"closing the connection to {by_name} closed the one to {by_address} too")
+        # The list was drawn anew around the row that stays: it is still open.
+        if decision(by_address)[2] is None:
+            fail(f"the route decision of {by_address} was closed when the list changed")
 
         # "Close all" ends the rest.
         closer = until("the button that closes every connection",

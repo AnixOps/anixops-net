@@ -347,6 +347,7 @@ fun AnixApp(
             setConnectionQuery = app::setConnectionQuery,
             updateSubscription = app::updateSubscription,
             retestSites = app::retestSites,
+            pollPathLatency = { lifecycle.pollWhileStarted { app.pollPathLatency() } },
             enableDecryption = extensionsActions.enableDecryption,
             disableDecryption = extensionsActions.disableDecryption,
             confirmDecryption = extensionsActions.confirmDecryption,
@@ -837,6 +838,8 @@ fun AnixScaffold(
     /** Opens 首页's 组网 page on this view (screenshots). */
     initialMesh: MeshTab? = null,
     initialMeshRegion: Boolean = false,
+    /** Opens 首页's connection list with this connection's route decision shown (screenshots). */
+    initialOpenConnection: Long? = null,
 ) {
     var settingsPage by rememberSaveable { mutableStateOf(initialSettingsPage) }
     val closePage = {
@@ -902,6 +905,7 @@ fun AnixScaffold(
                                     meshActions = mesh,
                                     openMesh = { meshOpen = true },
                                     decryptionConsented = extensionsState.consented,
+                                    initialOpenConnection = initialOpenConnection,
                                 )
                             }
                         }

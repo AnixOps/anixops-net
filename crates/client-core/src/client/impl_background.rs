@@ -12,6 +12,7 @@ impl Client {
             let mut watch = network_watch::NetworkWatch::new();
             let mut last_path = None;
             let mut network = None;
+            let mut router = None;
             let mut samples: u32 = 0;
             loop {
                 let path = network_watch::current_path();
@@ -19,11 +20,15 @@ impl Client {
                 // when the path changes and every thirty seconds.
                 if path != last_path || samples.is_multiple_of(NETWORK_READ_EVERY) {
                     network = platform.current_network(false);
+                    router = platform.router();
                 }
                 samples = samples.wrapping_add(1);
                 last_path = path.clone();
                 let reset = watch.observe(std::time::SystemTime::now(), path);
-                let facts = NetworkFacts::new(network.as_ref(), network_watch::current_addresses());
+                let mut facts =
+                    NetworkFacts::new(network.as_ref(), network_watch::current_addresses());
+                // The routing table is cheap to read, so every sample reads it where the platform does not.
+                facts.router = router.or_else(crate::backend::router::default_gateway);
                 // Every sample, so an engine started since the last one learns the network too (the engine only
                 // acts when it changed), and before the reset, so the rebuilt connections pick by the new one.
                 let guard = lock(&backend);

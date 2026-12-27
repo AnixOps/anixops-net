@@ -170,6 +170,12 @@ impl Backend {
         self.state.listen_port = 0;
     }
 
+    /// Runs the engine on a test's own envelope, past the ones the client builds.
+    #[cfg(test)]
+    pub(crate) fn start_envelope(&mut self, envelope: &str) -> Result<(), String> {
+        self.engine.start(envelope, "direct", 0).map(|_| ())
+    }
+
     /// Turns QUIC blocking on or off. A running engine restarts on it.
     pub fn set_block_quic(&mut self, on: bool) -> Result<OperationResult, String> {
         let previous = self.state.block_quic;

@@ -8262,6 +8262,216 @@
    }
   },
   {
+   "id": "A19",
+   "title": "链路时延：网关、DNS、当前节点分段与各探测结果",
+   "core_commands": [
+    "path_latency"
+   ],
+   "windows": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "Activity.PathLatency",
+      "kind": "view",
+      "page": "activity",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "path.title",
+      "kind": "view",
+      "page": "activity",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "activity.card.latency",
+      "kind": "view",
+      "page": "activity",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "activity.card.latency",
+      "kind": "view",
+      "page": "activity",
+      "route": "activity",
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "activity.path_latency",
+      "kind": "view",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
+   }
+  },
+  {
+   "id": "A20",
+   "title": "连接的路由判定：未命中规则、命中规则、策略组选择原因与连接明细",
+   "core_commands": [
+    "connections"
+   ],
+   "windows": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "Connections.Detail",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "Connections.RouteDecision",
+      "kind": "view",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections",
+       "Connections.Detail"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "connections.trace.show",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "overview.connections.open"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.trace.title",
+      "kind": "view",
+      "page": "overview",
+      "open": [
+       "overview.connections.open",
+       "connections.trace.show"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "inspector.routeDecision",
+      "kind": "view",
+      "page": "overview",
+      "open": [
+       "overview.connections.open",
+       "select:requests.list"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "route": "home",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "inspector.routeDecision",
+      "kind": "view",
+      "page": "overview",
+      "open": [
+       "select:requests.table"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "route": "requests",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "connections.detail",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "overview.connections.open"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "route": "nav_home",
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.route_decision",
+      "kind": "view",
+      "page": "overview",
+      "open": [
+       "overview.connections.open",
+       "connections.detail"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "route": "nav_home",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   }
+  },
+  {
    "id": "S1",
    "title": "使用方式：调试网络或代理",
    "core_commands": [],

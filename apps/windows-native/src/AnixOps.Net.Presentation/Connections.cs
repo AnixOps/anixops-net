@@ -10,7 +10,9 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Rule">The rule that matched.</param>
 /// <param name="Route">The policy groups passed through and the exit, by name.</param>
 /// <param name="Process">The application that opened it, or null where the engine reports none.</param>
-public sealed record Connection(ulong Id, string Target, string Network, string Rule, IReadOnlyList<string> Route, ulong Upload, ulong Download, string? Process = null)
+/// <param name="Trace">How it was decided, or null for one opened before recording began.</param>
+/// <param name="Detail">Where it comes from and goes, or null where the engine says nothing.</param>
+public sealed record Connection(ulong Id, string Target, string Network, string Rule, IReadOnlyList<string> Route, ulong Upload, ulong Download, string? Process = null, RouteTrace? Trace = null, ConnectionDetail? Detail = null)
 {
     public bool Equals(Connection? other) =>
         other is not null
@@ -21,6 +23,8 @@ public sealed record Connection(ulong Id, string Target, string Network, string 
         && Upload == other.Upload
         && Download == other.Download
         && Process == other.Process
+        && Equals(Trace, other.Trace)
+        && Equals(Detail, other.Detail)
         && Route.SequenceEqual(other.Route);
 
     public override int GetHashCode() => HashCode.Combine(Id, Target, Network, Rule, Upload, Download, Route.Count);
@@ -45,7 +49,8 @@ public sealed record ConnectionList(bool Running, ulong Total, IReadOnlyList<Con
 /// <param name="Title">Where the connection goes, over the row.</param>
 /// <param name="Details">The rule, the route and what was moved, in one line.</param>
 /// <param name="Enabled">Whether the connection can be closed now.</param>
-public sealed record ConnectionRow(ulong Id, string Title, string Details, bool Enabled);
+/// <param name="Decision">What the row shows when it is opened.</param>
+public sealed record ConnectionRow(ulong Id, string Title, string Details, bool Enabled, DecisionView Decision);
 
 /// <summary>The list as it is drawn.</summary>
 /// <param name="Count">How many connections are open, or how many of them the search leaves.</param>
@@ -118,7 +123,9 @@ public static class Connections
                     route,
                     Number(row, "upload"),
                     Number(row, "download"),
-                    Member(row, "process") is { ValueKind: JsonValueKind.String } process ? process.GetString() : null));
+                    Member(row, "process") is { ValueKind: JsonValueKind.String } process ? process.GetString() : null,
+                    RouteDecision.ReadTrace(row),
+                    RouteDecision.ReadDetail(row)));
             }
         }
         return new ConnectionList(Member(answer, "running") is { ValueKind: JsonValueKind.True }, Number(answer, "total"), open);
@@ -166,7 +173,8 @@ public static class Connections
                 connection.Id,
                 connection.Target,
                 string.Join(" · ", details),
-                !closingAll && !busy.Contains(connection.Id)));
+                !closingAll && !busy.Contains(connection.Id),
+                RouteDecision.Show(strings, connection.Trace, connection.Detail)));
         }
         string? notice;
         if (!list.Running)

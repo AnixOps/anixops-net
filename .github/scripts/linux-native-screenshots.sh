@@ -48,9 +48,12 @@ MESH_ADD_HEIGHT=900
 # The activity page is five sections (the session, the capture, the saved sessions, the traffic statistics and the log) of
 # about 1300px with the margin: a window of the usual height cuts it at the bottom, where the status bar is.
 ACTIVITY_HEIGHT=1500
+# The connected activity page: the path latency section now has a row for each hop (about 300px more than the sentence
+# it shows while not connected) and stands under the statistics. The display of this script is 1600 high.
+ACTIVITY_LATENCY_HEIGHT=1560
 # The rules page with its demo rules: the header, the tabs, the table of seven rules, and the nine busiest rules under it.
 RULES_HEIGHT=1100
-export ACTIVITY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_MONITORS_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
+export ACTIVITY_HEIGHT ACTIVITY_LATENCY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_MONITORS_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity requests)
 # Settings is a window of its own with six tabs, not a page: a picture of each tab, as its window (640 wide).
 settings_tabs=(general network appearance notifications privacy advanced)
@@ -146,6 +149,12 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-acquiring-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant acquiring --socket "${core}/run/core.sock"
     shoot "${out}/mesh-offline-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant offline --socket "${core}/run/core.sock"
   done
+  # What only a connected daemon shows: `activity-latency-<language>-<theme>` (the path latency section with its hops)
+  # and `connections-decision-<language>-<theme>` (the open connections, the first one's route decision opened).
+  # Last, because it connects the daemon.
+  scripts=$(cd "$(dirname "$0")" && pwd)
+  PYTHONDONTWRITEBYTECODE=1 python3 "${scripts}/linux_native_connected_shots.py" "${binary}" "${core}/run/core.sock" \
+    "${scripts}/../../crates/client-strings/catalogue.json" "${out}" "1080x${ACTIVITY_LATENCY_HEIGHT}"
 fi
 
 # The rules page with made-up rules, hits and rule sets (`--demo-rules`: the CI core has no engine running): each tab, in
@@ -203,8 +212,18 @@ if mesh:
         if not (out / name).is_file():
             sys.exit(f"missing {name}")
 settings = [path for path in files if path.name.startswith("settings-")]
+# The pictures of the connected daemon (linux_native_connected_shots.py): there with the daemon's other pictures.
+connected = [
+    f"{kind}-{shown}.png"
+    for kind in ("activity-latency", "connections-decision")
+    for shown in ("zh-light", "en-dark")
+    if mesh
+]
+for name in connected:
+    if not (out / name).is_file():
+        sys.exit(f"missing {name}")
 # The rules page in demo mode: four tabs in two themes, and the table in English.
-expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
+expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings) + len(connected)
 if len(files) != expected or len(mesh) not in (0, 44) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
@@ -246,6 +265,7 @@ for path in files:
 MARGIN = 24
 # What each demo picture is asked to be (width, height): the members', the subnets', the paths' and the details'.
 asked = {
+    "activity-latency-": (1080, int(os.environ["ACTIVITY_LATENCY_HEIGHT"])),
     "activity-": (1080, int(os.environ["ACTIVITY_HEIGHT"])),
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
     "mesh-monitors-": (1080, int(os.environ["MESH_MONITORS_HEIGHT"])),

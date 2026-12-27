@@ -15,9 +15,12 @@ link to the daemon, whose state the foot of the sidebar shows, and the first rea
 - `src/overview_page.rs`: the overview page's widgets.
 - `src/connections.rs`: the open connections without GTK: the daemon's `connections` answer (where each one
   goes, by which rule and route, what it moved, the ones a search leaves) turned into the list's rows, count
-  and sentences, and what closing one or all of them asks of the daemon.
+  and sentences, what an opened row says about the route decision, and what closing one or all of them asks of
+  the daemon.
 - `src/connection_list.rs`: the list's widgets, a dialog over the overview page opened with the button on
   the row that counts the open connections. It is asked for once a second while it is shown.
+- `src/path_latency.rs` and `src/path_latency_page.rs`: the activity page's path latency section, without GTK
+  and its widgets. The daemon is asked every five seconds while the section is shown and the client is connected.
 - `src/proxies.rs`: the proxies page without GTK: the daemon's `proxies` answer (the nodes a search leaves,
   split by subscription, each with its last delay test) turned into the list's rows and the page's
   sentences, and what the page asks of the daemon (import, test, use a node).
@@ -77,8 +80,9 @@ It needs GTK 4.14 and libadwaita 1.5 or later (Ubuntu 24.04, Debian 13, Fedora 4
 
 Options for tests and screenshots: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`,
 `--size <width>x<height>`, `--socket <path>` (where the daemon listens, instead of
-`/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections` (open the list of subscriptions, the policy groups, the first
-node's details or the open connections), and
+`/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections|connection-decision|path-latency` (open the list of subscriptions,
+the policy groups, the first node's details, the open connections, or those with the first row's route decision
+opened; `path-latency` with `--page activity` makes a screenshot wait for the path's hops), and
 `--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected|joining|paths|paths-empty|offline|edit`, `--mesh-variant edit --mesh-dialog edit`), and
 `--screenshot <file.png>`, which draws the window into the file with the
 window's own renderer and quits. Next to the picture it writes `<name>.layout.json`, the frames, roles and

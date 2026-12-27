@@ -24,6 +24,7 @@ while IFS= read -r path; do
     # screenshot comparison, ui_geometry.py, the Windows shims, apt-install.sh) stay in the run-everything rule.
     # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
     .github/scripts/linux-native-a11y.py | .github/scripts/linux_native_mesh_dialogs.py \
+      | .github/scripts/linux_native_connected_shots.py \
       | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
       | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py | .github/scripts/linux-gateway-e2e.py \
       | .github/scripts/linux-mesh-paths-e2e.py \

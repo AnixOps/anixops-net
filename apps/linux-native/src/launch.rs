@@ -1,6 +1,6 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
-//! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
+//! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections|connection-decision|path-latency`, `--demo-mesh` (a switch that takes no
 //! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|bidirectional|bidirectional-empty|offline|edit|edit-hidden|edit-error|acquiring|monitors|monitors-open`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>`, `--mesh-scroll <widget name>` and
 //! `--mesh-dialog settings|add|edit|region|path-edit|grant|remove`. What is not understood is ignored.
 
@@ -49,6 +49,12 @@ pub struct Launch {
     pub node: bool,
     /// Open the overview page's list of open connections over the window (`--show connections`).
     pub connections: bool,
+    /// Open that list with its first row's route decision opened (`--show connection-decision`); a screenshot waits
+    /// for the row.
+    pub connection_decision: bool,
+    /// A screenshot of the activity page waits for the hops of its path latency section
+    /// (`--show path-latency`).
+    pub path_latency: bool,
     /// Show the made-up mesh network and send nothing that changes state (`--demo-mesh`): the screenshots of the
     /// mesh page, since the CI core has the mesh closed.
     pub demo_mesh: bool,
@@ -91,6 +97,8 @@ impl Default for Launch {
             groups: false,
             node: false,
             connections: false,
+            connection_decision: false,
+            path_latency: false,
             demo_mesh: false,
             mesh_variant: None,
             mesh_view: None,
@@ -238,10 +246,23 @@ impl Launch {
                 "--show" if value == "groups" => launch.groups = true,
                 "--show" if value == "node" => launch.node = true,
                 "--show" if value == "connections" => launch.connections = true,
+                "--show" if value == "connection-decision" => {
+                    launch.connections = true;
+                    launch.connection_decision = true;
+                }
+                "--show" if value == "path-latency" => launch.path_latency = true,
                 _ => {}
             }
         }
         launch
+    }
+
+    /// Whether the screenshot, if one is asked for, waits until the page or dialog has what it is to show.
+    pub fn screenshot_waits(&self) -> bool {
+        self.screenshot.is_some()
+            && (self.demo_mesh && self.page == sections::MESH
+                || self.path_latency && self.page == sections::ACTIVITY
+                || self.connection_decision)
     }
 }
 
@@ -292,6 +313,23 @@ mod tests {
         assert!(!Launch::default().connections);
         assert!(Launch::parse(["--show", "connections"]).connections);
         assert!(!Launch::parse(["--show", "connections"]).node);
+    }
+
+    #[test]
+    fn a_screenshot_waits_for_what_it_is_to_show() {
+        let decision = Launch::parse(["--show", "connection-decision", "--screenshot", "a.png"]);
+        assert!(decision.connections && decision.connection_decision);
+        assert!(decision.screenshot_waits());
+        assert!(!Launch::parse(["--show", "connections"]).connection_decision);
+        let path = ["--page", "activity", "--show=path-latency"];
+        assert!(Launch::parse(path).path_latency);
+        assert!(!Launch::parse(path).screenshot_waits());
+        assert!(Launch::parse(path.iter().chain(&["--screenshot=a.png"])).screenshot_waits());
+        // The section is on the activity page: elsewhere there is nothing to wait for.
+        let elsewhere = Launch::parse(["--show=path-latency", "--screenshot=a.png"]);
+        assert!(!elsewhere.screenshot_waits());
+        let plain = Launch::parse(["--page", "activity", "--screenshot", "a.png"]);
+        assert!(!plain.screenshot_waits());
     }
 
     #[test]

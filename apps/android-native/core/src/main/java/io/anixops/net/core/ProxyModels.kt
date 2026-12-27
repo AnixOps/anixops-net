@@ -109,6 +109,9 @@ data class ConnectionEntry(
     val route: List<String> = emptyList(),
     val upload: Long = 0,
     val download: Long = 0,
+    /** How the route was decided; null for a connection opened before the engine recorded it. */
+    val trace: RouteTrace? = null,
+    val detail: ConnectionDetail? = null,
 ) {
     val bytes: Long get() = upload + download
 

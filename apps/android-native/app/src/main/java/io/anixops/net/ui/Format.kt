@@ -28,6 +28,10 @@ fun formatRate(bytesPerSecond: Long): String = "${formatBytes(bytesPerSecond)}/s
 fun formatDay(unixSeconds: Long, locale: Locale): String =
     DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(unixSeconds * 1000))
 
+/** A moment as the time of day with seconds in [locale], for measurements a few seconds old. */
+fun formatClock(unixMillis: Long, locale: Locale): String =
+    DateFormat.getTimeInstance(DateFormat.MEDIUM, locale).format(Date(unixMillis))
+
 /** A moment as date and time in [locale], for "updated at" lines. */
 fun formatTime(unixMillis: Long, locale: Locale): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(unixMillis))

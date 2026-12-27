@@ -25,6 +25,8 @@ use std::thread::{self, JoinHandle};
 use engine_embedded::tunnel::PacketWriter;
 use engine_embedded::EmbeddedRuntime;
 
+use super::engine::{read_engine, write_engine};
+
 /// How long routes left out for overlapping the machine's own are left alone before they are looked at again; the
 /// routes on the device are checked against the machine's own at the same pace.
 #[cfg(target_os = "linux")]
@@ -141,7 +143,7 @@ impl PacketWriter for TunWriter {
 
 /// One runtime on the kept descriptor, with the thread that feeds it the packets read from the interface.
 pub struct TunEngine {
-    runtime: Arc<Mutex<EmbeddedRuntime>>,
+    runtime: Arc<RwLock<EmbeddedRuntime>>,
     stop: Arc<AtomicBool>,
     descriptor: Arc<Descriptor>,
     reader: Option<JoinHandle<()>>,
@@ -303,7 +305,7 @@ impl TunEngine {
         runtime
             .start(TunWriter(descriptor.clone()))
             .map_err(|error| error.message.to_string())?;
-        let runtime = Arc::new(Mutex::new(runtime));
+        let runtime = Arc::new(RwLock::new(runtime));
         let stop = Arc::new(AtomicBool::new(false));
         let reader = {
             let (runtime, stop, descriptor) = (runtime.clone(), stop.clone(), descriptor.clone());
@@ -436,7 +438,8 @@ impl TunEngine {
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
-        lock(&self.runtime).stop();
+        // After the reader ended, so that no packet waits behind this; a probe in flight ends first.
+        write_engine(&self.runtime).stop();
         #[cfg(target_os = "linux")]
         if self.own.take().is_some() {
             // Dropping the device's state released the engine's own socket protector, and only that one.
@@ -454,9 +457,14 @@ impl TunEngine {
     }
 
     pub fn control_json(&self, request: &[u8]) -> Result<Vec<u8>, String> {
-        lock(&self.runtime)
+        read_engine(&self.runtime)
             .control_json(request)
             .map_err(|error| error.message.to_string())
+    }
+
+    /// The runtime, for a request made without whatever holds this engine.
+    pub(super) fn runtime(&self) -> Arc<RwLock<EmbeddedRuntime>> {
+        self.runtime.clone()
     }
 }
 
@@ -466,16 +474,12 @@ impl Drop for TunEngine {
     }
 }
 
-fn lock(runtime: &Mutex<EmbeddedRuntime>) -> MutexGuard<'_, EmbeddedRuntime> {
-    runtime.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn read_loop(descriptor: &Descriptor, runtime: &Mutex<EmbeddedRuntime>, stop: &AtomicBool) {
+fn read_loop(descriptor: &Descriptor, runtime: &RwLock<EmbeddedRuntime>, stop: &AtomicBool) {
     let mut buffer = vec![0u8; READ_BUFFER];
     while !stop.load(Ordering::Acquire) {
         match read_once(descriptor, &mut buffer) {
             Read::Packet(length) => {
-                lock(runtime).input_packet(&buffer[..length]);
+                read_engine(runtime).input_packet(&buffer[..length]);
             }
             Read::Nothing => {}
             // The old interface goes down before its replacement is attached: the reader waits for it.
