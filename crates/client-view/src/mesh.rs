@@ -10,6 +10,7 @@
 //! and each window turns them into its own sentences.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use serde_json::{json, Map, Value};
@@ -321,9 +322,34 @@ fn local_region(status: &Value) -> Option<&str> {
         .or_else(|| status.get("self").and_then(|own| opt_text(own, "region")))
 }
 
+/// The named devices and what subnet scans found, as one list by address: `[{ name, address, online?,
+/// lastSeen? }]`. A name the user gave wins over a discovered one; a device only a scan knows may have none.
+/// Without scan results the named devices pass as they are.
+pub fn merged_devices(named: &[Value], scanned: &[Value]) -> Vec<Value> {
+    if scanned.is_empty() {
+        return named.to_vec();
+    }
+    let address = |device: &Value| bare_address(text(device, "address")).parse::<IpAddr>().ok();
+    let mut devices: BTreeMap<IpAddr, Value> = scanned
+        .iter()
+        .filter_map(|device| Some((address(device)?, device.clone())))
+        .collect();
+    for device in named {
+        let Some(address) = address(device) else {
+            continue;
+        };
+        let merged = devices
+            .entry(address)
+            .or_insert_with(|| json!({ "address": text(device, "address") }));
+        merged["name"] = json!(text(device, "name"));
+    }
+    devices.into_values().collect()
+}
+
 /// What a member row unfolds into: a host's virtual machines first, then a gateway's or host's subnets and
-/// the devices named inside them (`mesh-ui.md`, 宿主组). `devices` are the ones named on this device:
-/// `[{ "name", "address" }]`.
+/// the devices inside them (`mesh-ui.md`, 宿主组 and 子网内的设备). `devices` are [`merged_devices`]:
+/// `[{ "name", "address", "online"? }]`. A device without a name is listed by its address and marked
+/// `unnamed`; `online` is there only for one a scan has seen.
 fn children(member: &Value, devices: &[Value]) -> Vec<Value> {
     let mut children = Vec::new();
     for vm in list(member, "vms") {
@@ -351,11 +377,18 @@ fn children(member: &Value, devices: &[Value]) -> Vec<Value> {
                 .parse::<IpAddr>()
                 .is_ok_and(|address| networks.iter().any(|network| network.contains(address)));
             if inside {
-                children.push(json!({
+                let mut child = json!({
                     "kind": "device",
-                    "name": text(device, "name"),
+                    "name": opt_text(device, "name").unwrap_or_else(|| text(device, "address")),
                     "address": text(device, "address"),
-                }));
+                });
+                if opt_text(device, "name").is_none() {
+                    child["unnamed"] = json!(true);
+                }
+                if let Some(online) = device.get("online").and_then(Value::as_bool) {
+                    child["online"] = json!(online);
+                }
+                children.push(child);
             }
         }
     }
@@ -861,7 +894,7 @@ fn region_summaries(status: &Value, members: &[Value]) -> Vec<(String, Value)> {
 /// - `sort`: `name`, `latency` or `address`; this device stays first.
 /// - `query`: name, internal domain name, virtual address, subnet, device or virtual machine name. An
 ///   address inside an advertised subnet finds its gateway.
-/// - `devices`: the subnet devices named on this device.
+/// - `devices`: the subnet devices, named or found by a scan ([`merged_devices`]).
 ///
 /// Answer: `{ groupBy, groups: [{ key, count, matched, open, worst, link, summary, rows }], total,
 /// matched, monitors? }`, with optional `ownDomain` when the own record supplies a domain missing from the snapshot's `self`.

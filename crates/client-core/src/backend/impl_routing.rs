@@ -253,6 +253,11 @@ impl Backend {
         }
     }
 
+    /// The client's data folder.
+    pub(crate) fn data_dir(&self) -> std::path::PathBuf {
+        self.store.dir().to_path_buf()
+    }
+
     /// The names given to local network devices for `DEVICE-NAME` rules, by address.
     pub fn devices(&self) -> Vec<desktop_dns::devices::Device> {
         desktop_dns::devices::current()

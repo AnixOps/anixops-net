@@ -294,7 +294,8 @@ public sealed partial class MeshPage
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 28, Padding = new Thickness(ChildIndent, 0, 16, 0) };
         UiGeometry.SetRole(line, "row");
         AutomationProperties.SetAutomationId(line, "Mesh.Child." + owner + "." + child.Name);
-        AutomationProperties.SetName(line, child.Detail is { } said ? child.Name + " " + said : child.Name);
+        var state = child.Online is { } online ? strings![online ? "mesh.device.online" : "mesh.device.offline"] : null;
+        AutomationProperties.SetName(line, string.Join(" ", new[] { child.Name, child.Detail, state }.Where(part => part is not null)));
         line.Children.Add(new FontIcon
         {
             FontSize = TypeSize("Body"),
@@ -309,7 +310,7 @@ public sealed partial class MeshPage
         });
         // What a search found stands on the soft accent, in the weight of the rest (H10).
         var text = new TextBlock { Text = child.Name, Style = Look("MeshCell") };
-        if (child.Kind == "subnet")
+        if (child.Kind == "subnet" || child.Unnamed)
         {
             Monospaced(text);
         }
@@ -327,7 +328,54 @@ public sealed partial class MeshPage
             var note = new TextBlock { Text = detail, Style = Look("MeshNote") };
             line.Children.Add(child.Kind is "vm" or "device" ? Monospaced(note) : note);
         }
-        return line;
+        if (state is not null)
+        {
+            line.Children.Add(new TextBlock { Text = state, Style = Look("MeshNote") });
+        }
+        if (child.Kind == "device" && child.Address is { } address && !demo)
+        {
+            var name = ChildAction(strings!["mesh.device.name"], "Mesh.Name." + owner + "." + address, child.Name);
+            name.Click += async (_, _) => await NameDeviceAsync(address, child.Unnamed ? "" : child.Name);
+            line.Children.Add(name);
+        }
+        return child.Kind == "subnet" ? WithScan(line, child.Name, owner) : line;
+    }
+
+    // A small action at the end of a child's line.
+    private HyperlinkButton ChildAction(string text, string id, string of)
+    {
+        var button = new HyperlinkButton { Content = text, Padding = new Thickness(4, 0, 4, 0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(button, id);
+        AutomationProperties.SetName(button, text + " " + of);
+        focusable[id] = button;
+        return button;
+    }
+
+    // The line of a subnet with 扫描子网 where it can be scanned, and under it how the last scan stands.
+    private FrameworkElement WithScan(StackPanel line, string subnet, string owner)
+    {
+        if (answers?.Scan is not { } scan)
+        {
+            return line;
+        }
+        if (scan.Scannable.Contains(subnet))
+        {
+            var button = ChildAction(strings!["mesh.scan.action"], "Mesh.Scan." + owner + "." + subnet, subnet);
+            button.IsEnabled = !scan.Busy;
+            button.Click += async (_, _) => await ScanAsync(subnet);
+            line.Children.Add(button);
+        }
+        if (scan.Note(strings!, subnet) is not { } said)
+        {
+            return line;
+        }
+        var stack = new StackPanel();
+        stack.Children.Add(line);
+        var note = new TextBlock { Text = said, Style = Look("MeshNote"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(ChildIndent, 0, 16, 4) };
+        AutomationProperties.SetAutomationId(note, "Mesh.ScanNote." + owner + "." + subnet);
+        AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        stack.Children.Add(note);
+        return stack;
     }
 
     // The latency as a dot in its tone and the number, right aligned; the unit is in the column's header. No value is

@@ -338,6 +338,8 @@ pub struct Client {
     /// The service is stopping (Windows, Linux): the engine for the mesh alone is not started again.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: AtomicBool,
+    /// The scans of advertised subnets the user asked for.
+    scans: crate::backend::subnet_scan::Scanner,
     /// Held for the whole of a TUN mode switch ([`Client::switch_tun_mode`]), which stops the engine and starts
     /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
     /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.
@@ -518,6 +520,7 @@ impl Client {
             mesh_connecting: AtomicUsize::new(0),
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: AtomicBool::new(false),
+            scans: Default::default(),
             tun_switch: Mutex::new(()),
         });
         if auto_connect && !client.platform.has_system_vpn() {
@@ -914,6 +917,17 @@ struct MeshNetworkName {
 struct Device {
     address: String,
     name: String,
+}
+
+#[derive(Deserialize)]
+struct Subnet {
+    subnet: String,
+}
+
+/// The `mesh_status` answer a window already has.
+#[derive(Deserialize)]
+struct MeshSnapshot {
+    status: Value,
 }
 
 #[derive(Deserialize)]

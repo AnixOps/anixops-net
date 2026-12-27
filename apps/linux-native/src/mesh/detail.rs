@@ -233,7 +233,7 @@ pub fn detail_for_member(words: &Words, row: &MemberRow, status: &Status) -> Det
                     DetailFact::new(
                         key,
                         child.name.clone(),
-                        child.domain.clone().or_else(|| child.address.clone()),
+                        super::scan::child_detail(words, child),
                     )
                     .mono()
                 }

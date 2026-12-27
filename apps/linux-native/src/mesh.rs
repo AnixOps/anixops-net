@@ -323,6 +323,10 @@ pub struct Child {
     pub domain: Option<String>,
     /// The search found it here.
     pub matched: bool,
+    /// Whether a scanned device answered; `None` for anything that was not scanned.
+    pub online: Option<bool>,
+    /// A device without a name: `name` is its address.
+    pub unnamed: bool,
 }
 
 /// One member of the list.
@@ -410,6 +414,8 @@ pub struct Members {
     pub own_domain: Option<String>,
     /// The monitor instances (监测节点): a group of their own that no count includes; `None` when there are none.
     pub monitors: Option<Group>,
+    /// The scans of the advertised subnets, when the core answered them.
+    pub scan: Option<Scan>,
 }
 
 /// What the page remembers the monitor group folded or unfolded by (no region code or role has this form).
@@ -482,6 +488,7 @@ impl Members {
                     summary: None,
                     rows: list(monitors, "rows").iter().map(read_row).collect(),
                 }),
+            scan: None,
         }
     }
 }
@@ -513,6 +520,8 @@ fn read_row(row: &Value) -> MemberRow {
                 address: text(child, "address"),
                 domain: text(child, "domain"),
                 matched: member(child, "match") == Some(&Value::Bool(true)),
+                online: member(child, "online").and_then(Value::as_bool),
+                unnamed: member(child, "unnamed") == Some(&Value::Bool(true)),
             })
             .collect(),
         visible_children: int(row, "visibleChildren").unwrap_or(0),
@@ -553,13 +562,18 @@ pub struct Failed {
 // What is drawn, every sentence ready.
 
 /// A child of an expanded row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChildShown {
     /// `vm`, `subnet` or `device`: picks the picture.
     pub kind: String,
     pub name: String,
     pub detail: Option<String>,
     pub matched: bool,
+    /// The address of a device: what 命名 names.
+    pub address: Option<String>,
+    pub unnamed: bool,
+    /// 扫描子网 on a member's subnet.
+    pub scan: Option<ScanShown>,
 }
 
 /// One member row of the compact table.
@@ -1044,13 +1058,13 @@ pub fn press_header(language: Language, header: &mut HeaderShown, wanted: bool) 
 }
 
 fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShown {
-    let groups: Vec<GroupShown> = members
+    let mut groups: Vec<GroupShown> = members
         .groups
         .iter()
         .map(|group| group_shown(words, &members.group_by, group))
         .collect();
     // The monitor instances stand in a group of their own after the others, folded unless a search or filter found one.
-    let monitors = members.monitors.as_ref().map(|group| GroupShown {
+    let mut monitors = members.monitors.as_ref().map(|group| GroupShown {
         key: MONITORS_KEY.to_owned(),
         title: Some(words.get("mesh.monitors")),
         count: Some(words.fmt("mesh.count", &[&group.count.to_string()])),
@@ -1059,6 +1073,11 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
         summary: None,
         rows: group.rows.iter().map(|row| row_shown(words, row)).collect(),
     });
+    if let Some(scan) = &members.scan {
+        for group in groups.iter_mut().chain(monitors.iter_mut()) {
+            scan.apply(words, &mut group.rows);
+        }
+    }
     let empty = (groups.is_empty() && monitors.is_none()).then(|| {
         words.get(if query.narrowed() {
             "mesh.members.no_match"
@@ -1209,8 +1228,11 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
         .map(|child| ChildShown {
             kind: child.kind.clone(),
             name: child.name.clone(),
-            detail: child.domain.clone().or_else(|| child.address.clone()),
+            detail: scan::child_detail(words, child),
             matched: child.matched,
+            address: child.address.clone().filter(|_| child.kind == "device"),
+            unnamed: child.unnamed,
+            scan: None,
         })
         .collect();
     let visible = usize::try_from(row.visible_children.max(0))
@@ -1267,11 +1289,13 @@ mod acquiring;
 pub mod bidirectional;
 mod detail;
 mod paths;
+mod scan;
 mod subnets;
 mod words;
 
 pub use self::detail::*;
 pub use self::paths::*;
+pub use self::scan::{Scan, ScanShown};
 pub use self::subnets::*;
 pub use self::words::*;
 

@@ -789,12 +789,14 @@ pub fn remove(
     question
 }
 
+mod device;
 mod grant;
 mod network;
 mod path;
 #[cfg(test)]
 mod tests;
 
+pub use self::device::{device, Save};
 pub use self::grant::grant;
 pub use self::network::network;
 pub use self::path::path;
