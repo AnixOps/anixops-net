@@ -601,6 +601,21 @@ public sealed class MeshOwnTests
         Assert.Equal(gateway.GetProperty("address").GetString()!.Split('/')[0], Assert.Single(again[3].GetProperty("via").EnumerateArray()).GetString());
     }
 
+    // The snapshot names a node that is not a member now by its address: it is sent back as it is, so that the paths
+    // through it can still be removed.
+    [Fact]
+    public void APathThroughANodeThatLeftDoesNotBlockRemoval()
+    {
+        var status = JsonSerializer.Deserialize<JsonElement>("""
+            {"members":[],"paths":[
+              {"id":"p-1","target":{"subnet":"192.0.2.0/24"},"via":["192.0.2.9"]},
+              {"id":"p-2","target":{"peer":"192.0.2.8"},"via":["192.0.2.9"]}]}
+            """);
+        var left = Assert.Single(MeshPathEditing.Routing(status, remove: "p-1")!);
+        Assert.Equal("192.0.2.8", left.GetProperty("to_peer").GetString());
+        Assert.Equal("192.0.2.9", Assert.Single(left.GetProperty("via").EnumerateArray()).GetString());
+    }
+
     [Fact]
     public void AListWithAMemberThatHasNoAddressIsNotSent()
     {
