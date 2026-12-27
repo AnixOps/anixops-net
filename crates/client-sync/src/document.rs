@@ -144,6 +144,7 @@ mod tests {
             },
             deleted,
             payload: json!({ "value": value }),
+            known: Default::default(),
             extra: Map::new(),
         }
     }

@@ -121,7 +121,7 @@ struct Comparison<'a> {
 /// the earliest timestamp, so that whatever another device wrote or deleted wins when it is merged.
 ///
 /// A record the base does not have, but the replica does, has never been applied here: the replica's values
-/// win, and only fields it has no value for are taken from the local item.
+/// win, and only fields no device has synced in it ([`Record::known`]) are taken from the local item.
 pub fn diff(
     local: &LocalSet,
     base: &Base,
@@ -233,19 +233,24 @@ impl Comparison<'_> {
             owned.get_or_insert_with(BTreeSet::new).append(&mut fills);
         }
         let payload = owned
-            .map(|owned| compose(item.payload(), live, &owned))
-            .filter(|payload| live.is_none_or(|h| h.payload != *payload));
+            .map(|owned| {
+                let mut known = held.map(|h| h.known.clone()).unwrap_or_default();
+                known.extend(owned.iter().cloned());
+                (compose(item.payload(), live, &owned), known)
+            })
+            .filter(|(payload, _)| live.is_none_or(|h| h.payload != *payload));
         let first = applied.is_none() && !base.has_compared(item.kind(), item.id());
         let mut confirmed = false;
         let current = match (payload, live) {
-            (Some(payload), _) => {
+            (Some((payload, known)), _) => {
                 confirmed = by_user && !first;
                 let clock = match held {
                     None if first => self.earliest(),
                     Some(held) if !by_user => self.clock.follow(&held.clock),
                     _ => self.clock.tick_after(self.now_ms, held.map(|h| &h.clock)),
                 };
-                let record = replacement(item, clock, payload, held);
+                let mut record = replacement(item, clock, payload, held);
+                record.known = known;
                 changes.upserts.push(record.clone());
                 record
             }
@@ -346,8 +351,8 @@ fn replacement(
 struct Owned {
     /// What the user changed or added; `None` when nothing.
     edited: Option<BTreeSet<String>>,
-    /// Fields not compared before that no synced version has a value for. Without one a local value would be
-    /// reset on apply, but writing it is not a change of the user's.
+    /// Fields not compared before that no device has synced in this record. Without filling them a local value
+    /// would be reset on apply, but writing it is not a change of the user's.
     fills: BTreeSet<String>,
 }
 
@@ -363,7 +368,8 @@ impl Owned {
             fills: BTreeSet::new(),
         };
         let unsynced = |name: &str| {
-            local.get(name).is_some() && live.is_some_and(|h| h.payload.get(name).is_none())
+            local.get(name).is_some()
+                && live.is_some_and(|h| h.payload.get(name).is_none() && !h.known.contains(name))
         };
         let Some(applied) = applied else {
             // Never recorded here: the replica's values win.

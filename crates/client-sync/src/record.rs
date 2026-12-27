@@ -2,6 +2,7 @@
 //! version does not know are kept and written back unchanged.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,10 @@ pub struct Record {
     pub deleted: bool,
     #[serde(default)]
     pub payload: Value,
+    /// The payload fields the devices that wrote this record have synced. One of these that the payload lacks is
+    /// at its default; only a field outside them may still be filled from a device's local value.
+    #[serde(default, rename = "fields", skip_serializing_if = "BTreeSet::is_empty")]
+    pub known: BTreeSet<String>,
     /// Envelope fields added by newer versions.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -82,6 +87,9 @@ impl Record {
         push_field(&mut out, self.kind.as_bytes());
         canonical(&self.payload, &mut out);
         canonical_map(&self.extra, &mut out);
+        for field in &self.known {
+            push_field(&mut out, field.as_bytes());
+        }
         out
     }
 }

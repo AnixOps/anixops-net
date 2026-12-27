@@ -45,6 +45,7 @@ impl LocalRecord {
             clock,
             deleted: false,
             payload: self.payload.clone(),
+            known: Default::default(),
             extra: Map::new(),
         }
     }

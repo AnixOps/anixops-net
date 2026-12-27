@@ -407,6 +407,18 @@ fn a_newly_managed_field_does_not_override_until_applied() {
 }
 
 #[test]
+fn a_field_reset_to_its_default_is_not_filled_again() {
+    let all = Managed::new().kind(kind::SOURCE, &["url", "name", "interval"]);
+    let with = |payload| LocalRecord::new(kind::SOURCE, &["u0"], payload);
+    let mut b = Device::new("b", all.clone());
+    b.edit(vec![with(json!({ "url": "u0", "name": "n" }))], 10);
+    // Another device still holds its own value: the synced default wins.
+    let mut a = Device::new("a", all);
+    let old = with(json!({ "url": "u0", "name": "n", "interval": 6 }));
+    assert!(a.merge(vec![old], &b, 20).upserts.is_empty());
+}
+
+#[test]
 fn each_kind_is_guarded_on_its_own() {
     let both = managed().kind(kind::RULE, &["text"]);
     let rule = |n: u32| LocalRecord::new(kind::RULE, &[&n.to_string()], json!({ "text": n }));
