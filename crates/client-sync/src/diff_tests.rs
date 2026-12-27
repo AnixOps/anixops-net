@@ -1,0 +1,385 @@
+use std::collections::BTreeSet;
+
+use serde_json::json;
+
+use super::*;
+use crate::record_id;
+
+fn source(url: &str, name: &str) -> LocalRecord {
+    LocalRecord::new(kind::SOURCE, &[url], json!({ "url": url, "name": name }))
+}
+
+fn source_id(url: &str) -> String {
+    record_id(kind::SOURCE, &[url])
+}
+
+fn setting(name: &str, value: u32) -> LocalRecord {
+    LocalRecord::new(kind::SETTING, &[name], json!({ "value": value }))
+}
+
+fn managed() -> Managed {
+    Managed::new().kind(kind::SOURCE, &["url", "name"])
+}
+
+fn sources(count: usize) -> Vec<LocalRecord> {
+    (0..count).map(|n| source(&format!("u{n}"), "n")).collect()
+}
+
+fn changes(outcome: DiffOutcome) -> Changes {
+    match outcome {
+        DiffOutcome::Changes(changes) => changes,
+        DiffOutcome::NeedsConfirmation(_) => panic!("asked for confirmation"),
+    }
+}
+
+/// One device's persisted state.
+struct Device {
+    replica: Document,
+    base: Base,
+    clock: Clock,
+    managed: Managed,
+}
+
+impl Device {
+    fn new(name: &str, managed: Managed) -> Self {
+        Device {
+            replica: Document::new(),
+            base: Base::new(),
+            clock: Clock::new(name),
+            managed,
+        }
+    }
+
+    fn compare(&mut self, local: Vec<LocalRecord>, now: u64) -> DiffOutcome {
+        diff(
+            &LocalSet::new(local),
+            Some(&self.base),
+            &self.replica,
+            &self.managed,
+            &mut self.clock,
+            now,
+        )
+    }
+
+    /// Diffs and persists.
+    fn edit(&mut self, local: Vec<LocalRecord>, now: u64) -> Changes {
+        let found = changes(self.compare(local, now));
+        found.apply_to(&mut self.replica);
+        self.base.record_local(&found, &self.managed);
+        found
+    }
+
+    /// Applies the replica, except the records listed as failed.
+    fn apply(&mut self, failed: &[&str]) {
+        let ids: BTreeSet<String> = self
+            .replica
+            .records()
+            .map(|r| r.id.clone())
+            .filter(|id| !failed.contains(&id.as_str()))
+            .collect();
+        self.base = self.base.next(&self.replica, &ids, &self.managed);
+    }
+
+    /// Takes in another device's replica, as after reading its file.
+    fn receive(&mut self, other: &Device) {
+        self.replica.merge(&other.replica);
+    }
+
+    /// The same state after a restart of the application.
+    fn restart(&mut self) {
+        let base = serde_json::to_vec(&self.base).unwrap();
+        self.base = serde_json::from_slice(&base).unwrap();
+        let replica = serde_json::to_vec(&self.replica).unwrap();
+        self.replica = serde_json::from_slice(&replica).unwrap();
+    }
+}
+
+/// A device that has added these records at time 10.
+fn synced(local: Vec<LocalRecord>) -> Device {
+    let mut device = Device::new("a", managed());
+    device.edit(local, 10);
+    device
+}
+
+#[test]
+fn unchanged_records_are_not_restamped() {
+    let mut a = synced(sources(2));
+    assert!(a.edit(sources(2), 20).is_empty());
+}
+
+#[test]
+fn additions_edits_deletions_and_re_additions() {
+    let mut a = synced(sources(2));
+    let found = a.edit(vec![source("u0", "renamed"), source("u2", "n")], 20);
+    assert_eq!(found.upserts.len(), 2);
+    assert_eq!(found.tombstones.len(), 1);
+    assert_eq!(found.tombstones[0].payload, Value::Null);
+    let gone = source_id("u1");
+    assert!(a.replica.get(&gone).is_some_and(|r| r.deleted));
+
+    a.edit(sources(3), 30);
+    assert!(a.replica.get(&gone).is_some_and(|r| !r.deleted));
+}
+
+#[test]
+fn on_first_join_nothing_is_deleted_remote_records_win_and_losses_are_listed() {
+    let mut other = Device::new("b", managed());
+    other.edit(vec![source("u0", "remote"), source("u1", "remote")], 10);
+    other.edit(vec![source("u0", "remote")], 20);
+    let mut a = Device::new("a", managed());
+    a.receive(&other);
+    let local = vec![
+        source("u0", "local"),
+        source("u1", "local"),
+        source("u9", "local"),
+    ];
+    let found = changes(diff(
+        &LocalSet::new(local.clone()),
+        None,
+        &a.replica,
+        &a.managed,
+        &mut a.clock,
+        500,
+    ));
+    assert!(found.tombstones.is_empty());
+    assert_eq!(found.upserts.len(), 1);
+    assert_eq!(found.lost_to_deletion, vec![source_id("u1")]);
+    found.apply_to(&mut a.replica);
+    a.base.record_local(&found, &a.managed);
+    let kept = a.replica.get(&source_id("u0")).unwrap();
+    assert_eq!(kept.payload["name"], "remote");
+
+    // The user keeps the deleted item: with its tombstone applied, it counts as added again.
+    a.base = a
+        .base
+        .next(&a.replica, &BTreeSet::from([source_id("u1")]), &a.managed);
+    let again = a.edit(local, 600);
+    assert_eq!(again.upserts.len(), 1);
+    assert_eq!(again.upserts[0].id, source_id("u1"));
+}
+
+#[test]
+fn a_local_change_is_later_than_the_record_from_a_fast_clock() {
+    for ahead in [1_000_000, 10 * crate::FUTURE_LIMIT_MS] {
+        let mut fast = Device::new("b", managed());
+        fast.edit(vec![source("u0", "n")], ahead);
+        let mut a = Device::new("a", managed());
+        a.receive(&fast);
+        a.apply(&[]);
+        let found = a.edit(vec![source("u0", "new")], 20);
+        assert!(found.upserts[0].clock > *fast.replica.max_timestamp().unwrap());
+        let unrelated = a.edit(vec![source("u0", "new"), source("u1", "n")], 30);
+        let dragged = unrelated.upserts[0].clock.ms >= ahead;
+        assert_eq!(dragged, ahead <= crate::FUTURE_LIMIT_MS);
+    }
+}
+
+#[test]
+fn a_failed_add_update_or_deletion_is_not_taken_for_a_change() {
+    let mut a = synced(vec![source("u0", "old"), source("u1", "old")]);
+    let mut b = Device::new("b", managed());
+    b.receive(&a);
+    b.apply(&[]);
+    // u0 updated, u1 deleted, u2 added.
+    let remote = vec![source("u0", "new"), source("u2", "new")];
+    b.edit(remote.clone(), 20);
+    a.receive(&b);
+    let (u0, u1, u2) = (source_id("u0"), source_id("u1"), source_id("u2"));
+
+    a.apply(&[&u0, &u1, &u2]);
+    let unchanged = vec![source("u0", "old"), source("u1", "old")];
+    assert!(a.edit(unchanged.clone(), 30).is_empty());
+    a.restart();
+    assert!(a.edit(unchanged, 40).is_empty());
+
+    // The retry succeeds.
+    a.apply(&[]);
+    assert!(a.edit(remote, 50).is_empty());
+}
+
+#[test]
+fn a_crash_between_apply_and_saving_the_base_writes_nothing() {
+    let mut a = synced(sources(2));
+    let mut b = Device::new("b", managed());
+    b.receive(&a);
+    b.apply(&[]);
+    let remote = vec![source("u0", "new"), source("u2", "new")];
+    b.edit(remote.clone(), 20);
+    a.receive(&b);
+    assert!(a.edit(remote, 30).is_empty());
+}
+
+#[test]
+fn a_newly_managed_kind_does_not_delete_or_override() {
+    let mut new = Device::new("b", managed().kind(kind::PLUGIN, &["url", "enabled"]));
+    let plugin = |url: &str, enabled: bool| {
+        LocalRecord::new(kind::PLUGIN, &[url], json!({ "enabled": enabled }))
+    };
+    new.edit(vec![plugin("p", true), plugin("q", true)], 10);
+    let mut old = synced(sources(1));
+    old.receive(&new);
+    old.apply(&[]);
+    old.managed = new.managed.clone();
+    // p has a local default; q is not there locally.
+    let local = vec![source("u0", "n"), plugin("p", false)];
+    assert!(old.edit(local.clone(), 20).is_empty());
+    old.apply(&[]);
+    let after = vec![source("u0", "n"), plugin("p", true), plugin("q", true)];
+    assert!(old.edit(after, 30).is_empty());
+}
+
+#[test]
+fn a_newly_managed_setting_does_not_override_until_applied() {
+    let known = |ids: &[&str]| {
+        let ids = ids.iter().map(|n| record_id(kind::SETTING, &[n]));
+        managed()
+            .kind(kind::SETTING, &["value"])
+            .limit_to(kind::SETTING, ids)
+    };
+    let mut new = Device::new("b", known(&["old", "added"]));
+    new.edit(vec![setting("old", 1), setting("added", 7)], 10);
+    let mut a = Device::new("a", known(&["old"]));
+    a.receive(&new);
+    a.apply(&[]);
+    a.managed = new.managed.clone();
+    let defaults = vec![setting("old", 1), setting("added", 0)];
+    assert!(a.edit(defaults.clone(), 20).is_empty());
+    let added = record_id(kind::SETTING, &["added"]);
+    a.apply(&[&added]);
+    assert!(a.edit(defaults, 30).is_empty());
+    a.apply(&[]);
+    let applied = vec![setting("old", 1), setting("added", 7)];
+    assert!(a.edit(applied, 40).is_empty());
+    let chosen = a.edit(vec![setting("old", 1), setting("added", 3)], 50);
+    assert_eq!(chosen.upserts.len(), 1);
+}
+
+#[test]
+fn a_newly_managed_field_does_not_override_until_applied() {
+    let newer = Managed::new().kind(kind::SOURCE, &["url", "name", "interval"]);
+    let with = |name: &str, interval: u32| {
+        LocalRecord::new(
+            kind::SOURCE,
+            &["u0"],
+            json!({ "url": "u0", "name": name, "interval": interval }),
+        )
+    };
+    let mut b = Device::new("b", newer.clone());
+    b.edit(vec![with("n", 6)], 10);
+    let mut a = Device::new("a", managed());
+    a.receive(&b);
+    a.apply(&[]);
+    a.managed = newer;
+    // A local default for the new field, alone and with a change of an old one.
+    assert!(a.edit(vec![with("n", 0)], 20).is_empty());
+    let renamed = a.edit(vec![with("renamed", 0)], 30);
+    assert_eq!(renamed.upserts[0].payload["interval"], 6);
+    assert_eq!(renamed.upserts[0].payload["name"], "renamed");
+    let id = source_id("u0");
+    a.apply(&[&id]);
+    assert!(a.edit(vec![with("renamed", 0)], 40).is_empty());
+    a.apply(&[]);
+    let chosen = a.edit(vec![with("renamed", 12)], 50);
+    assert_eq!(chosen.upserts[0].payload["interval"], 12);
+}
+
+#[test]
+fn each_kind_is_guarded_on_its_own() {
+    let both = managed().kind(kind::RULE, &["text"]);
+    let rule = |n: u32| LocalRecord::new(kind::RULE, &[&n.to_string()], json!({ "text": n }));
+    let mut a = Device::new("a", both);
+    let mut local: Vec<LocalRecord> = (0..10).map(rule).collect();
+    local.extend(sources(1));
+    a.edit(local.clone(), 10);
+    // The only source goes, among many rules.
+    local.pop();
+    let DiffOutcome::NeedsConfirmation(pending) = a.compare(local, 20) else {
+        panic!("no confirmation asked");
+    };
+    let emptied = KindDeletion {
+        kind: kind::SOURCE.to_string(),
+        deleted: 1,
+        live: 1,
+    };
+    assert_eq!(pending.kinds(), [emptied]);
+}
+
+#[test]
+fn deleting_most_of_a_kind_needs_confirmation_and_can_be_declined() {
+    let mut a = synced(sources(5));
+    let mut local = sources(2);
+    local.push(source("new", "n"));
+    let DiffOutcome::NeedsConfirmation(pending) = a.compare(local, 20) else {
+        panic!("no confirmation asked");
+    };
+    assert_eq!(pending.kinds()[0].live, 5);
+    assert_eq!(pending.deleted_ids().count(), 3);
+    assert_eq!(pending.clone().confirm().tombstones.len(), 3);
+    let declined = pending.decline();
+    assert!(declined.tombstones.is_empty());
+    assert_eq!(declined.upserts.len(), 1);
+}
+
+#[test]
+fn small_or_half_deletions_that_leave_some_need_no_confirmation() {
+    assert_eq!(synced(sources(3)).edit(sources(1), 20).tombstones.len(), 2);
+    assert_eq!(synced(sources(6)).edit(sources(3), 20).tombstones.len(), 3);
+    // Changing the only subscription's address is not emptying the kind.
+    let found = synced(sources(1)).edit(vec![source("moved", "n")], 20);
+    assert_eq!(found.tombstones.len(), 1);
+    assert!(matches!(
+        synced(sources(2)).compare(Vec::new(), 20),
+        DiffOutcome::NeedsConfirmation(_)
+    ));
+}
+
+#[test]
+fn a_kind_that_was_not_loaded_and_missing_settings_delete_nothing() {
+    let all = managed().kind(kind::SETTING, &["value"]);
+    let mut a = Device::new("a", all);
+    let mut local = sources(4);
+    local.push(setting("s", 1));
+    a.edit(local, 10);
+    let set = LocalSet::new(Vec::new()).not_loaded(kind::SOURCE);
+    let found = changes(diff(
+        &set,
+        Some(&a.base),
+        &a.replica,
+        &a.managed,
+        &mut a.clock,
+        20,
+    ));
+    assert!(found.is_empty());
+}
+
+#[test]
+fn records_this_version_cannot_represent_are_not_deleted() {
+    let mut b = Device::new("b", managed().kind("from-the-future", &[]));
+    let future = LocalRecord::new("from-the-future", &["k"], json!({}));
+    b.edit(vec![future], 10);
+    let mut a = Device::new("a", managed());
+    a.receive(&b);
+    a.apply(&[]);
+    assert!(a.edit(Vec::new(), 20).is_empty());
+}
+
+#[test]
+fn unknown_fields_survive_a_local_edit() {
+    let mut held = source("u0", "old").record(Clock::new("b").tick(1));
+    held.payload = json!({ "url": "u0", "name": "old", "newer": 7 });
+    held.extra.insert("envelope".to_string(), json!(true));
+    let mut a = Device::new("a", managed());
+    a.replica.insert(held);
+    a.apply(&[]);
+
+    assert!(a.edit(vec![source("u0", "old")], 20).is_empty());
+    let found = a.edit(vec![source("u0", "new")], 30);
+    let record = &found.upserts[0];
+    assert_eq!(record.payload["newer"], 7);
+    assert_eq!(record.payload["name"], "new");
+    assert_eq!(record.extra["envelope"], true);
+
+    let cleared = LocalRecord::new(kind::SOURCE, &["u0"], json!({ "url": "u0" }));
+    let found = a.edit(vec![cleared], 40);
+    assert_eq!(found.upserts[0].payload, json!({ "url": "u0", "newer": 7 }));
+}

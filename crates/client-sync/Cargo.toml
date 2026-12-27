@@ -1,0 +1,17 @@
+[package]
+name = "client-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core of configuration sync between a user's devices: records, hybrid logical clock, merge, local diff and end-to-end encryption. No I/O (docs/architecture/cloud-sync.md)."
+
+[dependencies]
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+unicode-normalization = { version = "0.1", default-features = false }
+zeroize = "1"
