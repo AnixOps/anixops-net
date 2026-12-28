@@ -11,17 +11,22 @@
 //! (`Platform::confirm_action`, `session.confirm_action`), unless the user allowed actions of its kind for 15
 //! minutes. Without a window there is no one to ask, and the action is refused. The confirmation is asked with
 //! the backend unlocked, so the window and the core go on working while the user decides.
+//!
+//! The requests of a paired computer (`phone`, docs/mcp-mobile.md) pass the same gate; their confirmations,
+//! grants and log entries name that computer.
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use client_mcp::agent::{self as wire, ActArgs, Answer, EngineArgs, LogsArgs};
+use client_mcp::agent::{self as wire, ActArgs, Answer, Confirmation, EngineArgs, LogsArgs};
+use client_mcp::link::Fingerprint;
 use client_mcp::{
     policy, Action, LogLevel, LogLine, Mode, ACCESS_OFF, ACT_OFF, DENIED, NOT_CONNECTED, NO_ANSWER,
 };
 use serde::Serialize;
 use serde_json::Value;
 
+use super::phone::Computer;
 use super::{engine, json, lock, node_delays, Client, RoutingMode, DELAY_URL};
 
 /// The most log lines one request returns (`get_logs` asks for at most this many).
@@ -33,8 +38,9 @@ pub const ACCESS_LOG_LIMIT: usize = 200;
 /// What the core keeps about AI tools while it runs: grants and the access log.
 #[derive(Default)]
 pub struct AgentMemory {
-    /// Until when each kind of action (`Action::kind`) is allowed without asking.
-    grants: HashMap<&'static str, Instant>,
+    /// Until when each kind of action (`Action::kind`) is allowed without asking, apart for this computer's
+    /// AI tools (`None`) and each paired computer.
+    grants: HashMap<(Option<Fingerprint>, &'static str), Instant>,
     log: VecDeque<AccessEntry>,
 }
 
@@ -46,6 +52,9 @@ pub struct AccessEntry {
     /// The request: `status`, `nodes`, `logs`, an engine command, or an action's kind.
     pub call: String,
     pub outcome: Outcome,
+    /// The paired computer that asked; absent for a tool on this device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -74,26 +83,37 @@ fn now_ms() -> u64 {
 impl Client {
     /// Answers one request of an AI tool: `call` is one of `client_mcp::agent::CALLS`, `args` its arguments.
     pub fn agent(&self, call: &str, args: Value) -> Result<Value, String> {
+        self.agent_for(None, call, args)
+    }
+
+    /// [`Client::agent`] for a tool on this device (`from` unset) or on a paired computer.
+    pub(super) fn agent_for(
+        &self,
+        from: Option<&Computer>,
+        call: &str,
+        args: Value,
+    ) -> Result<Value, String> {
         let access = self.backend().agent_access();
         if call == wire::ACCESS {
             return json(access);
         }
         if call == wire::REFUSED {
-            return self.tool_refused(&access, args);
+            return self.tool_refused(from, &access, args);
         }
         if !wire::CALLS.contains(&call) {
             return Err(format!("{call} is not a request of an AI tool"));
         }
         let name = log_name(call, &args);
         if !access.read {
-            self.record(name, Outcome::Refused);
+            self.record(from, name, Outcome::Refused);
             return Err(ACCESS_OFF.to_string());
         }
         if call == wire::ACT {
-            return self.act(args, name);
+            return self.act(from, args, name);
         }
         let answer = self.read(call, args);
         self.record(
+            from,
             name,
             match &answer {
                 Err(message) if refused(message) => Outcome::Refused,
@@ -106,14 +126,19 @@ impl Client {
     /// The tool program refused a call itself (`agent.refused`): the core checks the settings and records the
     /// request once, as `Refused`, when they do refuse it. A request the program did not need to refuse, or a
     /// name that is no tool, is not recorded, so a program cannot fill the log with what it likes.
-    fn tool_refused(&self, access: &client_mcp::Access, args: Value) -> Result<Value, String> {
+    fn tool_refused(
+        &self,
+        from: Option<&Computer>,
+        access: &client_mcp::Access,
+        args: Value,
+    ) -> Result<Value, String> {
         let wire::RefusedArgs { tool } = agent_args(args)?;
         if !client_mcp::tools::NAMES.contains(&tool.as_str()) {
             return Err(BAD_ARGUMENTS.to_string());
         }
         let acts = client_mcp::tools::ACTIONS.contains(&tool.as_str());
         if !access.read || (acts && !access.act) {
-            self.record(tool, Outcome::Refused);
+            self.record(from, tool, Outcome::Refused);
         }
         Ok(serde_json::json!({}))
     }
@@ -132,12 +157,20 @@ impl Client {
         lock(&self.agent).grants.clear();
     }
 
-    fn record(&self, call: String, outcome: Outcome) {
+    /// Ends the grants of one paired computer, or of all of them (`None`).
+    pub(super) fn end_computer_grants(&self, computer: Option<Fingerprint>) {
+        lock(&self.agent)
+            .grants
+            .retain(|(from, _), _| from.is_none() || computer.is_some() && *from != computer);
+    }
+
+    fn record(&self, from: Option<&Computer>, call: String, outcome: Outcome) {
         let mut memory = lock(&self.agent);
         memory.log.push_back(AccessEntry {
             at_ms: now_ms(),
             call,
             outcome,
+            computer: from.map(|computer| computer.name.clone()),
         });
         while memory.log.len() > ACCESS_LOG_LIMIT {
             memory.log.pop_front();
@@ -146,26 +179,26 @@ impl Client {
 
     /// An action: the switch, the action itself, the user's confirmation, and then the same code as the
     /// window's command.
-    fn act(&self, args: Value, name: String) -> Result<Value, String> {
+    fn act(&self, from: Option<&Computer>, args: Value, name: String) -> Result<Value, String> {
         if !self.backend().agent_access().act {
-            self.record(name, Outcome::Refused);
+            self.record(from, name, Outcome::Refused);
             return Err(ACT_OFF.to_string());
         }
         let action = match agent_args::<ActArgs>(args) {
             Ok(ActArgs { action }) => action,
             Err(error) => {
-                self.record(name, Outcome::Refused);
+                self.record(from, name, Outcome::Refused);
                 return Err(error);
             }
         };
         // A node that does not exist is an error before the user is asked about it.
         if let Action::SelectNode { node, group } = &action {
             if node.trim().is_empty() {
-                self.record(name, Outcome::Refused);
+                self.record(from, name, Outcome::Refused);
                 return Err(BAD_ARGUMENTS.to_string());
             }
             if let Err(error) = self.backend().agent_find_node(node, group.as_deref()) {
-                self.record(name, Outcome::Refused);
+                self.record(from, name, Outcome::Refused);
                 return Err(error);
             }
         }
@@ -177,48 +210,86 @@ impl Client {
         if needs_engine && !self.backend().engine_running() {
             return Err(NOT_CONNECTED.to_string());
         }
-        let kind = action.kind();
-        let granted = lock(&self.agent)
-            .grants
-            .get(kind)
-            .is_some_and(|until| Instant::now() < *until);
-        if granted {
-            self.record(name, Outcome::Granted);
-        } else {
-            match self.platform.confirm_action(&action) {
-                Err(error) => {
-                    self.record(name, Outcome::Refused);
-                    return Err(format!(
-                        "AnixOps Net could not ask the user to confirm this action: {error}. It was not taken."
-                    ));
-                }
-                Ok(confirmation) => match confirmation.answer {
-                    Answer::Denied => {
-                        self.record(name, Outcome::Denied);
-                        return Err(DENIED.to_string());
-                    }
-                    Answer::NoAnswer => {
-                        self.record(name, Outcome::NoAnswer);
-                        return Err(NO_ANSWER.to_string());
-                    }
-                    Answer::Allowed => {
-                        if confirmation.for_kind {
-                            lock(&self.agent)
-                                .grants
-                                .insert(kind, Instant::now() + wire::GRANT);
-                        }
-                        self.record(name, Outcome::Allowed);
-                    }
-                },
-            }
-        }
-        // The user may have turned actions off while the confirmation was open.
+        self.confirm(from, &action, name.clone())?;
+        // The user may have turned actions off, or removed the computer, while the confirmation was open.
         if !self.backend().agent_access().act {
             return Err(ACT_OFF.to_string());
         }
+        let _acting = match from {
+            Some(computer) => {
+                if let Err(error) = self.phone_check(computer.id) {
+                    // A grant just given must not outlive what ended it.
+                    self.end_computer_grants(Some(computer.id));
+                    self.record(from, name, Outcome::Refused);
+                    return Err(error);
+                }
+                Some(self.phone_acting())
+            }
+            None => None,
+        };
         self.take(&action)
             .map(|()| Value::Object(serde_json::Map::new()))
             .map_err(|error| format!("AnixOps Net could not take the action: {error}"))
+    }
+
+    /// The user's confirmation of an action, unless a 15-minute grant of its kind holds for who asks.
+    fn confirm(
+        &self,
+        from: Option<&Computer>,
+        action: &Action,
+        name: String,
+    ) -> Result<(), String> {
+        let grant = (from.map(|computer| computer.id), action.kind());
+        let granted = lock(&self.agent)
+            .grants
+            .get(&grant)
+            .is_some_and(|until| Instant::now() < *until);
+        if granted {
+            self.record(from, name, Outcome::Granted);
+            return Ok(());
+        }
+        match self.ask_to_confirm(from, action) {
+            Err(error) => {
+                self.record(from, name, Outcome::Refused);
+                Err(format!(
+                    "AnixOps Net could not ask the user to confirm this action: {error}. It was not taken."
+                ))
+            }
+            Ok(confirmation) => match confirmation.answer {
+                Answer::Denied => {
+                    self.record(from, name, Outcome::Denied);
+                    Err(DENIED.to_string())
+                }
+                Answer::NoAnswer => {
+                    self.record(from, name, Outcome::NoAnswer);
+                    Err(NO_ANSWER.to_string())
+                }
+                Answer::Allowed => {
+                    if confirmation.for_kind {
+                        lock(&self.agent)
+                            .grants
+                            .insert(grant, Instant::now() + wire::GRANT);
+                    }
+                    self.record(from, name, Outcome::Allowed);
+                    Ok(())
+                }
+            },
+        }
+    }
+
+    fn ask_to_confirm(
+        &self,
+        from: Option<&Computer>,
+        action: &Action,
+    ) -> Result<Confirmation, String> {
+        match from {
+            None => self.platform.confirm_action(action),
+            Some(computer) => self.platform.confirm_computer_action(
+                &computer.id.to_string(),
+                &computer.name,
+                action,
+            ),
+        }
     }
 
     /// The action, as the window's command of the same name does it.

@@ -594,6 +594,7 @@ version = "1.4.1"
 dependencies = [
  "base64",
  "client-ipc",
+ "qrcode",
  "rcgen",
  "ring",
  "rustls",
