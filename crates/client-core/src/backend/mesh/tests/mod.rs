@@ -316,6 +316,24 @@ fn saving_and_joining_write_the_chosen_port_back_and_keep_it() {
 }
 
 #[test]
+fn a_network_without_a_policy_runs_with_the_one_the_pages_show() {
+    let dir = std::env::temp_dir().join(format!("mesh-policy-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    save_network(&dir, full_config(), |_| Some(json!({ "ok": true }))).unwrap();
+    let mut networks = load(&dir).unwrap();
+    assert_eq!(networks[0].config["routing"]["policy"], DEFAULT_POLICY);
+    // One saved before this default gets it when the engine takes it; a chosen policy stays.
+    networks[0].config.as_object_mut().unwrap().remove("routing");
+    let next = with_listen_defaults(&dir, networks).unwrap();
+    assert_eq!(next[0].config["routing"]["policy"], DEFAULT_POLICY);
+    let mut chosen = next;
+    chosen[0].config["routing"] = json!({ "policy": "hops" });
+    let kept = with_listen_defaults(&dir, chosen).unwrap();
+    assert_eq!(kept[0].config["routing"]["policy"], "hops");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_network_saved_before_the_default_gets_its_port_when_it_is_joined() {
     let dir = std::env::temp_dir().join(format!("mesh-listen-old-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
