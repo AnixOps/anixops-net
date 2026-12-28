@@ -10788,8 +10788,7 @@
        "settings.tab.advanced",
        "settings.nav.computers"
       ],
-      "status": "fail",
-      "required": false
+      "status": "fail"
      },
      {
       "locator": "settings.mcp.read",
@@ -10804,8 +10803,7 @@
        "settings.tab.advanced",
        "settings.nav.computers"
       ],
-      "status": "fail",
-      "required": false
+      "status": "fail"
      },
      {
       "locator": "settings.mcp.content",
@@ -10817,8 +10815,7 @@
        "settings.tab.advanced",
        "settings.nav.computers"
       ],
-      "status": "fail",
-      "required": false
+      "status": "fail"
      },
      {
       "locator": "settings.mcp.log",
@@ -10829,8 +10826,7 @@
        "settings.tab.advanced",
        "settings.nav.computers"
       ],
-      "status": "fail",
-      "required": false
+      "status": "fail"
      },
      {
       "locator": "settings.mcp.pair",
@@ -10842,8 +10838,7 @@
        "settings.tab.advanced",
        "settings.nav.computers"
       ],
-      "status": "fail",
-      "required": false
+      "status": "fail"
      }
     ],
     "exceptions": [

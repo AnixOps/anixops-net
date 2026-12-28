@@ -35,6 +35,8 @@ struct NetworkCoreAppMain: App {
                         tunnel.loadDemo()
                         // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (UIGeometryDump.swift).
                         UIGeometryDump.startIfRequested()
+                        // `-AnixOpsDemoPhoneLink`: paired computers, a pairing or a question (PhoneLinkDemo.swift).
+                        await phoneLink.loadDemoState()
                         return
                     }
                     #endif

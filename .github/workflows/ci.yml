@@ -1834,9 +1834,11 @@ jobs:
       matrix:
         include:
           - part: entry
-            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests NetworkCoreAppUITests/MeshEditTests !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
+            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests NetworkCoreAppUITests/MeshEditTests !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType !NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffEndOfPagePassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedEndOfPagePassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkLogPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkEmptyLogPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkClearLogAlertPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairingAlertPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkRemovalAlertPassesAccessibilityAudit !NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkConfirmationPassesAccessibilityAudit
           - part: mesh-audit
             tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
+          - part: phone-link-audit
+            tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffEndOfPagePassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedEndOfPagePassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkLogPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkEmptyLogPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkClearLogAlertPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairingAlertPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkRemovalAlertPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkConfirmationPassesAccessibilityAudit
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
     if: ${{ needs.changes.outputs.apple_post == 'true' }}
@@ -1861,7 +1863,8 @@ jobs:
       # The entry checks are split into two parts so each runs on its own machine: `entry` runs everything except
       # the mesh accessibility audits and the dynamic type proof (skipped with `!` filters), `mesh-audit` runs
       # exactly those, to stay well under the 40-minute limit (job 147798265206 was cancelled at 40 min). A new
-      # testPhoneMesh* audit method must be listed in both places: `!` in entry, and in mesh-audit.
+      # testPhoneMesh* audit method must be listed in both places: `!` in entry, and in mesh-audit. The same holds for
+      # testPhoneLink* (PhoneLinkAuditTests.swift: 外部工具访问 and the confirmation) and its part phone-link-audit.
       # Xcode's accessibility audit joins as more parts once its first findings are fixed (docs/ui-ux.md, 第二层).
       # A failure here fails the build.
       - name: Run the iOS UI tests
