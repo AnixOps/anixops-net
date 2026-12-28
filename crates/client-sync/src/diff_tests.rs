@@ -407,6 +407,18 @@ fn a_newly_managed_field_does_not_override_until_applied() {
 }
 
 #[test]
+fn a_default_omitted_at_first_join_does_not_reset_another_devices_value() {
+    let all = Managed::new().kind(kind::SOURCE, &["url", "name", "interval"]);
+    let with = |payload| LocalRecord::new(kind::SOURCE, &["u0"], payload);
+    let mut a = Device::new("a", all.clone());
+    a.join(vec![with(json!({ "url": "u0", "name": "n" }))], &[], 10);
+    let mut b = Device::new("b", all);
+    let own = with(json!({ "url": "u0", "name": "n", "interval": 6 }));
+    let found = b.join(vec![own], &[&a], 20);
+    assert_eq!(found.upserts[0].payload["interval"], 6);
+}
+
+#[test]
 fn a_field_reset_to_its_default_is_not_filled_again() {
     let all = Managed::new().kind(kind::SOURCE, &["url", "name", "interval"]);
     let with = |payload| LocalRecord::new(kind::SOURCE, &["u0"], payload);

@@ -431,7 +431,7 @@ class Checker:
                 if cx < 0 or cy < 0 or cx + 2 > width or cy + 2 > height:
                     continue
                 # Nor can one a scrolling viewport cuts away (`visibleFrame`).
-                if cy < drawn_top - EPS or cy + 2 > drawn_bottom + EPS:
+                if node.visible_frame is not None and (cy < round(drawn_top) or cy + 2 > round(drawn_bottom)):
                     continue
                 # Nor can a corner whose backdrop is a gradient: the pixels outside the radius are the card's colour there.
                 if not self.backdrop_flat(node, cy):

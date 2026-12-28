@@ -232,14 +232,18 @@ impl Comparison<'_> {
         if by_user || self.merged && !fills.is_empty() {
             owned.get_or_insert_with(BTreeSet::new).append(&mut fills);
         }
+        let first = applied.is_none() && !base.has_compared(item.kind(), item.id());
         let payload = owned
             .map(|owned| {
+                let payload = compose(item.payload(), live, &owned);
                 let mut known = held.map(|h| h.known.clone()).unwrap_or_default();
-                known.extend(owned.iter().cloned());
-                (compose(item.payload(), live, &owned), known)
+                // On a first comparison an omitted default is not a choice: another device may fill it.
+                let unchosen = held.is_none() && first;
+                let chosen = |f: &&String| !unchosen || payload.get(f.as_str()).is_some();
+                known.extend(owned.iter().filter(chosen).cloned());
+                (payload, known)
             })
             .filter(|(payload, _)| live.is_none_or(|h| h.payload != *payload));
-        let first = applied.is_none() && !base.has_compared(item.kind(), item.id());
         let mut confirmed = false;
         let current = match (payload, live) {
             (Some((payload, known)), _) => {
@@ -351,7 +355,7 @@ fn replacement(
 struct Owned {
     /// What the user changed or added; `None` when nothing.
     edited: Option<BTreeSet<String>>,
-    /// Fields not compared before that no device has synced in this record. Without filling them a local value
+    /// Unedited local fields that no device has synced in this record. Without filling them a local value
     /// would be reset on apply, but writing it is not a change of the user's.
     fills: BTreeSet<String>,
 }
@@ -389,17 +393,17 @@ impl Owned {
         if !local.is_object() || !old.is_object() {
             return all(local != old);
         }
-        let (compared, new): (Vec<&String>, Vec<&String>) = fields
+        let compared = |f: &String| applied.fields.contains(f.as_str());
+        let edited: BTreeSet<String> = fields
             .iter()
-            .partition(|f| applied.fields.contains(f.as_str()));
-        let edited: BTreeSet<String> = compared
-            .into_iter()
-            .filter(|f| local.get(f.as_str()) != old.get(f.as_str()))
+            .filter(|f| compared(f) && local.get(f.as_str()) != old.get(f.as_str()))
             .cloned()
             .collect();
-        let fills = new
-            .into_iter()
-            .filter(|f| old.get(f.as_str()).is_none() && unsynced(f))
+        // Also a compared value that the winning version, from a device that never synced the field, lacks.
+        let fills = fields
+            .iter()
+            .filter(|f| !edited.contains(f.as_str()) && unsynced(f))
+            .filter(|f| compared(f) || old.get(f.as_str()).is_none())
             .cloned()
             .collect();
         Owned {

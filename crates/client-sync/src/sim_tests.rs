@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::{
     diff, join, kind, merge_and_diff, record_id, Base, Changes, Clock, DiffOutcome, Document,
-    LocalRecord, LocalSet, Managed, FUTURE_LIMIT_MS,
+    LocalRecord, LocalSet, Managed, Record, FUTURE_LIMIT_MS,
 };
 
 const DEVICES: usize = 3;
@@ -111,11 +111,15 @@ impl Device {
     /// A comparison without a new action of the user's: it writes nothing.
     fn quiet_compare(&mut self, remote: &[Document], now: u64, context: &str) -> Changes {
         let joined = self.base.is_some();
+        let mut merged = self.replica.clone();
+        for document in remote {
+            merged.merge(document);
+        }
         let found = self.compare(remote, now, false);
         let written = found.upserts.iter().chain(&found.tombstones);
         for record in written.filter(|_| joined) {
             assert!(
-                self.asked.contains(&record.id),
+                self.asked.contains(&record.id) || fills_only(merged.get(&record.id), record),
                 "{context}: wrote {record:?} with no change by the user"
             );
         }
@@ -202,6 +206,22 @@ impl Device {
             self.quiet_compare(&[], now, context);
         }
     }
+}
+
+/// Whether `new` only adds fields that no device had synced in `old`.
+fn fills_only(old: Option<&Record>, new: &Record) -> bool {
+    let Some(old) = old.filter(|o| !o.deleted && !new.deleted) else {
+        return false;
+    };
+    let (Some(before), Some(after)) = (old.payload.as_object(), new.payload.as_object()) else {
+        return false;
+    };
+    before
+        .iter()
+        .all(|(name, value)| after.get(name) == Some(value))
+        && after
+            .keys()
+            .all(|name| before.contains_key(name) || !old.known.contains(name))
 }
 
 /// Defaults are left out.
