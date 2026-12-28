@@ -3269,17 +3269,21 @@ jobs:
       - apple-ios-tests
       - apple-ios-parity
       - apple-mac-parity
-    if: ${{ always() && needs.changes.outputs.apple == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.changes.outputs.apple == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
       actions: read
       pull-requests: read
       issues: write
+    # On release/* the job runs with no step, so a release candidate there has no skipped job (the release
+    # gates accept a CI run only when every job ran and passed). Only main opens or closes the issue.
     steps:
       - name: Checkout
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Open, update or close the issue
+        if: ${{ github.ref == 'refs/heads/main' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
