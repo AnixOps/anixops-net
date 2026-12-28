@@ -103,7 +103,8 @@ final class MacControlService {
             return ControlResponse(access: access)
         case .engine:
             let gated: Data
-            switch AgentGate.engineRequest(request.payload ?? "") {
+            let payload = request.payload ?? ""
+            switch AgentGate.engineRequest(payload, content: access.content) {
             case let .success(data):
                 gated = data
             case let .failure(refusal):
@@ -117,7 +118,11 @@ final class MacControlService {
             guard let answer = await tunnel.agentControl(gated) else {
                 return .failure(.failed, "The tunnel gave no answer.")
             }
-            return ControlResponse(payload: String(decoding: answer, as: UTF8.self))
+            // The settings as they are now: the user may have narrowed them while the engine answered.
+            guard let shown = AgentGate.engineAnswer(answer, to: gated, content: AgentAccess.load().content) else {
+                return .failure(.failed, "The tunnel's answer could not be read.")
+            }
+            return ControlResponse(payload: String(decoding: shown, as: UTF8.self))
         case .logs:
             AgentAccessLog.record(name, .allowed)
             guard tunnel.connection == .connected else {

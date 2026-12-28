@@ -4,8 +4,10 @@
 //! The program at the other end is not trusted: any program of a signed-in user can connect and call itself an
 //! AI tool. So every request is checked here, not there. Nothing is answered while the user has not turned
 //! reading on, except the settings themselves; an engine request must fit `policy.json`
-//! (`client_mcp::policy::engine_request`), which forces redaction and dry runs; and only the requests of
-//! `client_mcp::agent` exist, never a window's commands. The settings are only changed by a window.
+//! (`client_mcp::policy::engine_request`), which forces redaction and dry runs, and the user's content level
+//! (`client_mcp::policy::allowed_at`), which also bounds what of the answer is passed on
+//! (`client_mcp::policy::engine_answer`); and only the requests of `client_mcp::agent` exist, never a window's
+//! commands. The settings are only changed by a window.
 //!
 //! An action (`agent.act`) needs the user's switch for actions as well, and the user's confirmation in a window
 //! (`Platform::confirm_action`, `session.confirm_action`), unless the user allowed actions of its kind for 15
@@ -21,7 +23,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use client_mcp::agent::{self as wire, ActArgs, Answer, Confirmation, EngineArgs, LogsArgs};
 use client_mcp::link::Fingerprint;
 use client_mcp::{
-    policy, Action, LogLevel, LogLine, Mode, ACCESS_OFF, ACT_OFF, DENIED, NOT_CONNECTED, NO_ANSWER,
+    policy, Action, ContentLevel, LogLevel, LogLine, Mode, ACCESS_OFF, ACT_OFF, DENIED,
+    NOT_CONNECTED, NO_ANSWER,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -125,7 +128,7 @@ impl Client {
         if call == wire::ACT {
             return self.act(from, args, name);
         }
-        let answer = self.read(call, args);
+        let answer = self.read(call, args, access.content);
         self.record(
             from,
             name,
@@ -384,7 +387,7 @@ impl Client {
     }
 
     /// A request that only reads.
-    fn read(&self, call: &str, args: Value) -> Result<Value, String> {
+    fn read(&self, call: &str, args: Value, content: ContentLevel) -> Result<Value, String> {
         match call {
             wire::STATUS => json(self.backend().agent_status()),
             wire::NODES => {
@@ -414,14 +417,17 @@ impl Client {
                 let EngineArgs { request } = agent_args(args)?;
                 let request =
                     policy::engine_request(&request).map_err(|refusal| refusal.message())?;
+                policy::allowed_at(&request, content).map_err(|refusal| refusal.message())?;
                 let backend = self.backend();
                 if !backend.engine_running() {
                     return Err(NOT_CONNECTED.to_string());
                 }
                 let mut answer = backend.agent_engine_request(&request)?;
-                if request["cmd"] == "connections" {
+                let command = request["cmd"].as_str().unwrap_or_default();
+                if command == "connections" {
                     without_connection_details(&mut answer);
                 }
+                policy::engine_answer(command, &mut answer, content);
                 Ok(answer)
             }
             _ => Err(format!("{call} is not a request of an AI tool")),
