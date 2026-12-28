@@ -23,8 +23,8 @@ pub(super) struct Gathered {
     pub(super) document: Document,
     /// This device's own file, when it is there and opens.
     pub(super) own: Option<Opened>,
-    /// The server answered with an error for this device's own file: it must not be written over.
-    pub(super) own_refused: bool,
+    /// The server answered with this error for this device's own file: it must not be written over.
+    pub(super) own_refused: Option<StorageError>,
 }
 
 /// A `vault.json` that was found.
@@ -135,7 +135,9 @@ impl Engine<'_> {
                 Err(StorageError::NotFound) => continue,
                 Err(StorageError::TooLarge) => Err(client_sync::Error::TooLarge.into()),
                 Err(error) if of_one_file(error) => {
-                    gathered.own_refused |= device == state.device_id;
+                    if device == state.device_id {
+                        gathered.own_refused = Some(error);
+                    }
                     Err(Error::Storage(error))
                 }
                 Err(error) => return Err(error.into()),

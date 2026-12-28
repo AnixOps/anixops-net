@@ -6,7 +6,7 @@ use client_sync::{choose_vault, new_device_id, DataKey, Vault};
 
 use super::remote::{FoundVault, Gathered, MAX_VAULTS};
 use super::round::Round;
-use super::{Deletions, Engine, Outcome, Report, Warning};
+use super::{Deletions, Engine, Outcome, RefusedFile, Report, Warning};
 use crate::{Condition, Error, RemotePath, SyncState};
 
 /// The vaults in the storage that are not abandoned.
@@ -81,12 +81,16 @@ fn successor(
 
 /// Why a vault that is not read again was not read whole: the server answered with an error for a file. A file
 /// that does not open is not such a reason.
-fn refusal(warning: &Warning) -> Option<Error> {
+fn refusal(vault: &str, warning: &Warning) -> Option<RefusedFile> {
     match warning {
         Warning::UnreadableFile {
-            reason: reason @ Error::Storage(_),
-            ..
-        } => Some(*reason),
+            device,
+            reason: Error::Storage(error),
+        } => Some(RefusedFile {
+            vault: vault.to_string(),
+            device: device.clone(),
+            error: *error,
+        }),
         _ => None,
     }
 }
@@ -148,11 +152,12 @@ impl Engine<'_> {
 
     /// The documents of the chosen vault and of the others the passphrase opens.
     fn gather_choice(
-        &self,
+        &mut self,
         state: &mut SyncState,
         choice: &Choice,
         warnings: &mut Vec<Warning>,
     ) -> Result<Gathered, Error> {
+        self.refused.clear();
         let mut gathered = self.gather(state, &choice.id, &choice.key, warnings)?;
         for (vault, key) in &choice.merge_from {
             // Sequence numbers count per vault: those of the others are not kept.
@@ -160,14 +165,19 @@ impl Engine<'_> {
             other.seen.clear();
             let mut skipped = Vec::new();
             let found = self.gather(&mut other, vault, key, &mut skipped)?;
-            let refused = skipped.iter().find_map(refusal);
-            if let Some(error) = refused.filter(|_| !self.leave_refused) {
-                return Err(error);
-            }
+            let unconfirmed = skipped
+                .iter()
+                .filter_map(|warning| refusal(vault, warning))
+                .filter(|file| !self.leaving.contains(file));
+            self.refused.extend(unconfirmed);
             warnings.append(&mut skipped);
             gathered.document.merge(&found.document);
         }
-        Ok(gathered)
+        // All vaults are read first, so that the user is asked about every file at once.
+        match self.refused.first() {
+            Some(file) => Err(Error::Storage(file.error)),
+            None => Ok(gathered),
+        }
     }
 
     fn pin(&mut self, state: &mut SyncState, choice: &Choice) -> Result<(), Error> {

@@ -137,6 +137,26 @@ impl Backend {
         NodeEdits::default().save(&self.node_edits_path(id))
     }
 
+    /// The saved edits of source `id`; an error when the file is there and cannot be read.
+    pub(super) fn saved_node_edits(&self, id: &str) -> io::Result<NodeEdits> {
+        match std::fs::read_to_string(self.node_edits_path(id)) {
+            Ok(text) => serde_json::from_str(&text).map_err(io::Error::other),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(NodeEdits::default()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Takes the edits of source `id` out of effect after an update. With a sync base they are parked, not
+    /// deleted: deleting would be synced as a deletion and remove them on every device.
+    pub(super) fn supersede_node_edits(&self, id: &str) -> io::Result<()> {
+        if !sync::has_base(&self.store)? {
+            return self.remove_node_edits(id);
+        }
+        let mut edits = self.saved_node_edits(id)?;
+        edits.park();
+        edits.save(&self.node_edits_path(id))
+    }
+
     /// The edit form of a node of the selected source.
     pub fn node_form(&self, id: &str) -> Result<NodeForm, String> {
         let profile = self
@@ -198,8 +218,11 @@ impl Backend {
             .ok_or_else(|| refusal::coded("error.no_subscription", "no subscription is selected"))?
             .id
             .clone();
+        // A damaged file is not overwritten: what it holds would be gone, and synced as deleted.
+        let mut edits = self
+            .saved_node_edits(&source)
+            .map_err(|error| format!("the saved node edits cannot be read: {error}"))?;
         let path = self.node_edits_path(&source);
-        let mut edits = NodeEdits::load(&path);
         change(&mut edits);
         edits
             .save(&path)

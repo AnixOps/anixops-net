@@ -88,44 +88,26 @@ impl Backend {
         id: &str,
         fetched: Result<String, String>,
     ) -> Result<OperationResult, String> {
-        if !self.state.sources.iter().any(|source| source.id == id) {
+        let Some(source) = self.state.sources.iter().find(|source| source.id == id) else {
             return Err(refusal::coded(
                 "error.subscription_removed",
                 "the subscription was removed while it was updating",
             ));
-        }
+        };
+        let downloaded = source.last_success.is_some();
         let time = now();
         let parsed =
             fetched.and_then(|content| engine::parse_nodes(&content).map(|nodes| (content, nodes)));
+        // A source sync added has no content yet: its first download keeps the node edits synced with it.
+        let had_content = downloaded || self.store.read_source(id).is_ok();
         let result = match parsed {
             // An update brings back what the provider serves (`node_edits`), once its content is saved.
             Ok((content, nodes)) => self
-                .store
-                .write_source(id, &content)
-                .map_err(|error| format!("the subscription could not be saved: {error}"))
-                .and_then(|()| {
-                    self.remove_node_edits(id).map_err(|error| {
-                        format!("the subscription was saved but its node edits could not be dropped: {error}")
-                    })
-                })
+                .store_refreshed(id, &content, had_content)
                 .map(|()| nodes.len()),
             Err(error) => Err(error),
         };
-        if let Some(source) = self.state.sources.iter_mut().find(|source| source.id == id) {
-            source.last_attempt = Some(time);
-            match &result {
-                Ok(count) => {
-                    source.last_success = Some(time);
-                    source.last_error = None;
-                    source.node_count = Some(*count);
-                    source.failures = 0;
-                }
-                Err(error) => {
-                    source.last_error = Some(app_log::redact(error));
-                    source.failures = source.failures.saturating_add(1);
-                }
-            }
-        }
+        self.record_attempt(id, time, &result);
         // The state is saved before the line is logged, so a log that fails cannot lose the update.
         let saved = self.save();
         self.reload_nodes();
@@ -148,6 +130,39 @@ impl Backend {
             )
             .with("count", count)
         })
+    }
+
+    /// Saves the downloaded content of source `id`, then supersedes the node edits made to the old one.
+    fn store_refreshed(&self, id: &str, content: &str, had_content: bool) -> Result<(), String> {
+        self.store
+            .write_source(id, content)
+            .map_err(|error| format!("the subscription could not be saved: {error}"))?;
+        if !had_content {
+            return Ok(());
+        }
+        self.supersede_node_edits(id).map_err(|error| {
+            format!("the subscription was saved but its node edits could not be dropped: {error}")
+        })
+    }
+
+    /// Notes on source `id` how its update at `time` went.
+    fn record_attempt(&mut self, id: &str, time: u64, result: &Result<usize, String>) {
+        let Some(source) = self.state.sources.iter_mut().find(|source| source.id == id) else {
+            return;
+        };
+        source.last_attempt = Some(time);
+        match result {
+            Ok(count) => {
+                source.last_success = Some(time);
+                source.last_error = None;
+                source.node_count = Some(*count);
+                source.failures = 0;
+            }
+            Err(error) => {
+                source.last_error = Some(app_log::redact(error));
+                source.failures = source.failures.saturating_add(1);
+            }
+        }
     }
 
     pub fn select_subscription(&mut self, id: &str) -> Result<OperationResult, String> {

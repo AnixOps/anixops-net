@@ -14,6 +14,7 @@ mod impl_gateway;
 mod impl_mesh;
 mod impl_mitm;
 mod impl_nodes;
+mod impl_sync;
 mod impl_tunnel;
 mod phone;
 #[cfg(test)]
@@ -62,6 +63,7 @@ use crate::refusal;
 
 use self::handlers::handler;
 
+pub use impl_sync::PlatformKeys;
 /// The network a [`Platform`] reports.
 pub use on_demand::Network;
 
@@ -95,6 +97,7 @@ const UNAVAILABLE: &str = if cfg!(target_os = "android") {
 const NOT_UPDATABLE: &str = "error.not_updatable";
 
 const NO_DOWNLOADS: &str = "this platform has no shared Downloads folder";
+const NO_SYNC_KEYS: &str = "this platform keeps the sync data key itself";
 
 /// How often the engine for the mesh alone is asked for its routes (R23: 2 s).
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -259,6 +262,25 @@ pub trait Platform: Send + Sync + 'static {
         Err("this platform keeps the mesh networks file key itself".to_string())
     }
 
+    /// The data key of a sync vault, as base64, unwrapped by the platform's key store (Android: the Keystore);
+    /// `None` when none is kept. Asked through [`PlatformKeys`].
+    fn sync_key(&self, vault_id: &str) -> Result<Option<String>, String> {
+        let _ = vault_id;
+        Err(NO_SYNC_KEYS.to_string())
+    }
+
+    /// Keeps the data key of a sync vault in the platform's key store.
+    fn store_sync_key(&self, vault_id: &str, key_base64: &str) -> Result<(), String> {
+        let _ = (vault_id, key_base64);
+        Err(NO_SYNC_KEYS.to_string())
+    }
+
+    /// Removes the data key of a sync vault; removing what is not there succeeds.
+    fn delete_sync_key(&self, vault_id: &str) -> Result<(), String> {
+        let _ = vault_id;
+        Err(NO_SYNC_KEYS.to_string())
+    }
+
     /// The absolute path of the directory where the engine keeps the address it chose for itself (`mesh_state_dir`):
     /// private to the app and kept out of backups (Android: `noBackupFilesDir/mesh-state`). The engine makes it. An error:
     /// this platform has none (yet), and the engine then starts without one.
@@ -365,6 +387,8 @@ pub struct Client {
     /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
     /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.
     tun_switch: Mutex<()>,
+    /// One sync operation at a time ([`Client::sync_host`]).
+    sync_round: Mutex<()>,
 }
 
 /// The wait before the Wi-Fi rules try a connect again after its `failures`-th failure in a row, or `None` to stop:
@@ -544,6 +568,7 @@ impl Client {
             mesh_ending: AtomicBool::new(false),
             scans: Default::default(),
             tun_switch: Mutex::new(()),
+            sync_round: Mutex::new(()),
         });
         if auto_connect && !client.platform.has_system_vpn() {
             let starting = client.clone();

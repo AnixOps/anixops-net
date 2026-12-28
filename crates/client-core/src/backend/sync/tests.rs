@@ -1,0 +1,423 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::sync::Mutex;
+
+use client_sync::{diff, kind, record_id, Base, Clock, DataKey, DiffOutcome, Document, Record};
+use client_sync_webdav::{Deletions, Engine, HostError, LocalStore, MemoryStorage, Outcome};
+
+use super::snapshot::{managed, Snapshot};
+use super::{SyncHost, SyncKeys};
+use crate::backend::state::Store;
+use crate::backend::tests::backend;
+use crate::backend::{Backend, DnsPreset, PASTED_LOCATION};
+
+const LINK: &str =
+    "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@82.47.34.99:11111#HK";
+const URL: &str = "https://example.com/sub";
+const PASS: &str = "correct horse battery staple";
+
+#[derive(Default)]
+struct Keys(BTreeMap<String, Vec<u8>>);
+
+impl SyncKeys for Keys {
+    fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
+        let bytes = self.0.get(vault_id);
+        Ok(bytes.and_then(|bytes| DataKey::from_bytes(bytes).ok()))
+    }
+
+    fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
+        self.0.insert(vault_id.to_string(), key.as_bytes().to_vec());
+        Ok(())
+    }
+
+    fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
+        self.0.remove(vault_id);
+        Ok(())
+    }
+}
+
+/// A subscription, pasted links, a node edit, rules and settings.
+fn fill(backend: &mut Backend) {
+    backend.import(URL, LINK).unwrap();
+    let node = backend.node_list()[0].id.clone();
+    backend
+        .edit_node(&node, "Mine", "b.example", "8443")
+        .unwrap();
+    let source = backend.state.sources[0].id.clone();
+    backend.rename_subscription(&source, "Work").unwrap();
+    backend.set_subscription_interval(&source, 6).unwrap();
+    backend
+        .import(PASTED_LOCATION, &LINK.replace("11111", "22222"))
+        .unwrap();
+    backend
+        .save_my_rules("# mine\nDOMAIN-SUFFIX,example.com,DIRECT\nDOMAIN,a.example,PROXY\n")
+        .unwrap();
+    backend.set_block_quic(true).unwrap();
+    backend.state.preferences.auto_update_subscriptions = false;
+    backend.state.dns_preset = DnsPreset::Encrypted;
+    backend.save().unwrap();
+}
+
+/// The records a device with nothing synced yet would write.
+fn records(snapshot: Snapshot) -> Document {
+    let mut replica = Document::new();
+    let mut clock = Clock::new("first");
+    let outcome = diff(
+        &snapshot.into_local_set(),
+        &Base::new(),
+        &replica,
+        &managed(),
+        &mut clock,
+        1,
+    );
+    let DiffOutcome::Changes(changes) = outcome else {
+        panic!("an empty base deletes nothing");
+    };
+    changes.apply_to(&mut replica);
+    replica
+}
+
+/// The one record of `wanted` kind.
+fn only(replica: &Document, wanted: &str) -> Record {
+    let mut found = replica.records().filter(|record| record.kind == wanted);
+    let record = found.next().unwrap().clone();
+    assert!(found.next().is_none());
+    record
+}
+
+/// A later deletion of `record`.
+fn tombstone(mut record: Record) -> Record {
+    record.clock.ms += 1;
+    record.deleted = true;
+    record.payload = serde_json::Value::Null;
+    record
+}
+
+fn apply(backend: &mut Backend, replica: &Document) -> BTreeSet<String> {
+    let records: Vec<&Record> = replica.records().collect();
+    backend.apply_synced(&records, None)
+}
+
+#[test]
+fn what_is_applied_to_an_empty_client_reads_back_the_same() {
+    let (mut first, first_dir) = backend("sync-round-trip-first");
+    fill(&mut first);
+    let held = first.sync_snapshot(None);
+    assert!(held.not_loaded.is_empty());
+    let replica = records(first.sync_snapshot(None));
+    assert_eq!(replica.len(), held.items.len());
+
+    let (mut second, second_dir) = backend("sync-round-trip-second");
+    let applied = apply(&mut second, &replica);
+    assert_eq!(applied.len(), replica.len());
+    assert_eq!(second.sync_snapshot(None), held);
+    // Applying again changes nothing and still counts.
+    assert_eq!(apply(&mut second, &replica), applied);
+    assert_eq!(second.sync_snapshot(None), held);
+    let _ = fs::remove_dir_all(first_dir);
+    let _ = fs::remove_dir_all(second_dir);
+}
+
+#[test]
+fn defaults_are_left_out_and_apply_as_defaults() {
+    let (mut first, first_dir) = backend("sync-defaults");
+    let held = first.sync_snapshot(None);
+    assert_eq!(held.items.len(), 5, "the settings and nothing else");
+    assert!(held
+        .items
+        .values()
+        .all(|item| item.kind == kind::SETTING && item.payload.get("value").is_none()));
+    let replica = records(held);
+    let applied = apply(&mut first, &replica);
+    assert_eq!(applied.len(), 5);
+    assert_eq!(records(first.sync_snapshot(None)).len(), 5);
+    assert!(!first_dir.join("config/dns-settings.json").exists());
+    let _ = fs::remove_dir_all(first_dir);
+}
+
+#[test]
+fn a_damaged_file_is_not_loaded_and_deletes_nothing() {
+    let (mut first, dir) = backend("sync-damaged");
+    fill(&mut first);
+    let replica = records(first.sync_snapshot(None));
+    let mut base = Base::new();
+    let mut clock = Clock::new("first");
+    let outcome = diff(
+        &first.sync_snapshot(None).into_local_set(),
+        &base,
+        &replica,
+        &managed(),
+        &mut clock,
+        2,
+    );
+    let DiffOutcome::Changes(changes) = outcome else {
+        panic!("nothing to delete");
+    };
+    base.record_local(&changes, &managed());
+
+    let config = dir.join("config");
+    let source = first.state.sources[0].id.clone();
+    fs::write(config.join(format!("node-edits/{source}.json")), "{ half").unwrap();
+    fs::write(config.join("my-rules.txt"), "not a rule").unwrap();
+    fs::write(config.join("dns-settings.json"), "{ half").unwrap();
+
+    let damaged = first.sync_snapshot(Some(&base));
+    let expected: BTreeSet<&str> = [kind::NODE_EDIT, kind::RULE, kind::SETTING].into();
+    assert_eq!(damaged.not_loaded, expected);
+    let outcome = diff(
+        &damaged.into_local_set(),
+        &base,
+        &replica,
+        &managed(),
+        &mut clock,
+        3,
+    );
+    let DiffOutcome::Changes(changes) = outcome else {
+        panic!("a damaged file asks about no deletion");
+    };
+    assert!(changes.tombstones.is_empty());
+    // Nothing is written over the damaged files either.
+    apply(&mut first, &replica);
+    assert_eq!(
+        fs::read_to_string(config.join("my-rules.txt")).unwrap(),
+        "not a rule"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_deleted_rule_goes_and_comments_stay() {
+    let (mut first, dir) = backend("sync-rule-removal");
+    fill(&mut first);
+    let mut replica = records(first.sync_snapshot(None));
+    let gone = replica
+        .records()
+        .find(|record| record.payload["line"] == "DOMAIN-SUFFIX,example.com,DIRECT")
+        .unwrap()
+        .clone();
+    let mut tombstone = gone.clone();
+    tombstone.clock.ms += 1;
+    tombstone.deleted = true;
+    tombstone.payload = serde_json::Value::Null;
+    replica.insert(tombstone);
+    assert!(apply(&mut first, &replica).contains(&gone.id));
+    assert_eq!(first.my_rules().text, "# mine\nDOMAIN,a.example,PROXY\n");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_subscription_update_parks_node_edits_instead_of_deleting_them_everywhere() {
+    let (mut first, first_dir) = backend("sync-engine-first");
+    let (second, second_dir) = backend("sync-engine-second");
+    fill(&mut first);
+    let (first, second_client) = (Mutex::new(first), Mutex::new(second));
+    let (first_round, second_round) = (Mutex::new(()), Mutex::new(()));
+    let (mut first_keys, mut second_keys) = (Keys::default(), Keys::default());
+    let storage = MemoryStorage::new();
+
+    let mut host = SyncHost::new(&first, &first_round, &mut first_keys);
+    let outcome = Engine::new(&storage, &mut host).enable(PASS, 1_000);
+    assert!(matches!(outcome, Ok(Outcome::Done(_))), "{outcome:?}");
+    drop(host);
+    let mut host = SyncHost::new(&second_client, &second_round, &mut second_keys);
+    let outcome = Engine::new(&storage, &mut host).enable(PASS, 2_000);
+    assert!(matches!(outcome, Ok(Outcome::Done(_))), "{outcome:?}");
+    // A second round finds nothing to delete.
+    let outcome = Engine::new(&storage, &mut host).sync(&Deletions::default(), 3_000);
+    assert!(matches!(outcome, Ok(Outcome::Done(_))), "{outcome:?}");
+    drop(host);
+
+    let held = first.lock().unwrap().sync_snapshot(None);
+    let mut second = second_client.lock().unwrap();
+    assert_eq!(second.sync_snapshot(None).items.len(), held.items.len());
+    let added = second
+        .state
+        .sources
+        .iter()
+        .find(|source| source.location == URL)
+        .unwrap()
+        .id
+        .clone();
+    second.finish_refresh(&added, Ok(LINK.to_string())).unwrap();
+    assert!(!second.saved_node_edits(&added).unwrap().is_empty());
+    // A later update takes them out of effect, as without sync, but keeps them for sync.
+    second.finish_refresh(&added, Ok(LINK.to_string())).unwrap();
+    let parked = second.saved_node_edits(&added).unwrap();
+    assert!(parked.changed.is_empty() && parked.removed.is_empty());
+    assert_eq!(parked.superseded_changed.len(), 1);
+    assert_ne!(second.node_list()[0].name, "Mine");
+    drop(second);
+
+    for (client, round, keys, now) in [
+        (&second_client, &second_round, &mut second_keys, 4_000),
+        (&first, &first_round, &mut first_keys, 5_000),
+    ] {
+        let mut host = SyncHost::new(client, round, keys);
+        let outcome = Engine::new(&storage, &mut host).sync(&Deletions::default(), now);
+        assert!(matches!(outcome, Ok(Outcome::Done(_))), "{outcome:?}");
+    }
+    // The other device still has its edit, and the round left the parked one parked.
+    let first = first.lock().unwrap();
+    let source = first
+        .state
+        .sources
+        .iter()
+        .find(|source| source.location == URL)
+        .unwrap();
+    assert_eq!(first.saved_node_edits(&source.id).unwrap().changed.len(), 1);
+    let second = second_client.lock().unwrap();
+    assert_eq!(second.saved_node_edits(&added).unwrap(), parked);
+    let _ = fs::remove_dir_all(first_dir);
+    let _ = fs::remove_dir_all(second_dir);
+}
+
+#[test]
+fn a_synced_value_activates_or_removes_a_parked_edit() {
+    let (mut first, dir) = backend("sync-parked");
+    fill(&mut first);
+    let mut replica = records(first.sync_snapshot(None));
+    let id = first.state.sources[0].id.clone();
+    let mut parked = first.saved_node_edits(&id).unwrap();
+    parked.park();
+    parked.save(&first.node_edits_path(&id)).unwrap();
+
+    let mut edit = only(&replica, kind::NODE_EDIT);
+    assert!(apply(&mut first, &replica).contains(&edit.id));
+    assert_eq!(first.saved_node_edits(&id).unwrap(), parked);
+
+    edit.clock.ms += 1;
+    edit.payload["server"] = "c.example".into();
+    replica.insert(edit.clone());
+    assert!(apply(&mut first, &replica).contains(&edit.id));
+    let active = first.saved_node_edits(&id).unwrap();
+    assert_eq!(active.changed.len(), 1);
+    assert!(active.superseded_changed.is_empty());
+
+    replica.insert(tombstone(edit.clone()));
+    let mut parked = active;
+    parked.park();
+    parked.save(&first.node_edits_path(&id)).unwrap();
+    assert!(apply(&mut first, &replica).contains(&edit.id));
+    assert!(first.saved_node_edits(&id).unwrap().is_empty());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn rules_that_could_not_be_written_count_as_none_applied() {
+    let (mut first, dir) = backend("sync-rules-blocked");
+    fill(&mut first);
+    let mut replica = records(first.sync_snapshot(None));
+    let rules: Vec<Record> = replica
+        .records()
+        .filter(|record| record.kind == kind::RULE)
+        .cloned()
+        .collect();
+    // Only the order changes: the two rules swap places.
+    for (rule, other) in rules.iter().zip(rules.iter().rev()) {
+        let mut moved = rule.clone();
+        moved.clock.ms += 1;
+        moved.payload["order"] = other.payload["order"].clone();
+        replica.insert(moved);
+    }
+    let before = first.my_rules().text;
+    // A folder stands where the rules are written first.
+    let blocked = dir.join("config/.my-rules.tmp");
+    fs::create_dir_all(&blocked).unwrap();
+    let applied = apply(&mut first, &replica);
+    assert!(rules.iter().all(|rule| !applied.contains(&rule.id)));
+    assert_eq!(first.my_rules().text, before);
+
+    fs::remove_dir(&blocked).unwrap();
+    let applied = apply(&mut first, &replica);
+    assert!(rules.iter().all(|rule| applied.contains(&rule.id)));
+    assert_ne!(first.my_rules().text, before);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_damaged_edits_file_is_not_written_over_by_an_edit() {
+    let (mut first, dir) = backend("sync-damaged-edit");
+    first.import(URL, LINK).unwrap();
+    let id = first.state.sources[0].id.clone();
+    let node = first.node_list()[0].id.clone();
+    let path = first.node_edits_path(&id);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "{ half").unwrap();
+    assert!(first.edit_node(&node, "Mine", "b.example", "1").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{ half");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn freezing_saves_the_settings_or_fails() {
+    let (mut first, dir) = backend("sync-freeze");
+    first.save().unwrap();
+    first.state.block_quic = true;
+    let config = dir.join("config");
+    let (first, round) = (Mutex::new(first), Mutex::new(()));
+    let mut keys = Keys::default();
+    let mut host = SyncHost::new(&first, &round, &mut keys);
+    host.freeze().unwrap();
+    host.thaw();
+    assert!(Store::new(config.clone()).load().unwrap().block_quic);
+    // A folder stands where the settings are written first.
+    fs::create_dir_all(config.join("state.tmp")).unwrap();
+    assert!(host.freeze().is_err());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn synced_values_the_forms_would_refuse_are_not_applied() {
+    let (mut first, dir) = backend("sync-refused");
+    fill(&mut first);
+    let mut replica = records(first.sync_snapshot(None));
+    let held = first.sync_snapshot(None);
+
+    let mut edit = only(&replica, kind::NODE_EDIT);
+    edit.clock.ms += 1;
+    edit.payload["server"] = "not a server".into();
+    replica.insert(edit.clone());
+    let dns_id = record_id(kind::SETTING, &["dns-custom"]);
+    let mut dns = replica.get(&dns_id).unwrap().clone();
+    dns.clock.ms += 1;
+    dns.payload["value"] = serde_json::json!({ "servers": "nonsense" });
+    replica.insert(dns);
+
+    let applied = apply(&mut first, &replica);
+    assert!(!applied.contains(&edit.id) && !applied.contains(&dns_id));
+    assert_eq!(first.sync_snapshot(None), held);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn replaced_pasted_links_stay_in_use() {
+    let (mut first, first_dir) = backend("sync-pasted-first");
+    first.import(URL, LINK).unwrap();
+    first
+        .import(PASTED_LOCATION, &LINK.replace("11111", "22222"))
+        .unwrap();
+    let mut replica = records(first.sync_snapshot(None));
+    let (mut other, other_dir) = backend("sync-pasted-other");
+    let links = LINK.replace("11111", "33333");
+    other.import(PASTED_LOCATION, &links).unwrap();
+    let new = only(&records(other.sync_snapshot(None)), kind::PASTED_SOURCE);
+    replica.insert(tombstone(only(&replica, kind::PASTED_SOURCE)));
+    replica.insert(new);
+
+    apply(&mut first, &replica);
+    let selected = first.state.selected_source().unwrap().id.clone();
+    assert_eq!(first.store().read_source(&selected).unwrap(), links);
+    let _ = fs::remove_dir_all(first_dir);
+    let _ = fs::remove_dir_all(other_dir);
+}
+
+#[test]
+fn a_lost_settings_file_drops_the_base() {
+    let (first, dir) = backend("sync-orphaned-base");
+    let config = dir.join("config");
+    fs::create_dir_all(config.join("sync")).unwrap();
+    fs::write(config.join("sync/base.json"), "{}").unwrap();
+    super::drop_orphaned_base(&first.store()).unwrap();
+    assert!(!config.join("sync/base.json").exists());
+    let _ = fs::remove_dir_all(dir);
+}

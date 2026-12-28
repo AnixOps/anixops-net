@@ -127,6 +127,27 @@ impl<B: Bridge> Platform for BridgePlatform<B> {
         Self::string_field(&answer, "keyBase64", "meshFileKey")
     }
 
+    fn sync_key(&self, vault_id: &str) -> Result<Option<String>, String> {
+        let answer = self.request("syncKeyLoad", json!({"vaultId": vault_id}))?;
+        match answer.get("keyBase64") {
+            Some(Value::Null) => Ok(None),
+            _ => Self::string_field(&answer, "keyBase64", "syncKeyLoad").map(Some),
+        }
+    }
+
+    fn store_sync_key(&self, vault_id: &str, key_base64: &str) -> Result<(), String> {
+        self.request(
+            "syncKeyStore",
+            json!({"vaultId": vault_id, "keyBase64": key_base64}),
+        )
+        .map(drop)
+    }
+
+    fn delete_sync_key(&self, vault_id: &str) -> Result<(), String> {
+        self.request("syncKeyDelete", json!({"vaultId": vault_id}))
+            .map(drop)
+    }
+
     fn mesh_state_dir(&self) -> Result<String, String> {
         let answer = self.request("meshStateDir", json!({}))?;
         Self::string_field(&answer, "path", "meshStateDir")
@@ -491,6 +512,32 @@ mod tests {
         assert_eq!(calls[1].1["base64"], json!(true));
         assert_eq!(calls[2].1["replace"], json!(true));
         assert_eq!(calls[2].1["mimeType"], json!("application/x-x509-ca-cert"));
+    }
+
+    #[test]
+    fn the_sync_key_is_kept_by_the_bridge() {
+        let (fake, platform) = platform(vec![
+            ("syncKeyLoad", r#"{"ok":{"keyBase64":"AAAA"}}"#),
+            ("syncKeyStore", r#"{"ok":{}}"#),
+            ("syncKeyDelete", r#"{"error":"not removed"}"#),
+        ]);
+        assert_eq!(platform.sync_key("v1"), Ok(Some("AAAA".to_string())));
+        assert_eq!(platform.store_sync_key("v1", "BBBB"), Ok(()));
+        assert_eq!(
+            platform.delete_sync_key("v1"),
+            Err("not removed".to_string())
+        );
+        let calls = fake.calls.lock().unwrap();
+        assert_eq!(calls[0].1, json!({"vaultId": "v1"}));
+        assert_eq!(calls[1].1, json!({"vaultId": "v1", "keyBase64": "BBBB"}));
+    }
+
+    #[test]
+    fn no_sync_key_is_not_an_unreadable_answer() {
+        let (_, none) = platform(vec![("syncKeyLoad", r#"{"ok":{"keyBase64":null}}"#)]);
+        assert_eq!(none.sync_key("v1"), Ok(None));
+        let (_, empty) = platform(vec![("syncKeyLoad", r#"{"ok":{}}"#)]);
+        assert!(empty.sync_key("v1").is_err());
     }
 
     #[test]

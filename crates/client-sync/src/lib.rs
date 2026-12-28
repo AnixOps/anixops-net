@@ -51,5 +51,5 @@ pub use order::{assign_order, order_key, ORDER_FIELD};
 pub use passphrase::MIN_PASSPHRASE_CHARS;
 pub use record::{kind, record_id, Record};
 pub use seal::{is_rollback, open_device, seal_device, Opened};
-pub use util::new_device_id;
+pub use util::{new_device_id, MAX_IDENTIFIER};
 pub use vault::{DataKey, KdfParams, Vault};
