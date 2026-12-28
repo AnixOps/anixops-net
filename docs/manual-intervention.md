@@ -1020,6 +1020,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
   进度：`v1.4.0-rc.1` 已于 2026-12-18 打在 `ea4107a5`（`versionCode` 3023）；`v1.4.0` 发布准备固定内核 `v0.6.0`（`release/0.6` 的 `f5280456`），`versionCode` 3024。
 - [ ] `v1.4.1`（安全补丁版）固定内核 `v0.6.1`（`release/0.6` 的 `d948a268`），`versionCode` 3025。先发布内核 `v0.6.1`，再在 main 上手动运行完整 `ci.yml`，全部成功后用 `release-tag.yml` 打 tag。
 - [ ] `v1.4.2` 固定内核 `v0.6.2`（`release/0.6` 的 `ec574cc1`），`versionCode` 3026。先发布内核 `v0.6.2`，再等 `release/1.4` 上目标提交的完整 CI 全部成功，然后在 main 上运行 `release-tag.yml`，`commit` 填该提交的完整 SHA。
+- [ ] `v1.4.3` 固定内核 `v0.6.3`（`release/0.6` 的 `cf85d8a8`），`versionCode` 3027。先发布内核 `v0.6.3`，再等 `release/1.4` 上目标提交的完整 CI 全部成功，然后在 main 上运行 `release-tag.yml`，`commit` 填该提交的完整 SHA。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
