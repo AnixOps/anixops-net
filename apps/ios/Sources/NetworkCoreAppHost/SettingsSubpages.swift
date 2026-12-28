@@ -8,6 +8,8 @@ enum SettingsSubpage: String, Hashable {
     case advanced
     case privacy
     case notifications
+    /// 外部工具访问, under 高级 (iOS only).
+    case computers
 
     var title: LocalizedStringKey {
         switch self {
@@ -17,6 +19,8 @@ enum SettingsSubpage: String, Hashable {
             "隐私与诊断"
         case .notifications:
             "通知"
+        case .computers:
+            "外部工具访问"
         }
     }
 

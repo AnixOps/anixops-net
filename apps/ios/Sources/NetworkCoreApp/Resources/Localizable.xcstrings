@@ -31795,6 +31795,646 @@
         }
       }
     }
+  },
+  "与电脑“%@”配对？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Pair with “%@”?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "與電腦「%@」配對？"
+        }
+      }
+    }
+  },
+  "配对": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Pair"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "配對"
+        }
+      }
+    }
+  },
+  "指纹 %@。该电脑可按权限设置读取和操作，电脑上也须确认保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Fingerprint %@. The computer can read and act as the permissions allow. Confirm on the computer too."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "指紋 %@。該電腦可依權限設定讀取和操作，電腦上也須確認儲存。"
+        }
+      }
+    }
+  },
+  "移除电脑“%@”？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove the computer “%@”?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "移除電腦「%@」？"
+        }
+      }
+    }
+  },
+  "允许已配对的电脑访问": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow paired computers"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許已配對的電腦存取"
+        }
+      }
+    }
+  },
+  "仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Paired computers on the same local network are accepted only while the app is in the foreground and connected."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅在 App 位於前景且已連線時，接受同一區域網路內已配對電腦的請求。"
+        }
+      }
+    }
+  },
+  "无法接受连接（%@）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Not accepting connections (%@)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法接受連線（%@）"
+        }
+      }
+    }
+  },
+  "已关闭，电脑无法访问本机。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Off. Computers cannot reach this device."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已關閉，電腦無法存取本機。"
+        }
+      }
+    }
+  },
+  "尚未配对电脑。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No computer is paired."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚未配對電腦。"
+        }
+      }
+    }
+  },
+  "正在端口 %@ 接受连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Accepting connections on port %@."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在連接埠 %@ 接受連線。"
+        }
+      }
+    }
+  },
+  "当前不接受请求。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Not accepting requests now."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前不接受請求。"
+        }
+      }
+    }
+  },
+  "读取状态": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Read the status"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "讀取狀態"
+        }
+      }
+    }
+  },
+  "连接状态、节点、规则、日志和请求摘要，内容已脱敏。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection status, nodes, rules, logs and request summaries, with sensitive values masked."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線狀態、節點、規則、日誌和請求摘要，內容已遮蔽敏感資訊。"
+        }
+      }
+    }
+  },
+  "执行操作": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Take actions"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "執行操作"
+        }
+      }
+    }
+  },
+  "每次操作均需在本机确认。须先打开读取状态。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Each action is confirmed on this device. Requires reading."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "每次操作均需在本機確認。須先開啟讀取狀態。"
+        }
+      }
+    }
+  },
+  "权限": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Permissions"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "權限"
+        }
+      }
+    }
+  },
+  "尚未配对电脑": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No computer is paired"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚未配對電腦"
+        }
+      }
+    }
+  },
+  "扫码配对": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Scan to pair"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "掃碼配對"
+        }
+      }
+    }
+  },
+  "已配对的电脑": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Paired computers"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已配對的電腦"
+        }
+      }
+    }
+  },
+  "正在连接电脑…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connecting to the computer…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在連線到電腦…"
+        }
+      }
+    }
+  },
+  "在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Run anixops-mcp pair on the computer and scan the QR code it shows. Both devices must be on the same local network."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "在電腦上執行 anixops-mcp pair 後掃描顯示的 QR 碼。兩台裝置須在同一區域網路內。"
+        }
+      }
+    }
+  },
+  "指纹 %@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Fingerprint %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "指紋 %@"
+        }
+      }
+    }
+  },
+  "移除电脑": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove computer"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "移除電腦"
+        }
+      }
+    }
+  },
+  "电脑“%@”的更多操作": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "More actions for “%@”"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "電腦「%@」的更多操作"
+        }
+      }
+    }
+  },
+  "该二维码不是 AnixOps Net 配对码": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This is not a pairing code of AnixOps Net"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "此 QR 碼不是 AnixOps Net 配對碼"
+        }
+      }
+    }
+  },
+  "配对失败（%@）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Pairing failed (%@)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "配對失敗（%@）"
+        }
+      }
+    }
+  },
+  "应用须处于前台才能配对。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The app must be in the foreground to pair."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "App 須位於前景才能配對。"
+        }
+      }
+    }
+  },
+  "无法访问钥匙串（错误 %@）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The keychain cannot be accessed (error %@)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法存取鑰匙圈（錯誤 %@）"
+        }
+      }
+    }
+  },
+  "配对已过期，须重新扫描二维码。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The pairing expired. Scan the QR code again."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "配對已過期，須重新掃描 QR 碼。"
+        }
+      }
+    }
+  },
+  "清除访问记录？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear the access log?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清除存取記錄？"
+        }
+      }
+    }
+  },
+  "读取节点": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Read the nodes"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "讀取節點"
+        }
+      }
+    }
+  },
+  "读取日志": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Read the logs"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "讀取日誌"
+        }
+      }
+    }
+  },
+  "切换分流模式": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Switch the routing mode"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "切換分流模式"
+        }
+      }
+    }
+  },
+  "开启或停止抓包": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Start or stop capturing"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "開始或停止擷取"
+        }
+      }
+    }
+  },
+  "关闭连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Close a connection"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "關閉連線"
+        }
+      }
+    }
+  },
+  "请求 %@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Request %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "請求 %@"
+        }
+      }
+    }
+  },
+  "允许电脑“%@”执行此操作？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow “%@” to do this?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許電腦「%@」執行此操作？"
+        }
+      }
+    }
+  },
+  "不允许": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Deny"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不允許"
+        }
+      }
+    }
+  },
+  "关闭连接 #%@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Close connection #%@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "關閉連線 #%@"
+        }
+      }
+    }
+  },
+  "仅保存在此手机，最多 200 条。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Kept on this phone only, up to 200 entries."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅儲存於此手機，最多 200 筆。"
+        }
+      }
+    }
   }
 },
   "version": "1.0"

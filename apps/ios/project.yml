@@ -46,9 +46,9 @@ targets:
           - CFBundleURLName: net.anixops.net
             CFBundleURLSchemes:
               - anixops
-        # Scanning node and subscription QR codes in the import sheet; nothing is recorded or uploaded. English is the
+        # Scanning node, subscription and computer pairing QR codes; nothing is recorded or uploaded. English is the
         # fallback; Sources/NetworkCoreApp/Resources/InfoPlist.xcstrings has the Chinese.
-        NSCameraUsageDescription: The camera scans node and subscription QR codes. Nothing is recorded or uploaded.
+        NSCameraUsageDescription: The camera scans node, subscription and computer pairing QR codes. Nothing is recorded or uploaded.
         # Asked the first time the app connects to a paired computer (NetworkCorePhoneLink) or probes a subnet it
         # advertises. InfoPlist.xcstrings has the Chinese; the Mac app uses the same sentence.
         NSLocalNetworkUsageDescription: AnixOps Net uses the local network to reach paired computers and to scan subnets this device advertises.

@@ -10779,13 +10779,13 @@
       "locator": "settings.mcp.enabled",
       "kind": "switch",
       "page": "settings",
-      "route": "nav_settings",
+      "route": "settings",
       "ack": {
        "type": "toggle",
        "persist": true
       },
       "open": [
-       "settings.nav.advanced",
+       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail",
@@ -10795,13 +10795,13 @@
       "locator": "settings.mcp.read",
       "kind": "switch",
       "page": "settings",
-      "route": "nav_settings",
+      "route": "settings",
       "ack": {
        "type": "toggle",
        "persist": true
       },
       "open": [
-       "settings.nav.advanced",
+       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail",
@@ -10811,10 +10811,10 @@
       "locator": "settings.mcp.content",
       "kind": "choice",
       "page": "settings",
-      "route": "nav_settings",
+      "route": "settings",
       "enabled": "conditional",
       "open": [
-       "settings.nav.advanced",
+       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail",
@@ -10824,9 +10824,9 @@
       "locator": "settings.mcp.log",
       "kind": "list",
       "page": "settings",
-      "route": "nav_settings",
+      "route": "settings",
       "open": [
-       "settings.nav.advanced",
+       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail",
@@ -10836,10 +10836,10 @@
       "locator": "settings.mcp.pair",
       "kind": "button",
       "page": "settings",
-      "route": "nav_settings",
+      "route": "settings",
       "enabled": "conditional",
       "open": [
-       "settings.nav.advanced",
+       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail",

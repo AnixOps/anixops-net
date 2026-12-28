@@ -95,6 +95,13 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
+                Section {
+                    NavigationLink(value: SettingsSubpage.computers) {
+                        GeoLabel(title: "外部工具访问", systemImage: "desktopcomputer")
+                    }
+                    .accessibilityIdentifier("settings.nav.computers")
+                    .listRowBackground(brand.surface)
+                }
                 VPNConfigurationSection(tunnel: tunnel)
             }
         case .privacy:
@@ -129,6 +136,8 @@ struct SettingsView: View {
                 NotificationSettingsSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
             }
+        case .computers:
+            PhoneLinkAccessView()
         }
     }
 }

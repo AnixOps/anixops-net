@@ -200,7 +200,7 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 改成功能 D1–D4（`features.json`）：macOS 已有；Windows 和 Linux 在做出来之前状态为 `fail`，闸门在发布时阻断；
 Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1、D3 在手机上不适用（见上表 `X-no-cli-mobile`、`X-phone-not-gateway`）；iOS 的 D4 见 `X-ios-store-update`。
 D2 在手机上是扫码配对的电脑访问（[mcp-mobile.md](mcp-mobile.md)，用户 2026-12-27 要求）：Android 已实现，清单状态为 `pass`（模拟器 ParityGate 报告通过）；
-**iOS 尚未实现**，清单登记为 `fail` 且暂不阻断发布（`required: false`），实现时改为必需项。
+**iOS 界面已实现，尚未经 ParityGate 验证**（在夜间运行和发版验证里走查），清单仍为 `fail` 且暂不阻断发布（`required: false`），走查通过后改为 `pass` 和必需项。
 
 | 编号 | 平台 | 名称 | 类别 | 原因 |
 | --- | --- | --- | --- | --- |
