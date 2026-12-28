@@ -411,6 +411,8 @@ fn set_joined_gated(
             let config = with_instance_id(config, &id);
             let mut config = default_listen(config, LISTENS_BY_DEFAULT, &taken, port_is_free);
             if config != network.config {
+                // Only along with another change, so that joining a complete configuration sends the engine
+                // nothing extra; such a one gets the policy at the next start ([`with_listen_defaults`]).
                 config = with_default_policy(config);
                 network.config = config.clone();
                 keyed_config = Some(config);
