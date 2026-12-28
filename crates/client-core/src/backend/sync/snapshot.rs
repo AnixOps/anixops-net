@@ -251,14 +251,17 @@ impl Backend {
                     || json!({ "servers": dns.servers, "rules": dns.rules, "hosts": dns.hosts }),
                 ),
             ),
-            (BLOCK_QUIC, self.state.block_quic.then(|| json!(true))),
+            (
+                BLOCK_QUIC,
+                self.state.block_quic.then_some(Value::Bool(true)),
+            ),
             (
                 AUTO_UPDATE,
-                (!preferences.auto_update_subscriptions).then(|| json!(false)),
+                (!preferences.auto_update_subscriptions).then_some(Value::Bool(false)),
             ),
             (
                 AUTO_SELECT,
-                preferences.auto_select_fastest.then(|| json!(true)),
+                preferences.auto_select_fastest.then_some(Value::Bool(true)),
             ),
         ];
         for (name, value) in values {
