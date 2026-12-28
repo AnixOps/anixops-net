@@ -2693,6 +2693,19 @@ jobs:
 
       # Size budgets of the programs the steps above built in release mode (.github/artifact-budget.toml: the window, the
       # daemon, the MCP server and the command line). Not on tags and release branches.
+      # TODO(kalijerry, remove before pull request #824 merges): temporary size measurement of the daemon.
+      - name: Measure daemon symbols by crate (temporary)
+        run: |
+          nm --print-size --radix=d --demangle=rust target/release/anixops-netd > "${RUNNER_TEMP}/netd-symbols.txt"
+          echo "total symbol bytes by leading crate:"
+          awk 'NF >= 4 { name = $4; for (i = 5; i <= NF; i++) name = name " " $i; sub(/^[<&]+/, "", name); split(name, p, "::"); total[p[1]] += $2 }
+            END { for (k in total) printf "%d\t%s\n", total[k], k }' "${RUNNER_TEMP}/netd-symbols.txt" | sort -rn | head -60
+          echo "symbols naming the sync code or its dependencies:"
+          for c in client_sync_webdav 'client_sync::' backend::sync quick_xml argon2 chacha20poly1305 unicode_normalization rustls_native_certs minimal_lexical lexical float_roundtrip; do
+            printf '%s\t' "$c"; grep -F "$c" "${RUNNER_TEMP}/netd-symbols.txt" | awk '{ t += $2; n++ } END { printf "%d bytes in %d symbols\n", t, n }'
+          done
+          size -A target/release/anixops-netd
+
       - name: Artifact size budget (programs)
         if: ${{ success() && github.ref_type != 'tag' && !startsWith(github.ref, 'refs/heads/release/') }}
         shell: bash
