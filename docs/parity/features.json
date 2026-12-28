@@ -10668,7 +10668,13 @@
     "agent_access",
     "set_agent_access",
     "agent_access_log",
-    "clear_agent_access_log"
+    "clear_agent_access_log",
+    "phone_mcp_status",
+    "phone_mcp_set_enabled",
+    "phone_mcp_pair",
+    "phone_mcp_confirm_pair",
+    "phone_mcp_cancel_pair",
+    "phone_mcp_remove"
    ],
    "inventory_1_0_4": {
     "windows": "new",
@@ -10768,13 +10774,85 @@
    },
    "ios": {
     "since": "1.2.0",
-    "entries": [],
+    "entries": [
+     {
+      "locator": "settings.mcp.enabled",
+      "kind": "switch",
+      "page": "settings",
+      "route": "nav_settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "fail",
+      "required": false
+     },
+     {
+      "locator": "settings.mcp.read",
+      "kind": "switch",
+      "page": "settings",
+      "route": "nav_settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "fail",
+      "required": false
+     },
+     {
+      "locator": "settings.mcp.content",
+      "kind": "choice",
+      "page": "settings",
+      "route": "nav_settings",
+      "enabled": "conditional",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "fail",
+      "required": false
+     },
+     {
+      "locator": "settings.mcp.log",
+      "kind": "list",
+      "page": "settings",
+      "route": "nav_settings",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "fail",
+      "required": false
+     },
+     {
+      "locator": "settings.mcp.pair",
+      "kind": "button",
+      "page": "settings",
+      "route": "nav_settings",
+      "enabled": "conditional",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "fail",
+      "required": false
+     }
+    ],
     "exceptions": [
      {
-      "id": "X-no-mcp-mobile",
+      "id": "X-mcp-phone-no-config",
       "category": "not-applicable",
-      "reason": "手机上没有可调用 MCP 的宿主程序，也不对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取。",
-      "source": "docs/mcp-desktop.md"
+      "reason": "AI 宿主程序在电脑上，配置片段由电脑端使用（anixops-mcp --phone）；手机以扫码与电脑配对，没有可复制的宿主配置。",
+      "source": "docs/platform-parity.md#平台例外",
+      "scope": "settings.agent_config"
      }
     ]
    },
@@ -10799,13 +10877,80 @@
    },
    "android": {
     "since": "1.2.0",
-    "entries": [],
+    "entries": [
+     {
+      "locator": "settings.mcp.enabled",
+      "kind": "switch",
+      "page": "settings",
+      "route": "nav_settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "pass"
+     },
+     {
+      "locator": "settings.mcp.read",
+      "kind": "switch",
+      "page": "settings",
+      "route": "nav_settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "pass"
+     },
+     {
+      "locator": "settings.mcp.content",
+      "kind": "choice",
+      "page": "settings",
+      "route": "nav_settings",
+      "enabled": "conditional",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "pass"
+     },
+     {
+      "locator": "settings.mcp.log",
+      "kind": "list",
+      "page": "settings",
+      "route": "nav_settings",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "pass"
+     },
+     {
+      "locator": "settings.mcp.pair",
+      "kind": "button",
+      "page": "settings",
+      "route": "nav_settings",
+      "enabled": "conditional",
+      "open": [
+       "settings.nav.advanced",
+       "settings.nav.computers"
+      ],
+      "status": "pass"
+     }
+    ],
     "exceptions": [
      {
-      "id": "X-no-mcp-mobile",
+      "id": "X-mcp-phone-no-config",
       "category": "not-applicable",
-      "reason": "手机上没有可调用 MCP 的宿主程序，也不对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取。",
-      "source": "docs/mcp-desktop.md"
+      "reason": "AI 宿主程序在电脑上，配置片段由电脑端使用（anixops-mcp --phone）；手机以扫码与电脑配对，没有可复制的宿主配置。",
+      "source": "docs/platform-parity.md#平台例外",
+      "scope": "settings.agent_config"
      }
     ]
    }

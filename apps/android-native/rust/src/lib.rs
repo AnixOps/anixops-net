@@ -13,10 +13,16 @@ use std::net::IpAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use app_notifications::Notice;
 use client_core::client::{Client, Config, Network, Platform, TunnelInterface};
+use client_mcp::agent::{Confirmation, CONFIRMATION_TIMEOUT};
+use client_mcp::Action;
 use serde_json::{json, Value};
+
+/// How much before [`CONFIRMATION_TIMEOUT`] Kotlin gives up on the user, so that its answer is back in time.
+const CONFIRMATION_MARGIN: Duration = Duration::from_secs(1);
 
 /// The process's client, opened by the first `nativeInit` (the activity or the VPN service, whichever starts
 /// first).
@@ -161,6 +167,29 @@ impl<B: Bridge> Platform for BridgePlatform<B> {
                 "openUrl": notice.open_url,
             }),
         );
+    }
+
+    /// The app's confirmation dialog (`ComputerConfirmations.kt`). Kotlin blocks this thread (a connection's own
+    /// thread of the phone link, never the main one) until the user chose or `timeoutMillis` passed; it refuses,
+    /// with an error, while the app is not in front. Anything unreadable is an error, so nothing is allowed.
+    fn confirm_computer_action(
+        &self,
+        computer_id: &str,
+        computer_name: &str,
+        action: &Action,
+    ) -> Result<Confirmation, String> {
+        let timeout = CONFIRMATION_TIMEOUT.saturating_sub(CONFIRMATION_MARGIN);
+        let answer = self.request(
+            "confirmComputerAction",
+            json!({
+                "computerId": computer_id,
+                "computerName": computer_name,
+                "action": action,
+                "timeoutMillis": u64::try_from(timeout.as_millis()).unwrap_or_default(),
+            }),
+        )?;
+        serde_json::from_value(answer)
+            .map_err(|error| format!("the confirmation could not be read: {error}"))
     }
 }
 
@@ -350,6 +379,9 @@ mod jni_bridge {
 mod tests {
     use std::sync::Mutex;
 
+    use client_mcp::agent::Answer;
+    use client_mcp::Mode;
+
     use super::*;
 
     /// Records what the client asked and answers from a table.
@@ -515,6 +547,47 @@ mod tests {
         assert_eq!(calls[2].0, "postNotice");
         assert_eq!(calls[2].1["kind"], json!("connection"));
         assert_eq!(calls[2].1["openUrl"], Value::Null);
+    }
+
+    #[test]
+    fn a_computers_action_is_confirmed_by_the_bridge_in_under_a_minute() {
+        let (fake, platform) = platform(vec![(
+            "confirmComputerAction",
+            r#"{"ok":{"answer":"allowed","for_kind":true}}"#,
+        )]);
+        let action = Action::SetMode { mode: Mode::Global };
+        assert_eq!(
+            platform.confirm_computer_action("id", "laptop", &action),
+            Ok(Confirmation {
+                answer: Answer::Allowed,
+                for_kind: true
+            })
+        );
+        let calls = fake.calls.lock().unwrap();
+        assert_eq!(
+            calls[0].1,
+            json!({
+                "computerId": "id",
+                "computerName": "laptop",
+                "action": {"action": "set_mode", "mode": "global"},
+                "timeoutMillis": 59_000,
+            })
+        );
+    }
+
+    #[test]
+    fn only_a_readable_answer_of_the_bridge_allows() {
+        for (answer, expected) in [
+            (r#"{"ok":{"answer":"denied"}}"#, Some(Answer::Denied)),
+            (r#"{"ok":{"answer":"no_answer"}}"#, Some(Answer::NoAnswer)),
+            (r#"{"ok":{"answer":"yes"}}"#, None),
+            (r#"{"ok":{}}"#, None),
+            (r#"{"error":"the app is not open"}"#, None),
+        ] {
+            let (_, platform) = platform(vec![("confirmComputerAction", answer)]);
+            let confirmed = platform.confirm_computer_action("id", "laptop", &Action::Connect);
+            assert_eq!(confirmed.ok().map(|confirmed| confirmed.answer), expected);
+        }
     }
 
     #[test]

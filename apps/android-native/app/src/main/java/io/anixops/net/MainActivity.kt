@@ -15,6 +15,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.anixops.net.ui.ActivityViewModel
 import io.anixops.net.ui.AnixApp
 import io.anixops.net.ui.AppViewModel
+import io.anixops.net.ui.ComputerAccessViewModel
+import io.anixops.net.ui.ComputerConfirmDialog
 import io.anixops.net.ui.ExtensionsViewModel
 import io.anixops.net.ui.ProxiesViewModel
 import io.anixops.net.ui.MeshViewModel
@@ -50,6 +52,13 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             AnixTheme(dark) {
+                // Over every page, the agreement and the first-start choice included: a computer waits for it.
+                val asked by app.computerConfirmations.current.collectAsStateWithLifecycle()
+                asked?.let { request ->
+                    ComputerConfirmDialog(request) { allow, forKind ->
+                        app.computerConfirmations.answer(request.id, allow, forKind)
+                    }
+                }
                 AnixApp(
                     app = viewModel { AppViewModel(app.core, preferences) },
                     proxies = viewModel { ProxiesViewModel(app.core) },
@@ -59,12 +68,24 @@ class MainActivity : ComponentActivity() {
                     extensions = viewModel { ExtensionsViewModel(app.core, preferences) },
                     requests = viewModel { RequestsViewModel(app.core) },
                     mesh = viewModel { MeshViewModel(app.core) },
+                    computers = viewModel { ComputerAccessViewModel(app.core) },
                     version = BuildConfig.VERSION_NAME,
                     links = links.receiveAsFlow(),
                     preferences = preferences,
                 )
             }
         }
+    }
+
+    /** A paired computer's action is only asked about while the app is in front (`ComputerConfirmations`). */
+    override fun onStart() {
+        super.onStart()
+        (application as AnixApplication).computerConfirmations.enterForeground()
+    }
+
+    override fun onStop() {
+        (application as AnixApplication).computerConfirmations.leaveForeground()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

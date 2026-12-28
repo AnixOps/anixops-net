@@ -143,6 +143,14 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // The Accessibility Test Framework behind enableAccessibilityChecks() (ComputerAccessA11yTest).
+    androidTestImplementation(libs.compose.ui.test.junit4.accessibility)
+}
+
+// The framework brings Guava, which asks for the empty "9999.0" listenablefuture, while the test APK is held to the
+// app's 1.0 (CameraX) and Gradle cannot have both. The one class in it is part of Guava and of the app.
+configurations.configureEach {
+    if (name == "debugAndroidTestRuntimeClasspath") exclude(group = "com.google.guava", module = "listenablefuture")
 }
 
 /**

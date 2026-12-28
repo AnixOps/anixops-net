@@ -48,6 +48,7 @@
 | gradle | androidx.compose.material:material-icons-core | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.compose.ui:ui | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.compose.ui:ui-test-junit4 | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| gradle | androidx.compose.ui:ui-test-junit4-accessibility | apps/android-native | Apache-2.0 | 仅仪器测试：在模拟器上对界面跑无障碍审计（`enableAccessibilityChecks()`，Google Accessibility Test Framework）；`ui-test-junit4` 不含审计，版本随 Compose BOM |
 | gradle | androidx.compose.ui:ui-test-manifest | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.compose.ui:ui-tooling | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.compose.ui:ui-tooling-preview | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |

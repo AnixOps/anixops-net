@@ -95,6 +95,8 @@ data class SettingsActions(
     val openWifiRules: () -> Unit = {},
     val openPrivacyPage: () -> Unit = {},
     val openAdvanced: () -> Unit = {},
+    /** 外部工具访问, opened from 高级. */
+    val openComputerAccess: () -> Unit = {},
 )
 
 /** The Wi-Fi rule actions, in the order every client offers them. */
@@ -266,7 +268,7 @@ fun WifiRulesScreen(state: SettingsState, actions: SettingsActions, onBack: () -
     }
 }
 
-/** 高级: the proxy core's status and its maintenance actions. */
+/** 高级: the proxy core's status, its maintenance actions and 外部工具访问. */
 @Composable
 fun AdvancedScreen(
     snapshot: RuntimeSnapshot?,
@@ -277,6 +279,9 @@ fun AdvancedScreen(
 ) {
     Page(stringResource(R.string.settings_advanced), modifier, onBack = onBack) {
         CoreSection(snapshot?.core, !state.busy, actions)
+        Section(null) {
+            NavRow(stringResource(R.string.computer_access), null, actions.openComputerAccess, tag = "settings.nav.computers")
+        }
     }
 }
 

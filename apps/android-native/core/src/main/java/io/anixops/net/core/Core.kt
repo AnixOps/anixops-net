@@ -1045,6 +1045,49 @@ class Core(
         },
     )
 
+    // AI tools on a paired computer (docs/mcp-mobile.md): the same commands and gate as the client core's.
+
+    suspend fun phoneMcpStatus(): PhoneMcpStatus = call("phone_mcp_status", PhoneMcpStatus.serializer())
+
+    suspend fun setPhoneMcpEnabled(enabled: Boolean): PhoneMcpStatus =
+        call("phone_mcp_set_enabled", PhoneMcpStatus.serializer(), args("enabled" to JsonPrimitive(enabled)))
+
+    /**
+     * Calls the computer of a scanned [code], telling it this phone's [name], and answers who it is. Nothing is
+     * trusted until [confirmComputer].
+     */
+    suspend fun pairComputer(code: String, name: String): PairedComputer = call(
+        "phone_mcp_pair",
+        PairedComputer.serializer(),
+        args("code" to JsonPrimitive(code), "name" to JsonPrimitive(name)),
+    )
+
+    suspend fun confirmComputer(id: String): PhoneMcpStatus =
+        call("phone_mcp_confirm_pair", PhoneMcpStatus.serializer(), args("id" to JsonPrimitive(id)))
+
+    suspend fun cancelPairing(): PhoneMcpStatus = call("phone_mcp_cancel_pair", PhoneMcpStatus.serializer())
+
+    suspend fun removeComputer(id: String): PhoneMcpStatus =
+        call("phone_mcp_remove", PhoneMcpStatus.serializer(), args("id" to JsonPrimitive(id)))
+
+    suspend fun setAgentAccess(access: AgentAccess): AgentAccess = call(
+        "set_agent_access",
+        AgentAccess.serializer(),
+        args(
+            "read" to JsonPrimitive(access.read),
+            "act" to JsonPrimitive(access.act),
+            "content" to JsonPrimitive(access.content),
+        ),
+    )
+
+    /** The last requests of computers, oldest first. */
+    suspend fun agentAccessLog(): List<AgentAccessEntry> =
+        call("agent_access_log", ListSerializer(AgentAccessEntry.serializer()))
+
+    suspend fun clearAgentAccessLog() {
+        raw("clear_agent_access_log")
+    }
+
     // Plumbing.
 
     suspend fun <T> call(
