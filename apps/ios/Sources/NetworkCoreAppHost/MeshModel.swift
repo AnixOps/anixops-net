@@ -70,6 +70,7 @@ final class MeshModel {
     /// with no tunnel (`TunnelMeshStatus.meshOutcome`).
     private var outcome: TunnelMeshOutcome?
     var status: [String: Any]? { snapshot?.status }
+    let scan = MeshScanModel()
     /// Why the last join, leave or route change did not take effect; nil once it did.
     private(set) var refusal: RuntimeControl.Refusal?
     private(set) var busy = false
@@ -194,12 +195,14 @@ final class MeshModel {
         noteStop(tunnel)
         while !Task.isCancelled, tunnel.vpnConnection == .connected {
             await refresh(tunnel)
+            scan.refresh(status: status, named: tunnel.localRules.devices)
             try? await Task.sleep(for: Self.interval)
         }
         if tunnel.vpnConnection != .connected {
             refreshGeneration += 1
             outcome = nil
             store(nil)
+            scan.refresh(status: nil, named: tunnel.localRules.devices)
         }
     }
 

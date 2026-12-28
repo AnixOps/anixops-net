@@ -181,3 +181,20 @@ fn the_connection_decision_is_exported_from_this_library() {
     };
     assert_eq!((named, automatic, denied), (2, 1, 0));
 }
+
+#[test]
+fn a_scan_that_may_not_start_is_reported_and_sends_nothing() {
+    let dir = std::env::temp_dir().join(format!("view-ffi-scan-{}", std::process::id()));
+    let status = json!({
+        "network": { "id": "office", "state": "not_joined" },
+        "members": [{ "id": "gw", "subnets": ["192.168.1.0/24"] }],
+    });
+    let args = json!({ "dir": dir, "status": status, "subnet": "192.168.1.0/24" }).to_string();
+    assert_eq!(call("scan.start", Some(&args)), Ok(json!({ "ok": true })));
+    let answer = call("scan.answer", Some(&args)).unwrap();
+    assert_eq!(answer["scans"]["192.168.1.0/24"]["error"], "not_connected");
+    assert_eq!(answer["scannable"], json!([]));
+    assert_eq!(answer["devices"], json!([]));
+    assert_eq!(call("scan.status", None), Ok(json!({ "ok": true })));
+    assert_eq!(call("scan.start", None), Err("dir is missing".to_string()));
+}

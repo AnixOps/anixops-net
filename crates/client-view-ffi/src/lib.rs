@@ -3,16 +3,20 @@
 //! The contract is the one the Windows and Android windows already use: a command name that starts
 //! with `view.`, its arguments as a JSON object, and an answer that is the envelope `{"ok": answer}`
 //! or `{"error": "reason"}` (the same shape as `apps/android-native/rust`). The commands and their
-//! samples live in `client-view`; this crate adds none, so a new command needs no change here.
+//! samples live in `client-view`; this crate adds none, so a new `view.` command needs no change
+//! here. The one addition is `scan.` (the subnet scan, module `scan`), which needs this process's
+//! sockets.
 //!
-//! Nothing is kept between calls and nothing is logged: the arguments carry device names and
-//! addresses. A panic is turned into an error envelope instead of crossing the C boundary, so this
-//! crate must not be built with `panic = "abort"`.
+//! The `view.` commands keep nothing between calls, and nothing is logged: the arguments carry
+//! device names and addresses. A panic is turned into an error envelope instead of crossing the C
+//! boundary, so this crate must not be built with `panic = "abort"`.
 
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use serde_json::{json, Value};
+
+mod scan;
 
 /// The network connection decision, exported from this library as well (see `include/anixops_view.h`).
 pub use client_view::mesh_connection::anixops_mesh_connection;
@@ -53,7 +57,9 @@ fn answer(command: &str, args: &str) -> Result<Value, String> {
     if command == "view.__panic" {
         panic!("test panic");
     }
-    client_view::invoke(command, &args).unwrap_or_else(|| Err(format!("unknown command {command}")))
+    scan::invoke(command, &args)
+        .or_else(|| client_view::invoke(command, &args))
+        .unwrap_or_else(|| Err(format!("unknown command {command}")))
 }
 
 /// The version of the C interface.

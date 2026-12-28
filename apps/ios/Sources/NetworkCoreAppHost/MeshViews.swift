@@ -778,7 +778,8 @@ struct MeshPage: View {
         let includesExternalRoutes = false
         #endif
         return MeshObject(MeshView.members(
-            status: model.status, groupBy: groupBy, filter: filter, sort: sort, query: query, devices: [],
+            status: model.status, groupBy: groupBy, filter: filter, sort: sort, query: query,
+            devices: model.scan.devices,
             includesExternalRoutes: includesExternalRoutes
         ))
     }
@@ -817,7 +818,7 @@ struct MeshPage: View {
                         }
                     }
                     ForEach(Array(group.objects("rows").enumerated()), id: \.element.id) { _, row in
-                        MeshMemberRow(row: row) { id in
+                        MeshMemberRow(row: row, scanning: MeshScanContext(tunnel: tunnel, model: model)) { id in
                             detail = id
                         }
                             .listRowBackground(brand.surface)

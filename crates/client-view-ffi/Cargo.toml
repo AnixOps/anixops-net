@@ -15,3 +15,4 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 client-view = { path = "../client-view" }
 serde_json = "1"
+subnet-scan = { path = "../subnet-scan" }

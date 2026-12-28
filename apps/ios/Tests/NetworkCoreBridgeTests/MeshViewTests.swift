@@ -30,7 +30,9 @@ final class MeshViewTests: XCTestCase {
                 filter: string("filter"),
                 sort: string("sort"),
                 query: string("query"),
-                devices: args["devices"] as? [Any] ?? []
+                devices: MeshView.mergedDevices(
+                    named: args["devices"] as? [Any] ?? [], scanned: args["scanned"] as? [Any] ?? []
+                )
             )
         case "view.mesh_subnets": return MeshView.subnets(status: status, query: string("query"))
         case "view.mesh_paths": return MeshView.paths(status: status)
@@ -335,6 +337,25 @@ final class MeshViewTests: XCTestCase {
         XCTAssertEqual((foreign["members"] as? [Any])?.count, 0)
         // No network, no mark.
         XCTAssertNil((MeshView.markSaved(["members": []], savedNames: []) as [String: Any])["network"])
+    }
+
+    func testScannedAndNamedDevicesStandUnderTheirGateway() throws {
+        let named: [Any] = [
+            ["address": "192.168.1.9", "name": "printer"],
+            ["address": "192.168.1.30", "name": "Living room TV"],
+        ]
+        let scanned: [Any] = [
+            ["address": "192.168.1.30", "name": "tv.lan", "online": true],
+            ["address": "192.168.1.4", "online": false],
+        ]
+        let member: [String: Any] = ["id": "gw", "name": "gw", "role": "gateway", "subnets": ["192.168.1.0/24"]]
+        let devices = MeshView.mergedDevices(named: named, scanned: scanned)
+        let row = try XCTUnwrap(MeshView.memberRow(member, devices: devices, query: "", address: nil))
+        let children = try XCTUnwrap(row["children"] as? [[String: Any]]).dropFirst()
+        XCTAssertEqual(children.map { $0["name"] as? String }, ["192.168.1.4", "printer", "Living room TV"])
+        XCTAssertEqual(children.map { $0["unnamed"] as? Bool ?? false }, [true, false, false])
+        XCTAssertEqual(children.map { $0["named"] as? Bool ?? false }, [false, true, true])
+        XCTAssertEqual(children.map { $0["online"] as? Bool }, [false, nil, true])
     }
 
     func testWithoutNamesTheDuplicateMarkComesFromDuplicateOfOnly() throws {

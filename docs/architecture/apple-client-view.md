@@ -92,6 +92,8 @@ void anixops_view_free(char *answer);
   `view.mesh_region` 的 `capabilities` 直接传扩展给的原始 JSON，不再先解成 `TunnelMeshStatus.Capabilities` 再转回。
 - 编译约束：该 crate 不得设 `panic = "abort"`（要靠 `catch_unwind` 把 panic 变成错误信封）；Rust 一侧不记录参数
   （快照里有设备名与地址）；不引入 `client-view` 以外的依赖，新增直接依赖须在 `docs/dependency-register.md` 登记（预计没有）。
+- 例外（子网扫描，见 `docs/mesh-ui.md`「子网内的设备」）：同一入口另接 `scan.start`、`scan.status`、`scan.answer`（`src/scan.rs`，依赖
+  `subnet-scan`）。扫描要用应用进程的套接字，因此这几个命令保留状态（进行中的扫描与最近一次引擎状态）并起线程；导出符号与信封不变。
 
 ### 2.3 打包：动态框架，只嵌入应用
 

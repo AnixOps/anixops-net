@@ -198,6 +198,8 @@ targets:
         excludes:
           - "Resources/**"
       - path: Sources/NetworkCoreApp/Resources/Localizable.xcstrings
+      # The Chinese of the permission descriptions below.
+      - path: Sources/NetworkCoreApp/Resources/InfoPlist.xcstrings
       - path: Sources/NetworkCoreApp/Resources/PrivacyInfo.xcprivacy
       - path: Sources/NetworkCoreAppHost/AppModeViews.swift
       - path: Sources/NetworkCoreAppHost/BrandPalette.swift
@@ -226,6 +228,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/MeshPathSheet.swift
       - path: Sources/NetworkCoreAppHost/MeshRegionSheet.swift
       - path: Sources/NetworkCoreAppHost/MeshRows.swift
+      - path: Sources/NetworkCoreAppHost/MeshScan.swift
       - path: Sources/NetworkCoreAppHost/MeshViews.swift
       - path: Sources/NetworkCoreAppHost/MeshWaypointSections.swift
       - path: Sources/NetworkCoreAppHost/MitmPluginInspector.swift
@@ -288,6 +291,8 @@ targets:
             CFBundleURLSchemes:
               - anixops
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        # 扫描子网 of a subnet this Mac advertises probes its local network (MeshScan.swift).
+        NSLocalNetworkUsageDescription: Scanning a subnet that this Mac advertises accesses devices on the local network.
         # Non-exempt: the bundled runtime implements its own standard encryption (TLS, AEAD ciphers, WireGuard) for
         # the tunnel, beyond Apple's system encryption (docs/manual-intervention.md, 出口合规).
         ITSAppUsesNonExemptEncryption: true

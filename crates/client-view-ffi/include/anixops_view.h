@@ -16,13 +16,15 @@ uint32_t anixops_view_abi_version(void);
 
 /*
  * Answers one shared-layer command. command is a NUL-terminated name that starts
- * with "view."; args_json is a NUL-terminated JSON object with the command's
+ * with "view." or "scan."; args_json is a NUL-terminated JSON object with the command's
  * arguments (NULL, an empty string or "null" mean "{}").
  *
  * The answer is a NUL-terminated UTF-8 JSON envelope, either {"ok": answer} or
  * {"error": "reason"}. Release it with anixops_view_free. It is never NULL for
- * a call that could allocate. The function keeps no state, starts no threads and
- * may be called from any thread at the same time.
+ * a call that could allocate. It may be called from any thread at the same time.
+ * A "view." command keeps no state and starts no threads. The "scan." commands
+ * (the subnet scan, src/scan.rs) keep the running scan and the last status, and
+ * "scan.start" starts a thread.
  */
 char *anixops_view_invoke(const char *command, const char *args_json);
 

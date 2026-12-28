@@ -15,7 +15,7 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 }
 
 /// The Internet checksum (RFC 1071) of `data`.
-#[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code))]
 fn checksum(data: &[u8]) -> u16 {
     let mut sum = 0u32;
     for pair in data.chunks(2) {
@@ -29,7 +29,7 @@ fn checksum(data: &[u8]) -> u16 {
 }
 
 /// An ICMPv4 echo request.
-#[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code))]
 pub fn echo_request(id: u16, sequence: u16, payload: &[u8]) -> Vec<u8> {
     let mut packet = vec![8, 0, 0, 0];
     packet.extend_from_slice(&id.to_be_bytes());
@@ -42,7 +42,7 @@ pub fn echo_request(id: u16, sequence: u16, payload: &[u8]) -> Vec<u8> {
 
 /// Whether `datagram` is an echo reply that carries `payload`. A raw socket gives the IPv4 header with it, a
 /// datagram socket does not. The identifier is not compared: a datagram socket's is the system's own.
-#[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code))]
 pub fn is_echo_reply(datagram: &[u8], payload: &[u8]) -> bool {
     let start = match datagram.first() {
         Some(first) if first >> 4 == 4 => usize::from(first & 0x0f) * 4,
@@ -261,7 +261,13 @@ fn invisible(c: char) -> bool {
 fn clean_name(name: &str) -> Option<String> {
     let name: String = name.chars().filter(|c| !invisible(*c)).collect();
     let name = name.trim_matches(|c: char| c == '\0' || c == '.' || c.is_whitespace());
-    desktop_dns::devices::normalized_name(name)
+    let name = name.trim();
+    // What the named-device store takes (`desktop_dns::devices::normalized_name`), so a found name can be saved.
+    let valid = !name.is_empty()
+        && name.chars().count() <= 64
+        && !name.contains(',')
+        && !name.chars().any(char::is_control);
+    valid.then(|| name.to_string())
 }
 
 #[cfg(test)]

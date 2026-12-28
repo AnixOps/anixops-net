@@ -266,6 +266,42 @@ public enum MeshView {
         return optText((status as? [String: Any])?["self"], "region")
     }
 
+    /// The named devices and what subnet scans found, as one list by address. A name the user gave wins over a
+    /// discovered one and is marked `named`; a device only a scan knows may have none. Without scan results the
+    /// named devices keep their order. See `mesh::merged_devices`.
+    public static func mergedDevices(named: [Any], scanned: [Any]) -> [Any] {
+        if scanned.isEmpty {
+            return named.map { device -> Any in
+                guard var object = device as? [String: Any] else { return device }
+                object["named"] = true
+                return object
+            }
+        }
+        var devices: [(address: Address, device: [String: Any])] = []
+        for device in scanned {
+            guard let object = device as? [String: Any],
+                  let address = Address(bareAddress(text(object, "address")))
+            else { continue }
+            if let index = devices.firstIndex(where: { $0.address == address }) {
+                devices[index].device = object
+            } else {
+                devices.append((address, object))
+            }
+        }
+        for device in named {
+            guard let address = Address(bareAddress(text(device, "address"))) else { continue }
+            var index = devices.firstIndex { $0.address == address }
+            if index == nil {
+                devices.append((address, ["address": text(device, "address")]))
+                index = devices.count - 1
+            }
+            guard let index else { continue }
+            devices[index].device["name"] = text(device, "name")
+            devices[index].device["named"] = true
+        }
+        return devices.sorted { $0.address < $1.address }.map { $0.device as Any }
+    }
+
     static func children(
         _ member: [String: Any], devices: [Any], externalRanges: Set<String>, externalRoutes: [[String: Any]]
     ) -> [[String: Any]] {
@@ -290,11 +326,21 @@ public enum MeshView {
                     networks.contains { $0.contains(address) }
                 } ?? false
                 if inside {
-                    children.append([
+                    var child: [String: Any] = [
                         "kind": "device",
-                        "name": text(device, "name"),
+                        "name": optText(device, "name") ?? text(device, "address"),
                         "address": text(device, "address"),
-                    ])
+                    ]
+                    if optText(device, "name") == nil {
+                        child["unnamed"] = true
+                    }
+                    if bool(device, "named") == true {
+                        child["named"] = true
+                    }
+                    if let online = bool(device, "online") {
+                        child["online"] = online
+                    }
+                    children.append(child)
                 }
             }
         }

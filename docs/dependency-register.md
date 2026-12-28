@@ -23,7 +23,7 @@
 | cargo | gtk4 | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | jni | apps/android-native/rust | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
-| cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm, crates/subnet-scan | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | qrcode | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入）；`anixops-mcp pair` 在终端显示配对二维码（不启用图像特性） |
 | cargo | rcgen | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
