@@ -689,7 +689,7 @@ dependencies = [
 [[package]]
 name = "config-core"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "control-domain",
@@ -711,7 +711,7 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 [[package]]
 name = "control-domain"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "serde",
  "serde_json",
@@ -968,7 +968,7 @@ dependencies = [
 [[package]]
 name = "engine-embedded"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "boringtun",
@@ -1019,7 +1019,7 @@ dependencies = [
 [[package]]
 name = "engine-native"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "control-domain",
@@ -1039,7 +1039,7 @@ dependencies = [
 [[package]]
 name = "engine-outbound"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "ring",
  "serde",
@@ -1883,7 +1883,7 @@ dependencies = [
 [[package]]
 name = "inbound-mixed"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "engine-outbound",
  "tokio",
@@ -2290,7 +2290,7 @@ dependencies = [
 [[package]]
 name = "mitm-anixops-sys"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "cc",
  "pcre2-sys",
@@ -2299,7 +2299,7 @@ dependencies = [
 [[package]]
 name = "mitm-policy"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2326,7 +2326,7 @@ dependencies = [
 [[package]]
 name = "netstack-smoltcp"
 version = "0.2.4"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "etherparse",
  "futures",
@@ -2366,7 +2366,7 @@ dependencies = [
 [[package]]
 name = "node-import"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2458,7 +2458,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 [[package]]
 name = "outbound-http"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "engine-outbound",
@@ -2470,7 +2470,7 @@ dependencies = [
 [[package]]
 name = "outbound-hysteria2"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -2487,7 +2487,7 @@ dependencies = [
 [[package]]
 name = "outbound-iwan"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "aes",
  "engine-outbound",
@@ -2500,7 +2500,7 @@ dependencies = [
 [[package]]
 name = "outbound-mesh"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "engine-outbound",
@@ -2519,7 +2519,7 @@ dependencies = [
 [[package]]
 name = "outbound-mieru"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "chacha20poly1305",
  "engine-outbound",
@@ -2531,7 +2531,7 @@ dependencies = [
 [[package]]
 name = "outbound-shadowsocks"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "aes",
  "base64",
@@ -2547,7 +2547,7 @@ dependencies = [
 [[package]]
 name = "outbound-snell"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "argon2",
  "base64",
@@ -2561,7 +2561,7 @@ dependencies = [
 [[package]]
 name = "outbound-socks"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "engine-outbound",
  "serde",
@@ -2571,7 +2571,7 @@ dependencies = [
 [[package]]
 name = "outbound-trojan"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "engine-outbound",
  "serde",
@@ -2587,7 +2587,7 @@ dependencies = [
 [[package]]
 name = "outbound-tuic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -2601,7 +2601,7 @@ dependencies = [
 [[package]]
 name = "outbound-vless"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "engine-outbound",
  "ring",
@@ -2618,7 +2618,7 @@ dependencies = [
 [[package]]
 name = "outbound-vmess"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "aes",
  "crc32fast",
@@ -2639,7 +2639,7 @@ dependencies = [
 [[package]]
 name = "outbound-wireguard"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "boringtun",
@@ -2749,7 +2749,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 [[package]]
 name = "platform-windows"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2869,8 +2869,7 @@ dependencies = [
 [[package]]
 name = "quinn-proto"
 version = "0.11.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -3257,7 +3256,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "script-runtime"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "rquickjs",
  "serde",
@@ -3645,7 +3644,7 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 [[package]]
 name = "tls-mimic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "ml-kem",
  "rand_core 0.6.4",
@@ -3868,7 +3867,7 @@ dependencies = [
 [[package]]
 name = "transport-grpc"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -3880,7 +3879,7 @@ dependencies = [
 [[package]]
 name = "transport-quic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "blake2",
  "engine-outbound",
@@ -3893,7 +3892,7 @@ dependencies = [
 [[package]]
 name = "transport-tls"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "engine-outbound",
  "ring",
@@ -3908,7 +3907,7 @@ dependencies = [
 [[package]]
 name = "transport-ws"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "base64",
  "engine-outbound",
@@ -3919,7 +3918,7 @@ dependencies = [
 [[package]]
 name = "transport-xhttp"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=ee41d33390736cf4db5249581a24b59eff554189#ee41d33390736cf4db5249581a24b59eff554189"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=20ae6d2050cc47a7a324f9e38f342e6e680ad6f9#20ae6d2050cc47a7a324f9e38f342e6e680ad6f9"
 dependencies = [
  "bytes",
  "engine-outbound",
