@@ -18,6 +18,8 @@ pub struct Chosen<'a> {
     pub key: DataKey,
     /// Their device files are merged into the replica; they are never deleted.
     pub merge_from: Vec<(&'a Vault, DataKey)>,
+    /// The listed ones that did not open, and why.
+    pub unopened: Vec<(&'a Vault, Error)>,
 }
 
 /// Chooses among the listed vaults. With a pinned identifier that vault must be listed, and only it or a smaller
@@ -61,22 +63,24 @@ fn choose<'a>(
     }
     sorted.sort_by(|a, b| a.vault_id().cmp(b.vault_id()));
     let mut opened = Vec::new();
-    let mut failure = Error::WrongPassphrase;
+    let mut unopened = Vec::new();
     for vault in sorted {
         match open(vault) {
             Ok(key) => opened.push((vault, key)),
-            Err(error) => failure = error,
+            Err(error) => unopened.push((vault, error)),
         }
     }
     let allowed = |vault: &Vault| pinned.is_none_or(|id| vault.vault_id() <= id);
     if !opened.first().is_some_and(|(vault, _)| allowed(vault)) {
-        return Err(failure);
+        let failure = unopened.last().map(|(_, error)| *error);
+        return Err(failure.unwrap_or(Error::WrongPassphrase));
     }
     let (vault, key) = opened.remove(0);
     Ok(Chosen {
         vault,
         key,
         merge_from: opened,
+        unopened,
     })
 }
 

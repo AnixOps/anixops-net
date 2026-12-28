@@ -1,0 +1,21 @@
+[package]
+name = "client-sync-webdav"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Configuration sync over the user's own WebDAV storage: the transport and the sync round around client-sync (docs/architecture/cloud-sync.md)."
+
+[dependencies]
+client-sync = { path = "../client-sync" }
+quick-xml = "0.43"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+rustls-native-certs = "0.8"
+serde = { version = "1", features = ["derive"] }
+zeroize = "1"
+
+[dev-dependencies]
+rcgen = "0.14.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = "1"
