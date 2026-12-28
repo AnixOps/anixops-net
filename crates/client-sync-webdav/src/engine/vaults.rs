@@ -7,7 +7,7 @@ use client_sync::{choose_vault, new_device_id, DataKey, Vault};
 use super::remote::{FoundVault, Gathered, MAX_VAULTS};
 use super::round::Round;
 use super::{Deletions, Engine, Outcome, Report, Warning};
-use crate::{Condition, Error, RemotePath, StorageError, SyncState};
+use crate::{Condition, Error, RemotePath, SyncState};
 
 /// The vaults in the storage that are not abandoned.
 struct Listing {
