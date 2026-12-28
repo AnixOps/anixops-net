@@ -113,6 +113,7 @@ fun AnixApp(
     extensions: ExtensionsViewModel,
     requests: RequestsViewModel,
     mesh: MeshViewModel,
+    computers: ComputerAccessViewModel,
     version: String,
     /** `anixops://` links the activity received, followed once the user agreement is accepted. */
     links: Flow<String> = emptyFlow(),
@@ -131,6 +132,7 @@ fun AnixApp(
     val extensionsState by extensions.state.collectAsStateWithLifecycle()
     val requestsState by requests.state.collectAsStateWithLifecycle()
     val meshState by mesh.state.collectAsStateWithLifecycle()
+    val computersState by computers.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.pollWhileStarted { app.poll() }
@@ -189,6 +191,16 @@ fun AnixApp(
                 is SettingsEvent.Message -> event.text
                 is SettingsEvent.Resource -> context.getString(event.id)
                 is SettingsEvent.Saved -> context.getString(R.string.diagnostics_saved, event.location)
+            }
+            if (text.isNotBlank()) snackbar.showSnackbar(text)
+        }
+    }
+    LaunchedEffect(computers) {
+        computers.events.collect { event ->
+            val text = when (event) {
+                is SettingsEvent.Message -> event.text
+                is SettingsEvent.Resource -> context.getString(event.id)
+                is SettingsEvent.Saved -> event.location
             }
             if (text.isNotBlank()) snackbar.showSnackbar(text)
         }
@@ -291,6 +303,18 @@ fun AnixApp(
         readingTerms = true
     }
     val extensionsActions = rememberExtensionsActions(extensions, snackbar, storage)
+    var scanningComputer by rememberSaveable { mutableStateOf(false) }
+    if (scanningComputer) {
+        QrScanner(
+            onResult = { code ->
+                scanningComputer = false
+                computers.pair(code, Build.MODEL)
+            },
+            onDismiss = { scanningComputer = false },
+            title = R.string.computer_scan_title,
+            hint = R.string.computer_scan_hint,
+        )
+    }
     val denied = stringResource(R.string.home_vpn_denied)
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) app.connect() else app.showNotice(denied)
@@ -501,6 +525,19 @@ fun AnixApp(
         ),
         pollMesh = {
             lifecycle.pollWhileStarted { mesh.poll() }
+        },
+        computersState = computersState,
+        computers = ComputerAccessActions(
+            setEnabled = computers::setEnabled,
+            setAccess = computers::setAccess,
+            scan = { scanningComputer = true },
+            confirm = computers::confirm,
+            cancelPairing = computers::cancelPairing,
+            remove = computers::remove,
+            clearLog = computers::clearLog,
+        ),
+        pollComputers = {
+            lifecycle.pollWhileStarted { computers.poll() }
         },
     )
 }
@@ -791,10 +828,10 @@ private fun rememberExtensionsActions(
 }
 
 /**
- * The pages opened from 设置. [Logs] and [Traffic] are opened from [Privacy], and go back to it; the others go back
- * to 设置.
+ * The pages opened from 设置. [Logs] and [Traffic] are opened from [Privacy], and [Computers] from [Advanced], and go
+ * back to it; the others go back to 设置.
  */
-enum class SettingsPage { Notifications, WifiRules, Privacy, Advanced, Logs, Traffic }
+enum class SettingsPage { Notifications, WifiRules, Privacy, Advanced, Logs, Traffic, Computers }
 
 /** The navigation and the current page: a bottom bar on phones, a side rail on wide windows. */
 @Composable
@@ -832,6 +869,9 @@ fun AnixScaffold(
     meshState: MeshState = MeshState(),
     mesh: MeshActions = MeshActions(),
     pollMesh: suspend () -> Unit = {},
+    computersState: ComputerAccessState = ComputerAccessState(),
+    computers: ComputerAccessActions = ComputerAccessActions(),
+    pollComputers: suspend () -> Unit = {},
     initial: Destination? = null,
     initialSettingsPage: SettingsPage? = null,
     initialEgressRules: Boolean = false,
@@ -843,7 +883,11 @@ fun AnixScaffold(
 ) {
     var settingsPage by rememberSaveable { mutableStateOf(initialSettingsPage) }
     val closePage = {
-        settingsPage = if (settingsPage == SettingsPage.Logs || settingsPage == SettingsPage.Traffic) SettingsPage.Privacy else null
+        settingsPage = when (settingsPage) {
+            SettingsPage.Logs, SettingsPage.Traffic -> SettingsPage.Privacy
+            SettingsPage.Computers -> SettingsPage.Advanced
+            else -> null
+        }
     }
     var egressRules by rememberSaveable { mutableStateOf(initialEgressRules) }
     // 组网 opens from 首页's section, and goes back to it.
@@ -926,6 +970,7 @@ fun AnixScaffold(
                                 openWifiRules = { settingsPage = SettingsPage.WifiRules },
                                 openPrivacyPage = { settingsPage = SettingsPage.Privacy },
                                 openAdvanced = { settingsPage = SettingsPage.Advanced },
+                                openComputerAccess = { settingsPage = SettingsPage.Computers },
                             )
                             when (settingsPage) {
                                 SettingsPage.Logs -> {
@@ -957,6 +1002,11 @@ fun AnixScaffold(
                                     BackTo(closePage)
                                     LaunchedEffect(Unit) { pollSettings() }
                                     AdvancedScreen(state.snapshot, settingsState, openActions, closePage)
+                                }
+                                SettingsPage.Computers -> {
+                                    BackTo(closePage)
+                                    LaunchedEffect(Unit) { pollComputers() }
+                                    ComputerAccessScreen(computersState, computers, closePage)
                                 }
                                 null -> {
                                     LaunchedEffect(Unit) { pollSettings() }

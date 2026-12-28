@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -52,11 +53,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A full-screen camera that reads one QR code (a subscription link or a node link) and hands its text back.
+ * A full-screen camera that reads one QR code (a subscription link, a node link or a computer's pairing code,
+ * as [title] and [hint] say) and hands its text back.
  * CameraX shows the preview; ZXing core decodes the luminance plane, so nothing depends on Google Play services.
  */
 @Composable
-fun QrScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
+fun QrScanner(
+    onResult: (String) -> Unit,
+    onDismiss: () -> Unit,
+    @StringRes title: Int = R.string.subscription_scan_title,
+    @StringRes hint: Int = R.string.subscription_scan_hint,
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -80,9 +87,9 @@ fun QrScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
                 ) {
-                    Text(stringResource(R.string.subscription_scan_title), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        stringResource(if (denied) R.string.subscription_camera_denied else R.string.subscription_scan_hint),
+                        stringResource(if (denied) R.string.subscription_camera_denied else hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Brand.lineMuted,
                         textAlign = TextAlign.Center,

@@ -16,6 +16,7 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.annotation.RequiresApi
@@ -40,12 +41,16 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * What the Rust client asks of Android, answered in the [Envelope]. Called on Rust threads; nothing here touches
  * the UI. Method names and argument shapes match `apps/android-native/rust/src/lib.rs` (`BridgePlatform`).
  */
-class AndroidPlatform(context: Context) : PlatformBridge {
+class AndroidPlatform(
+    context: Context,
+    private val confirmations: ComputerConfirmations = ComputerConfirmations(),
+) : PlatformBridge {
     private val context = context.applicationContext
     private val sessionKeys = SessionKeys(this.context)
     private val noticeIds = AtomicInteger(NOTICE_ID_START)
@@ -68,6 +73,7 @@ class AndroidPlatform(context: Context) : PlatformBridge {
             "currentNetwork" -> currentNetwork()
             "router" -> router()
             "postNotice" -> postNotice(arguments)
+            "confirmComputerAction" -> confirmComputerAction(arguments)
             else -> throw IllegalArgumentException("Unknown platform call $method")
         }
     }
@@ -84,6 +90,31 @@ class AndroidPlatform(context: Context) : PlatformBridge {
 
     private fun flag(arguments: JsonObject, name: String): Boolean =
         (arguments[name] as? JsonPrimitive)?.booleanOrNull ?: false
+
+    /** Blocks until the user chose in the app's dialog, or the time the client allows ran out. */
+    private fun confirmComputerAction(arguments: JsonObject): JsonElement {
+        // The dialog is drawn on the main thread: waiting there would only run out the time.
+        check(Looper.myLooper() != Looper.getMainLooper()) { "a confirmation cannot be waited for on the main thread" }
+        val action = arguments["action"]?.jsonObject ?: throw IllegalArgumentException("action is missing")
+        val confirmation = confirmations.ask(
+            computerId = string(arguments, "computerId"),
+            computerName = string(arguments, "computerName"),
+            action = ComputerAction(
+                kind = string(action, "action"),
+                mode = optionalString(action, "mode"),
+                node = optionalString(action, "node"),
+                group = optionalString(action, "group"),
+                enabled = (action["enabled"] as? JsonPrimitive)?.booleanOrNull,
+                connection = (action["id"] as? JsonPrimitive)?.longOrNull,
+            ),
+            timeoutMillis = (arguments["timeoutMillis"] as? JsonPrimitive)?.longOrNull
+                ?: throw IllegalArgumentException("timeoutMillis is missing"),
+        )
+        return buildJsonObject {
+            put("answer", JsonPrimitive(confirmation.answer.wire))
+            put("for_kind", JsonPrimitive(confirmation.forKind))
+        }
+    }
 
     private fun openTunnel(arguments: JsonObject): JsonElement {
         val request = TunnelRequest(

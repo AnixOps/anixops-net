@@ -24,7 +24,7 @@ AnixOps Net, Settings, Advanced, External tool access.
   --socket PATH  the app's channel instead of the installed one: the command-line socket on macOS, the core's
                  socket on Linux or named pipe on Windows
 
-A phone (AnixOps Net on the same network or mesh, run by hand):
+A phone (AnixOps Net on the same local network, run by hand):
   pair           show a code for the phone to scan, wait 5 minutes and save the phone once you confirm it;
                  --address adds an address of this computer to the code, --name names this computer
   phones         list the paired phones

@@ -181,11 +181,11 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 | `X-ios-root-profile` | platform-limit | iOS 只信任用户通过描述文件安装并在证书信任设置里打开的根证书，导入自有根证书的流程与现有描述文件流程相同，不单独提供。 |
 | `X-ios-root-remove` | platform-limit | iOS 移除信任只能在系统设置里删除描述文件，应用内没有入口。 |
 | `X-ios-store-update` | not-applicable | iOS 只能经 App Store 或 TestFlight 更新，应用内没有安装更新的入口。 |
+| `X-mcp-phone-no-config` | not-applicable | AI 宿主程序在电脑上，手机扫码与电脑配对，没有可复制的宿主配置（D2 的 `settings.agent_config`，见 [mcp-mobile.md](mcp-mobile.md)）。 |
 | `X-mesh-custom-path-sort-mobile` | not-applicable | iOS 和 Android 在 1.3.1 的自定义路径列表均未提供排序。M1 仅登记在该版本提供目标、路径和状态排序的 Linux 与 macOS。 |
 | `X-no-hotkey-touch` | not-applicable | 触屏平台没有全局快捷键和键盘导航。 |
 | `X-no-cli-mobile` | not-applicable | 手机没有终端，不提供命令行工具 anixops（D1）。 |
 | `X-no-login-item` | not-applicable | 没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。 |
-| `X-no-mcp-mobile` | not-applicable | 手机上没有可调用 MCP 的宿主程序，也不应对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取（D2，见 [mcp-desktop.md](mcp-desktop.md) 1.1）。 |
 | `X-no-system-proxy` | not-applicable | iOS：系统代理和 DNS 随隧道由系统撤销，没有需要应用恢复的残留（`settings.restore_network`；用户 2026-12-08 10:14 伦敦时间在决策卡片上确认，沿用本编号，不另立）。Android：没有可恢复的系统代理网络设置。 |
 | `X-phone-not-gateway` | platform-limit | 手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。 |
 | `X-process-name` | platform-limit | PROCESS-NAME 规则在 iOS 和 Android 不生效，规则测试没有程序名输入。 |
@@ -198,7 +198,9 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 小组件、控制中心开关、实时活动、快捷指令、后台刷新（iOS），快捷设置磁贴、始终开启的 VPN（Android），菜单栏图标（macOS）是系统入口，
 各平台各用自己的，Windows 和 Linux 对应的入口是托盘。语言跟随系统。原先登记为「待用户决定」的四项（macOS 命令行工具、MCP、网关模式、应用内更新）已经决定补齐，
 改成功能 D1–D4（`features.json`）：macOS 已有；Windows 和 Linux 在做出来之前状态为 `fail`，闸门在发布时阻断；
-Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1–D3 在手机上不适用（见上表 `X-no-cli-mobile`、`X-no-mcp-mobile`、`X-phone-not-gateway`）；iOS 的 D4 见 `X-ios-store-update`。
+Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1、D3 在手机上不适用（见上表 `X-no-cli-mobile`、`X-phone-not-gateway`）；iOS 的 D4 见 `X-ios-store-update`。
+D2 在手机上是扫码配对的电脑访问（[mcp-mobile.md](mcp-mobile.md)，用户 2026-12-27 要求）：Android 已实现，清单状态为 `unverified`，
+待 CI 闸门报告通过后改为 `pass`；**iOS 尚未实现**，清单登记为 `fail` 且暂不阻断发布（`required: false`），实现时改为必需项。
 
 | 编号 | 平台 | 名称 | 类别 | 原因 |
 | --- | --- | --- | --- | --- |

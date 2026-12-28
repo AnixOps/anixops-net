@@ -133,7 +133,7 @@ fn wait_for_phone(given: &[IpAddr], name: &str) -> io::Result<()> {
     let listener = TcpListener::bind(phones::pairing_bind(&addresses))?;
     let pairing = Pairing::new(listener, identity, addresses)?;
     let code = pairing.code().to_string();
-    println!("Scan this code with AnixOps Net on the phone (same network or mesh):\n");
+    println!("Scan this code with AnixOps Net on the phone (same local network):\n");
     println!("{}", terminal_code(&code)?);
     println!("\n{code}\n\nWaiting up to 5 minutes. Press Ctrl+C to stop.");
     let phone = pairing.wait(name, PATIENCE)?;
