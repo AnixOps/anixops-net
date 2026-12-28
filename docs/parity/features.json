@@ -10891,7 +10891,7 @@
        "settings.nav.advanced",
        "settings.nav.computers"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.mcp.read",
@@ -10906,7 +10906,7 @@
        "settings.nav.advanced",
        "settings.nav.computers"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.mcp.content",
@@ -10918,7 +10918,7 @@
        "settings.nav.advanced",
        "settings.nav.computers"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.mcp.log",
@@ -10929,7 +10929,7 @@
        "settings.nav.advanced",
        "settings.nav.computers"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.mcp.pair",
@@ -10941,7 +10941,7 @@
        "settings.nav.advanced",
        "settings.nav.computers"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ],
     "exceptions": [
