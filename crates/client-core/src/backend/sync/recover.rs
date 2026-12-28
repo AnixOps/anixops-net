@@ -1,8 +1,6 @@
 //! What applying synced records does when the engine does not start with them: the settings go back, the engine is
 //! started again, and the same versions are not tried again in every round.
 
-#[cfg(test)]
-use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::fs;
 use std::io;
