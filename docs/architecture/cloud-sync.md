@@ -116,19 +116,22 @@
   退出的设备永久记住被弃用的 vault 标识（`abandoned`），`choose_vault` 和 `has_smaller_vault` 都排除它们，
   旧目录还在也不会重新选中或合并。
 - 忘记密码无法恢复，只能重建。
-- 数据密钥存在系统钥匙串、DPAPI、Secret Service 或 AndroidKeyStore，不写进同步内容。
+- 数据密钥存在系统钥匙串、DPAPI、Secret Service、AndroidKeyStore 或 Linux 守护进程的仅 root 可读文件，不写进同步内容。
 - 密钥派生需要 64 MiB 内存，只在 App 或服务进程里做，不进入网络扩展。
 
 ### 数据密钥的保存
 
-`SyncKeys` 按 vault 标识保存数据密钥。系统钥匙串用不了时返回错误，三个平台都不回退到明文文件。
+`SyncKeys` 按 vault 标识保存数据密钥。存法由平台固定选定，用不了时返回错误，不回退到另一种。
 
 - **Windows**（`DpapiKeys`）：DPAPI 当前用户范围加密（服务以 LocalSystem 运行，即该账户），存为数据目录的
   `sync/key-<vault_id>.dpapi`。
-- **Linux**（`SecretServiceKeys`）：经 `secret-tool` 存进运行进程所属用户的 Secret Service，属性
-  `application=anixops-net`、`purpose=sync-data-key`、`vault=<vault_id>`。
-  `anixops-netd` 是 root 系统服务，没有会话总线，在它里面每次调用都会失败。**接入 Linux 前要先定**：由窗口进程持有密钥
-  并经本地通道交给守护进程，或给守护进程另一种受保护的存储。
+- **Linux 用户进程**（`SecretServiceKeys`）：经 `secret-tool` 存进运行进程所属用户的 Secret Service，属性
+  `application=anixops-net`、`purpose=sync-data-key`、`vault=<vault_id>`。只有退出码 1 且 stderr 为空表示没有这一项，
+  其余失败一律按用不了处理；清除后再查一次确认；`secret-tool` 超过 120 秒（含钥匙串密码提示无人回应）即被终止。
+- **Linux 守护进程**（`FileKeys`）：`anixops-netd` 是 root 系统服务，没有会话总线，用不了 Secret Service。数据密钥原样
+  存为数据目录的 `sync/key-<vault_id>.key`（文件 0600、目录 0700、原子写入）。这是明确的选择，不是回退：只有 root
+  读得到。**代价**：能读这个文件的人本来就能读本机的明文配置，但另外还能解密 WebDAV 上的同步数据（含其他设备写入的内容）。
+  它只是 `SyncKeys` 的一种实现，以后可以换成钥匙串。
 - **Android**（`PlatformKeys`，经 `Platform::sync_key` 到 Kotlin 的 `SyncKeyStore`）：AndroidKeyStore 里的 AES-GCM 密钥
   包装数据密钥，密文放在不备份目录的 `sync-key-<vault_id>.sealed`。
 
@@ -225,7 +228,16 @@
 - 同步来的值按手动保存的规则检查：节点编辑须原样通过编辑表单的校验，自定义 DNS 须能解析且引擎接受。
   不通过的值不应用、不算已应用，也不会因此生成墓碑。
 - 当前使用的是粘贴链接、同一批里它被删除而另一条粘贴链接到达时，选中新的那条。
-- 节点编辑文件损坏时，手动编辑节点报错，不覆盖该文件。
+- 节点编辑文件原子写入（临时文件、fsync、改名、fsync 目录）。文件损坏时手动编辑节点报错，不覆盖该文件。更新订阅时
+  把损坏的文件另存为 `<id>.damaged-<时间>`（保留），原处按基线里这条订阅的节点编辑重建为停放项，记录照旧、不生成墓碑；
+  没有基线时只剩空白。损坏文件里尚未记进基线的改动丢失。
+- 同步来的节点删除和手动删除一样检查（最后一个节点、策略组或规则用到的节点不能删）。被拒绝的删除不算已应用，也不生成墓碑；
+  订阅还没下载到内容时无法检查，等下载后的轮次再应用。
+- 订阅名称、更新间隔若本机要改写后才能保存（首尾空白、超过 64 个字符、超过 720 小时等），整条记录不应用，
+  否则改写后的值会被当成用户改动推给所有设备。
+- 引擎用同步来的设置启动失败时，DNS 预设、自定义 DNS 和屏蔽 QUIC 恢复原值并按原值重新启动，这些记录不算已应用。
+  日志只写固定句子。
+- 规则文件保存时对文件和目录做 fsync，基线不会超前于规则文件。
 - 设置文件丢失或因无法解析被改名时，客户端删掉基线，下一轮按没有基线处理（`join`），不会生成删除。Windows 服务从旧客户端迁移时，在写第一个文件之前做同样的删除，删不掉就不迁移。
 - 同步加入的订阅还没有下载内容；第一次下载保留随它同步来的节点编辑。之后更新订阅（含后台自动更新）让节点编辑
   失效：有基线时不删除，而是在节点编辑文件里挪到 `superseded_changed`、`superseded_removed`（停放），本机节点按订阅

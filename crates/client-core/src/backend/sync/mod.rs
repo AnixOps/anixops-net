@@ -32,7 +32,7 @@ use super::Backend;
 #[cfg(windows)]
 pub use keys::DpapiKeys;
 #[cfg(target_os = "linux")]
-pub use keys::SecretServiceKeys;
+pub use keys::{FileKeys, SecretServiceKeys};
 
 const STATE_FILE: &str = "sync/state.json";
 /// The replica and the clock together.
@@ -43,7 +43,8 @@ const UNREADABLE: HostError = HostError("the sync data on this device cannot be 
 const UNSAVED: HostError = HostError("the sync data on this device cannot be saved");
 const BLOCKED: HostError = HostError("the settings of this device cannot be saved");
 
-/// The data keys in the platform's key store (DPAPI, Secret Service, AndroidKeyStore), never in a plain file.
+/// The data keys in the platform's key store (DPAPI, Secret Service, AndroidKeyStore, or the Linux daemon's
+/// root-only file).
 /// The methods are those of [`LocalStore`].
 pub trait SyncKeys {
     fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError>;

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 use control_domain::NodeDescriptor;
@@ -89,19 +89,31 @@ impl NodeEdits {
             .unwrap_or_default()
     }
 
-    /// Saves the edits, or deletes the file when there are none.
+    /// Saves the edits, or deletes the file when there are none. Whole and durable: a temporary file and a rename,
+    /// then the folder. Owner-only, since the edits hold server addresses.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if self.is_empty() {
             return match fs::remove_file(path) {
+                Ok(()) => sync_folder(path),
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
+                Err(_) => Ok(()),
             };
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         let content = serde_json::to_string(self).map_err(io::Error::other)?;
-        fs::write(path, content)
+        let temporary = path.with_extension("tmp");
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&temporary)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)?;
+        sync_folder(path)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -179,6 +191,19 @@ pub fn form(nodes: &[NodeDescriptor], profile: Option<&Value>, id: &str) -> Opti
         port: node.endpoint.port,
         keep_reason: keep_reason(nodes.len(), profile, id),
     })
+}
+
+/// Makes a rename or removal in the folder of `path` durable.
+#[cfg(unix)]
+fn sync_folder(path: &Path) -> io::Result<()> {
+    path.parent()
+        .map_or(Ok(()), |folder| fs::File::open(folder)?.sync_all())
+}
+
+/// Folders cannot be opened and flushed this way here.
+#[cfg(not(unix))]
+fn sync_folder(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Why node `id` cannot be removed from a list of `count` nodes run in `profile`.
@@ -322,6 +347,18 @@ mod tests {
         edits.remove("2");
         edits.save(&path).unwrap();
         assert_eq!(NodeEdits::load(&path), edits);
+        // Replaced by a rename, never written in place: a second save leaves the file a reader opened as it was.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let first = fs::File::open(&path).unwrap();
+            edits.remove("3");
+            edits.save(&path).unwrap();
+            let now = fs::metadata(&path).unwrap();
+            assert_ne!(first.metadata().unwrap().ino(), now.ino());
+            assert_eq!(now.mode() & 0o777, 0o600);
+            assert!(!path.with_extension("tmp").exists());
+        }
         NodeEdits::default().save(&path).unwrap();
         assert!(!path.exists());
         assert_eq!(NodeEdits::load(&path), NodeEdits::default());

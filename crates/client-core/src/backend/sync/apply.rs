@@ -15,6 +15,41 @@ use super::super::{engine, mesh, Backend, DnsPreset, LogLevel, PASTED_LOCATION};
 use super::snapshot::{
     self, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC, DNS_CUSTOM, DNS_FILE, DNS_PRESET,
 };
+use super::BASE_FILE;
+
+/// The synced settings that shape the engine's configuration, as they were before a batch of records.
+struct EngineSettings {
+    preset: DnsPreset,
+    block_quic: bool,
+    dns: io::Result<Vec<u8>>,
+}
+
+/// The name and update interval of a source record, only when this device would keep them as they are: an altered
+/// value would be written back to every device as the user's change.
+fn kept_fields(record: &Record) -> Option<(Option<String>, Option<u32>)> {
+    let name = match record.payload.get("name") {
+        None => None,
+        Some(value) => {
+            let value = value.as_str()?;
+            let cleaned = subscription_meta::clean_name(value)?;
+            if cleaned != value {
+                return None;
+            }
+            Some(cleaned)
+        }
+    };
+    let hours = match record.payload.get("intervalHours") {
+        None => None,
+        Some(value) => {
+            let hours = u32::try_from(value.as_u64()?).ok()?;
+            if hours > subscription_meta::MAX_UPDATE_INTERVAL_HOURS {
+                return None;
+            }
+            Some(hours)
+        }
+    };
+    Some((name, hours))
+}
 
 fn of_kind<'a>(records: &[&'a Record], wanted: &str) -> Vec<&'a Record> {
     records
@@ -51,6 +86,7 @@ impl Backend {
     ) -> BTreeSet<String> {
         let rules_held = self.apply_rules(&of_kind(records, kind::RULE), base);
         let running = self.envelope().ok();
+        let earlier = self.engine_settings();
         let removed = self.apply_state(records);
         for id in removed {
             self.store.remove_source(&id);
@@ -60,11 +96,10 @@ impl Backend {
         self.reload_nodes();
         // Restarted only when the connection's configuration changed, so that open connections stay.
         if running.is_some() && self.envelope().ok().is_some_and(|now| Some(now) != running) {
-            if let Err(error) = self.restart_if_running() {
-                self.log(
-                    LogLevel::Error,
-                    &format!("the synced settings could not be started: {error}"),
-                );
+            // The engine's error can quote a rule or a server's address, so it is not logged.
+            if self.restart_if_running().is_err() {
+                self.log(LogLevel::Error, "the synced settings could not be started");
+                self.restore_engine_settings(earlier);
             }
         }
         let mut applied = self.reflected(records);
@@ -76,6 +111,41 @@ impl Backend {
             }
         }
         applied
+    }
+
+    fn engine_settings(&self) -> EngineSettings {
+        EngineSettings {
+            preset: self.state.dns_preset,
+            block_quic: self.state.block_quic,
+            dns: fs::read(self.store.dir().join(DNS_FILE)),
+        }
+    }
+
+    /// Puts the settings back as they were and starts the engine with them again: the failed start stopped it.
+    /// Their records then read as not applied.
+    fn restore_engine_settings(&mut self, earlier: EngineSettings) {
+        self.state.dns_preset = earlier.preset;
+        self.state.block_quic = earlier.block_quic;
+        let dns = match earlier.dns {
+            Ok(bytes) => self.store.write_file(DNS_FILE, &bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                match fs::remove_file(self.store.dir().join(DNS_FILE)) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                    _ => Ok(()),
+                }
+            }
+            // Unreadable then, so nothing was written over it.
+            Err(_) => Ok(()),
+        };
+        if dns.is_err() || self.save().is_err() {
+            self.log(
+                LogLevel::Error,
+                "the earlier settings could not be saved again",
+            );
+        }
+        if self.launch().is_err() {
+            self.log(LogLevel::Error, "the engine could not be started again");
+        }
     }
 
     fn reflected(&self, records: &[&Record]) -> BTreeSet<String> {
@@ -202,6 +272,7 @@ impl Backend {
         if !pasted && !link {
             return None;
         }
+        let (name, hours) = kept_fields(record)?;
         let existing = self.synced_source_ids(&record.id).into_iter().next();
         let added = existing.is_none();
         let id = match existing {
@@ -214,12 +285,9 @@ impl Backend {
             .sources
             .iter_mut()
             .find(|source| source.id == id)?;
-        source.name = text(record, "name").and_then(subscription_meta::clean_name);
+        source.name = name;
         if !pasted {
-            let hours = record.payload.get("intervalHours").and_then(Value::as_u64);
-            source.update_interval_hours = hours
-                .and_then(|hours| u32::try_from(hours).ok())
-                .map(|hours| hours.min(subscription_meta::MAX_UPDATE_INTERVAL_HOURS));
+            source.update_interval_hours = hours;
         }
         added.then_some(id)
     }
@@ -334,30 +402,77 @@ impl Backend {
             if record.deleted {
                 changed.extend(remove_edit(&mut held, &record.id));
             } else {
-                changed.extend(put_edit(&mut held, record));
+                changed.extend(put_edit(&mut held, record, |id, edits, node| {
+                    self.may_remove(id, edits, node)
+                }));
             }
         }
         for source in changed {
             let Some((id, edits)) = held.get(&source) else {
                 continue;
             };
-            if self.write_node_edits(id, edits).is_err() {
+            if edits.save(&self.node_edits_path(id)).is_err() {
                 self.log(LogLevel::Error, "the synced node edits could not be saved");
             }
         }
     }
 
-    /// Whole or not at all; no file when there are no edits.
-    fn write_node_edits(&self, id: &str, edits: &NodeEdits) -> io::Result<()> {
-        if edits.is_empty() {
-            return match fs::remove_file(self.node_edits_path(id)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
+    /// Whether a synced removal of `node` passes the check a removal by hand does ([`node_edits::keep_reason`]).
+    /// Without the subscription's content it cannot be checked, and waits for its download.
+    fn may_remove(&self, id: &str, edits: &NodeEdits, node: &str) -> bool {
+        if edits.removed.contains(node) {
+            return true;
         }
-        let bytes = serde_json::to_vec(edits).map_err(io::Error::other)?;
-        self.store
-            .write_file(&format!("node-edits/{id}.json"), &bytes)
+        let Some(source) = self.state.sources.iter().find(|source| source.id == id) else {
+            return false;
+        };
+        let Ok(content) = self.store.read_source(id) else {
+            return false;
+        };
+        let Ok(mut parsed) = engine::parse_nodes(&content) else {
+            return false;
+        };
+        engine::mark_license_origin(&mut parsed, &source.location);
+        let nodes = edits.applied(&parsed);
+        // A node the subscription does not list takes nothing away.
+        if !nodes.iter().any(|listed| listed.id == node) {
+            return true;
+        }
+        let profile = engine::subscription_routing(&content, &parsed, &nodes)
+            .and_then(|profile| serde_json::from_str::<Value>(&profile).ok());
+        node_edits::keep_reason(nodes.len(), profile.as_ref(), node).is_none()
+    }
+
+    /// Replaces the damaged edits file of source `id`, keeping a copy of it. With a sync base the new one holds
+    /// the edits the base says the file held, parked as an update leaves them: missing ones would be synced as
+    /// deletions. Without one there is nothing to take for deleted.
+    pub(in super::super) fn set_aside_node_edits(&self, id: &str, now: u64) -> io::Result<()> {
+        let path = self.node_edits_path(id);
+        let mut edits = self.based_node_edits(id)?;
+        edits.park();
+        fs::copy(&path, path.with_extension(format!("damaged-{now}")))?;
+        edits.save(&path)
+    }
+
+    fn based_node_edits(&self, id: &str) -> io::Result<NodeEdits> {
+        // Only the base is read, to keep the daemon free of the replica's parsing.
+        let base: Option<Base> = snapshot::read_optional(&self.store.dir().join(BASE_FILE))?
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let source = self.state.sources.iter().find(|source| source.id == id);
+        let record = source.and_then(|source| self.source_record(source));
+        let (Some(base), Some(record)) = (base, record) else {
+            return Ok(NodeEdits::default());
+        };
+        let mut held = BTreeMap::from([(record.clone(), (id.to_string(), NodeEdits::default()))]);
+        for applied in base.records() {
+            if applied.kind == kind::NODE_EDIT && !applied.deleted {
+                put_edit(&mut held, applied, |_, _, _| true);
+            }
+        }
+        Ok(held
+            .remove(&record)
+            .map(|(_, edits)| edits)
+            .unwrap_or_default())
     }
 }
 
@@ -390,15 +505,20 @@ fn checked_change(record: &Record) -> Option<Change> {
 }
 
 /// Records an edit; returns the source that changed. An edit of a subscription this device does not have is left
-/// for a later round. A parked edit stays parked while the record says the same.
-fn put_edit(held: &mut BTreeMap<String, (String, NodeEdits)>, record: &Record) -> Option<String> {
+/// for a later round, as is a removal `may_remove` refuses. A parked edit stays parked while the record says the
+/// same.
+fn put_edit(
+    held: &mut BTreeMap<String, (String, NodeEdits)>,
+    record: &Record,
+    may_remove: impl Fn(&str, &NodeEdits, &str) -> bool,
+) -> Option<String> {
     let (source, node) = (text(record, "source")?, text(record, "node")?);
     if record_id(kind::NODE_EDIT, &[source, node]) != record.id {
         return None;
     }
-    let (_, edits) = held.get_mut(source)?;
+    let (id, edits) = held.get_mut(source)?;
     if record.payload.get("removed").and_then(Value::as_bool) == Some(true) {
-        if edits.superseded_removed.contains(node) {
+        if edits.superseded_removed.contains(node) || !may_remove(id, edits, node) {
             return None;
         }
         edits.remove(node);
