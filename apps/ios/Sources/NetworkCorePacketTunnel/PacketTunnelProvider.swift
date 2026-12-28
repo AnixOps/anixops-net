@@ -85,11 +85,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// networks `readMeshOutbounds` left out and the engine's refusal in `makeMeshedSession`. Set again at each start.
     private var meshOutcome = TunnelMeshOutcome()
     /// Reads `mesh_status` while the tunnel runs for the mesh alone and applies its routes (`watchMeshRoutes`).
-    private var meshRoutesTimer: DispatchSourceTimer?
+    var meshRoutesTimer: DispatchSourceTimer?
     /// What the extension confirmed of the mesh settings it keeps beside the system proxy (macOS 「仅系统代理」), and
     /// whether this session carries the mesh that way. Read by `meshStatusWithCapabilities`; main queue.
-    private var meshLedger = MeshAdapterLedger()
+    var meshLedger = MeshAdapterLedger()
     private var meshBesideProxy = false
+    /// Whether this session's joins beside the system proxy are staged (`MeshStaging`), set by `rejoinSavedMesh`.
+    private var meshStaged = false
     /// Hourly traffic by host and policy for the app's statistics page.
     private let trafficStats = TrafficStatsRecorder()
     /// Network changes in, script notifications out.
@@ -103,7 +105,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// When the device went to sleep, to decide on wake whether open connections are still worth keeping.
     private var sleptAt: Date?
     /// All settings writes and their lifecycle callbacks share the main queue with the mesh watcher.
-    private let settingsWriter = TunnelSettingsWriter(queue: .main)
+    let settingsWriter = TunnelSettingsWriter(queue: .main)
     /// The start whose stable connection resets the reconnect count; cleared when the tunnel stops.
     private let stableToken = Locked<UUID?>(nil)
 
@@ -606,7 +608,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 self.watchNetworkPath(session)
                 self.watchPhysicalNetwork(session)
                 self.setUpCaptureStorage(session)
-                self.rejoinSavedMesh(session)
+                self.rejoinSavedMesh(session, besideProxy: besideProxy != nil)
                 if gateway, routesTraffic {
                     self.enableGatewayForwarding()
                 }
@@ -707,33 +709,39 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// network registry belongs to the process, which can outlive a runtime (always on macOS), and remembers a
     /// network left while an engine ran; a network joined again while none ran would otherwise show `not_joined`
     /// with no routes. A network already running ignores the command. Only when the engine runs mesh; a refusal is
-    /// logged and never fails the start. Runs off the start path.
-    private func rejoinSavedMesh(_ session: EmbeddedRuntimeSession) {
-        let commands = MeshNetworkLibrary.rejoinCommands(meshJoinedNetworks, outbounds: meshOutbounds)
+    /// logged and never fails the start. Runs off the start path, except beside the system proxy with an engine that
+    /// takes staged joins (`MeshStaging`): those go at once, before anything reads `mesh_status`, which would count
+    /// the profile's networks as confirmed and leave them unguarded until the settings are in.
+    private func rejoinSavedMesh(_ session: EmbeddedRuntimeSession, besideProxy: Bool = false) {
+        meshStaged = besideProxy
+            && MeshStaging.supported(capabilitiesAnswer: session.control(MeshSupport.capabilitiesRequest))
+        let commands = MeshNetworkLibrary.rejoinCommands(meshJoinedNetworks, outbounds: meshOutbounds, staged: meshStaged)
         guard MeshSupport.enabled, !commands.isEmpty else { return }
+        if meshStaged {
+            events.record("mesh: staged join")
+            recordRejoin(commands.map { ($0.request, session.control($0.request)) })
+            return
+        }
         DispatchQueue.global(qos: .utility).async { [weak self, weak session] in
             guard let session,
                   MeshSupport.runsMesh(capabilitiesAnswer: session.control(MeshSupport.capabilitiesRequest))
             else { return }
-            var refused = 0
-            var answers: [(Data, Data?)] = []
-            for command in commands {
-                let answer = session.control(command.request)
-                answers.append((command.request, answer))
-                if MeshNetworkLibrary.rejoinRefused(answer: answer) {
-                    refused += 1
-                }
-            }
-            if refused > 0 {
-                self?.events.record("mesh: \(refused) saved networks refused the rejoin")
-            }
-            // The page shows a refused rejoin as the network's failure too, as a refused live join.
+            let answers = commands.map { ($0.request, session.control($0.request)) }
             DispatchQueue.main.async { [weak self, weak session] in
                 guard let self, let session, self.session === session else { return }
-                for (request, answer) in answers {
-                    self.meshOutcome.record(request: request, answer: answer)
-                }
+                self.recordRejoin(answers)
             }
+        }
+    }
+
+    /// The page shows a refused rejoin as the network's failure too, as a refused live join.
+    private func recordRejoin(_ answers: [(Data, Data?)]) {
+        let refused = answers.filter { MeshNetworkLibrary.rejoinRefused(answer: $0.1) }.count
+        if refused > 0 {
+            events.record("mesh: \(refused) saved networks refused the rejoin")
+        }
+        for (request, answer) in answers {
+            meshOutcome.record(request: request, answer: answer)
         }
     }
 
@@ -776,7 +784,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    private func submitSettings(
+    func submitSettings(
         _ settings: NEPacketTunnelNetworkSettings,
         incarnation: TunnelSettingsWriter.Incarnation,
         completion: @escaping (Error?) -> Void
@@ -792,208 +800,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// The profile id of a mesh-only config; nothing else reads it.
     static let meshOnlyProfileID = "mesh-only"
-
-    /// How often a mesh-only tunnel reads the engine's routes, and the least time between two applications of them
-    /// (mesh-status.md, R23: 2 s, at least 1 s apart).
-    static let meshRoutesInterval: DispatchTimeInterval = .seconds(2)
-    static let meshRoutesSpacing: TimeInterval = 1
-
-    /// Reads `mesh_status` every `meshRoutesInterval` and, when `tunnel.routesVersion` changed, applies the routes and
-    /// the internal domain names' DNS as the tunnel's network settings, at least `meshRoutesSpacing` apart.
-    private func watchMeshRoutes(
-        _ session: EmbeddedRuntimeSession,
-        incarnation: TunnelSettingsWriter.Incarnation,
-        remoteAddress: String?,
-        besideProxy: MeshBesideProxy? = nil
-    ) {
-        meshRoutesTimer?.cancel()
-        var applied: MeshTunnel?
-        var rejected: MeshTunnel?
-        var appliedAt = Date.distantPast
-        var retryAt = Date.distantPast
-        var applying = false
-        // The whole settings object for a mesh snapshot: beside the system proxy it keeps the proxy and takes only the
-        // mesh's exact routes and DNS; alone it is the mesh-only tunnel.
-        func settings(for tunnel: MeshTunnel) -> NEPacketTunnelNetworkSettings? {
-            Self.networkSettings(
-                MeshTunnel.interface(tunnel, base: besideProxy?.base ?? .proxy),
-                remoteAddress: IPAddressText.tunnelRemoteAddress(for: remoteAddress),
-                routesTraffic: besideProxy == nil,
-                proxy: besideProxy?.proxy,
-                matchDomains: tunnel.matchDomains,
-                carriesMesh: besideProxy != nil
-            )
-        }
-        // The inbound guard stands before the first mesh route is written, and is made when it is first needed.
-        // Only macOS runs the mesh beside the system proxy; on iOS `besideProxy` is always nil and there is no guard.
-        func inboundGuard(_ session: EmbeddedRuntimeSession) -> MeshInboundGuard? {
-            #if os(macOS)
-            if let existing = session.meshIngress.inboundGuard { return existing }
-            guard let besideProxy,
-                  let made = MeshInboundGuard(localAddresses: besideProxy.base.addresses, protectedPorts: [besideProxy.proxy.port])
-            else { return nil }
-            session.meshIngress.inboundGuard = made
-            return made
-            #else
-            return nil
-            #endif
-        }
-        func existingGuard(_ session: EmbeddedRuntimeSession) -> MeshInboundGuard? {
-            #if os(macOS)
-            return session.meshIngress.inboundGuard
-            #else
-            return nil
-            #endif
-        }
-        // Refused ranges nothing carries yet: the settings that hold them in the tunnel (the guard drops what goes
-        // there) in place of the ordinary route.
-        func sealedSettings(_ unprotected: [String], confirmed: MeshTunnel?) -> NEPacketTunnelNetworkSettings? {
-            guard let besideProxy, !unprotected.isEmpty else { return nil }
-            var interface = MeshTunnel.interface(confirmed, base: besideProxy.base)
-            interface.includedRoutes += unprotected
-            return Self.networkSettings(
-                interface,
-                remoteAddress: IPAddressText.tunnelRemoteAddress(for: remoteAddress),
-                routesTraffic: false,
-                proxy: besideProxy.proxy,
-                matchDomains: confirmed?.matchDomains ?? [],
-                carriesMesh: true
-            )
-        }
-        func step(_ session: EmbeddedRuntimeSession) -> MeshScope.Step {
-            let status = session.control(RuntimeControl.meshStatus.request)
-            guard besideProxy != nil else {
-                guard let tunnel = MeshTunnel(status: status), tunnel != applied, tunnel != rejected else { return .none }
-                return .apply(tunnel)
-            }
-            return MeshScope.step(
-                MeshScope.snapshot(status: status), applied: applied, rejected: rejected,
-                holds: applied != nil || meshLedger.state != .idle
-            )
-        }
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + Self.meshRoutesInterval, repeating: Self.meshRoutesInterval)
-        timer.setEventHandler { [weak self, weak session] in
-            guard let self, let session, self.settingsWriter.isCurrent(incarnation), self.session === session,
-                  !applying,
-                  Date().timeIntervalSince(appliedAt) >= Self.meshRoutesSpacing,
-                  Date() >= retryAt
-            else {
-                return
-            }
-            let tunnel: MeshTunnel
-            switch step(session) {
-            case .none:
-                return
-            case .remove:
-                // The last network left: the proxy alone again, the guard's seal lifted.
-                guard let besideProxy else { return }
-                applying = true
-                appliedAt = Date()
-                self.submitSettings(besideProxy.proxyOnly, incarnation: incarnation) { [weak self, weak session] error in
-                    guard let self, let session, self.settingsWriter.isCurrent(incarnation), self.session === session else {
-                        return
-                    }
-                    applying = false
-                    guard error == nil else {
-                        retryAt = Date().addingTimeInterval(10)
-                        self.events.record("mesh settings could not be removed")
-                        return
-                    }
-                    applied = nil
-                    rejected = nil
-                    existingGuard(session)?.seal([])
-                    self.meshLedger.cleared()
-                    self.events.record("mesh settings removed: no network joined")
-                }
-                return
-            case let .apply(next):
-                tunnel = next
-            }
-            guard besideProxy == nil || inboundGuard(session) != nil else {
-                // Without the guard no mesh route is written; the proxy keeps running.
-                self.meshLedger.failedToStart(.firewallFailed)
-                retryAt = Date().addingTimeInterval(MeshAdapterLedger.retryDelays[MeshAdapterLedger.retryDelays.count - 1])
-                self.events.record("mesh beside system proxy: firewall_failed")
-                return
-            }
-            guard let candidate = settings(for: tunnel) else {
-                self.events.record("mesh routes skipped: invalid route")
-                rejected = tunnel
-                return
-            }
-            rejected = nil
-            applying = true
-            appliedAt = Date()
-            if besideProxy != nil {
-                self.meshLedger.begin(tunnel)
-            }
-            self.submitSettings(candidate, incarnation: incarnation) { [weak self, weak session] error in
-                guard let self, let session, self.settingsWriter.isCurrent(incarnation), self.session === session else {
-                    return
-                }
-                if error == nil {
-                    applying = false
-                    applied = tunnel
-                    if besideProxy != nil {
-                        self.meshLedger.applied(tunnel)
-                        existingGuard(session)?.seal([])
-                    }
-                    self.events.record("mesh routes \(tunnel.routes.count), version \(tunnel.routesVersion)")
-                    return
-                }
-                guard let besideProxy else {
-                    applying = false
-                    self.events.record("mesh routes could not be applied")
-                    return
-                }
-                // Refused beside the system proxy. The ranges nothing carries are sealed first, so they never go out
-                // by the ordinary route; then what was confirmed is put back (the proxy alone for the first
-                // candidate), the proxy keeps running, and the candidate is tried again after a pause.
-                let before = self.meshLedger.confirmed
-                let fault = MeshAdapterFault.settingsRefused(candidate: tunnel, confirmed: before)
-                let rollback = self.meshLedger.refused(fault)
-                retryAt = Date().addingTimeInterval(self.meshLedger.retryDelay)
-                let unprotected = MeshScope.unprotected(candidate: tunnel, confirmed: before)
-                existingGuard(session)?.seal(unprotected)
-                self.events.record("mesh beside system proxy: \(fault.rawValue), \(unprotected.count) ranges sealed")
-                let confirmed = self.meshLedger.confirmed
-                let restore = rollback == .proxyOnly ? besideProxy.proxyOnly : confirmed.flatMap(settings(for:))
-                guard let restore else {
-                    applying = false
-                    applied = nil
-                    self.meshLedger.rollbackFailed(fault)
-                    return
-                }
-                func put(_ next: NEPacketTunnelNetworkSettings, orElse fallback: NEPacketTunnelNetworkSettings?) {
-                    self.submitSettings(next, incarnation: incarnation) { [weak self, weak session] failed in
-                        guard let self, let session, self.settingsWriter.isCurrent(incarnation), self.session === session else {
-                            return
-                        }
-                        if failed != nil, let fallback {
-                            // The system takes no routes at all: the seal in the guard stays, the settings go back.
-                            self.events.record("mesh beside system proxy: seal routes refused")
-                            put(fallback, orElse: nil)
-                            return
-                        }
-                        applying = false
-                        if failed != nil {
-                            applied = nil
-                            self.meshLedger.rollbackFailed(fault)
-                            self.events.record("mesh beside system proxy: rollback failed")
-                        }
-                    }
-                }
-                if let sealed = sealedSettings(unprotected, confirmed: confirmed) {
-                    put(sealed, orElse: restore)
-                } else {
-                    put(restore, orElse: nil)
-                }
-            }
-        }
-        meshRoutesTimer = timer
-        timer.resume()
-    }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async { [weak self] in
@@ -1019,6 +825,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         meshRoutesTimer = nil
         meshLedger = MeshAdapterLedger()
         meshBesideProxy = false
+        meshStaged = false
         // The recorder and script relay have drained their queues. Drain input before the final capture.
         packetIngress.detach()
         if let stoppingSession {
@@ -1112,7 +919,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
         case let .control(request):
             // Rollback bypasses key deletion. Record the original app command for outcome tracking.
-            let answer = session?.control(withMeshKeys(request))
+            let outgoing = withMeshKeys(request)
+            let answer = session?.control(meshStaged ? MeshStaging.stagedJoin(outgoing) : outgoing)
             meshOutcome.record(request: request, answer: answer)
             completionHandler?(answer)
         case .meshStatusWithCapabilities:

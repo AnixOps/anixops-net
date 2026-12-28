@@ -417,11 +417,14 @@ public enum MeshScope {
         /// A status without mesh routes: no network is joined.
         case empty
         case scoped(MeshTunnel)
+        /// A staged candidate waits to be installed and confirmed (`MeshStaging`), whatever is confirmed already.
+        case candidate(MeshStaging.Candidate)
     }
 
     public enum Step: Equatable {
         case none
         case apply(MeshTunnel)
+        case install(MeshStaging.Candidate)
         /// Put the proxy-only settings back and forget the mesh.
         case remove
     }
@@ -432,6 +435,9 @@ public enum MeshScope {
               object["ok"] as? Bool != false, object["error"] == nil
         else {
             return .unknown
+        }
+        if let candidate = MeshStaging.candidate(status: data) {
+            return .candidate(candidate)
         }
         if var tunnel = MeshTunnel(status: data), !tunnel.routes.isEmpty {
             // Beside the system proxy the interface keeps the proxy's addresses (only the mesh-only tunnel carries
@@ -450,6 +456,9 @@ public enum MeshScope {
             .none
         case let .scoped(tunnel):
             tunnel == applied || tunnel == rejected ? .none : .apply(tunnel)
+        // Installed even when the settings already hold it: the engine still waits for the confirmation.
+        case let .candidate(candidate):
+            candidate.tunnel == rejected ? .none : .install(candidate)
         case .empty:
             holds ? .remove : .none
         }
