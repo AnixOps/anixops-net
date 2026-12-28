@@ -88,17 +88,18 @@ impl Backend {
         id: &str,
         fetched: Result<String, String>,
     ) -> Result<OperationResult, String> {
-        if !self.state.sources.iter().any(|source| source.id == id) {
+        let Some(source) = self.state.sources.iter().find(|source| source.id == id) else {
             return Err(refusal::coded(
                 "error.subscription_removed",
                 "the subscription was removed while it was updating",
             ));
-        }
+        };
+        let downloaded = source.last_success.is_some();
         let time = now();
         let parsed =
             fetched.and_then(|content| engine::parse_nodes(&content).map(|nodes| (content, nodes)));
         // A source sync added has no content yet: its first download keeps the node edits synced with it.
-        let had_content = self.store.read_source(id).is_ok();
+        let had_content = downloaded || self.store.read_source(id).is_ok();
         let result = match parsed {
             // An update brings back what the provider serves (`node_edits`), once its content is saved.
             Ok((content, nodes)) => self
