@@ -15,7 +15,8 @@
 已发布的 `docs/release-notes/v1.4.0.md` 不回改：改动该目录下的文件会被当作发布候选，main 的 push 会跑含 macOS 的完整矩阵（`docs/release-strategy.md`），
 而且不会更新已发布的 GitHub Release 正文。
 
-- [ ] 写下一个版本（1.4.x 或 1.5.0）的发布说明时，在「已知限制」里加入：macOS 仅系统代理与组网共存时，组网设置与只含路由的设置都被系统拒绝的情况下，发往组网范围的包可能走普通出口（自 1.4.0 起；见 `docs/system-proxy.md`、`docs/compat-register.md`，#794）。修复已随该版本合入则改为不写。
+- [x] 写下一个版本（1.4.x 或 1.5.0）的发布说明时，在「已知限制」里加入：macOS 仅系统代理与组网共存时，组网设置与只含路由的设置都被系统拒绝的情况下，发往组网范围的包可能走普通出口（自 1.4.0 起；见 `docs/system-proxy.md`、`docs/compat-register.md`，#794）。修复已随该版本合入则改为不写。
+  已写入 `docs/release-notes/v1.4.2.md`「已知限制」。
 - [ ] 可选：在 GitHub 的 v1.4.0 Release 正文「已知限制」里手工补同一条。
 
 ## 合并队列与 Apple 检查
@@ -1018,6 +1019,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] `v1.4.0-rc.1` 固定内核预发布版 `v0.6.0-rc.2`（`release/0.6` 的 `d5553da4`；`v0.6.0-rc.1` 的 tag 未通过内核发布流程的抓包门禁，没有发布），`versionCode` 3023（高于 `v1.3.1` 的 3021，也高于待打的 `v1.3.2-rc.1` 的 3022）。内核 tag `v0.6.0-rc.1` 发布并标记为预发布后，在 main 上手动运行完整 `ci.yml`（所有 job 都运行并成功），再用 `release-tag.yml` 打候选版 tag；`stable-core-pin.py` 核对该内核 tag 指向 `Cargo.toml`、`Cargo.lock` 固定的提交。M3 的 Windows 入口 `Mesh.Add.Range`、`Mesh.Add.Dns` 在包里找不到整串字面量（对话框用前缀拼接标识），本次改成整串字面量；合并后待 `release.yml` 在 main 上的包检查确认这两项通过，再把它们的 `status` 改成 `pass`，打 tag 前清单必须全部为 `pass`。`v1.4.0` 正式版须固定稳定内核 `v0.6.0`，`versionCode` 须高于最后一个候选版。
   进度：`v1.4.0-rc.1` 已于 2026-12-18 打在 `ea4107a5`（`versionCode` 3023）；`v1.4.0` 发布准备固定内核 `v0.6.0`（`release/0.6` 的 `f5280456`），`versionCode` 3024。
 - [ ] `v1.4.1`（安全补丁版）固定内核 `v0.6.1`（`release/0.6` 的 `d948a268`），`versionCode` 3025。先发布内核 `v0.6.1`，再在 main 上手动运行完整 `ci.yml`，全部成功后用 `release-tag.yml` 打 tag。
+- [ ] `v1.4.2` 固定内核 `v0.6.2`（`release/0.6` 的 `ec574cc1`），`versionCode` 3026。先发布内核 `v0.6.2`，再等 `release/1.4` 上目标提交的完整 CI 全部成功，然后在 main 上运行 `release-tag.yml`，`commit` 填该提交的完整 SHA。
 - [x] Windows、Linux 1.2.x 先打 tag；1.3.0 候选版在它之后合入和打 tag。已完成：`v1.2.1` 于 2026-12-08 打在 `cb6acde5`。
 
 ### 安卓正式签名密钥
