@@ -319,7 +319,7 @@ fn ending_access_while_the_confirmation_is_open_stops_the_action_and_grants_noth
             ),
             "actions" => (
                 "set_agent_access",
-                serde_json::json!({ "read": true, "content": "summary" }),
+                serde_json::json!({ "read": true, "act": false, "content": "summary" }),
             ),
             _ => ("phone_mcp_remove", serde_json::json!({ "id": id })),
         };
