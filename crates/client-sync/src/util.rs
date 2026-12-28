@@ -1,7 +1,8 @@
 use crate::Error;
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
-const MAX_IDENTIFIER: usize = 64;
+/// The longest vault or device identifier.
+pub const MAX_IDENTIFIER: usize = 64;
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
