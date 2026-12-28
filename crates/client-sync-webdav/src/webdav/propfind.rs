@@ -30,8 +30,7 @@ fn child(href: &str, directory: &str) -> Option<String> {
     let path = href.trim().trim_end_matches('/');
     let mut parts = path.rsplit('/');
     let (name, parent) = (parts.next()?, parts.next()?);
-    let plain =
-        is_identifier(name.strip_suffix(DEVICE_SUFFIX).unwrap_or(name)) || name == "vault.json";
+    let plain = is_identifier(name.strip_suffix(DEVICE_SUFFIX).unwrap_or(name));
     (parent == directory && plain).then(|| name.to_string())
 }
 
