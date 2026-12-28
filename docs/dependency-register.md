@@ -24,7 +24,7 @@
 | cargo | jni | apps/android-native/rust | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
-| cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | qrcode | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入）；`anixops-mcp pair` 在终端显示配对二维码（不启用图像特性） |
 | cargo | quick-xml | crates/client-sync-webdav | MIT | 解析 WebDAV `PROPFIND` 的 XML 应答：流式、不展开实体、无递归；标准库没有 XML 解析器，0.41 起修复了已知的拒绝服务公告 |
 | cargo | rcgen | crates/client-mcp, crates/client-sync-webdav, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |

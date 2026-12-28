@@ -1,7 +1,7 @@
 use super::*;
 
 /// One interface command: the client and the command's argument object in, the answer out.
-type Handler = fn(&Client, Value) -> Result<Value, String>;
+pub(super) type Handler = fn(&Client, Value) -> Result<Value, String>;
 
 /// The handler of the interface command `name`, `None` when this backend has no such command.
 pub(super) fn handler(name: &str) -> Option<Handler> {
@@ -692,7 +692,7 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             json(client.import_mitm_root(&certificate_pem, &private_key_pem)?)
         },
         "mitm_root_fingerprint" => |client, _| json(client.backend().mitm_root_fingerprint()),
-        _ => return None,
+        _ => return super::phone::handler(name),
     };
     Some(handler)
 }
