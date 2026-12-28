@@ -108,7 +108,7 @@ public static class MeshPathEditing
             var via = new List<string>();
             foreach (var id in draft.Via)
             {
-                if (!known.TryGetValue(id, out var address))
+                if (AddressOf(known, id) is not { } address)
                 {
                     return null;
                 }
@@ -117,7 +117,7 @@ public static class MeshPathEditing
             var entry = new Dictionary<string, object>();
             if (draft.IsMember)
             {
-                if (!known.TryGetValue(draft.Target, out var peer))
+                if (AddressOf(known, draft.Target) is not { } peer)
                 {
                     return null;
                 }
@@ -136,6 +136,20 @@ public static class MeshPathEditing
             result.Add(JsonSerializer.SerializeToElement(entry));
         }
         return result;
+    }
+
+    /// <summary>
+    /// The virtual address of a member id. The snapshot names a node that is not a member now by the address itself, which
+    /// is sent back as it is: otherwise one such path would keep every path from being removed or changed.
+    /// </summary>
+    private static string? AddressOf(Dictionary<string, string> known, string id)
+    {
+        if (known.TryGetValue(id, out var address))
+        {
+            return address;
+        }
+        // IPAddress reads a bare number as IPv4 too: an IPv4 address has its three dots.
+        return IPAddress.TryParse(id, out _) && (id.Contains(':') || id.Count(character => character == '.') == 3) ? id : null;
     }
 
     /// <summary>Member id to virtual address without its prefix, this device included.</summary>

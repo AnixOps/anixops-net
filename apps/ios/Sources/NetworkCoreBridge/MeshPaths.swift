@@ -103,12 +103,12 @@ public enum MeshPaths {
         }
         var result: [MeshRoutingPath] = []
         for draft in drafts {
-            let via = draft.via.compactMap { known[$0] }
+            let via = draft.via.compactMap { address(of: $0, in: known) }
             guard via.count == draft.via.count else {
                 return nil
             }
             if draft.isMember {
-                guard let address = known[draft.target] else {
+                guard let address = address(of: draft.target, in: known) else {
                     return nil
                 }
                 result.append(MeshRoutingPath(target: .peer(address), via: via, bidirectional: draft.bidirectional))
@@ -123,6 +123,17 @@ public enum MeshPaths {
     /// (`bidirectional_unsupported`, as `client-core` refuses it).
     public static func involvesBidirectional(_ paths: [MeshRoutingPath]) -> Bool {
         paths.contains { $0.bidirectional }
+    }
+
+    /// The virtual address of a member id. The snapshot names a node that is not a member now by the address itself,
+    /// which is sent back as it is: otherwise one such path would keep every path from being removed or changed.
+    private static func address(of id: String, in known: [String: String]) -> String? {
+        if let address = known[id] {
+            return address
+        }
+        var four = in_addr()
+        var six = in6_addr()
+        return inet_pton(AF_INET, id, &four) == 1 || inet_pton(AF_INET6, id, &six) == 1 ? id : nil
     }
 
     /// Member id to virtual address without its prefix, this device included.
