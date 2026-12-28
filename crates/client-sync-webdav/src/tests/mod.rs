@@ -2,6 +2,7 @@
 
 mod faults;
 mod flows;
+mod regressions;
 mod vaults;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +33,10 @@ pub(crate) struct Device {
     /// The saves that still succeed before the process is killed; `None` for all.
     pub(crate) saves_left: Option<usize>,
     pub(crate) now: u64,
+    /// The freezes not yet thawed.
+    pub(crate) frozen: usize,
+    pub(crate) fail_freeze: bool,
+    pub(crate) panic_on_apply: bool,
 }
 
 fn encode<T: serde::Serialize>(value: &T) -> Vec<u8> {
@@ -115,6 +120,18 @@ impl LocalStore for Device {
         Managed::new().kind(kind::SOURCE, &["url", "name"])
     }
 
+    fn freeze(&mut self) -> Result<(), HostError> {
+        if self.fail_freeze {
+            return Err(KILLED);
+        }
+        self.frozen += 1;
+        Ok(())
+    }
+
+    fn thaw(&mut self) {
+        self.frozen -= 1;
+    }
+
     fn read_local(&mut self) -> Result<LocalSet, HostError> {
         let records = self.local.iter().map(|(url, name)| {
             let payload = json!({ "url": url, "name": name });
@@ -124,6 +141,8 @@ impl LocalStore for Device {
     }
 
     fn apply(&mut self, records: &[&Record]) -> BTreeSet<String> {
+        assert!(!self.panic_on_apply, "told to panic");
+        assert_eq!(self.frozen, 1, "applied while not frozen");
         let mut applied = BTreeSet::new();
         for record in records {
             if record.deleted {

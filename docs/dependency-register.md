@@ -26,12 +26,13 @@
 | cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | quick-xml | crates/client-sync-webdav | MIT | 解析 WebDAV `PROPFIND` 的 XML 应答：流式、不展开实体、无递归；标准库没有 XML 解析器，0.41 起修复了已知的拒绝服务公告 |
-| cargo | rcgen | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | rcgen | crates/client-mcp, crates/client-sync-webdav, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | reqwest | crates/client-core, crates/client-sync-webdav, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | ring | crates/anx-license, crates/client-mcp, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
 | cargo | rquickjs-sys | apps/android-native/rust | MIT | 既有依赖（2026-12-09 前引入） |
-| cargo | rustls | crates/client-mcp | Apache-2.0 OR ISC OR MIT | 手机与电脑之间 MCP 通道的 TLS 1.3（docs/mcp-mobile.md）；已随 reqwest 间接引入 |
+| cargo | rustls | crates/client-mcp, crates/client-sync-webdav | Apache-2.0 OR ISC OR MIT | 手机与电脑之间 MCP 通道的 TLS 1.3（docs/mcp-mobile.md）；多端同步筛选可用的系统根证书并识别证书错误；已随 reqwest 间接引入 |
+| cargo | rustls-native-certs | crates/client-sync-webdav | Apache-2.0 OR ISC OR MIT | 读取系统信任库，让用户或组织安装的根证书可用于 WebDAV；`reqwest` 的对应 feature 会经 feature 合并改变其他客户端的信任范围，所以直接使用 |
 | cargo | serde | crates/app-log, crates/app-notifications, crates/client-cli 等 16 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | serde_json | apps/android-native/rust, apps/linux-daemon, apps/linux-native 等 21 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | sha2 | crates/client-health, crates/client-sync | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |

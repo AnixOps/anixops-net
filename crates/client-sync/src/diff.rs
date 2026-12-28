@@ -74,6 +74,16 @@ impl PendingDeletion {
         self.changes.tombstones.iter().map(|r| r.id.as_str())
     }
 
+    /// The identifiers of one kind that would be deleted.
+    pub fn deleted_ids_of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a str> {
+        let of_kind = self
+            .changes
+            .tombstones
+            .iter()
+            .filter(move |r| r.kind == kind);
+        of_kind.map(|r| r.id.as_str())
+    }
+
     /// The kinds that made this ask.
     pub fn kinds(&self) -> &[KindDeletion] {
         &self.kinds

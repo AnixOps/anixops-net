@@ -31,6 +31,18 @@ pub(super) struct FoundVault {
     pub(super) etag: Option<String>,
 }
 
+/// Whether the server's answer is about the one file asked for.
+fn of_one_file(error: StorageError) -> bool {
+    matches!(
+        error,
+        StorageError::Forbidden
+            | StorageError::Status(_)
+            | StorageError::Redirect
+            | StorageError::Conflict
+            | StorageError::Precondition
+    )
+}
+
 impl Engine<'_> {
     /// The vault identifiers listed, sorted. A directory that is not there holds none; a failed listing is an
     /// error.
@@ -71,10 +83,11 @@ impl Engine<'_> {
         Ok(Some(FoundVault { vault, etag }))
     }
 
-    /// The checks of every round on the vaults themselves.
+    /// The checks of every round on the vaults themselves. Nothing here is authenticated without the
+    /// passphrase, so the highest generation seen is not raised.
     pub(super) fn check_vaults(
         &self,
-        state: &mut SyncState,
+        state: &SyncState,
         pinned: &str,
         warnings: &mut Vec<Warning>,
     ) -> Result<(), Error> {
@@ -85,7 +98,7 @@ impl Engine<'_> {
         };
         match found.ok_or(client_sync::Error::VaultMissing)?.vault {
             Ok(vault) if vault.is_rollback(state.generation) => warnings.push(Warning::OldVault),
-            Ok(vault) => state.generation = vault.generation(),
+            Ok(_) => {}
             Err(_) => warnings.push(Warning::UnreadableVault),
         }
         let mut excluded = state.abandoned.clone();
@@ -103,8 +116,8 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Reads and merges every device file of a vault. A file that does not open is skipped; a failure to reach
-    /// the storage is not.
+    /// Reads and merges every device file of a vault. A file that does not open, or that the server answers
+    /// with an error status for, is skipped; a failure to reach the server or to log in is not.
     pub(super) fn gather(
         &self,
         state: &mut SyncState,
@@ -117,9 +130,12 @@ impl Engine<'_> {
             let file = RemotePath::device(vault, &device)?;
             let opened = match self.storage.get(&file, MAX_DEVICE_BYTES) {
                 Err(StorageError::NotFound) => continue,
-                Err(StorageError::TooLarge) => Err(client_sync::Error::TooLarge),
+                Err(StorageError::TooLarge) => Err(client_sync::Error::TooLarge.into()),
+                Err(error) if of_one_file(error) => Err(Error::Storage(error)),
                 Err(error) => return Err(error.into()),
-                Ok(fetched) => open_device(key, vault, &device, &fetched.bytes),
+                Ok(fetched) => {
+                    open_device(key, vault, &device, &fetched.bytes).map_err(Error::from)
+                }
             };
             let opened = match opened {
                 Ok(opened) => opened,

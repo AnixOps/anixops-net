@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use reqwest::blocking::{Client, ClientBuilder, RequestBuilder, Response};
 use reqwest::header::{CONTENT_TYPE, ETAG, IF_MATCH, IF_NONE_MATCH};
-use reqwest::{redirect, Method, Url};
+use reqwest::{redirect, Certificate, Method, Url};
+use rustls::pki_types::CertificateDer;
 use zeroize::Zeroizing;
 
 use crate::{Condition, Entry, Fetched, RemotePath, Storage, StorageError};
@@ -90,9 +91,44 @@ fn builder() -> ClientBuilder {
         .user_agent(concat!("AnixOpsNet/", env!("CARGO_PKG_VERSION")))
 }
 
+/// The system's trusted roots and `extra` (DER), added to the built-in web roots. Ones that cannot be used
+/// are left out, so that one bad certificate on the device does not stop sync.
+fn trusted(extra: &[Vec<u8>]) -> Vec<Certificate> {
+    let system = rustls_native_certs::load_native_certs().certs;
+    let given = extra.iter().map(|der| CertificateDer::from(der.clone()));
+    let mut usable = rustls::RootCertStore::empty();
+    system
+        .into_iter()
+        .chain(given)
+        .filter(|der| usable.add(der.clone()).is_ok())
+        .filter_map(|der| Certificate::from_der(&der).ok())
+        .collect()
+}
+
+/// Whether TLS refused the server's certificate, somewhere in the causes of `error`.
+fn untrusted(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut next = Some(error);
+    while let Some(error) = next {
+        if let Some(tls) = error.downcast_ref::<rustls::Error>() {
+            return matches!(tls, rustls::Error::InvalidCertificate(_));
+        }
+        // An I/O error's source skips the error it wraps.
+        next = match error
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            Some(wrapped) => Some(wrapped),
+            None => error.source(),
+        };
+    }
+    false
+}
+
 /// The error's own text holds the address, so only its sort is kept.
 fn transport(error: &reqwest::Error) -> StorageError {
-    if error.is_timeout() {
+    if untrusted(error) {
+        StorageError::Certificate
+    } else if error.is_timeout() {
         StorageError::Timeout
     } else {
         StorageError::Network
@@ -102,7 +138,8 @@ fn transport(error: &reqwest::Error) -> StorageError {
 fn failure(status: u16) -> StorageError {
     match status {
         300..=399 => StorageError::Redirect,
-        401 | 403 => StorageError::Auth,
+        401 => StorageError::Auth,
+        403 => StorageError::Forbidden,
         404 => StorageError::NotFound,
         409 => StorageError::Conflict,
         412 => StorageError::Precondition,
@@ -131,10 +168,36 @@ fn read_bounded(response: Response, max: usize) -> Result<Vec<u8>, StorageError>
 
 impl WebDav {
     /// `address` is an existing folder, such as the one the provider shows for WebDAV clients.
+    ///
+    /// The server's certificate is checked against the built-in web roots and the system's trust store, so an
+    /// authority the user or an organisation installed works on Windows, macOS and Linux. Android and iOS have
+    /// no store to read from here: see [`WebDav::with_roots`].
     pub fn new(address: &str, credentials: Credentials) -> Result<Self, StorageError> {
+        Self::with_roots(address, credentials, &[])
+    }
+
+    /// Like [`WebDav::new`], trusting these certificates (DER) too: those only the application can read, such
+    /// as the user-installed authorities on Android.
+    pub fn with_roots(
+        address: &str,
+        credentials: Credentials,
+        roots: &[Vec<u8>],
+    ) -> Result<Self, StorageError> {
+        Self::https(builder(), address, credentials, roots)
+    }
+
+    fn https(
+        client: ClientBuilder,
+        address: &str,
+        credentials: Credentials,
+        roots: &[Vec<u8>],
+    ) -> Result<Self, StorageError> {
         let base = folder(address, true)?;
-        let client = builder()
-            .https_only(true)
+        let client = trusted(roots)
+            .into_iter()
+            .fold(client.https_only(true), |client, root| {
+                client.add_root_certificate(root)
+            })
             .build()
             .map_err(|_| StorageError::Network)?;
         Ok(WebDav {

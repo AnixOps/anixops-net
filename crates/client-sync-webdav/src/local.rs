@@ -63,10 +63,12 @@ pub trait LocalStore {
     fn managed(&self) -> Managed;
 
     /// The configuration must not change from this call until [`LocalStore::thaw`]: the engine reads it,
-    /// compares and applies in between, without any network access.
-    fn freeze(&mut self) {}
+    /// compares and applies in between, without any network access. An error stops the operation; `thaw` is
+    /// then not called.
+    fn freeze(&mut self) -> Result<(), HostError>;
 
-    fn thaw(&mut self) {}
+    /// Called after every successful [`LocalStore::freeze`], also when the engine fails or panics in between.
+    fn thaw(&mut self);
 
     /// The local configuration. A kind that cannot be read is marked with [`LocalSet::not_loaded`].
     fn read_local(&mut self) -> Result<LocalSet, HostError>;
@@ -101,5 +103,6 @@ pub trait LocalStore {
     /// Into the system's key store only, never into a plain file.
     fn store_key(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError>;
 
+    /// Removing what is not there succeeds.
     fn delete_key(&mut self, vault_id: &str) -> Result<(), HostError>;
 }

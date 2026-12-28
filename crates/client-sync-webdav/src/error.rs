@@ -18,7 +18,7 @@ pub enum Error {
     OldVault,
     /// `vault.json` was changed by someone else at the same time.
     Conflict,
-    /// A reset needs a passphrase other than the current one.
+    /// A reset needs a passphrase that is not the current one or that of an older vault.
     SamePassphrase,
     TooManyVaults,
 }

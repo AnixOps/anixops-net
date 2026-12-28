@@ -118,7 +118,8 @@ fn a_new_passphrase_keeps_the_key_and_an_old_vault_file_is_reported() {
 
         storage.write(path, old);
         assert!(a.sync(&storage).warnings.contains(&Warning::OldVault));
-        assert!(b.sync(&storage).warnings.contains(&Warning::OldVault));
+        // `b` never opened the newer file with a passphrase, so it has nothing to hold it to.
+        assert!(b.sync(&storage).warnings.is_empty());
         assert_eq!(change_passphrase(&storage, &mut a), Err(Error::OldVault));
     }
 }

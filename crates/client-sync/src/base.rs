@@ -84,6 +84,14 @@ impl Base {
         }
     }
 
+    /// Forgets that these items were applied, for deletions the user declined: their absence is then not a
+    /// change of the user's, and applying brings the replica's version back.
+    pub fn forget(&mut self, ids: &[String]) {
+        for id in ids {
+            self.records.remove(id);
+        }
+    }
+
     /// The base after applying the replica to the local configuration.
     ///
     /// Call [`crate::merge_and_diff`] (or [`crate::join`]) after merging and before applying, and apply only

@@ -2,7 +2,12 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+
+use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use super::*;
 
@@ -82,6 +87,7 @@ fn requests_carry_the_conditions_and_statuses_are_told_apart() {
         answer("200 OK", "ETag: W/\"weak\"\r\n", "abc"),
         answer("200 OK", "ETag: \"strong\"\r\n", "abc"),
         answer("401 Unauthorized", "", ""),
+        answer("403 Forbidden", "", ""),
     ]);
     let dav = dav(&address);
     let file = RemotePath::vault_file("v1").unwrap();
@@ -95,6 +101,8 @@ fn requests_carry_the_conditions_and_statuses_are_told_apart() {
         Some("\"strong\"")
     );
     assert_eq!(dav.get(&file, 3), Err(StorageError::Auth));
+    assert_eq!(dav.get(&file, 3), Err(StorageError::Forbidden));
+    assert!(!StorageError::Forbidden.to_string().contains("password"));
     let requests = requests.join().unwrap();
     assert!(requests[0].starts_with("mkcol /dav/anixops-sync/ "));
     assert!(requests[1].contains("if-none-match: *"));
@@ -160,8 +168,100 @@ fn hostile_or_cut_off_listings_are_errors() {
         assert_eq!(parse(bad, 10), Err(StorageError::BadResponse), "{bad}");
     }
     assert_eq!(parse(LISTING, 1), Err(StorageError::TooManyEntries));
+}
+
+/// A listing of `vaults/` with these hrefs, each with an optional status of the whole entry.
+fn listing(entries: &[(&str, &str)]) -> Result<Vec<String>, StorageError> {
+    let responses: String = entries
+        .iter()
+        .map(|(href, status)| {
+            let status = match *status {
+                "" => String::new(),
+                status => format!("<status>HTTP/1.1 {status}</status>"),
+            };
+            format!("<response><href>{href}</href>{status}</response>")
+        })
+        .collect();
+    let body = format!("<multistatus xmlns=\"DAV:\">{responses}</multistatus>");
+    let entries = propfind::entries(body.as_bytes(), "vaults", 10)?;
+    Ok(entries.into_iter().map(|entry| entry.name).collect())
+}
+
+#[test]
+fn a_listing_without_the_directory_itself_is_not_empty() {
+    let bad = Err(StorageError::BadResponse);
+    assert_eq!(listing(&[]), bad);
+    assert_eq!(listing(&[("/dav/anixops-sync/vaults/abc", "")]), bad);
+    assert_eq!(listing(&[("/dav/elsewhere/", "")]), bad);
     assert_eq!(
-        parse("<d:multistatus xmlns:d=\"DAV:\"/>", 10),
-        Ok(Vec::new())
+        listing(&[("/dav/anixops-sync/vaults/", "403 Forbidden")]),
+        bad
     );
+    let none: Vec<String> = Vec::new();
+    for itself in ["/dav/anixops-sync/vaults", "vaults/", "./", "."] {
+        assert_eq!(listing(&[(itself, "")]), Ok(none.clone()), "{itself}");
+    }
+    assert_eq!(listing(&[("/x/vaults/", "200 OK")]), Ok(none));
+    // Relative references to the children.
+    let relative = listing(&[("./", ""), ("abc/", ""), ("./def", "")]);
+    assert_eq!(relative, Ok(vec!["abc".to_string(), "def".to_string()]));
+}
+
+/// A TLS configuration with a certificate for the loopback address from an authority of its own, and that
+/// authority's certificate.
+fn own_authority() -> (Arc<ServerConfig>, Vec<u8>) {
+    let authority_key = KeyPair::generate().unwrap();
+    let mut authority = CertificateParams::new(Vec::<String>::new()).unwrap();
+    authority.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let root = authority
+        .self_signed(&authority_key)
+        .unwrap()
+        .der()
+        .to_vec();
+    let issuer = Issuer::new(authority, authority_key);
+    let key = KeyPair::generate().unwrap();
+    let names = vec!["127.0.0.1".to_string()];
+    let leaf = CertificateParams::new(names)
+        .unwrap()
+        .signed_by(&key, &issuer)
+        .unwrap();
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![leaf.der().clone()],
+            PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+        )
+        .unwrap();
+    (Arc::new(config), root)
+}
+
+#[test]
+fn an_untrusted_certificate_is_told_apart_and_a_given_authority_is_trusted() {
+    let (config, root) = own_authority();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("https://{}/dav", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        for _ in 0..2 {
+            let (socket, _) = listener.accept().unwrap();
+            let connection = ServerConnection::new(config.clone()).unwrap();
+            let mut stream = StreamOwned::new(connection, socket);
+            let mut head = [0; 4096];
+            // The first client gives up during the handshake.
+            if stream.read(&mut head).is_ok() {
+                let _ = stream.write_all(answer("201 Created", "", "").as_bytes());
+                let _ = stream.flush();
+            }
+        }
+    });
+    let mkdir = |roots: &[Vec<u8>]| {
+        let credentials = Credentials::new("me", "app-password");
+        let dav = WebDav::https(builder().no_proxy(), &address, credentials, roots).unwrap();
+        dav.mkdir(&RemotePath::root())
+    };
+    assert_eq!(mkdir(&[]), Err(StorageError::Certificate));
+    assert_eq!(mkdir(&[b"not a certificate".to_vec(), root]), Ok(()));
+    server.join().unwrap();
 }

@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use client_sync::{choose_vault, new_device_id, DataKey, Vault};
 
 use super::remote::{FoundVault, Gathered, MAX_VAULTS};
+use super::round::Round;
 use super::{Deletions, Engine, Outcome, Report, Warning};
-use crate::{Condition, Error, RemotePath, SyncState};
+use crate::{Condition, Error, RemotePath, StorageError, SyncState};
 
 /// The vaults in the storage that are not abandoned.
 struct Listing {
@@ -22,7 +23,7 @@ struct Choice {
     generation: u64,
     key: DataKey,
     merge_from: Vec<(String, DataKey)>,
-    /// Smaller vaults the passphrase did not open.
+    /// Smaller vaults the passphrase did not open. Ones that could not be read are not among them.
     dismissed: BTreeSet<String>,
 }
 
@@ -30,6 +31,13 @@ fn choice(listing: &Listing, passphrase: &str, state: &SyncState) -> Result<Choi
     let pinned = state.vault.as_deref();
     let chosen = choose_vault(&listing.vaults, passphrase, pinned, &state.abandoned)?;
     let id = chosen.vault.vault_id().to_string();
+    let wrong = client_sync::Error::WrongPassphrase;
+    let dismissed = chosen
+        .unopened
+        .iter()
+        .filter(|(vault, error)| *error == wrong && vault.vault_id() < id.as_str())
+        .map(|(vault, _)| vault.vault_id().to_string())
+        .collect();
     Ok(Choice {
         generation: chosen.vault.generation(),
         key: chosen.key,
@@ -38,10 +46,47 @@ fn choice(listing: &Listing, passphrase: &str, state: &SyncState) -> Result<Choi
             .into_iter()
             .map(|(vault, key)| (vault.vault_id().to_string(), key))
             .collect(),
-        // Every smaller one that is listed did not open, or the choice would be it.
-        dismissed: listing.ids.iter().filter(|o| **o < id).cloned().collect(),
+        dismissed,
         id,
     })
+}
+
+/// The smallest vault other than `old` that the new passphrase of a reset opens: one another device's reset
+/// made, or one left by a reset that was interrupted here.
+fn successor(
+    listing: &Listing,
+    new: &str,
+    state: &SyncState,
+    old: &str,
+) -> Result<Option<Choice>, Error> {
+    for vault in listing.vaults.iter().filter(|v| v.vault_id() != old) {
+        let Ok(key) = vault.open(new) else {
+            continue;
+        };
+        // An older vault of this passphrase may be one that leaked.
+        if state.dismissed.contains(vault.vault_id()) {
+            return Err(Error::SamePassphrase);
+        }
+        return Ok(Some(Choice {
+            id: vault.vault_id().to_string(),
+            generation: vault.generation(),
+            key,
+            merge_from: Vec::new(),
+            dismissed: state.dismissed.clone(),
+        }));
+    }
+    Ok(None)
+}
+
+/// Why a vault that is being left, and so is not read again, was not read whole: a failure that may pass.
+fn may_pass(warning: &Warning) -> Option<Error> {
+    match warning {
+        Warning::UnreadableFile {
+            reason: reason @ Error::Storage(StorageError::Status(429 | 500..=599)),
+            ..
+        } => Some(*reason),
+        _ => None,
+    }
 }
 
 impl Engine<'_> {
@@ -111,15 +156,24 @@ impl Engine<'_> {
             // Sequence numbers count per vault: those of the others are not kept.
             let mut other = state.clone();
             other.seen.clear();
-            let found = self.gather(&mut other, vault, key, warnings)?;
+            let mut skipped = Vec::new();
+            let found = self.gather(&mut other, vault, key, &mut skipped)?;
+            if let Some(error) = skipped.iter().find_map(may_pass) {
+                return Err(error);
+            }
+            warnings.append(&mut skipped);
             gathered.document.merge(&found.document);
         }
         Ok(gathered)
     }
 
     fn pin(&mut self, state: &mut SyncState, choice: &Choice) -> Result<(), Error> {
+        state.generation = if state.vault.as_deref() == Some(choice.id.as_str()) {
+            state.generation.max(choice.generation)
+        } else {
+            choice.generation
+        };
         state.vault = Some(choice.id.clone());
-        state.generation = choice.generation;
         state.dismissed = choice.dismissed.clone();
         self.host.store_key(&choice.id, &choice.key)?;
         Ok(self.host.save_state(state)?)
@@ -146,9 +200,17 @@ impl Engine<'_> {
         // Left over from an earlier time: the first round joins without a base.
         self.host.delete_base()?;
         self.host.delete_replica()?;
+        self.keep(&state.device_id, &gathered.document)?;
         self.pin(&mut state, &choice)?;
-        let answers = Deletions::default();
-        self.finish(state, &choice.key, gathered, &answers, now_ms, report)
+        self.finish(Round {
+            state,
+            key: &choice.key,
+            gathered,
+            answers: &Deletions::default(),
+            now_ms,
+            report,
+            first: true,
+        })
     }
 
     /// Chooses the vault again, after [`Warning::SmallerVault`].
@@ -175,11 +237,22 @@ impl Engine<'_> {
         }
         let mut report = Report::default();
         let gathered = self.gather_choice(&mut state, &choice, &mut report.warnings)?;
+        self.keep(&state.device_id, &gathered.document)?;
         self.pin(&mut state, &choice)?;
+        let outcome = self.finish(Round {
+            state,
+            key: &choice.key,
+            gathered,
+            answers,
+            now_ms,
+            report,
+            first: false,
+        });
+        // Last: what only this key opens has been saved by now.
         if changed {
             self.host.delete_key(&old)?;
         }
-        self.finish(state, &choice.key, gathered, answers, now_ms, report)
+        outcome
     }
 
     /// Wraps the data key under a new passphrase. This does not revoke anyone's access; see [`Engine::reset`].
@@ -213,29 +286,33 @@ impl Engine<'_> {
         Ok(self.host.save_state(&state)?)
     }
 
-    /// For a leaked key or passphrase: a new vault with a new key under a new passphrase. The vaults there are
-    /// abandoned, not deleted. The next [`Engine::sync`] uploads; every other device turns sync off with
+    /// For a leaked key or passphrase: a new vault with a new key under a new passphrase. The vault used until
+    /// now is abandoned, not deleted. The next [`Engine::sync`] uploads; every other device turns sync off with
     /// `abandon` and on again, and the user deletes the old folder.
+    ///
+    /// When the new passphrase already opens another vault, another device has reset (or this call was
+    /// interrupted): that vault is joined instead of making one. A reset elsewhere under a different passphrase
+    /// cannot be told apart from any other vault; the device with the larger one gets
+    /// [`Warning::SmallerVault`].
     pub fn reset(&mut self, new: &str) -> Result<(), Error> {
         let (mut state, old) = self.enabled()?;
-        let mut left: BTreeSet<String> = self.vault_ids()?.into_iter().collect();
-        left.insert(old.clone());
-        if let Some(Ok(vault)) = self.read_vault(&old)?.map(|found| found.vault) {
-            if vault.open(new).is_ok() {
-                return Err(Error::SamePassphrase);
-            }
+        let listing = self.listing(&state.abandoned)?;
+        let current = listing.vaults.iter().find(|v| v.vault_id() == old);
+        if current.is_some_and(|vault| vault.open(new).is_ok()) {
+            return Err(Error::SamePassphrase);
         }
-        let (vault, key) = Vault::create(new)?;
-        self.write_vault(&vault)?;
-        state.abandoned.append(&mut left);
-        state.seen.clear();
-        let choice = Choice {
-            id: vault.vault_id().to_string(),
-            generation: vault.generation(),
-            key,
-            merge_from: Vec::new(),
-            dismissed: BTreeSet::new(),
+        let choice = match successor(&listing, new, &state, &old)? {
+            Some(choice) => choice,
+            None => {
+                let (vault, _) = Vault::create(new)?;
+                self.write_vault(&vault)?;
+                // Another device may have reset at the same time: all take the smallest.
+                let listing = self.listing(&state.abandoned)?;
+                successor(&listing, new, &state, &old)?.ok_or(client_sync::Error::VaultMissing)?
+            }
         };
+        state.abandoned.insert(old.clone());
+        state.seen.clear();
         self.pin(&mut state, &choice)?;
         Ok(self.host.delete_key(&old)?)
     }

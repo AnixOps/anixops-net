@@ -10,22 +10,32 @@ use std::collections::BTreeSet;
 use client_sync::{ClockWarning, KindDeletion};
 
 use crate::{Error, LocalStore, Storage, SyncState};
+use round::Round;
 
 /// The user's answers about mass deletions, taken from a [`Confirmation`]. An answer only covers the items it
-/// names: if more would be deleted by now, the user is asked again. Pass them for one call.
+/// names, and some may be confirmed and others declined: if more would be deleted by now, the user is asked
+/// again. Pass them for one call.
 #[derive(Debug, Clone, Default)]
 pub struct Deletions {
     /// Delete these everywhere.
     pub confirmed: BTreeSet<String>,
-    /// Keep these: they are put back from the replica and no tombstone is written.
+    /// Keep these: they are put back from the replica and no tombstone is written. An identifier in both sets
+    /// is kept.
     pub declined: BTreeSet<String>,
 }
 
 /// Local deletions that need the user's agreement. Nothing has been merged or applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
-    pub kinds: Vec<KindDeletion>,
-    /// Goes back in [`Deletions::confirmed`] or [`Deletions::declined`].
+    pub kinds: Vec<KindConfirmation>,
+    /// Those of all kinds. Each goes back in [`Deletions::confirmed`] or [`Deletions::declined`].
+    pub ids: BTreeSet<String>,
+}
+
+/// The deletions of one kind that need the user's agreement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KindConfirmation {
+    pub deletion: KindDeletion,
     pub ids: BTreeSet<String>,
 }
 
@@ -35,7 +45,7 @@ pub enum Warning {
     /// A device's file was skipped.
     UnreadableFile {
         device: String,
-        reason: client_sync::Error,
+        reason: Error,
     },
     /// The storage returned an older file of this device than seen before.
     Rollback {
@@ -49,6 +59,9 @@ pub enum Warning {
     SmallerVault,
     /// There are vaults the passphrase does not open; devices using them do not sync with this one.
     OtherVaults,
+    /// [`Engine::enable`] turned sync on, but this device's file could not be written yet: a later
+    /// [`Engine::sync`] writes it.
+    UploadFailed(Error),
     Clock(ClockWarning),
 }
 
@@ -97,12 +110,21 @@ impl<'a> Engine<'a> {
             return Ok(Outcome::NeedsConfirmation(pending));
         }
         let mut report = Report::default();
-        self.check_vaults(&mut state, &vault, &mut report.warnings)?;
+        self.check_vaults(&state, &vault, &mut report.warnings)?;
         let gathered = self.gather(&mut state, &vault, &key, &mut report.warnings)?;
-        self.finish(state, &key, gathered, answers, now_ms, report)
+        self.finish(Round {
+            state,
+            key: &key,
+            gathered,
+            answers,
+            now_ms,
+            report,
+            first: false,
+        })
     }
 
     /// Records what the user changed, without using the network. Call it at startup and on every change.
+    /// Declined deletions are put back right away.
     pub fn note_local_change(
         &mut self,
         answers: &Deletions,
@@ -128,6 +150,8 @@ impl<'a> Engine<'a> {
     /// passphrase leaked, after a reset on another device: it is never used again.
     pub fn disable(&mut self, abandon: bool) -> Result<(), Error> {
         let (mut state, vault) = self.enabled()?;
+        // The key first: if this is interrupted sync is still on, and turning it off again removes the rest.
+        self.host.delete_key(&vault)?;
         state.vault = None;
         state.seen.clear();
         state.dismissed.clear();
@@ -137,7 +161,6 @@ impl<'a> Engine<'a> {
         }
         self.host.save_state(&state)?;
         self.host.delete_base()?;
-        self.host.delete_replica()?;
-        Ok(self.host.delete_key(&vault)?)
+        Ok(self.host.delete_replica()?)
     }
 }

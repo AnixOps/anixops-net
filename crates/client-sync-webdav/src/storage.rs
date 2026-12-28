@@ -124,6 +124,10 @@ pub enum StorageError {
     Timeout,
     /// The user name or password was refused.
     Auth,
+    /// The server does not allow this request (`403`), although it may accept the account.
+    Forbidden,
+    /// The server's certificate is not trusted, has expired or is for another name.
+    Certificate,
     /// The server answered with a redirect, which is not followed.
     Redirect,
     NotFound,
@@ -146,6 +150,8 @@ impl fmt::Display for StorageError {
             StorageError::Network => "the WebDAV server cannot be reached",
             StorageError::Timeout => "the WebDAV server did not answer in time",
             StorageError::Auth => "the WebDAV user name or password was refused",
+            StorageError::Forbidden => "the WebDAV server does not allow this",
+            StorageError::Certificate => "the WebDAV server's certificate is not trusted",
             StorageError::Redirect => "the WebDAV server redirects to another address",
             StorageError::NotFound => "not found on the WebDAV server",
             StorageError::Precondition => "the file on the WebDAV server has changed",

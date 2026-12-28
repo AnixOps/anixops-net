@@ -13,6 +13,8 @@ struct Server {
     version: u64,
     /// The calls that still succeed; `None` for all.
     calls_left: Option<usize>,
+    /// Files that cannot be downloaded.
+    refused: BTreeMap<String, StorageError>,
     no_etags: bool,
     ignore_conditions: bool,
 }
@@ -56,6 +58,15 @@ impl MemoryStorage {
     /// After `calls` more calls every one fails, until this is set to `None`.
     pub fn fail_after(&self, calls: Option<usize>) {
         self.server().calls_left = calls;
+    }
+
+    /// Downloading this file fails with `error`; `None` to serve it again.
+    pub fn refuse(&self, path: &str, error: Option<StorageError>) {
+        let mut server = self.server();
+        match error {
+            Some(error) => server.refused.insert(path.to_string(), error),
+            None => server.refused.remove(path),
+        };
     }
 
     /// Behaves like a server without entity tags.
@@ -130,6 +141,9 @@ impl Storage for MemoryStorage {
 
     fn get(&self, file: &RemotePath, max_bytes: usize) -> Result<Fetched, StorageError> {
         let server = self.call()?;
+        if let Some(error) = server.refused.get(&key(file)) {
+            return Err(*error);
+        }
         let (bytes, version) = server.files.get(&key(file)).ok_or(StorageError::NotFound)?;
         if bytes.len() > max_bytes {
             return Err(StorageError::TooLarge);
