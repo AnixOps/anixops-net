@@ -1,6 +1,6 @@
 # 多端配置云同步
 
-状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；界面、系统钥匙串和平台接入尚未实现。
+状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；Windows、Linux 和 Android 的系统钥匙串也已实现（见「数据密钥的保存」）；界面和平台接入尚未实现。
 
 ## 目标
 
@@ -118,6 +118,19 @@
 - 数据密钥存在系统钥匙串、DPAPI、Secret Service 或 AndroidKeyStore，不写进同步内容。
 - 密钥派生需要 64 MiB 内存，只在 App 或服务进程里做，不进入网络扩展。
 
+### 数据密钥的保存
+
+`SyncKeys` 按 vault 标识保存数据密钥。系统钥匙串用不了时返回错误，三个平台都不回退到明文文件。
+
+- **Windows**（`DpapiKeys`）：DPAPI 当前用户范围加密（服务以 LocalSystem 运行，即该账户），存为数据目录的
+  `sync/key-<vault_id>.dpapi`。
+- **Linux**（`SecretServiceKeys`）：经 `secret-tool` 存进运行进程所属用户的 Secret Service，属性
+  `application=anixops-net`、`purpose=sync-data-key`、`vault=<vault_id>`。
+  `anixops-netd` 是 root 系统服务，没有会话总线，在它里面每次调用都会失败。**接入 Linux 前要先定**：由窗口进程持有密钥
+  并经本地通道交给守护进程，或给守护进程另一种受保护的存储。
+- **Android**（`PlatformKeys`，经 `Platform::sync_key` 到 Kotlin 的 `SyncKeyStore`）：AndroidKeyStore 里的 AES-GCM 密钥
+  包装数据密钥，密文放在不备份目录的 `sync-key-<vault_id>.sealed`。
+
 ## WebDAV 布局与传输约定
 
 ```
@@ -192,7 +205,7 @@
 ## `client-core` 的映射
 
 `backend::sync` 实现 `LocalStore`，Windows 服务、Linux 守护进程和 Android 经 `Client::sync_host` 使用，平台只提供系统钥匙串
-（`SyncKeys`）。`freeze` 持有后端锁直到 `thaw`，并先把内存里的设置写盘，写不了就失败。副本、基线和状态在数据目录的 `sync/` 下。
+（`SyncKeys`，见「数据密钥的保存」）。`freeze` 持有后端锁直到 `thaw`，并先把内存里的设置写盘，写不了就失败。副本、基线和状态在数据目录的 `sync/` 下。
 
 | 记录 | 本机数据与载荷 |
 | --- | --- |

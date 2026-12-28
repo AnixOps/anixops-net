@@ -53,6 +53,7 @@ class AndroidPlatform(
 ) : PlatformBridge {
     private val context = context.applicationContext
     private val sessionKeys = SessionKeys(this.context)
+    private val syncKeys = SyncKeyStore(this.context.noBackupFilesDir)
     private val noticeIds = AtomicInteger(NOTICE_ID_START)
     private val wifiNames = WifiNames()
     private val watchingWifi = AtomicBoolean(false)
@@ -69,6 +70,17 @@ class AndroidPlatform(
             "saveToDownloads" -> saveToDownloads(arguments)
             "captureSessionKey" -> buildJsonObject { put("keyBase64", JsonPrimitive(sessionKeys.keyBase64())) }
             "meshFileKey" -> buildJsonObject { put("keyBase64", JsonPrimitive(sessionKeys.meshKeyBase64())) }
+            "syncKeyLoad" -> buildJsonObject {
+                put("keyBase64", JsonPrimitive(syncKeys.load(string(arguments, "vaultId"))))
+            }
+            "syncKeyStore" -> {
+                syncKeys.store(string(arguments, "vaultId"), string(arguments, "keyBase64"))
+                Envelope.empty
+            }
+            "syncKeyDelete" -> {
+                syncKeys.delete(string(arguments, "vaultId"))
+                Envelope.empty
+            }
             "meshStateDir" -> buildJsonObject { put("path", JsonPrimitive(MeshStateDir.path(context.noBackupFilesDir))) }
             "currentNetwork" -> currentNetwork()
             "router" -> router()

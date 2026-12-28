@@ -63,6 +63,7 @@ use crate::refusal;
 
 use self::handlers::handler;
 
+pub use impl_sync::PlatformKeys;
 /// The network a [`Platform`] reports.
 pub use on_demand::Network;
 
@@ -96,6 +97,7 @@ const UNAVAILABLE: &str = if cfg!(target_os = "android") {
 const NOT_UPDATABLE: &str = "error.not_updatable";
 
 const NO_DOWNLOADS: &str = "this platform has no shared Downloads folder";
+const NO_SYNC_KEYS: &str = "this platform keeps the sync data key itself";
 
 /// How often the engine for the mesh alone is asked for its routes (R23: 2 s).
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
@@ -258,6 +260,25 @@ pub trait Platform: Send + Sync + 'static {
     /// Keystore, its own key beside the capture session key), made on first use.
     fn mesh_file_key(&self) -> Result<String, String> {
         Err("this platform keeps the mesh networks file key itself".to_string())
+    }
+
+    /// The data key of a sync vault, as base64, unwrapped by the platform's key store (Android: the Keystore);
+    /// `None` when none is kept. Asked through [`PlatformKeys`].
+    fn sync_key(&self, vault_id: &str) -> Result<Option<String>, String> {
+        let _ = vault_id;
+        Err(NO_SYNC_KEYS.to_string())
+    }
+
+    /// Keeps the data key of a sync vault in the platform's key store.
+    fn store_sync_key(&self, vault_id: &str, key_base64: &str) -> Result<(), String> {
+        let _ = (vault_id, key_base64);
+        Err(NO_SYNC_KEYS.to_string())
+    }
+
+    /// Removes the data key of a sync vault; removing what is not there succeeds.
+    fn delete_sync_key(&self, vault_id: &str) -> Result<(), String> {
+        let _ = vault_id;
+        Err(NO_SYNC_KEYS.to_string())
     }
 
     /// The absolute path of the directory where the engine keeps the address it chose for itself (`mesh_state_dir`):

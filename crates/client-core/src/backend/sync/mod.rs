@@ -10,6 +10,7 @@
 //! leaves out of system backups. The data key goes to the platform's key store ([`SyncKeys`]).
 
 mod apply;
+mod keys;
 mod rules;
 mod snapshot;
 #[cfg(test)]
@@ -27,6 +28,11 @@ use serde::{Deserialize, Serialize};
 
 use super::state::Store;
 use super::Backend;
+
+#[cfg(windows)]
+pub use keys::DpapiKeys;
+#[cfg(target_os = "linux")]
+pub use keys::SecretServiceKeys;
 
 const STATE_FILE: &str = "sync/state.json";
 /// The replica and the clock together.
