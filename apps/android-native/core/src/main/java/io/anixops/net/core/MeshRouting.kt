@@ -50,9 +50,9 @@ object MeshRouting {
             drafts += add
         }
         val entries = drafts.map { draft ->
-            val via = draft.via.map { known[it] ?: return null }
+            val via = draft.via.map { addressOf(known, it) ?: return null }
             buildJsonObject {
-                if (draft.member) put("to_peer", known[draft.target] ?: return null) else put("to_subnet", draft.target)
+                if (draft.member) put("to_peer", addressOf(known, draft.target) ?: return null) else put("to_subnet", draft.target)
                 put("via", JsonArray(via.map { JsonPrimitive(it) }))
                 // Written when it is on, and written off for a path that had it: a list never drops it by saying nothing.
                 val had = saved.any { it.second.bidirectional && it.second.member == draft.member && it.second.target == draft.target }
@@ -61,6 +61,15 @@ object MeshRouting {
         }
         return JsonArray(entries)
     }
+
+    /**
+     * The virtual address of a member id. The snapshot names a node that is not a member now by the address itself,
+     * which is sent back as it is: otherwise one such path would keep every path from being removed or changed.
+     */
+    private fun addressOf(known: Map<String, String>, id: String): String? = known[id] ?: id.takeIf { ADDRESS.matches(it) }
+
+    /** An IPv4 or IPv6 address, told apart from a member id by its form alone (nothing is looked up). */
+    private val ADDRESS = Regex("""(\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F.]*:[0-9a-fA-F:.]*""")
 
     /** Member id to virtual address without its prefix, this device included. */
     private fun addresses(status: JsonElement?): Map<String, String> {

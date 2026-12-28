@@ -14,6 +14,8 @@
 //! - `control_channel` (Unix): the Mac app's command-line channel as a backend.
 //! - [`agent`]: the requests an AI tool makes of the Windows and Linux core over `client-ipc`, and
 //!   `IpcChannel`, the backend that makes them.
+//! - [`link`]: the encrypted link to the client on a paired phone (docs/mcp-mobile.md).
+//! - [`phones`]: what `anixops-mcp` keeps about the phones it paired with.
 //! - [`policy`]: `policy.json`, the engine requests the tools make. The core's gate ([`policy::engine_request`])
 //!   and the Mac app's allow the same and nothing else.
 //!
@@ -27,6 +29,8 @@ pub mod agent;
 pub mod backend;
 #[cfg(unix)]
 pub mod control_channel;
+pub mod link;
+pub mod phones;
 pub mod policy;
 pub mod server;
 pub mod text;

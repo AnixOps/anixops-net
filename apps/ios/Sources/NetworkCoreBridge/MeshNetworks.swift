@@ -726,13 +726,14 @@ public enum MeshNetworkLibrary {
     /// already running ignores the command.
     public static func rejoinCommands(
         _ networks: [MeshNetwork],
-        outbounds: [String: [String: JSONValue]]
+        outbounds: [String: [String: JSONValue]],
+        staged: Bool = false
     ) -> [RuntimeControl] {
         networks
             .filter { $0.joined && outbounds[$0.outboundKey] != nil }
             .map(\.name)
             .sorted()
-            .map { RuntimeControl.meshJoin(network: $0) }
+            .map { staged ? RuntimeControl.meshJoinStaged(network: $0) : .meshJoin(network: $0) }
     }
 
     /// Whether the engine took a `mesh_join` answer: only `{"ok":false,...}` or no answer is a refusal.

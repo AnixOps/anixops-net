@@ -6,9 +6,12 @@
 //! refusal is one of the sentences of [`BackendError::message`], so this side can tell them apart.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::backend::{Action, BackendError, ACCESS_OFF, ACT_OFF, DENIED, NOT_CONNECTED, NO_ANSWER};
+use crate::backend::{
+    Access, Action, Backend, BackendError, LogLine, NodeGroup, Status, ACCESS_OFF, ACT_OFF, DENIED,
+    NOT_CONNECTED, NO_ANSWER,
+};
 
 /// The user's access settings ([`crate::Access`]); answered whatever they are.
 pub const ACCESS: &str = "agent.access";
@@ -95,6 +98,98 @@ pub fn error_from_core(message: String) -> BackendError {
     }
 }
 
+/// How long the other side gets to answer: an engine request that waits on a busy engine still answers in
+/// seconds, and a side that takes longer is not answering.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long an action may take: the confirmation waits a minute for the user, and connecting may take a while
+/// after.
+const ACT_PATIENCE: std::time::Duration = std::time::Duration::from_secs(150);
+
+/// A channel that carries the requests of this module: the desktop core's (`IpcChannel`) or a paired phone's
+/// ([`crate::link::LinkBackend`]). Each is a [`Backend`] through it.
+#[doc(hidden)]
+pub trait Ask {
+    /// `call` with `args`, waiting `patience` for the answer, asked at most `tries` times when the connection
+    /// turns out to have closed.
+    fn ask_value(
+        &self,
+        call: &str,
+        args: Value,
+        patience: std::time::Duration,
+        tries: u32,
+    ) -> Result<Value, BackendError>;
+}
+
+fn read<T: serde::de::DeserializeOwned>(answer: Value) -> Result<T, BackendError> {
+    serde_json::from_value(answer).map_err(|_| {
+        BackendError::Failed(
+            "This program cannot read the answer of AnixOps Net. Update AnixOps Net.".to_string(),
+        )
+    })
+}
+
+fn ask<T: serde::de::DeserializeOwned>(
+    channel: &impl Ask,
+    call: &str,
+    args: Value,
+) -> Result<T, BackendError> {
+    read(channel.ask_value(call, args, PATIENCE, 2)?)
+}
+
+impl<C: Ask> Backend for C {
+    fn access(&self) -> Result<Access, BackendError> {
+        ask(self, ACCESS, json!({}))
+    }
+
+    fn status(&self) -> Result<Status, BackendError> {
+        ask(self, STATUS, json!({}))
+    }
+
+    fn nodes(&self) -> Result<Vec<NodeGroup>, BackendError> {
+        ask(self, NODES, json!({}))
+    }
+
+    fn logs(&self, limit: usize) -> Result<Vec<LogLine>, BackendError> {
+        ask(self, LOGS, json!(LogsArgs { limit }))
+    }
+
+    fn engine(&self, request: &Value) -> Result<Value, BackendError> {
+        ask(
+            self,
+            ENGINE,
+            json!(EngineArgs {
+                request: request.clone()
+            }),
+        )
+    }
+
+    fn refused(&self, tool: &str) {
+        // Best effort: the tool is refused whether or not the other side could be told.
+        let _: Result<Value, BackendError> = ask(
+            self,
+            REFUSED,
+            json!(RefusedArgs {
+                tool: tool.to_string()
+            }),
+        );
+    }
+
+    fn act(&self, action: &Action) -> Result<(), BackendError> {
+        // Asked once: on a connection that closed while the other side worked on it, the action may have been
+        // taken, and asking again would ask the user, or take it, a second time.
+        self.ask_value(
+            ACT,
+            json!(ActArgs {
+                action: action.clone()
+            }),
+            ACT_PATIENCE,
+            1,
+        )?;
+        Ok(())
+    }
+}
+
 #[cfg(any(target_os = "linux", windows))]
 pub use channel::IpcChannel;
 
@@ -105,22 +200,10 @@ mod channel {
     use std::time::Duration;
 
     use client_ipc::{transport, Connection, Handler, Peer, Role};
-    use serde::de::DeserializeOwned;
-    use serde_json::{json, Value};
+    use serde_json::Value;
 
-    use super::{
-        error_from_core, ActArgs, EngineArgs, LogsArgs, RefusedArgs, ACCESS, ACT, ENGINE, LOGS,
-        NODES, REFUSED, STATUS,
-    };
-    use crate::backend::{Access, Action, Backend, BackendError, LogLine, NodeGroup, Status};
-
-    /// How long the core gets to answer: an engine request that waits on a busy engine still answers in
-    /// seconds, and a core that takes longer is not answering.
-    const PATIENCE: Duration = Duration::from_secs(30);
-
-    /// How long an action may take: the window's confirmation waits a minute for the user, and connecting may
-    /// take a while after.
-    const ACT_PATIENCE: Duration = Duration::from_secs(150);
+    use super::{error_from_core, Ask};
+    use crate::backend::BackendError;
 
     /// The desktop core's channel as a [`Backend`]. One connection is kept open and made again when the core
     /// has gone away (a restart, an update).
@@ -191,27 +274,24 @@ mod channel {
                 *kept = None;
             }
         }
+    }
 
-        fn ask<T: DeserializeOwned>(&self, call: &str, args: Value) -> Result<T, BackendError> {
-            self.ask_with(call, args, PATIENCE, 2)
-        }
-
-        /// `call` on the open connection, waiting `patience` for the answer. A connection the core closed since
-        /// the last call is only noticed when asking on it: then the question is asked again on a new one, up to
-        /// `tries` times in all.
-        fn ask_with<T: DeserializeOwned>(
+    impl Ask for IpcChannel {
+        /// A connection the core closed since the last call is only noticed when asking on it: then the question
+        /// is asked again on a new one.
+        fn ask_value(
             &self,
             call: &str,
             args: Value,
             patience: Duration,
             tries: u32,
-        ) -> Result<T, BackendError> {
+        ) -> Result<Value, BackendError> {
             let mut tried = 0;
-            let answer = loop {
+            loop {
                 tried += 1;
                 let peer = self.peer()?;
                 match peer.ask(call, args.clone(), patience) {
-                    Ok(answer) => break answer,
+                    Ok(answer) => return Ok(answer),
                     Err(message)
                         if peer.is_closed() || message.starts_with(client_ipc::peer::CLOSED) =>
                     {
@@ -227,64 +307,7 @@ mod channel {
                     }
                     Err(message) => return Err(error_from_core(message)),
                 }
-            };
-            serde_json::from_value(answer).map_err(|_| {
-                BackendError::Failed(
-                    "This program cannot read the answer of AnixOps Net. Update AnixOps Net."
-                        .to_string(),
-                )
-            })
-        }
-    }
-
-    impl Backend for IpcChannel {
-        fn access(&self) -> Result<Access, BackendError> {
-            self.ask(ACCESS, json!({}))
-        }
-
-        fn status(&self) -> Result<Status, BackendError> {
-            self.ask(STATUS, json!({}))
-        }
-
-        fn nodes(&self) -> Result<Vec<NodeGroup>, BackendError> {
-            self.ask(NODES, json!({}))
-        }
-
-        fn logs(&self, limit: usize) -> Result<Vec<LogLine>, BackendError> {
-            self.ask(LOGS, json!(LogsArgs { limit }))
-        }
-
-        fn engine(&self, request: &Value) -> Result<Value, BackendError> {
-            self.ask(
-                ENGINE,
-                json!(EngineArgs {
-                    request: request.clone()
-                }),
-            )
-        }
-
-        fn refused(&self, tool: &str) {
-            // Best effort: the tool is refused whether or not the core could be told.
-            let _: Result<Value, BackendError> = self.ask(
-                REFUSED,
-                json!(RefusedArgs {
-                    tool: tool.to_string()
-                }),
-            );
-        }
-
-        fn act(&self, action: &Action) -> Result<(), BackendError> {
-            // Asked once: on a connection that closed while the core worked on it, the action may have been
-            // taken, and asking again would ask the user, or take it, a second time.
-            let _: Value = self.ask_with(
-                ACT,
-                json!(ActArgs {
-                    action: action.clone()
-                }),
-                ACT_PATIENCE,
-                1,
-            )?;
-            Ok(())
+            }
         }
     }
 }

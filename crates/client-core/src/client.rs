@@ -15,6 +15,7 @@ mod impl_mesh;
 mod impl_mitm;
 mod impl_nodes;
 mod impl_tunnel;
+mod phone;
 #[cfg(test)]
 mod tests;
 
@@ -293,6 +294,24 @@ pub trait Platform: Send + Sync + 'static {
         let _ = action;
         Err("no window of AnixOps Net is open to confirm it".to_string())
     }
+
+    /// As [`Platform::confirm_action`], for an action a paired computer asked for (docs/mcp-mobile.md): the
+    /// confirmation names the computer. The default refuses: a platform that cannot show which computer asks
+    /// confirms nothing for one.
+    ///
+    /// It must return within `client_mcp::agent::CONFIRMATION_TIMEOUT` (60 seconds) of being called, with
+    /// `Answer::NoAnswer` when the user has not chosen: the computer waits only so long for its action.
+    /// Several computers may ask at once, on their own threads, so the interface has to queue the
+    /// confirmations; the time one waits in that queue counts toward its 60 seconds.
+    fn confirm_computer_action(
+        &self,
+        computer_id: &str,
+        computer_name: &str,
+        action: &client_mcp::Action,
+    ) -> Result<client_mcp::agent::Confirmation, String> {
+        let _ = (computer_id, computer_name, action);
+        Err("this app cannot ask to confirm the action of a computer".to_string())
+    }
 }
 
 /// Where the client keeps its data and which program autostart starts.
@@ -320,6 +339,8 @@ pub struct Client {
     /// AI tools: until when each kind of action is allowed without asking (「15 分钟内允许此类操作」), and the
     /// last requests with their outcome (`agent_access_log`). Kept while the core runs, never saved or sent.
     agent: Mutex<agent::AgentMemory>,
+    /// AI tools on a paired computer (phones only, docs/mcp-mobile.md).
+    phone: phone::PhoneLink,
     /// See [`Config::shared_service`].
     shared_service: bool,
     /// Gateway mode (Windows, Linux): in memory only, off after every start and disconnect.
@@ -511,6 +532,7 @@ impl Client {
             links: Mutex::new(Vec::new()),
             delays: Mutex::new(HashMap::new()),
             agent: Mutex::new(agent::AgentMemory::default()),
+            phone: Default::default(),
             shared_service,
             gateway: Mutex::new(crate::backend::gateway::Gateway::new(gateway_dir)),
             gateway_generation: AtomicU64::new(0),
@@ -542,6 +564,7 @@ impl Client {
         self.start_monitor();
         self.start_mesh_host();
         self.start_gateway_watch();
+        self.start_phone_watch();
     }
 
     /// Call when the user's session becomes reachable after the client was opened (a window connected to
@@ -560,6 +583,7 @@ impl Client {
         #[cfg(any(target_os = "linux", windows))]
         self.mesh_ending.store(true, Ordering::Release);
         self.gateway_off();
+        self.phone_stop();
         self.backend().shutdown();
         #[cfg(windows)]
         self.drop_mesh_firewall();
