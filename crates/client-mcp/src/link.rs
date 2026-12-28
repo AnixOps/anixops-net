@@ -129,6 +129,18 @@ impl Identity {
         Self { certificate, key }
     }
 
+    /// Whether the certificate and the key can serve a link: a saved identity that was damaged is refused here
+    /// rather than failing every handshake later.
+    pub fn check(&self) -> io::Result<()> {
+        ServerConfig::builder_with_provider(Arc::new(provider::default_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(io::Error::other)?
+            .with_no_client_auth()
+            .with_single_cert(self.chain(), self.private_key())
+            .map(drop)
+            .map_err(|error| invalid(format!("the identity cannot be used: {error}")))
+    }
+
     pub fn certificate_der(&self) -> &[u8] {
         &self.certificate
     }

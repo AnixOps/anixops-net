@@ -4,8 +4,10 @@
 //! The program at the other end is not trusted: any program of a signed-in user can connect and call itself an
 //! AI tool. So every request is checked here, not there. Nothing is answered while the user has not turned
 //! reading on, except the settings themselves; an engine request must fit `policy.json`
-//! (`client_mcp::policy::engine_request`), which forces redaction and dry runs; and only the requests of
-//! `client_mcp::agent` exist, never a window's commands. The settings are only changed by a window.
+//! (`client_mcp::policy::engine_request`), which forces redaction and dry runs, and the user's content level
+//! (`client_mcp::policy::allowed_at`), which also bounds what of the answer is passed on
+//! (`client_mcp::policy::engine_answer`); and only the requests of `client_mcp::agent` exist, never a window's
+//! commands. The settings are only changed by a window.
 //!
 //! An action (`agent.act`) needs the user's switch for actions as well, and the user's confirmation in a window
 //! (`Platform::confirm_action`, `session.confirm_action`), unless the user allowed actions of its kind for 15
@@ -21,7 +23,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use client_mcp::agent::{self as wire, ActArgs, Answer, Confirmation, EngineArgs, LogsArgs};
 use client_mcp::link::Fingerprint;
 use client_mcp::{
-    policy, Action, LogLevel, LogLine, Mode, ACCESS_OFF, ACT_OFF, DENIED, NOT_CONNECTED, NO_ANSWER,
+    policy, Action, ContentLevel, LogLevel, LogLine, Mode, ACCESS_OFF, ACT_OFF, DENIED,
+    NOT_CONNECTED, NO_ANSWER,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -125,7 +128,7 @@ impl Client {
         if call == wire::ACT {
             return self.act(from, args, name);
         }
-        let answer = self.read(call, args);
+        let answer = self.read(call, args, access.content);
         self.record(
             from,
             name,
@@ -384,7 +387,7 @@ impl Client {
     }
 
     /// A request that only reads.
-    fn read(&self, call: &str, args: Value) -> Result<Value, String> {
+    fn read(&self, call: &str, args: Value, content: ContentLevel) -> Result<Value, String> {
         match call {
             wire::STATUS => json(self.backend().agent_status()),
             wire::NODES => {
@@ -414,42 +417,17 @@ impl Client {
                 let EngineArgs { request } = agent_args(args)?;
                 let request =
                     policy::engine_request(&request).map_err(|refusal| refusal.message())?;
+                policy::allowed_at(&request, content).map_err(|refusal| refusal.message())?;
                 let backend = self.backend();
                 if !backend.engine_running() {
                     return Err(NOT_CONNECTED.to_string());
                 }
                 let mut answer = backend.agent_engine_request(&request)?;
-                if request["cmd"] == "connections" {
-                    without_connection_details(&mut answer);
-                }
+                let command = request["cmd"].as_str().unwrap_or_default();
+                policy::engine_answer(command, &mut answer, content);
                 Ok(answer)
             }
             _ => Err(format!("{call} is not a request of an AI tool")),
-        }
-    }
-}
-
-/// What `set_connection_details` adds to a connection row, for the windows' own pages: the program's path and id,
-/// the source and remote addresses and the route decision. No AI tool is given any of it.
-const CONNECTION_DETAILS: [&str; 6] = [
-    "process_path",
-    "pid",
-    "source",
-    "remote_ip",
-    "remote_geo",
-    "route_trace",
-];
-
-/// Takes [`CONNECTION_DETAILS`] out of every row of a `connections` answer.
-fn without_connection_details(answer: &mut Value) {
-    for list in ["active", "closed"] {
-        let rows = answer.get_mut(list).and_then(Value::as_array_mut);
-        for row in rows.into_iter().flatten() {
-            if let Some(row) = row.as_object_mut() {
-                for field in CONNECTION_DETAILS {
-                    row.remove(field);
-                }
-            }
         }
     }
 }
@@ -479,26 +457,4 @@ fn log_name(call: &str, args: &Value) -> String {
 
 fn agent_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, String> {
     serde_json::from_value(args).map_err(|_| BAD_ARGUMENTS.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_ai_tool_gets_no_connection_details() {
-        let row = serde_json::json!({
-            "id": 1, "host": "example.com", "process": "browser",
-            "process_path": "/usr/bin/browser", "pid": 7, "source": "192.168.1.9:1",
-            "remote_ip": "203.0.113.7", "remote_geo": { "country": "CN" },
-            "route_trace": { "checked": [] },
-        });
-        let mut answer = serde_json::json!({ "active": [row.clone()], "closed": [row] });
-        without_connection_details(&mut answer);
-        let kept = serde_json::json!({ "id": 1, "host": "example.com", "process": "browser" });
-        assert_eq!(
-            answer,
-            serde_json::json!({ "active": [kept.clone()], "closed": [kept] })
-        );
-    }
 }

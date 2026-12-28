@@ -54,6 +54,76 @@ final class AgentGateTests: XCTestCase {
         XCTAssertEqual(traffic.count, 1)
     }
 
+    func testFiltersOnContentNeedTheLevelThatShowsIt() {
+        func allows(_ filter: String, _ content: AgentContentLevel) -> Bool {
+            let request = ["cmd": "capture_requests", "filter": filter]
+            guard let data = try? JSONSerialization.data(withJSONObject: request) else {
+                return false
+            }
+            return (try? AgentGate.engineRequest(String(decoding: data, as: UTF8.self), content: content).get()) != nil
+        }
+        for filter in ["header:x-id=a", "host:a OR -HEADER:cookie", #""header:x=a b""#, #"he"ad"er:x"#] {
+            XCTAssertFalse(allows(filter, .summary), filter)
+            XCTAssertTrue(allows(filter, .headers), filter)
+            XCTAssertTrue(allows(filter, .bodies), filter)
+        }
+        for filter in ["body:a", "status:200 -Body:token"] {
+            XCTAssertFalse(allows(filter, .summary), filter)
+            XCTAssertFalse(allows(filter, .headers), filter)
+            XCTAssertTrue(allows(filter, .bodies), filter)
+        }
+        XCTAssertTrue(allows(#"status:200 host:body.test "a body: b""#, .summary))
+    }
+
+    private func shown(_ answer: String, to command: String, _ content: AgentContentLevel) throws -> NSDictionary {
+        let data = try XCTUnwrap(AgentGate.engineAnswer(
+            Data(answer.utf8),
+            to: Data("{\"cmd\":\"\(command)\"}".utf8),
+            content: content
+        ))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+    }
+
+    func testAnswersFollowTheContentLevel() throws {
+        let side = #"{"headers":[["X-Id","h"]],"body":{"size":4,"truncated":false,"data_base64":"Ym9keQ=="},"extra":1}"#
+        let answer = #"{"exchange":{"method":"GET","redacted":true,"extra":1,"#
+            + #""url":"https://user:pw@a.test/p?page=secret&flag#part","#
+            + #""messages":{"seen":1,"dropped":0,"kept":[{"size":3}]},"#
+            + "\"request\":\(side),\"response\":\(side)}}"
+        for content in AgentContentLevel.allCases {
+            let exchange = try XCTUnwrap(shown(answer, to: "capture_exchange", content)["exchange"] as? [String: Any])
+            XCTAssertEqual(exchange["url"] as? String, "https://a.test/p?page&flag")
+            XCTAssertNil(exchange["extra"])
+            let messages = try XCTUnwrap(exchange["messages"] as? [String: Any])
+            XCTAssertEqual(messages["kept"] == nil, content == .summary)
+            for name in ["request", "response"] {
+                let message = try XCTUnwrap(exchange[name] as? [String: Any])
+                let body = try XCTUnwrap(message["body"] as? [String: Any])
+                XCTAssertNil(message["extra"])
+                XCTAssertEqual(message["headers"] == nil, content == .summary)
+                XCTAssertEqual(body["data_base64"] == nil, content != .bodies)
+                XCTAssertEqual(body["size"] as? Int, 4)
+            }
+        }
+    }
+
+    func testAnswersCarryNoConnectionDetailsOrQueryValues() throws {
+        let row = #"{"id":1,"host":"a.test","process_path":"/bin/a","pid":7,"source":"192.168.1.9:1","#
+            + #""remote_ip":"203.0.113.7","remote_geo":{},"route_trace":{}}"#
+        let connections = try shown(#"{"active":[\#(row)],"closed":[\#(row)]}"#, to: "connections", .bodies)
+        let kept: [String: Any] = ["id": 1, "host": "a.test"]
+        let expected: [String: Any] = ["active": [kept], "closed": [kept]]
+        XCTAssertEqual(connections, expected as NSDictionary)
+        let requests = try shown(
+            #"{"requests":[{"url":"http://u:pw@a.test?k=secret#f","host":"u:pw@a.test"}]}"#,
+            to: "capture_requests",
+            .summary
+        )
+        let cleaned: [String: Any] = ["url": "http://a.test/?k", "host": "a.test"]
+        let rows: [String: Any] = ["requests": [cleaned]]
+        XCTAssertEqual(requests, rows as NSDictionary)
+    }
+
     func testAnythingElseIsRefused() {
         XCTAssertEqual(AgentGate.engineRequest(#"{"cmd":"set_mode","mode":"direct"}"#), .failure(.notAllowed("set_mode")))
         XCTAssertEqual(AgentGate.engineRequest(#"{"cmd":"set_capture","enabled":true}"#), .failure(.notAllowed("set_capture")))

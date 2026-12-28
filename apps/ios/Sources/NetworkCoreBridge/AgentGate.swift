@@ -3,7 +3,8 @@ import Foundation
 // AI tools' access to the app (docs/mcp-desktop.md). The MCP program `anixops-mcp`, bundled in the Mac app, asks
 // over the command-line channel (`ControlRequest.Command.agent`). Any process of the user can reach that channel and
 // call itself the MCP program, so the app decides here, not the program: nothing while the user has not allowed AI
-// tools, of the engine only the read-only requests below, with redaction and dry runs forced on, and an action
+// tools, of the engine only the read-only requests below, with redaction and dry runs forced on and no more of a
+// captured request than the user's content level (`AgentContentLevel`) shows, and an action
 // (`AgentAction`) only while the user allows actions and only once the user has confirmed it in the app.
 
 /// What the MCP program asks with `ControlRequest.Command.agent`.
@@ -116,8 +117,9 @@ public enum AgentGate {
     }
 
     /// The request the engine gets for `text`: only an allowed command, only its allowed fields, each a string, a
-    /// number, a switch or a list of strings, and the forced fields set.
-    public static func engineRequest(_ text: String) -> Result<Data, Refusal> {
+    /// number, a switch or a list of strings, and the forced fields set. A `capture_requests` filter must also fit
+    /// `content`.
+    public static func engineRequest(_ text: String, content: AgentContentLevel = .summary) -> Result<Data, Refusal> {
         guard let data = text.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let command = object["cmd"] as? String
@@ -140,10 +142,171 @@ public enum AgentGate {
         for (key, value) in rule.forced {
             request[key] = value
         }
+        if command == "capture_requests", let refusal = filterRefusal(request["filter"], content: content) {
+            return .failure(refusal)
+        }
         guard let gated = try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys]) else {
             return .failure(.malformed)
         }
         return .success(gated)
+    }
+
+    /// A filter with a `header:` or `body:` term tells by what it matches what headers and bodies hold, so it needs
+    /// the level that shows them. The same rule is `allowed_at` in `crates/client-mcp/src/policy.rs`.
+    private static func filterRefusal(_ value: Any?, content: AgentContentLevel) -> Refusal? {
+        guard let value else {
+            return nil
+        }
+        guard let filter = value as? String else {
+            return .malformed
+        }
+        // The engine's tokens: split at white space outside quotes, the quotes removed.
+        var tokens = [""]
+        var quoted = false
+        for scalar in filter.unicodeScalars {
+            if scalar == "\"" {
+                quoted.toggle()
+            } else if scalar.properties.isWhitespace, !quoted {
+                tokens.append("")
+            } else {
+                tokens[tokens.count - 1].unicodeScalars.append(scalar)
+            }
+        }
+        for token in tokens {
+            var term = token.unicodeScalars[...]
+            if term.first == "-" {
+                term = term.dropFirst()
+            }
+            guard let colon = term.firstIndex(of: ":") else {
+                continue
+            }
+            let field = String(String.UnicodeScalarView(term[..<colon])).lowercased()
+            if field == "header", content == .summary {
+                return .notAllowed("a header: filter")
+            }
+            if field == "body", content != .bodies {
+                return .notAllowed("a body: filter")
+            }
+        }
+        return nil
+    }
+
+    /// What `set_connection_details` adds to a connection row, for the app's own pages. No AI tool is given any
+    /// of it.
+    private static let connectionDetails = [
+        "process_path", "pid", "source", "remote_ip", "remote_geo", "route_trace",
+    ]
+
+    /// What an AI tool gets of the engine's `answer` to `request` (as `engineRequest` made it): connections without
+    /// their details, captured requests without query values, user names and fragments, and of one exchange only
+    /// what `content` shows. The same rules are `engine_answer` in `crates/client-mcp/src/policy.rs` and the core's
+    /// gate. Nil when the answer is not a JSON object.
+    public static func engineAnswer(_ answer: Data, to request: Data, content: AgentContentLevel) -> Data? {
+        guard let asked = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
+              let command = asked["cmd"] as? String,
+              var object = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any]
+        else {
+            return nil
+        }
+        switch command {
+        case "connections":
+            for list in ["active", "closed"] {
+                if let rows = object[list] as? [[String: Any]] {
+                    object[list] = rows.map { row in row.filter { !connectionDetails.contains($0.key) } }
+                }
+            }
+        case "capture_requests":
+            if let rows = object["requests"] as? [[String: Any]] {
+                object["requests"] = rows.map { row -> [String: Any] in
+                    var row = maskingURL(row)
+                    if let host = row["host"] {
+                        row["host"] = splitURL(host as? String ?? "").host
+                    }
+                    return row
+                }
+            }
+        case "capture_exchange":
+            if let exchange = object["exchange"] as? [String: Any] {
+                object["exchange"] = self.exchange(exchange, content: content)
+            }
+        default:
+            break
+        }
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
+    private static func exchange(_ full: [String: Any], content: AgentContentLevel) -> [String: Any] {
+        var exchange = maskingURL(keeping(full, [
+            "connection_id", "index", "seq", "http_version", "started_at_ms", "ended_at_ms", "method", "url",
+            "status", "note", "state", "rev", "rules_skipped", "redacted", "messages", "request", "response",
+        ]))
+        if content == .summary, let messages = exchange["messages"] as? [String: Any] {
+            exchange["messages"] = keeping(messages, ["seen", "dropped"])
+        }
+        for name in ["request", "response"] {
+            guard let full = exchange[name] as? [String: Any] else {
+                continue
+            }
+            var side = keeping(full, content == .summary ? ["body"] : ["headers", "body"])
+            if let body = side["body"] as? [String: Any] {
+                side["body"] = keeping(
+                    body,
+                    content == .bodies ? ["size", "truncated", "data_base64"] : ["size", "truncated"]
+                )
+            }
+            exchange[name] = side
+        }
+        return exchange
+    }
+
+    private static func keeping(_ object: [String: Any], _ names: Set<String>) -> [String: Any] {
+        object.filter { names.contains($0.key) }
+    }
+
+    /// `object` with its `url` as scheme, host, path and the names of the query parameters.
+    private static func maskingURL(_ object: [String: Any]) -> [String: Any] {
+        var object = object
+        if let value = object["url"] {
+            let url = splitURL(value as? String ?? "")
+            let query = url.queryNames.isEmpty ? "" : "?" + url.queryNames.joined(separator: "&")
+            object["url"] = url.scheme + url.host + url.path + query
+        }
+        return object
+    }
+
+    /// As `split_url` of `crates/client-mcp/src/text.rs`, the scheme kept.
+    private static func splitURL(_ url: String) -> (scheme: String, host: String, path: String, queryNames: [String]) {
+        func text(_ part: Substring.UnicodeScalarView) -> String {
+            String(String.UnicodeScalarView(part))
+        }
+        var scheme = ""
+        var rest = url[...]
+        if let separator = url.range(of: "://", options: .literal) {
+            scheme = String(url[..<separator.upperBound])
+            rest = url[separator.upperBound...]
+        }
+        let scalars = rest.unicodeScalars
+        let end = scalars.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? scalars.endIndex
+        var host = scalars[..<end]
+        if let at = host.lastIndex(of: "@") {
+            host = host[host.index(after: at)...]
+        }
+        var tail = scalars[end...]
+        if let hash = tail.firstIndex(of: "#") {
+            tail = tail[..<hash]
+        }
+        let mark = tail.firstIndex(of: "?")
+        let path = tail[..<(mark ?? tail.endIndex)]
+        var names: [String] = []
+        if let mark {
+            for pair in tail[tail.index(after: mark)...].split(separator: "&") {
+                let name = text(pair.prefix { $0 != "=" })
+                if !name.isEmpty, !names.contains(name) {
+                    names.append(name)
+                }
+            }
+        }
+        return (scheme, text(host), path.isEmpty ? "/" : text(path), names)
     }
 
     private static func isPlain(_ value: Any) -> Bool {

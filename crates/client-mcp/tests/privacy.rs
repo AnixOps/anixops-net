@@ -23,6 +23,8 @@ struct Fake {
     access: Access,
     /// Answer `capture_exchange` as an engine that does not know `redact`.
     old_engine: bool,
+    /// Pass engine answers through the app's gate first (`policy::engine_answer`).
+    gated: bool,
     asked: RefCell<Vec<Value>>,
     /// What the user answers in the app's confirmation; `Ok` takes the action.
     confirm: Result<(), BackendError>,
@@ -38,6 +40,7 @@ impl Fake {
                 content,
             },
             old_engine: false,
+            gated: false,
             asked: RefCell::new(Vec::new()),
             confirm: Ok(()),
             acted: RefCell::new(Vec::new()),
@@ -218,6 +221,11 @@ impl Backend for Fake {
             }
             other => panic!("the tools asked the engine for {other}"),
         };
+        let mut answer = answer;
+        if self.gated {
+            let command = request["cmd"].as_str().unwrap();
+            client_mcp::policy::engine_answer(command, &mut answer, self.access.content);
+        }
         Ok(answer)
     }
 
@@ -520,6 +528,32 @@ fn request_detail_follows_the_content_level() {
         json!({ "connection_id": 1, "index": 5 }),
     );
     assert_eq!(missing["isError"], true);
+}
+
+/// The app's gate takes out only what the tools do not show at the content level.
+#[test]
+fn the_gate_leaves_the_tools_what_they_show() {
+    for level in [
+        ContentLevel::Summary,
+        ContentLevel::Headers,
+        ContentLevel::Bodies,
+    ] {
+        let shown = |gated| {
+            let mut fake = Fake::new(level);
+            fake.gated = gated;
+            let server = Server::new(fake);
+            [
+                call(&server, "list_requests", json!({})),
+                call(
+                    &server,
+                    "get_request",
+                    json!({ "connection_id": 1, "index": 0 }),
+                ),
+            ]
+            .map(|result| content(&result).clone())
+        };
+        assert_eq!(shown(true), shown(false), "{level:?}");
+    }
 }
 
 #[test]

@@ -1,0 +1,18 @@
+[package]
+name = "phone-link-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "C interface to the phone's side of the MCP link (client-mcp) for the iOS app: the app pulls requests and replies, Rust never calls into it (docs/mcp-mobile.md)."
+publish = false
+
+[lib]
+# The iOS app embeds the dynamic library as a framework (XCFramework); `rlib` lets the workspace test it.
+name = "anixops_phone_link"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = "0.22"
+client-mcp = { path = "../client-mcp" }
+serde_json = "1"

@@ -112,6 +112,25 @@ fn ai_tools_read_only_what_the_user_allows() {
         ),
         Err(client_mcp::NOT_CONNECTED.to_string())
     );
+    // A filter on content needs the content level that shows it, whoever asks: the level here is `headers`.
+    assert_eq!(
+        client.agent(
+            wire::ENGINE,
+            serde_json::json!({ "request": { "cmd": "capture_requests", "filter": "body:a" } })
+        ),
+        Err("A body: filter is not available to AI tools.".to_string())
+    );
+    assert_eq!(
+        client.agent_access_log().last().map(|entry| entry.outcome),
+        Some(agent::Outcome::Refused)
+    );
+    assert_eq!(
+        client.agent(
+            wire::ENGINE,
+            serde_json::json!({ "request": { "cmd": "capture_requests", "filter": "header:a" } })
+        ),
+        Err(client_mcp::NOT_CONNECTED.to_string())
+    );
     // A window's command is not a request of an AI tool, whatever it is called.
     for call in [
         "set_agent_access",
