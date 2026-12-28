@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::{
     Deletions, Engine, Error, HostError, LocalStore, MemoryStorage, Outcome, Report, Storage,
-    SyncState,
+    SyncState, Warning,
 };
 
 pub(crate) const PASS: &str = "correct horse battery";
@@ -113,6 +113,12 @@ pub(crate) fn done(outcome: Result<Outcome, Error>) -> Report {
         Outcome::Done(report) => report,
         Outcome::NeedsConfirmation(pending) => panic!("asked about {pending:?}"),
     }
+}
+
+/// Whether an operation got through with nothing left for later.
+pub(crate) fn complete(outcome: &Result<Outcome, Error>) -> bool {
+    let left = |w: &Warning| matches!(w, Warning::FirstRoundFailed(_) | Warning::UploadFailed(_));
+    matches!(outcome, Ok(Outcome::Done(report)) if !report.warnings.iter().any(left))
 }
 
 impl LocalStore for Device {

@@ -62,6 +62,8 @@ pub enum Warning {
     /// [`Engine::enable`] turned sync on, but this device's file could not be written yet: a later
     /// [`Engine::sync`] writes it.
     UploadFailed(Error),
+    /// [`Engine::enable`] turned sync on, but its first round did not finish: a later [`Engine::sync`] does.
+    FirstRoundFailed(Error),
     Clock(ClockWarning),
 }
 
@@ -87,11 +89,24 @@ pub enum Outcome {
 pub struct Engine<'a> {
     storage: &'a dyn Storage,
     host: &'a mut dyn LocalStore,
+    leave_refused: bool,
 }
 
 impl<'a> Engine<'a> {
     pub fn new(storage: &'a dyn Storage, host: &'a mut dyn LocalStore) -> Self {
-        Engine { storage, host }
+        Engine {
+            storage,
+            host,
+            leave_refused: false,
+        }
+    }
+
+    /// Lets [`Engine::enable`] and [`Engine::rechoose`] go on although the server answers with an error for a
+    /// file of a vault that is not read again; what only that file holds is left behind. They fail with that
+    /// error otherwise. Use it only when the user says so, after the error has turned out to be permanent.
+    pub fn leaving_refused_files(mut self) -> Self {
+        self.leave_refused = true;
+        self
     }
 
     /// The state and pinned vault of a device with sync on.
@@ -157,6 +172,7 @@ impl<'a> Engine<'a> {
         state.dismissed.clear();
         state.generation = 0;
         if abandon {
+            state.abandoned.append(&mut state.merged);
             state.abandoned.insert(vault.clone());
         }
         self.host.save_state(&state)?;

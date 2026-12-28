@@ -33,6 +33,9 @@ pub struct SyncState {
     pub(crate) abandoned: BTreeSet<String>,
     /// Smaller vaults the passphrase did not open when the pinned one was chosen: not asked about again.
     pub(crate) dismissed: BTreeSet<String>,
+    /// Other vaults whose content was merged into this device's: they share its passphrase or were left for
+    /// it, so a reset abandons them too.
+    pub(crate) merged: BTreeSet<String>,
     /// The highest generation of the pinned vault seen.
     pub(crate) generation: u64,
     /// The sequence number of this device's last write.

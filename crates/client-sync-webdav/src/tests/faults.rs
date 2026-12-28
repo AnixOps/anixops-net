@@ -64,8 +64,14 @@ fn enabling_that_dies_or_fails_can_be_repeated() {
         let (storage, mut a, _) = pair(&["a"], &[]);
         let mut c = Device::with(&["c"]);
         c.saves_left = Some(step);
-        let finished = c.enable(&storage, PASS).is_ok();
+        let outcome = c.enable(&storage, PASS);
+        let finished = complete(&outcome);
         c.saves_left = None;
+        assert_eq!(
+            outcome.is_ok(),
+            c.state().is_enabled(),
+            "after {step} saves"
+        );
         if c.state().is_enabled() {
             c.sync(&storage);
         } else {
@@ -82,8 +88,14 @@ fn enabling_that_dies_or_fails_can_be_repeated() {
         let storage = MemoryStorage::new();
         let mut a = Device::with(&["a"]);
         storage.fail_after(Some(calls));
-        let finished = a.enable(&storage, PASS).is_ok();
+        let outcome = a.enable(&storage, PASS);
+        let finished = complete(&outcome);
         storage.fail_after(None);
+        assert_eq!(
+            outcome.is_ok(),
+            a.state().is_enabled(),
+            "after {calls} calls"
+        );
         if !a.state().is_enabled() {
             done(a.enable(&storage, PASS));
         }

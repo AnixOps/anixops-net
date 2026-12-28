@@ -59,7 +59,8 @@ fn successor(
     state: &SyncState,
     old: &str,
 ) -> Result<Option<Choice>, Error> {
-    for vault in listing.vaults.iter().filter(|v| v.vault_id() != old) {
+    let other = |v: &&Vault| v.vault_id() != old && !state.merged.contains(v.vault_id());
+    for vault in listing.vaults.iter().filter(other) {
         let Ok(key) = vault.open(new) else {
             continue;
         };
@@ -78,11 +79,12 @@ fn successor(
     Ok(None)
 }
 
-/// Why a vault that is being left, and so is not read again, was not read whole: a failure that may pass.
-fn may_pass(warning: &Warning) -> Option<Error> {
+/// Why a vault that is not read again was not read whole: the server answered with an error for a file. A file
+/// that does not open is not such a reason.
+fn refusal(warning: &Warning) -> Option<Error> {
     match warning {
         Warning::UnreadableFile {
-            reason: reason @ Error::Storage(StorageError::Status(429 | 500..=599)),
+            reason: reason @ Error::Storage(_),
             ..
         } => Some(*reason),
         _ => None,
@@ -158,7 +160,8 @@ impl Engine<'_> {
             other.seen.clear();
             let mut skipped = Vec::new();
             let found = self.gather(&mut other, vault, key, &mut skipped)?;
-            if let Some(error) = skipped.iter().find_map(may_pass) {
+            let refused = skipped.iter().find_map(refusal);
+            if let Some(error) = refused.filter(|_| !self.leave_refused) {
                 return Err(error);
             }
             warnings.append(&mut skipped);
@@ -175,12 +178,15 @@ impl Engine<'_> {
         };
         state.vault = Some(choice.id.clone());
         state.dismissed = choice.dismissed.clone();
+        let merged = choice.merge_from.iter().map(|(id, _)| id.clone());
+        state.merged.extend(merged);
         self.host.store_key(&choice.id, &choice.key)?;
         Ok(self.host.save_state(state)?)
     }
 
     /// Turns sync on with the passphrase: joins the existing vault or creates one, then runs the first round.
-    /// Nothing is deleted by it.
+    /// Nothing is deleted by it. An error means sync is still off; a first round that fails after it was turned
+    /// on is [`Warning::FirstRoundFailed`].
     pub fn enable(&mut self, passphrase: &str, now_ms: u64) -> Result<Outcome, Error> {
         let mut state = self.host.load_state()?.unwrap_or_default();
         if state.is_enabled() {
@@ -202,7 +208,8 @@ impl Engine<'_> {
         self.host.delete_replica()?;
         self.keep(&state.device_id, &gathered.document)?;
         self.pin(&mut state, &choice)?;
-        self.finish(Round {
+        let mut warnings = report.warnings.clone();
+        let round = self.finish(Round {
             state,
             key: &choice.key,
             gathered,
@@ -210,7 +217,14 @@ impl Engine<'_> {
             now_ms,
             report,
             first: true,
-        })
+        });
+        Ok(round.unwrap_or_else(|error| {
+            warnings.push(Warning::FirstRoundFailed(error));
+            Outcome::Done(Report {
+                warnings,
+                ..Report::default()
+            })
+        }))
     }
 
     /// Chooses the vault again, after [`Warning::SmallerVault`].
@@ -287,7 +301,7 @@ impl Engine<'_> {
     }
 
     /// For a leaked key or passphrase: a new vault with a new key under a new passphrase. The vault used until
-    /// now is abandoned, not deleted. The next [`Engine::sync`] uploads; every other device turns sync off with
+    /// now, and every vault merged into it, is abandoned, not deleted. The next [`Engine::sync`] uploads; every other device turns sync off with
     /// `abandon` and on again, and the user deletes the old folder.
     ///
     /// When the new passphrase already opens another vault, another device has reset (or this call was
@@ -297,8 +311,10 @@ impl Engine<'_> {
     pub fn reset(&mut self, new: &str) -> Result<(), Error> {
         let (mut state, old) = self.enabled()?;
         let listing = self.listing(&state.abandoned)?;
-        let current = listing.vaults.iter().find(|v| v.vault_id() == old);
-        if current.is_some_and(|vault| vault.open(new).is_ok()) {
+        // The passphrase of the current vault or of one merged into it may be the one that leaked.
+        let leaving = |v: &&Vault| v.vault_id() == old || state.merged.contains(v.vault_id());
+        let mut left = listing.vaults.iter().filter(leaving);
+        if left.any(|vault| vault.open(new).is_ok()) {
             return Err(Error::SamePassphrase);
         }
         let choice = match successor(&listing, new, &state, &old)? {
@@ -311,6 +327,7 @@ impl Engine<'_> {
                 successor(&listing, new, &state, &old)?.ok_or(client_sync::Error::VaultMissing)?
             }
         };
+        state.abandoned.append(&mut state.merged);
         state.abandoned.insert(old.clone());
         state.seen.clear();
         self.pin(&mut state, &choice)?;

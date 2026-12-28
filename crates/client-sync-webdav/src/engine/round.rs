@@ -34,7 +34,7 @@ pub(super) struct Round<'a> {
     pub(super) answers: &'a Deletions,
     pub(super) now_ms: u64,
     pub(super) report: Report,
-    /// The round of [`Engine::enable`]: sync is on once it gets here, so a failed upload is only a warning.
+    /// The round of [`Engine::enable`]: sync is on already, so a failed upload is only a warning.
     pub(super) first: bool,
 }
 
@@ -311,10 +311,13 @@ impl Engine<'_> {
             .extend(clocks.into_iter().map(Warning::Clock));
         report.lost_to_deletion = merged.changes.lost_to_deletion;
         report.applied = merged.applied;
-        match self.upload(&mut state, key, &merged.replica, gathered.own.as_ref()) {
-            Ok(uploaded) => report.uploaded = uploaded,
-            Err(error) if first => report.warnings.push(Warning::UploadFailed(error)),
-            Err(error) => return Err(error),
+        // A file the server would not give is not written over: it may hold what is nowhere else.
+        if !gathered.own_refused {
+            match self.upload(&mut state, key, &merged.replica, gathered.own.as_ref()) {
+                Ok(uploaded) => report.uploaded = uploaded,
+                Err(error) if first => report.warnings.push(Warning::UploadFailed(error)),
+                Err(error) => return Err(error),
+            }
         }
         Ok(Outcome::Done(report))
     }

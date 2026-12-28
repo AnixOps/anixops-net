@@ -130,7 +130,7 @@ fn enabling_over_two_vaults_killed_at_any_save_keeps_both() {
         let (storage, _, mut y) = split();
         let mut new = Device::with(&[]);
         new.saves_left = Some(saves);
-        let finished = new.enable(&storage, PASS).is_ok();
+        let finished = complete(&new.enable(&storage, PASS));
         new.saves_left = None;
         if !new.state().is_enabled() {
             done(new.enable(&storage, PASS));
@@ -319,4 +319,83 @@ fn turning_off_killed_at_any_save_leaves_no_key() {
             break;
         }
     }
+}
+
+#[test]
+fn a_refused_own_file_is_not_written_over() {
+    for refusal in [StorageError::Forbidden, StorageError::Status(429)] {
+        let storage = MemoryStorage::new();
+        let mut a = Device::with(&["a"]);
+        done(a.enable(&storage, PASS));
+        let mine = file_of(&a);
+        let held = storage.read(&mine).unwrap();
+        Engine::new(&storage, &mut a).disable(false).unwrap();
+        // Only the file holds `a` now.
+        a.local.clear();
+        storage.refuse(&mine, Some(refusal));
+        let report = done(a.enable(&storage, PASS));
+        assert!(!report.uploaded);
+        assert!(report.warnings.contains(&Warning::UnreadableFile {
+            device: a.state().device_id().to_string(),
+            reason: Error::Storage(refusal),
+        }));
+        assert!(!a.sync(&storage).uploaded);
+        assert_eq!(storage.read(&mine), Some(held));
+        storage.refuse(&mine, None);
+        a.sync(&storage);
+        assert_eq!(a.urls(), ["a"]);
+    }
+}
+
+#[test]
+fn a_reset_never_returns_to_a_merged_vault() {
+    let (storage, mut x, _) = split();
+    let larger = x.state().vault_id().unwrap().to_string();
+    done(rechoose(&storage, &mut x, PASS));
+    let smaller = x.state().vault_id().unwrap().to_string();
+    Engine::new(&storage, &mut x)
+        .change_passphrase(PASS, OTHER_PASS)
+        .unwrap();
+    // The vault merged above still opens with the first passphrase.
+    assert_eq!(reset(&storage, &mut x, PASS), Err(Error::SamePassphrase));
+    reset(&storage, &mut x, THIRD_PASS).unwrap();
+    assert!(x.state().abandoned.contains(&larger));
+    assert!(x.state().abandoned.contains(&smaller));
+    Engine::new(&storage, &mut x).disable(false).unwrap();
+    let again = x.enable(&storage, PASS);
+    assert_eq!(again, Err(Error::Sync(client_sync::Error::WrongPassphrase)));
+}
+
+#[test]
+fn a_vault_is_not_left_while_the_server_refuses_one_of_its_files() {
+    for refusal in [StorageError::Forbidden, StorageError::Status(503)] {
+        let (storage, mut x, y) = split();
+        let larger = x.state().vault_id().unwrap().to_string();
+        storage.refuse(&file_of(&x), Some(refusal));
+        let outcome = rechoose(&storage, &mut x, PASS);
+        assert_eq!(outcome, Err(Error::Storage(refusal)));
+        assert_eq!(x.state().vault_id(), Some(larger.as_str()));
+        assert!(x.keys.contains_key(&larger));
+
+        x.now += 1_000;
+        let now = x.now;
+        let engine = Engine::new(&storage, &mut x);
+        let mut engine = engine.leaving_refused_files();
+        done(engine.rechoose(PASS, &Deletions::default(), now));
+        assert_eq!(x.state().vault_id(), y.state().vault_id());
+        assert!(!x.keys.contains_key(&larger));
+    }
+}
+
+#[test]
+fn enabling_is_done_when_the_first_round_fails_with_sync_on() {
+    let storage = MemoryStorage::new();
+    let mut a = Device::with(&["a"]);
+    a.fail_freeze = true;
+    let report = done(a.enable(&storage, PASS));
+    let failed = Warning::FirstRoundFailed(Error::Host(KILLED));
+    assert!(report.warnings.contains(&failed));
+    assert!(a.state().is_enabled());
+    a.fail_freeze = false;
+    assert!(a.sync(&storage).uploaded);
 }

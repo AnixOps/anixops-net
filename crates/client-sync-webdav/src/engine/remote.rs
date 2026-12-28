@@ -23,6 +23,8 @@ pub(super) struct Gathered {
     pub(super) document: Document,
     /// This device's own file, when it is there and opens.
     pub(super) own: Option<Opened>,
+    /// The server answered with an error for this device's own file: it must not be written over.
+    pub(super) own_refused: bool,
 }
 
 /// A `vault.json` that was found.
@@ -117,7 +119,8 @@ impl Engine<'_> {
     }
 
     /// Reads and merges every device file of a vault. A file that does not open, or that the server answers
-    /// with an error status for, is skipped; a failure to reach the server or to log in is not.
+    /// with an error status for, is skipped; a failure to reach the server or to log in is not. An error
+    /// status for this device's own file is remembered in [`Gathered::own_refused`].
     pub(super) fn gather(
         &self,
         state: &mut SyncState,
@@ -131,7 +134,10 @@ impl Engine<'_> {
             let opened = match self.storage.get(&file, MAX_DEVICE_BYTES) {
                 Err(StorageError::NotFound) => continue,
                 Err(StorageError::TooLarge) => Err(client_sync::Error::TooLarge.into()),
-                Err(error) if of_one_file(error) => Err(Error::Storage(error)),
+                Err(error) if of_one_file(error) => {
+                    gathered.own_refused |= device == state.device_id;
+                    Err(Error::Storage(error))
+                }
                 Err(error) => return Err(error.into()),
                 Ok(fetched) => {
                     open_device(key, vault, &device, &fetched.bytes).map_err(Error::from)
