@@ -101,20 +101,23 @@ final class MeshScanModel {
         _ = try? ClientView.invoke("scan.start", args)
         refresh(status: status, named: tunnel.localRules.devices)
         watching?.cancel()
-        watching = Task { [weak self] in
+        // Holds the model until the scan ends: the Mac releases it with the page, and the scan needs its status.
+        watching = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 let data = await tunnel.control(.meshStatus)
-                guard let self, !Task.isCancelled else { return }
-                let status = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+                guard !Task.isCancelled else { return }
+                // A refusal is not a status.
+                let status = data.flatMap { RuntimeControl.Refusal.from($0) == nil ? $0 : nil }
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
                 // One unanswered request does not end a scan; a tunnel that is gone does.
                 if let status {
                     _ = try? ClientView.invoke("scan.status", ["status": status])
                 } else if tunnel.vpnConnection != .connected {
                     _ = try? ClientView.invoke("scan.status", ["status": NSNull()])
                 }
-                self.refresh(status: status, named: tunnel.localRules.devices)
-                if !self.isScanning {
+                refresh(status: status, named: tunnel.localRules.devices)
+                if !isScanning {
                     return
                 }
             }
