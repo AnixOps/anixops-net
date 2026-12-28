@@ -780,7 +780,10 @@ fn a_routing_edit_is_stored_exactly_as_the_engine_took_it() {
         sent,
         [json!({ "cmd": "mesh_set_paths", "network": "a", "paths": one_path() })]
     );
-    assert_eq!(saved_routing(&dir, "a"), (one_path(), Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (one_path(), json!(DEFAULT_POLICY))
+    );
 
     let mut sent = Vec::new();
     save_routing(&dir, "a", None, Some("hops"), |request| {
@@ -903,7 +906,10 @@ fn an_undo_the_engine_refuses_is_not_called_restored() {
     assert_eq!(answer["error"]["code"], "routing_not_restored");
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[2]["cmd"], "mesh_set_paths");
-    assert_eq!(saved_routing(&dir, "a"), (Value::Null, Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (Value::Null, json!(DEFAULT_POLICY))
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -965,7 +971,10 @@ fn a_routing_edit_of_an_unknown_network_or_bad_value_is_refused_before_the_engin
         .unwrap_err()
         .starts_with("error.invalid_routing"));
     assert!(!asked);
-    assert_eq!(saved_routing(&dir, "a"), (Value::Null, Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (Value::Null, json!(DEFAULT_POLICY))
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
