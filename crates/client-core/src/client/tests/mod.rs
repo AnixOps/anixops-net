@@ -1,5 +1,6 @@
 mod ai_and_files;
 mod path_probe;
+mod phone;
 
 #[test]
 fn the_mesh_gate_refusal_is_not_retried() {

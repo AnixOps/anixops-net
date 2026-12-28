@@ -7,20 +7,42 @@
 
 use std::process::ExitCode;
 
+mod phone_cli;
+
 const HELP: &str = "anixops-mcp: lets an AI tool on this computer read the state of AnixOps Net and, each time the user confirms it, act on it (MCP over standard input and output).
 
 Usage: anixops-mcp [--socket PATH]
+       anixops-mcp --phone NAME
+       anixops-mcp pair [--address IP]... [--name NAME]
+       anixops-mcp phones
+       anixops-mcp remove NAME
        anixops-mcp --version | --help
 
 The AI tool starts this program; it is not meant to be run by hand. Access is off until it is turned on in
 AnixOps Net, Settings, Advanced, External tool access.
 
   --socket PATH  the app's channel instead of the installed one: the command-line socket on macOS, the core's
-                 socket on Linux or named pipe on Windows";
+                 socket on Linux or named pipe on Windows
+
+A phone (AnixOps Net on the same network or mesh, run by hand):
+  pair           show a code for the phone to scan, wait 5 minutes and save the phone once you confirm it;
+                 --address adds an address of this computer to the code, --name names this computer
+  phones         list the paired phones
+  remove NAME    forget a phone
+  --phone NAME   serve the AI tool with the state of that phone instead of this computer's";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("pair") => {
+            return phone_cli::pair(&args[1..]).unwrap_or_else(|problem| usage(&problem))
+        }
+        Some("phones") if args.len() == 1 => return phone_cli::list(),
+        Some("remove") if args.len() == 2 => return phone_cli::remove(&args[1]),
+        _ => {}
+    }
     let mut socket = None;
+    let mut phone = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -36,10 +58,21 @@ fn main() -> ExitCode {
                 Some(path) => socket = Some(path.clone()),
                 None => return usage("--socket needs a path"),
             },
+            "--phone" => match rest.next() {
+                Some(name) => phone = Some(name.clone()),
+                None => return usage("--phone needs a name"),
+            },
             other => return usage(&format!("unknown argument {other}")),
         }
     }
-    run(socket)
+    match phone {
+        Some(_) if socket.is_some() => usage("--phone and --socket exclude each other"),
+        Some(name) => match phone_cli::backend(&name) {
+            Ok(backend) => serve(backend),
+            Err(code) => code,
+        },
+        None => run(socket),
+    }
 }
 
 fn usage(problem: &str) -> ExitCode {
@@ -48,7 +81,6 @@ fn usage(problem: &str) -> ExitCode {
 }
 
 /// Serves the AI tool over standard input and output until it closes them.
-#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn serve(backend: impl client_mcp::Backend) -> ExitCode {
     let server = client_mcp::Server::new(backend);
     match server.run(std::io::stdin().lock(), std::io::stdout().lock()) {
