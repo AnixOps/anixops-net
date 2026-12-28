@@ -54,19 +54,19 @@ opt-level = 3
 
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
-config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
-control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9", features = ["profile-auto-address"] }
-inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
-node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
-outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9", features = ["profile-auto-address"] }
-platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
+config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
+control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c", features = ["profile-auto-address"] }
+inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
+node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
+outbound-mesh = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c", features = ["profile-auto-address"] }
+platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
 
 # quinn-proto 0.11.19 closes healthy bulk connections under packet loss (quinn-rs/quinn#2955).
 # Use the patched copy shipped by the kernel; keep the rev equal to the kernel pin above.
 # Remove once upstream releases a fix.
 [patch.crates-io]
-quinn-proto = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "20ae6d2050cc47a7a324f9e38f342e6e680ad6f9" }
+quinn-proto = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "53d0e9ad2ed7114af463750c9268690edc94594c" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
 # config-core = { path = "../networkcore_anixops/crates/config-core" }
