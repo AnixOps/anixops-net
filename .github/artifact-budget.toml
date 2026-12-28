@@ -61,10 +61,9 @@ source = "bin/anixops-net of the release v1.2.1 linux-x64.tar.gz (same `cargo bu
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
 match = ["anixops-netd"]
-max_bytes = 49807360
-baseline = 48694864
-source = "linux-native job of pull request #824 (run 52304067595, commit e6d0af67), `cargo build --release -p anixops-netd`"
-raise_reason = "multi-device configuration sync (pull request #824): the daemon now holds the sync host, its transport and encryption; 48143040 on main -> 48694864 bytes, max raised from 48516096 to 47.5 MiB, about 2% above the new size"
+max_bytes = 48516096
+baseline = 44104656
+source = "bin/anixops-netd of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p anixops-netd` as the linux-native job; CI does not print program sizes)"
 
 [[artifact]]
 name = "Linux MCP server (anixops-mcp)"
