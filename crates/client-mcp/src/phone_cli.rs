@@ -137,8 +137,8 @@ fn wait_for_phone(given: &[IpAddr], name: &str) -> io::Result<()> {
     println!("{}", terminal_code(&code)?);
     println!("\n{code}\n\nWaiting up to 5 minutes. Press Ctrl+C to stop.");
     let phone = pairing.wait(name, PATIENCE)?;
-    let shown = phones::shown_name(&phone.name);
-    print!("A phone named \"{shown}\" answered. Save it? [y/N] ");
+    let from = phone.addresses.first().map(|address| address.ip());
+    print!("{}", save_prompt(&phone.name, from));
     io::stdout().flush()?;
     let mut answer = String::new();
     io::stdin().lock().read_line(&mut answer)?;
@@ -149,6 +149,13 @@ fn wait_for_phone(given: &[IpAddr], name: &str) -> io::Result<()> {
     let saved = phones.add(&phone)?;
     println!("Saved. Start the MCP server for it with: anixops-mcp --phone \"{saved}\"");
     Ok(())
+}
+
+/// The question before a phone is saved: its name as it would be saved, and where it called from.
+fn save_prompt(name: &str, from: Option<IpAddr>) -> String {
+    let shown = phones::shown_name(name);
+    let from = from.map_or_else(String::new, |address| format!(" from {address}"));
+    format!("A phone named \"{shown}\" answered{from}. Save it? [y/N] ")
 }
 
 /// The code as a QR code of block characters. On a Unix terminal it is drawn black on white whatever the
@@ -175,4 +182,18 @@ fn terminal_code(code: &str) -> io::Result<String> {
     } else {
         drawn
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_question_names_where_the_phone_called_from() {
+        let from = "192.168.1.20".parse().ok();
+        assert_eq!(
+            save_prompt("a\"$(x)", from),
+            "A phone named \"a___x_\" answered from 192.168.1.20. Save it? [y/N] "
+        );
+    }
 }

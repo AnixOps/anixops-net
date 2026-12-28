@@ -21,6 +21,15 @@ fn listener() -> TcpListener {
     TcpListener::bind((LOOPBACK, 0)).unwrap()
 }
 
+/// A listener below the ports the system hands out, so that a test running beside this one cannot be given
+/// the port once it is closed.
+fn kept_listener() -> TcpListener {
+    let start = 30_000 + u16::try_from(std::process::id() % 1_000).unwrap();
+    (start..start + 1_000)
+        .find_map(|port| TcpListener::bind((LOOPBACK, port)).ok())
+        .expect("a free port")
+}
+
 fn identity() -> Identity {
     Identity::generate().unwrap()
 }
@@ -43,12 +52,16 @@ struct Phone {
 
 /// A phone whose gate allows reading and denies actions, trusting `computers`.
 fn phone(computers: Vec<Fingerprint>) -> Phone {
+    phone_on(listener(), computers)
+}
+
+fn phone_on(listener: TcpListener, computers: Vec<Fingerprint>) -> Phone {
     let identity = identity();
     let paired = Arc::new(Mutex::new(computers));
     let actions = Arc::new(AtomicUsize::new(0));
     let (known, taken) = (Arc::clone(&paired), Arc::clone(&actions));
     let server = PhoneServer::start(
-        listener(),
+        listener,
         identity.clone(),
         "test",
         Box::new(move || known.lock().unwrap().clone()),
@@ -183,7 +196,7 @@ fn the_wrong_certificate_on_either_side_is_refused() {
 
 #[test]
 fn a_stopped_phone_closes_its_port_and_plaintext_gets_nothing() {
-    let phone = phone(Vec::new());
+    let phone = phone_on(kept_listener(), Vec::new());
     let address = (LOOPBACK, phone.server.port());
     let mut plain = TcpStream::connect(address).unwrap();
     plain.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();

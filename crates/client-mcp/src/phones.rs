@@ -15,6 +15,8 @@ use crate::link::{is_local, Identity, PairedPhone};
 
 /// The file in the folder.
 const FILE: &str = "phones.json";
+/// Held locked while the file is read and written again.
+const LOCK: &str = "phones.lock";
 /// Addresses only asked for the route to them; nothing is sent. Private ranges, the mesh range and the
 /// default route.
 const ROUTES: [Ipv4Addr; 5] = [
@@ -49,7 +51,8 @@ pub fn default_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
     };
     let base = if cfg!(windows) {
-        set("APPDATA")?
+        // Not the roaming folder: the key and the phones belong to this computer.
+        set("LOCALAPPDATA")?
     } else if cfg!(target_os = "macos") {
         set("HOME")?.join("Library/Application Support")
     } else {
@@ -69,17 +72,33 @@ impl Phones {
     /// error and is left as it is.
     pub fn open(dir: impl Into<PathBuf>) -> io::Result<Self> {
         let dir = dir.into();
-        let saved = match fs::read(dir.join(FILE)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| invalid(format!("{FILE} cannot be read: {error}")))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Saved::default(),
-            Err(error) => return Err(error),
-        };
+        let saved = read(&dir)?;
         Ok(Self { dir, saved })
+    }
+
+    /// Locks the folder and reads the file again, so that what another run saved meanwhile is kept. An error
+    /// when the identity is no longer the one read before: what was made with it does not belong in the file.
+    fn reload(&mut self) -> io::Result<fs::File> {
+        create_private_dir(&self.dir)?;
+        let mut options = fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let lock = options.open(self.dir.join(LOCK))?;
+        lock.lock()?;
+        let current = read(&self.dir)?;
+        if !self.saved.certificate.is_empty() && current.certificate != self.saved.certificate {
+            return Err(invalid(
+                "this computer's identity changed meanwhile; run the command again",
+            ));
+        }
+        self.saved = current;
+        Ok(lock)
     }
 
     /// This computer's identity, made and saved on first use.
     pub fn identity(&mut self) -> io::Result<Identity> {
+        let _lock = self.reload()?;
         if self.saved.certificate.is_empty() {
             let identity = Identity::generate()?;
             self.saved.certificate = STANDARD.encode(identity.certificate_der());
@@ -87,14 +106,14 @@ impl Phones {
             self.save()?;
             return Ok(identity);
         }
-        let read = |text: &str| {
+        let decode = |text: &str| {
             STANDARD
                 .decode(text)
                 .map_err(|_| invalid("this computer's identity cannot be read"))
         };
         Ok(Identity::from_der(
-            read(&self.saved.certificate)?,
-            read(&self.saved.key)?,
+            decode(&self.saved.certificate)?,
+            decode(&self.saved.key)?,
         ))
     }
 
@@ -121,6 +140,7 @@ impl Phones {
     /// another phone has it. A phone paired again replaces its record.
     pub fn add(&mut self, phone: &PairedPhone) -> io::Result<String> {
         let fingerprint = phone.fingerprint.to_string();
+        let _lock = self.reload()?;
         self.saved
             .phones
             .retain(|known| known.fingerprint != fingerprint);
@@ -142,6 +162,7 @@ impl Phones {
 
     /// Forgets the phone called `name`; whether there was one.
     pub fn remove(&mut self, name: &str) -> io::Result<bool> {
+        let _lock = self.reload()?;
         let before = self.saved.phones.len();
         self.saved.phones.retain(|phone| phone.name != name);
         if self.saved.phones.len() == before {
@@ -179,12 +200,51 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
     builder.create(dir)
 }
 
-/// A name a phone chose, as it may be printed and typed: one line of at most 64 characters, without control
-/// characters (which a terminal would obey).
+fn read(dir: &Path) -> io::Result<Saved> {
+    match fs::read(dir.join(FILE)) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|error| invalid(format!("{FILE} cannot be read: {error}"))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Saved::default()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether a character shows nothing of its own or reorders what is around it: direction controls, zero-width
+/// and other invisible characters. A name holding them could read as another name.
+pub fn is_invisible(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+/// A name a phone chose, as it may be printed, typed and copied into a shell: at most 64 characters, only
+/// letters and digits of any script, spaces and `-_.`; control and invisible characters are dropped, anything
+/// else becomes `_`.
 pub fn shown_name(name: &str) -> String {
     let name: String = name
         .chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_control() && !is_invisible(*character))
+        .map(|character| {
+            if character.is_alphanumeric() || " -_.".contains(character) {
+                character
+            } else {
+                '_'
+            }
+        })
         .take(64)
         .collect();
     match name.trim() {

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use client_mcp::link::{self, Fingerprint, Identity, PairCode, PhoneInfo, PhoneServer};
+use client_mcp::phones::is_invisible;
 use client_mcp::NOT_CONNECTED;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -76,6 +77,8 @@ struct State {
     server: Option<PhoneServer>,
     /// The last tick already found the client disconnected.
     down: bool,
+    /// The client is shutting down: the port is not opened again.
+    stopped: bool,
     /// Why the phone does not listen although it should.
     error: Option<String>,
 }
@@ -107,12 +110,17 @@ fn load(dir: &Path) -> Result<Saved, String> {
     }
 }
 
-/// Saves `next` and then keeps it; a failure leaves the state as it was.
-fn store(state: &mut State, dir: PathBuf, next: Saved) -> Result<(), String> {
-    let bytes = serde_json::to_vec(&next).map_err(|error| error.to_string())?;
+fn write(dir: PathBuf, saved: &Saved) -> Result<(), String> {
+    let bytes = serde_json::to_vec(saved).map_err(|error| error.to_string())?;
     Store::new(dir)
         .write_file(FILE, &bytes)
-        .map_err(|error| format!("the paired computers could not be saved: {error}"))?;
+        .map_err(|error| format!("the paired computers could not be saved: {error}"))
+}
+
+/// Saves `next` and then keeps it; a failure leaves the state as it was. What takes trust away keeps it
+/// first and saves afterwards ([`Client::phone_save`]).
+fn store(state: &mut State, dir: PathBuf, next: Saved) -> Result<(), String> {
+    write(dir, &next)?;
     state.saved = Some(next);
     Ok(())
 }
@@ -140,11 +148,12 @@ fn listen(port: u16) -> std::io::Result<TcpListener> {
     }
 }
 
-/// A name the other side chose, as it may be shown: one line of at most 64 characters.
+/// A name the other side chose, as it may be shown: one line of at most 64 characters, without control,
+/// direction or zero-width characters.
 fn shown_name(name: &str) -> String {
     let name: String = name
         .chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_control() && !is_invisible(*character))
         .take(64)
         .collect();
     match name.trim() {
@@ -197,25 +206,33 @@ impl Client {
         }))
     }
 
-    /// Window command `phone_mcp_set_enabled`. Off closes the port and every link at once; on, the watch opens
-    /// the port as soon as the client is connected.
+    /// Writes what is kept now, after a change that took trust away: it holds whether or not this succeeds.
+    fn phone_save(&self) -> Result<(), String> {
+        let (state, dir) = self.phone_state()?;
+        write(dir, &state.saved.clone().unwrap_or_default())
+    }
+
+    /// Window command `phone_mcp_set_enabled`. Off closes the port and every link at once, even when the
+    /// switch cannot be saved; on, the watch opens the port as soon as the client is connected.
     fn phone_set_enabled(&self, enabled: bool) -> Result<Value, String> {
         self.phone_available()?;
         let server = {
             let (mut state, dir) = self.phone_state()?;
             let mut next = state.saved.clone().unwrap_or_default();
             next.enabled = enabled;
-            store(&mut state, dir, next)?;
             state.error = None;
             if enabled {
+                store(&mut state, dir, next)?;
                 None
             } else {
+                state.saved = Some(next);
                 state.server.take()
             }
         };
         drop(server);
         if !enabled {
             self.end_computer_grants(None);
+            self.phone_save()?;
         }
         self.phone_status()
     }
@@ -270,7 +287,7 @@ impl Client {
         self.phone_available()?;
         let computer = {
             let (mut state, dir) = self.phone_state()?;
-            let computer = state
+            let mut computer = state
                 .pending
                 .as_ref()
                 .filter(|pending| pending.since.elapsed() < PENDING)
@@ -279,6 +296,17 @@ impl Client {
                 .ok_or("no computer is waiting to be confirmed; scan its code again")?;
             let mut next = state.saved.clone().unwrap_or_default();
             next.computers.retain(|known| known.id != id);
+            // Two computers of one name are numbered, so that confirmations and the log tell them apart.
+            let own = computer.name.clone();
+            let mut number = 1;
+            while next
+                .computers
+                .iter()
+                .any(|known| known.name == computer.name)
+            {
+                number += 1;
+                computer.name = format!("{own} {number}");
+            }
             next.computers.push(SavedComputer {
                 id: id.to_string(),
                 name: computer.name.clone(),
@@ -305,11 +333,11 @@ impl Client {
             .parse()
             .map_err(|error: std::io::Error| error.to_string())?;
         let server = {
-            let (mut state, dir) = self.phone_state()?;
+            let (mut state, _) = self.phone_state()?;
             let mut next = state.saved.clone().unwrap_or_default();
             next.computers.retain(|known| known.id != id);
             let none_left = next.computers.is_empty();
-            store(&mut state, dir, next)?;
+            state.saved = Some(next);
             if let Some(server) = &state.server {
                 server.disconnect(computer);
             }
@@ -321,6 +349,7 @@ impl Client {
         };
         drop(server);
         self.end_computer_grants(Some(computer));
+        self.phone_save()?;
         self.phone_status()
     }
 
@@ -375,8 +404,8 @@ impl Client {
     }
 
     /// Opens or closes the port as the switch, the paired computers and the connection say. A disconnect closes
-    /// it at the second tick that finds it, and not while a computer's action is being taken, so that the
-    /// computer that asked to disconnect still gets its answer; nothing is answered meanwhile
+    /// it at the second tick that finds it, counted from the end of any action a computer asked for, so that
+    /// the computer that asked to disconnect still gets its answer; nothing is answered meanwhile
     /// ([`Client::phone_check`]).
     pub(super) fn phone_tick(self: &Arc<Self>) {
         if !self.platform.has_system_vpn() {
@@ -404,7 +433,7 @@ impl Client {
             // Read again under this lock: the switch may have gone off meanwhile.
             let saved = state.saved.clone().unwrap_or_default();
             let wanted = wanted && saved.enabled && !saved.computers.is_empty();
-            if wanted && connected {
+            if wanted && connected && !state.stopped {
                 state.down = false;
                 if state.server.is_none() {
                     match self.phone_server(&saved) {
@@ -417,9 +446,11 @@ impl Client {
                 }
                 None
             } else {
-                let close =
-                    !wanted || (state.down && self.phone.acting.load(Ordering::SeqCst) == 0);
-                state.down = !connected;
+                let acting = self.phone.acting.load(Ordering::SeqCst) > 0;
+                let close = !wanted || state.stopped || (state.down && !acting);
+                // While an action is taken the count does not start: a full period follows it, in which
+                // its answer is sent.
+                state.down = !connected && !acting;
                 if close {
                     state.server.take()
                 } else {
@@ -454,9 +485,13 @@ impl Client {
         .map_err(|error| format!("the phone cannot listen: {error}"))
     }
 
-    /// Closes the port and every link.
+    /// Closes the port and every link, for good: the client is shutting down.
     pub(super) fn phone_stop(&self) {
-        let server = lock(&self.phone.state).server.take();
+        let server = {
+            let mut state = lock(&self.phone.state);
+            state.stopped = true;
+            state.server.take()
+        };
         drop(server);
     }
 

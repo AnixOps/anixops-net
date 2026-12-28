@@ -42,6 +42,17 @@ pub struct AgentMemory {
     /// AI tools (`None`) and each paired computer.
     grants: HashMap<(Option<Fingerprint>, &'static str), Instant>,
     log: VecDeque<AccessEntry>,
+    /// Bumped whenever grants are ended: a confirmation asked before that grants nothing.
+    ended: u64,
+}
+
+/// How an action came to be allowed. Nothing is granted or logged as allowed until the checks after the
+/// confirmation passed ([`Client::settle`]).
+enum Consent {
+    /// Under a 15-minute grant, without asking.
+    Granted,
+    /// The user allowed it now; `ended` is [`AgentMemory::ended`] from before the question.
+    Asked { for_kind: bool, ended: u64 },
 }
 
 /// One request of an AI tool and what came of it, for the window's access log.
@@ -55,6 +66,9 @@ pub struct AccessEntry {
     /// The paired computer that asked; absent for a tool on this device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
+    /// That computer's id (its certificate's fingerprint), which its name alone does not tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -154,14 +168,18 @@ impl Client {
 
     /// Ends every 15-minute grant: the user turned actions off.
     pub fn end_agent_grants(&self) {
-        lock(&self.agent).grants.clear();
+        let mut memory = lock(&self.agent);
+        memory.grants.clear();
+        memory.ended += 1;
     }
 
     /// Ends the grants of one paired computer, or of all of them (`None`).
     pub(super) fn end_computer_grants(&self, computer: Option<Fingerprint>) {
-        lock(&self.agent)
+        let mut memory = lock(&self.agent);
+        memory
             .grants
             .retain(|(from, _), _| from.is_none() || computer.is_some() && *from != computer);
+        memory.ended += 1;
     }
 
     fn record(&self, from: Option<&Computer>, call: String, outcome: Outcome) {
@@ -171,6 +189,7 @@ impl Client {
             call,
             outcome,
             computer: from.map(|computer| computer.name.clone()),
+            computer_id: from.map(|computer| computer.id.to_string()),
         });
         while memory.log.len() > ACCESS_LOG_LIMIT {
             memory.log.pop_front();
@@ -210,44 +229,74 @@ impl Client {
         if needs_engine && !self.backend().engine_running() {
             return Err(NOT_CONNECTED.to_string());
         }
-        self.confirm(from, &action, name.clone())?;
-        // The user may have turned actions off, or removed the computer, while the confirmation was open.
-        if !self.backend().agent_access().act {
-            return Err(ACT_OFF.to_string());
+        let consent = self.confirm(from, &action, name.clone())?;
+        // The user may have turned access off, removed the computer or disconnected while the confirmation
+        // was open: the action is then not taken, nothing is granted and the log says it was refused.
+        let _acting = from.map(|_| self.phone_acting());
+        if let Err(error) = self.still_allowed(from) {
+            self.record(from, name, Outcome::Refused);
+            return Err(error);
         }
-        let _acting = match from {
-            Some(computer) => {
-                if let Err(error) = self.phone_check(computer.id) {
-                    // A grant just given must not outlive what ended it.
-                    self.end_computer_grants(Some(computer.id));
-                    self.record(from, name, Outcome::Refused);
-                    return Err(error);
-                }
-                Some(self.phone_acting())
-            }
-            None => None,
-        };
+        self.settle(from, &action, name, consent);
         self.take(&action)
             .map(|()| Value::Object(serde_json::Map::new()))
             .map_err(|error| format!("AnixOps Net could not take the action: {error}"))
     }
 
-    /// The user's confirmation of an action, unless a 15-minute grant of its kind holds for who asks.
+    /// Whether an action of `from` may still be taken.
+    fn still_allowed(&self, from: Option<&Computer>) -> Result<(), String> {
+        let access = self.backend().agent_access();
+        if !access.read {
+            return Err(ACCESS_OFF.to_string());
+        }
+        if !access.act {
+            return Err(ACT_OFF.to_string());
+        }
+        match from {
+            Some(computer) => self.phone_check(computer.id).map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// Records an action that is about to be taken, and gives the grant the user asked for, unless grants
+    /// were ended since the question.
+    fn settle(&self, from: Option<&Computer>, action: &Action, name: String, consent: Consent) {
+        let outcome = match consent {
+            Consent::Granted => Outcome::Granted,
+            Consent::Asked { for_kind, ended } => {
+                if for_kind {
+                    let grant = (from.map(|computer| computer.id), action.kind());
+                    let mut memory = lock(&self.agent);
+                    if memory.ended == ended {
+                        memory.grants.insert(grant, Instant::now() + wire::GRANT);
+                    }
+                }
+                Outcome::Allowed
+            }
+        };
+        self.record(from, name, outcome);
+    }
+
+    /// The user's confirmation of an action, unless a 15-minute grant of its kind holds for who asks. A
+    /// refusal is recorded here, what is allowed by [`Client::settle`].
     fn confirm(
         &self,
         from: Option<&Computer>,
         action: &Action,
         name: String,
-    ) -> Result<(), String> {
+    ) -> Result<Consent, String> {
         let grant = (from.map(|computer| computer.id), action.kind());
-        let granted = lock(&self.agent)
-            .grants
-            .get(&grant)
-            .is_some_and(|until| Instant::now() < *until);
-        if granted {
-            self.record(from, name, Outcome::Granted);
-            return Ok(());
-        }
+        let ended = {
+            let memory = lock(&self.agent);
+            if memory
+                .grants
+                .get(&grant)
+                .is_some_and(|until| Instant::now() < *until)
+            {
+                return Ok(Consent::Granted);
+            }
+            memory.ended
+        };
         match self.ask_to_confirm(from, action) {
             Err(error) => {
                 self.record(from, name, Outcome::Refused);
@@ -264,15 +313,10 @@ impl Client {
                     self.record(from, name, Outcome::NoAnswer);
                     Err(NO_ANSWER.to_string())
                 }
-                Answer::Allowed => {
-                    if confirmation.for_kind {
-                        lock(&self.agent)
-                            .grants
-                            .insert(grant, Instant::now() + wire::GRANT);
-                    }
-                    self.record(from, name, Outcome::Allowed);
-                    Ok(())
-                }
+                Answer::Allowed => Ok(Consent::Asked {
+                    for_kind: confirmation.for_kind,
+                    ended,
+                }),
             },
         }
     }

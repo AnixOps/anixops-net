@@ -298,6 +298,11 @@ pub trait Platform: Send + Sync + 'static {
     /// As [`Platform::confirm_action`], for an action a paired computer asked for (docs/mcp-mobile.md): the
     /// confirmation names the computer. The default refuses: a platform that cannot show which computer asks
     /// confirms nothing for one.
+    ///
+    /// It must return within `client_mcp::agent::CONFIRMATION_TIMEOUT` (60 seconds) of being called, with
+    /// `Answer::NoAnswer` when the user has not chosen: the computer waits only so long for its action.
+    /// Several computers may ask at once, on their own threads, so the interface has to queue the
+    /// confirmations; the time one waits in that queue counts toward its 60 seconds.
     fn confirm_computer_action(
         &self,
         computer_id: &str,

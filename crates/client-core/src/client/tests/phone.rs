@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Weak;
 
 use client_mcp::agent::{self as wire, Answer, Confirmation};
@@ -11,13 +12,15 @@ use client_mcp::{Action, Backend as _, Mode};
 
 use super::*;
 
-/// A phone whose user allows each action, for 15 minutes too. With `switch_off` set, the user switches the
-/// link off while the confirmation is open.
+/// A phone whose user allows each action, for 15 minutes too. With `during` set, the user runs that command
+/// while the confirmation is open.
+type During = (Weak<Client>, &'static str, Value);
+
 #[derive(Default)]
 struct PhonePlatform {
     /// The computer's name of each confirmation asked.
     asked: Mutex<VecDeque<String>>,
-    switch_off: Mutex<Option<Weak<Client>>>,
+    during: Mutex<Option<During>>,
 }
 
 impl Platform for PhonePlatform {
@@ -32,13 +35,10 @@ impl Platform for PhonePlatform {
         _action: &Action,
     ) -> Result<Confirmation, String> {
         lock(&self.asked).push_back(computer_name.to_string());
-        if let Some(client) = lock(&self.switch_off).take().and_then(|c| c.upgrade()) {
-            client
-                .invoke(
-                    "phone_mcp_set_enabled",
-                    serde_json::json!({ "enabled": false }),
-                )
-                .unwrap();
+        if let Some((client, name, args)) = lock(&self.during).take() {
+            if let Some(client) = client.upgrade() {
+                client.invoke(name, args).unwrap();
+            }
         }
         Ok(Confirmation {
             answer: Answer::Allowed,
@@ -47,7 +47,24 @@ impl Platform for PhonePlatform {
     }
 }
 
+/// A port for the phone below the ports the system hands out: a test running beside this one, which asks for
+/// any port, cannot take it between the pairing and the listening.
+fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let start = 20_000 + u16::try_from(std::process::id() % 5_000).unwrap();
+    loop {
+        let port = start + NEXT.fetch_add(1, Ordering::SeqCst);
+        if TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
+            return port;
+        }
+    }
+}
+
 fn open(dir: &Path, platform: Arc<PhonePlatform>) -> Arc<Client> {
+    if !dir.join("phone-mcp.json").exists() {
+        let saved = serde_json::json!({ "port": free_port() });
+        fs::write(dir.join("phone-mcp.json"), saved.to_string()).unwrap();
+    }
     let client = Client::open(
         Config {
             dir: dir.to_path_buf(),
@@ -253,33 +270,160 @@ fn a_computer_is_trusted_only_once_confirmed_and_heard_only_while_switched_on_an
     let _ = fs::remove_dir_all(dir);
 }
 
-#[test]
-fn switching_off_while_the_confirmation_is_open_stops_the_action() {
-    let dir = scratch("phone-switch");
+/// A phone listening for one paired computer called `laptop`, connected, actions allowed.
+fn listening(
+    name: &str,
+) -> (
+    PathBuf,
+    Arc<PhonePlatform>,
+    Arc<Client>,
+    Fingerprint,
+    String,
+) {
+    let dir = scratch(name);
     let platform = Arc::new(PhonePlatform::default());
     let client = open(&dir, platform.clone());
     let (computer, _, id) = scan(&client, "laptop");
     confirm(&client, &id);
     allow_actions(&client);
-    command(
-        &client,
-        "phone_mcp_set_enabled",
-        serde_json::json!({ "enabled": true }),
-    );
+    switch(&client, true);
     client.backend().connect().unwrap();
-    let computer: Fingerprint = computer.fingerprint();
-    *lock(&platform.switch_off) = Some(Arc::downgrade(&client));
-    let refused = client.phone_agent(
+    client.phone_tick();
+    (dir, platform, client, computer.fingerprint(), id)
+}
+
+fn switch(client: &Client, enabled: bool) {
+    command(
+        client,
+        "phone_mcp_set_enabled",
+        serde_json::json!({ "enabled": enabled }),
+    );
+}
+
+fn set_mode(client: &Client, computer: Fingerprint) -> Result<Value, String> {
+    client.phone_agent(
         computer,
         wire::ACT,
         serde_json::json!({ "action": { "action": "set_mode", "mode": "global" } }),
-    );
-    assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(lock(&platform.asked).len(), 1);
+    )
+}
+
+#[test]
+fn ending_access_while_the_confirmation_is_open_stops_the_action_and_grants_nothing() {
+    for ended in ["switch", "actions", "remove"] {
+        let (dir, platform, client, computer, id) = listening(&format!("phone-ended-{ended}"));
+        let (name, args) = match ended {
+            "switch" => (
+                "phone_mcp_set_enabled",
+                serde_json::json!({ "enabled": false }),
+            ),
+            "actions" => (
+                "set_agent_access",
+                serde_json::json!({ "read": true, "content": "summary" }),
+            ),
+            _ => ("phone_mcp_remove", serde_json::json!({ "id": id })),
+        };
+        *lock(&platform.during) = Some((Arc::downgrade(&client), name, args));
+        assert!(set_mode(&client, computer).is_err(), "{ended}");
+        assert_eq!(
+            client.backend().agent_status().mode.as_deref(),
+            Some("rule")
+        );
+        let log = command(&client, "agent_access_log", Value::Null);
+        let entries: Vec<(&Value, &Value)> = log
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (&entry["outcome"], &entry["computer_id"]))
+            .collect();
+        assert_eq!(
+            entries,
+            [(&Value::from("refused"), &Value::from(id.as_str()))],
+            "{ended}"
+        );
+
+        // Allowed again, the computer is asked about again: nothing was granted.
+        if ended != "remove" {
+            match ended {
+                "switch" => switch(&client, true),
+                _ => allow_actions(&client),
+            }
+            set_mode(&client, computer).unwrap();
+            assert_eq!(lock(&platform.asked).len(), 2, "{ended}");
+        }
+        let _ = client.backend().disconnect();
+        client.phone_stop();
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn what_takes_trust_away_holds_when_it_cannot_be_saved() {
+    for name in ["phone_mcp_set_enabled", "phone_mcp_remove"] {
+        let (dir, platform, client, computer, id) = listening(&format!("phone-unsaved-{name}"));
+        set_mode(&client, computer).unwrap();
+        // The temporary file of the next write cannot be made.
+        fs::create_dir(dir.join("phone-mcp.tmp")).unwrap();
+        let args = serde_json::json!({ "enabled": false, "id": id });
+        assert!(client.invoke(name, args).is_err(), "{name}");
+        assert_eq!(status(&client)["listening"], false, "{name}");
+        assert!(set_mode(&client, computer).is_err(), "{name}");
+        client.phone_tick();
+        assert_eq!(status(&client)["listening"], false, "{name}");
+        assert_eq!(lock(&platform.asked).len(), 1);
+        let _ = client.backend().disconnect();
+        client.phone_stop();
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn computers_of_one_name_are_told_apart() {
+    let (dir, _, client, computer, id) = listening("phone-names");
+    let (second, _, second_id) = scan(&client, "laptop");
+    let paired = confirm(&client, &second_id);
     assert_eq!(
-        client.backend().agent_status().mode.as_deref(),
-        Some("rule")
+        paired["computers"],
+        serde_json::json!([
+            { "id": id, "name": "laptop" },
+            { "id": second_id, "name": "laptop 2" },
+        ])
     );
+    for from in [computer, second.fingerprint()] {
+        client
+            .phone_agent(from, wire::STATUS, serde_json::json!({}))
+            .unwrap();
+    }
+    let _ = client.agent(wire::STATUS, serde_json::json!({}));
+    let log = command(&client, "agent_access_log", Value::Null);
+    assert_eq!(log[0]["computer_id"], id.as_str());
+    assert_eq!(log[1]["computer"], "laptop 2");
+    assert_eq!(log[1]["computer_id"], second_id.as_str());
+    assert!(log[2].get("computer_id").is_none(), "{log}");
+    let _ = client.backend().disconnect();
+    client.phone_stop();
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_full_period_follows_an_action_and_nothing_listens_after_shutdown() {
+    let (dir, _, client, _, _) = listening("phone-closing");
+    assert_eq!(status(&client)["listening"], true);
+    let acting = client.phone_acting();
+    let _ = client.backend().disconnect();
+    client.phone_tick();
+    client.phone_tick();
+    assert_eq!(status(&client)["listening"], true);
+    drop(acting);
+    client.phone_tick();
+    assert_eq!(status(&client)["listening"], true, "the answer goes out");
+    client.phone_tick();
+    assert_eq!(status(&client)["listening"], false);
+
+    client.shutdown();
+    client.backend().connect().unwrap();
+    client.phone_tick();
+    assert_eq!(status(&client)["listening"], false);
     let _ = client.backend().disconnect();
     let _ = fs::remove_dir_all(dir);
 }

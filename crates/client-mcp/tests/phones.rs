@@ -64,6 +64,43 @@ fn a_code_names_local_addresses_only_and_names_are_printable() {
     assert_eq!(addresses.iter().filter(|a| **a == mesh).count(), 1);
     assert!(addresses.len() <= 8);
     assert!(local_addresses(&["203.0.113.5".parse().unwrap()]).is_err());
-    assert_eq!(shown_name("a\u{1b}[2J\nb"), "a[2Jb");
+    assert_eq!(shown_name("a\u{1b}[2J\nb"), "a_2Jb");
     assert_eq!(shown_name(" \n"), "phone");
+    // Safe inside the quotes of the command the user copies; letters of any script stay.
+    assert_eq!(
+        shown_name("小明的手机 -_.\"$`\\!;|'"),
+        "小明的手机 -_.________"
+    );
+    // Direction controls and zero-width characters are dropped.
+    assert_eq!(
+        shown_name("a\u{202e}b\u{200b}\u{2066}c\u{feff}\u{3164}"),
+        "abc"
+    );
+}
+
+#[test]
+fn saving_keeps_what_another_run_saved_and_stops_when_the_identity_changed() {
+    let dir = scratch("phones-shared");
+    let mut first = Phones::open(&dir).unwrap();
+    first.identity().unwrap();
+    let mut second = Phones::open(&dir).unwrap();
+    second.add(&phone("tablet")).unwrap();
+    // `first` read the file before the tablet was saved, as a `pair` that waited does.
+    first.add(&phone("Pixel")).unwrap();
+    assert_eq!(Phones::open(&dir).unwrap().list().len(), 2);
+    assert!(second.remove("Pixel").unwrap());
+    first.add(&phone("watch")).unwrap();
+    let names: Vec<String> = Phones::open(&dir)
+        .unwrap()
+        .list()
+        .into_iter()
+        .map(|phone| phone.name)
+        .collect();
+    assert_eq!(names, ["tablet", "watch"]);
+
+    fs::remove_file(dir.join("phones.json")).unwrap();
+    Phones::open(&dir).unwrap().identity().unwrap();
+    assert!(first.add(&phone("Pixel")).is_err());
+    assert!(Phones::open(&dir).unwrap().list().is_empty());
+    let _ = fs::remove_dir_all(dir);
 }
