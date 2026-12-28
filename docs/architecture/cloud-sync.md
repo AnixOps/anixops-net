@@ -1,6 +1,6 @@
 # 多端配置云同步
 
-状态：设计。存储位置已定为**用户自备的 WebDAV**。本次只有共享层核心（`crates/client-sync`）；传输、界面和平台接入尚未实现。
+状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）和 WebDAV 传输与同步流程（`crates/client-sync-webdav`）；界面和平台接入尚未实现。
 
 ## 目标
 
@@ -124,7 +124,7 @@
 <根目录>/anixops-sync/vaults/<vault_id>/devices/<设备标识>.bin
 ```
 
-传输尚未实现，实现时须遵守：
+传输约定（由 `crates/client-sync-webdav` 实现）：
 
 - **建 vault**：只在从未固定过 vault 且列目录为空（弃用的不算）时（`choose_vault` 返回 `NoVault`）创建；列目录失败不算为空。
   用 `If-None-Match: *` 写入，写后重新列目录再选。
@@ -137,17 +137,34 @@
 - 服务器上自己的设备文件与本机应有内容不一致（缺失、旧、损坏）时重写；序号取本机与服务器两者的最大值加一。
 - 设备标识、基线、副本和时钟排除在系统备份之外，从备份恢复的设备按新设备加入。
 
+实现时补充的约定：
+
+- **只走 https**，没有局域网例外；地址里不得带用户名、查询或片段。不跟随任何重定向，凭据只发给用户填的服务器。
+- **列目录**用 `PROPFIND`、`Depth: 1`；应答上限 2 MiB，`vaults/` 最多 64 项（其中要读取的最多 16 个），设备文件最多
+  256 个。只取 `href` 的最后一段，且必须是所列目录下的纯文件名；应答里的地址从不被请求；带 DTD 或不完整的应答按失败处理，
+  不当作空目录。
+- `MKCOL` 返回 405 视为目录已在；只使用强 `ETag`，没有时改密码无条件写入，仍以读回核对为准。
+- 没有 `vault.json` 的 vault 目录（创建中或残留）不算 vault；读不懂的 `vault.json` 不算空，不会因此新建。
+- 加入时打不开的、标识更小的 vault 记为“忽略”（`dismissed`），之后不再为它提示重新选择（重置后旧目录还在的情形）。
+- 同步一轮先记录本机改动（不用网络），再下载，下载后再比较一次本机改动，然后合并和应用：宿主只需在这后一段里不让配置变化
+  （`LocalStore::freeze`），其间没有网络访问。
+- 被拒绝的删除在整轮里都不写墓碑，即使合并后数量已低于需要询问的阈值。
+- **“未确认”标记不因别的设备文件里有同一版本而清除**：那个文件可能是旧的，而删除在一个暂时读不出的文件里；清除后本机在
+  加入前就有的项目会被不经询问地删掉（测试 `an_item_held_before_joining_is_asked_about_although_another_file_holds_it_live`）。
+
 ## 分层
 
 - `crates/client-sync`：记录、时钟、合并、差异和加密。不做任何 I/O，不依赖 `client-core`，因此桌面与 Android 经
   `client-core` 使用，Apple 经 `client-view-ffi` 一类的 C ABI 使用。
-- WebDAV 传输和本机配置到记录的映射放在 `client-core`；Apple 侧的映射在接入时用 Swift 写。
+- `crates/client-sync-webdav`：WebDAV 传输和开启、同步一轮、改密码、重置、关闭的流程，不依赖 `client-core`，桌面、Android 与 Apple
+  （经 C ABI）共用。宿主实现 `LocalStore`：本机配置的读写、状态的持久化和系统钥匙串。
+- 本机配置到记录的映射放在 `client-core`；Apple 侧的映射在接入时用 Swift 写。
 - 上线的同一版本更新 `PRIVACY.md`、`docs/network-behavior.md` 和功能对等清单。
 
 ## 分步
 
 1. `client-sync` 核心与测试。
-2. WebDAV 传输。
+2. WebDAV 传输与同步流程（`client-sync-webdav`）。
 3. 桌面与 Android 接入。
 4. Apple 接入。
 

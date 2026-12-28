@@ -25,9 +25,10 @@
 | cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | quick-xml | crates/client-sync-webdav | MIT | 解析 WebDAV `PROPFIND` 的 XML 应答：流式、不展开实体、无递归；标准库没有 XML 解析器，0.41 起修复了已知的拒绝服务公告 |
 | cargo | rcgen | crates/client-mcp, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
-| cargo | reqwest | crates/client-core, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | reqwest | crates/client-core, crates/client-sync-webdav, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | ring | crates/anx-license, crates/client-mcp, crates/desktop-mitm | Apache-2.0 AND ISC | 既有依赖（2026-12-09 前引入） |
 | cargo | rquickjs-sys | apps/android-native/rust | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | rustls | crates/client-mcp | Apache-2.0 OR ISC OR MIT | 手机与电脑之间 MCP 通道的 TLS 1.3（docs/mcp-mobile.md）；已随 reqwest 间接引入 |
@@ -38,7 +39,7 @@
 | cargo | url | crates/client-view | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | windows-sys | apps/windows-service, crates/client-cli, crates/client-core 等 7 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | x509-parser | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
-| cargo | zeroize | crates/client-sync | Apache-2.0 OR MIT | 释放时清零数据密钥、派生密钥与解密出的明文 |
+| cargo | zeroize | crates/client-sync, crates/client-sync-webdav | Apache-2.0 OR MIT | 释放时清零数据密钥、派生密钥与解密出的明文 |
 | gradle | androidx.activity:activity-compose | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.camera:camera-camera2 | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | gradle | androidx.camera:camera-lifecycle | apps/android-native | Apache-2.0 | 既有依赖（2026-12-09 前引入） |
