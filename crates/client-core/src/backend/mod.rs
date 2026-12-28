@@ -41,6 +41,7 @@ pub mod session_key;
 #[path = "session_key_windows.rs"]
 pub mod session_key;
 pub mod state;
+pub mod sync;
 #[cfg(windows)]
 pub mod system_programs;
 pub mod trust;
@@ -506,7 +507,7 @@ pub struct Backend {
 impl Backend {
     /// Loads the saved state and first puts back proxy settings a previous run left changed.
     pub fn open(store: Store, session: Box<dyn UserSession>) -> Self {
-        let (mut state, state_problem, state_blocked) = match store.load() {
+        let (mut state, state_problem, mut state_blocked) = match store.load() {
             Ok(state) => (state, None, None),
             // The broken file is kept under another name; the client starts empty beside it.
             Err(error) => match store.set_aside_state(now()) {
@@ -526,6 +527,10 @@ impl Backend {
                 }
             },
         };
+        // Before anything saves a new settings file: a sync base without one would read as everything deleted.
+        if let Err(error) = sync::drop_orphaned_base(&store) {
+            state_blocked.get_or_insert(format!("the sync data could not be reset: {error}"));
+        }
         // Earlier versions saved the download error as reqwest wrote it, with the subscription's full URL and so its
         // token; it is shortened the way the log shortens links.
         for source in &mut state.sources {

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use client_sync::{ClockWarning, KindDeletion};
 
-use crate::{Error, LocalStore, Storage, SyncState};
+use crate::{Error, LocalStore, Storage, StorageError, SyncState};
 use round::Round;
 
 /// The user's answers about mass deletions, taken from a [`Confirmation`]. An answer only covers the items it
@@ -47,6 +47,9 @@ pub enum Warning {
         device: String,
         reason: Error,
     },
+    /// The server answered with an error for this device's own file, so it was not written: what changed here
+    /// has not reached the other devices. It is written once the file can be read.
+    OwnFileRefused(StorageError),
     /// The storage returned an older file of this device than seen before.
     Rollback {
         device: String,
@@ -80,6 +83,14 @@ pub struct Report {
     pub warnings: Vec<Warning>,
 }
 
+/// A device file of a vault that is not read again for which the server answered with an error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedFile {
+    pub vault: String,
+    pub device: String,
+    pub error: StorageError,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Done(Report),
@@ -89,7 +100,10 @@ pub enum Outcome {
 pub struct Engine<'a> {
     storage: &'a dyn Storage,
     host: &'a mut dyn LocalStore,
-    leave_refused: bool,
+    /// Files the user agreed to leave behind.
+    leaving: Vec<RefusedFile>,
+    /// Those that stopped the last operation.
+    refused: Vec<RefusedFile>,
 }
 
 impl<'a> Engine<'a> {
@@ -97,16 +111,24 @@ impl<'a> Engine<'a> {
         Engine {
             storage,
             host,
-            leave_refused: false,
+            leaving: Vec::new(),
+            refused: Vec::new(),
         }
     }
 
-    /// Lets [`Engine::enable`] and [`Engine::rechoose`] go on although the server answers with an error for a
-    /// file of a vault that is not read again; what only that file holds is left behind. They fail with that
-    /// error otherwise. Use it only when the user says so, after the error has turned out to be permanent.
-    pub fn leaving_refused_files(mut self) -> Self {
-        self.leave_refused = true;
+    /// Lets [`Engine::enable`] and [`Engine::rechoose`] go on although the server answers with an error for
+    /// these files of vaults that are not read again; what only they hold is left behind. Pass what
+    /// [`Engine::refused_files`] listed, and only when the user says so, after the errors have turned out to be
+    /// permanent. Only the same file with the same error is left: another file, or the same one failing in
+    /// another way (a `429` or `5xx` where a `403` was confirmed), stops the operation and is listed again.
+    pub fn leaving_refused_files(mut self, files: Vec<RefusedFile>) -> Self {
+        self.leaving = files;
         self
+    }
+
+    /// The files that made the last [`Engine::enable`] or [`Engine::rechoose`] fail with their error.
+    pub fn refused_files(&self) -> &[RefusedFile] {
+        &self.refused
     }
 
     /// The state and pinned vault of a device with sync on.

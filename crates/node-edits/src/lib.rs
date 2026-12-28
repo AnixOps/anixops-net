@@ -1,7 +1,8 @@
 //! Node edits of the desktop and Android clients, as on iOS (`NodeManagement.swift`): a node of the selected
 //! subscription gets a new name, server and port, or is removed. The edits are kept beside the subscription and
 //! applied each time its nodes are parsed; updating the subscription drops them, so it brings back what the
-//! provider serves.
+//! provider serves. With configuration sync on they are parked instead ([`NodeEdits::park`]): no longer applied,
+//! but still there, so that the update is not synced as a deletion.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,6 +40,12 @@ pub struct NodeEdits {
     pub changed: BTreeMap<String, Change>,
     #[serde(default)]
     pub removed: BTreeSet<String>,
+    /// Changes an update of the subscription superseded: not applied, kept for sync.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub superseded_changed: BTreeMap<String, Change>,
+    /// Removals an update of the subscription superseded.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub superseded_removed: BTreeSet<String>,
 }
 
 /// Why what the user typed cannot be saved ([`check`]). A window that speaks another language tells them
@@ -98,7 +105,10 @@ impl NodeEdits {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.changed.is_empty() && self.removed.is_empty()
+        self.changed.is_empty()
+            && self.removed.is_empty()
+            && self.superseded_changed.is_empty()
+            && self.superseded_removed.is_empty()
     }
 
     /// The nodes with the edits applied: removed nodes left out, changed ones renamed and pointed at the new
@@ -123,13 +133,39 @@ impl NodeEdits {
 
     /// Records a change of node `id`.
     pub fn change(&mut self, id: &str, change: Change) {
+        self.unpark(id);
         self.changed.insert(id.to_string(), change);
     }
 
     /// Records that node `id` is removed.
     pub fn remove(&mut self, id: &str) {
+        self.unpark(id);
         self.changed.remove(id);
         self.removed.insert(id.to_string());
+    }
+
+    /// Drops every edit of node `id`, the parked one too.
+    pub fn forget(&mut self, id: &str) {
+        self.unpark(id);
+        self.changed.remove(id);
+        self.removed.remove(id);
+    }
+
+    /// Parks every edit: the nodes show as the provider serves them.
+    pub fn park(&mut self) {
+        for (id, change) in std::mem::take(&mut self.changed) {
+            self.superseded_removed.remove(&id);
+            self.superseded_changed.insert(id, change);
+        }
+        for id in std::mem::take(&mut self.removed) {
+            self.superseded_changed.remove(&id);
+            self.superseded_removed.insert(id);
+        }
+    }
+
+    fn unpark(&mut self, id: &str) {
+        self.superseded_changed.remove(id);
+        self.superseded_removed.remove(id);
     }
 }
 
@@ -227,6 +263,29 @@ mod tests {
         assert_eq!(nodes[0].endpoint.host, "b.example");
         assert_eq!(nodes[0].endpoint.port, 8443);
         assert_eq!(nodes[1].name, "留");
+    }
+
+    #[test]
+    fn parked_edits_are_kept_but_not_applied() {
+        let change = Change {
+            name: "新".to_string(),
+            server: "b.example".to_string(),
+            port: 1,
+        };
+        let mut edits = NodeEdits::default();
+        edits.change("1", change.clone());
+        edits.remove("2");
+        edits.park();
+        let nodes = [node("1", "旧"), node("2", "删")];
+        assert_eq!(edits.applied(&nodes), nodes);
+        assert!(!edits.is_empty());
+        edits.change("2", change.clone());
+        edits.remove("1");
+        assert!(edits.superseded_changed.is_empty() && edits.superseded_removed.is_empty());
+        edits.park();
+        edits.forget("1");
+        edits.forget("2");
+        assert!(edits.is_empty());
     }
 
     #[test]

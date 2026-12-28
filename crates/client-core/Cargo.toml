@@ -15,6 +15,8 @@ client-cli = { path = "../client-cli" }
 client-health = { path = "../client-health" }
 client-mcp = { path = "../client-mcp" }
 client-session = { path = "../client-session" }
+client-sync = { path = "../client-sync" }
+client-sync-webdav = { path = "../client-sync-webdav" }
 client-view = { path = "../client-view" }
 config-core = { workspace = true }
 control-domain = { workspace = true }

@@ -120,6 +120,10 @@ pub fn migrate(old: &Path, store: &Store) -> Result<Option<Migrated>, String> {
     let mut migrated = Migrated::default();
     let (state, selected) = convert(&legacy, SavedState::default());
     migrated.sources = state.sources.len();
+    // Before the first write: a sync base left without a settings file would make what is carried over read as
+    // changes and deletions of the user's.
+    super::sync::drop_orphaned_base(store)
+        .map_err(|error| format!("the sync data could not be reset: {error}"))?;
 
     if let Some(id) = &selected {
         let embedded = old.join("embedded");
@@ -454,6 +458,23 @@ mod tests {
             LINK
         );
         assert!(old.join("mitm").join("root-ca-key.pem").exists());
+    }
+
+    #[test]
+    fn an_orphaned_sync_base_goes_before_anything_is_written() {
+        let (old, store) = dirs("sync-base");
+        old_client(&old);
+        let base = store.dir().join("sync/base.json");
+        // One that cannot be removed stops the run.
+        fs::create_dir_all(&base).unwrap();
+        assert!(migrate(&old, &store).is_err());
+        assert!(!store.dir().join("state.json").exists());
+        assert!(!store.dir().join("my-rules.txt").exists());
+
+        fs::remove_dir(&base).unwrap();
+        fs::write(&base, "{}").unwrap();
+        assert!(migrate(&old, &store).unwrap().is_some());
+        assert!(!base.exists());
     }
 
     #[test]

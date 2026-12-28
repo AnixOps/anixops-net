@@ -312,12 +312,13 @@ impl Engine<'_> {
         report.lost_to_deletion = merged.changes.lost_to_deletion;
         report.applied = merged.applied;
         // A file the server would not give is not written over: it may hold what is nowhere else.
-        if !gathered.own_refused {
-            match self.upload(&mut state, key, &merged.replica, gathered.own.as_ref()) {
+        match gathered.own_refused {
+            Some(error) => report.warnings.push(Warning::OwnFileRefused(error)),
+            None => match self.upload(&mut state, key, &merged.replica, gathered.own.as_ref()) {
                 Ok(uploaded) => report.uploaded = uploaded,
                 Err(error) if first => report.warnings.push(Warning::UploadFailed(error)),
                 Err(error) => return Err(error),
-            }
+            },
         }
         Ok(Outcome::Done(report))
     }

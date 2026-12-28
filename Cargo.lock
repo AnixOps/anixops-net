@@ -549,6 +549,8 @@ dependencies = [
  "client-health",
  "client-mcp",
  "client-session",
+ "client-sync",
+ "client-sync-webdav",
  "client-view",
  "config-core",
  "control-domain",

@@ -339,6 +339,7 @@ fn a_refused_own_file_is_not_written_over() {
             device: a.state().device_id().to_string(),
             reason: Error::Storage(refusal),
         }));
+        assert!(report.warnings.contains(&Warning::OwnFileRefused(refusal)));
         assert!(!a.sync(&storage).uploaded);
         assert_eq!(storage.read(&mine), Some(held));
         storage.refuse(&mine, None);
@@ -379,9 +380,21 @@ fn a_vault_is_not_left_while_the_server_refuses_one_of_its_files() {
 
         x.now += 1_000;
         let now = x.now;
-        let engine = Engine::new(&storage, &mut x);
-        let mut engine = engine.leaving_refused_files();
-        done(engine.rechoose(PASS, &Deletions::default(), now));
+        let mut engine = Engine::new(&storage, &mut x);
+        let outcome = engine.rechoose(PASS, &Deletions::default(), now);
+        assert_eq!(outcome, Err(Error::Storage(refusal)));
+        let named = engine.refused_files().to_vec();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].error, refusal);
+        // Agreeing to leave the file does not cover it failing in another way.
+        storage.refuse(&file_of(&x), Some(StorageError::Status(429)));
+        let mut engine = Engine::new(&storage, &mut x).leaving_refused_files(named.clone());
+        let outcome = engine.rechoose(PASS, &Deletions::default(), now + 1);
+        assert_eq!(outcome, Err(Error::Storage(StorageError::Status(429))));
+        assert!(x.keys.contains_key(&larger));
+        storage.refuse(&file_of(&x), Some(refusal));
+        let mut engine = Engine::new(&storage, &mut x).leaving_refused_files(named);
+        done(engine.rechoose(PASS, &Deletions::default(), now + 2));
         assert_eq!(x.state().vault_id(), y.state().vault_id());
         assert!(!x.keys.contains_key(&larger));
     }

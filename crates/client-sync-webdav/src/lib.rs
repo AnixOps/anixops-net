@@ -17,7 +17,9 @@ mod storage;
 mod tests;
 mod webdav;
 
-pub use engine::{Confirmation, Deletions, Engine, KindConfirmation, Outcome, Report, Warning};
+pub use engine::{
+    Confirmation, Deletions, Engine, KindConfirmation, Outcome, RefusedFile, Report, Warning,
+};
 pub use error::Error;
 pub use local::{HostError, LocalStore, SyncState};
 pub use memory::MemoryStorage;
