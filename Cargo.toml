@@ -15,6 +15,7 @@ members = [
     "crates/client-service",
     "crates/client-session",
     "crates/client-strings",
+    "crates/client-sync",
     "crates/client-view",
     "crates/client-view-ffi",
     "crates/client-window",
