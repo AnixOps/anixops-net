@@ -261,7 +261,13 @@ fn invisible(c: char) -> bool {
 fn clean_name(name: &str) -> Option<String> {
     let name: String = name.chars().filter(|c| !invisible(*c)).collect();
     let name = name.trim_matches(|c: char| c == '\0' || c == '.' || c.is_whitespace());
-    desktop_dns::devices::normalized_name(name)
+    let name = name.trim();
+    // What the named-device store takes (`desktop_dns::devices::normalized_name`), so a found name can be saved.
+    let valid = !name.is_empty()
+        && name.chars().count() <= 64
+        && !name.contains(',')
+        && !name.chars().any(char::is_control);
+    valid.then(|| name.to_string())
 }
 
 #[cfg(test)]
