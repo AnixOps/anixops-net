@@ -259,7 +259,8 @@ final class EntryInvariantTests: XCTestCase {
     /// element with a registered identifier on a registered page, only when its proof (`proofs`, measured in this run)
     /// passed, and exactly once per registration. Zero means the system stopped reporting it: the registration must be
     /// deleted.
-    private func audit(_ app: XCUIApplication, named name: String, proofs: [DynamicTypeProof] = []) throws {
+    /// Also used by `PhoneLinkAuditTests.swift`.
+    func audit(_ app: XCUIApplication, named name: String, proofs: [DynamicTypeProof] = []) throws {
         var navigationBarButtons: [XCUIElement] = []
         var provenIssues: [String: Int] = [:]
         try XCTContext.runActivity(named: "Audit: \(name)") { activity in

@@ -10,7 +10,7 @@ import UIKit
 struct NetworkCoreAppMain: App {
     @State private var tunnel = TunnelController()
     /// AI tools on a paired computer; listens only while the app is not in the background.
-    @State private var phoneLink = PhoneLinkController()
+    @State private var phoneLink = PhoneLinkController.forApp()
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,10 +23,11 @@ struct NetworkCoreAppMain: App {
     var body: some Scene {
         WindowGroup {
             RootView(tunnel: tunnel)
+                .environment(phoneLink)
                 .background(BrandWindowTint())
+                .background(PhoneLinkConfirmationPresenter(confirmations: phoneLink.confirmations))
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
-                    phoneLink.attach(host: tunnel)
                     phoneLink.setPhase(PhoneLinkPhase(scenePhase))
                     #if DEBUG
                     // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
@@ -34,9 +35,13 @@ struct NetworkCoreAppMain: App {
                         tunnel.loadDemo()
                         // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (UIGeometryDump.swift).
                         UIGeometryDump.startIfRequested()
+                        // `-AnixOpsDemoPhoneLink`: paired computers, a pairing or a question (PhoneLinkDemo.swift).
+                        await phoneLink.loadDemoState()
                         return
                     }
                     #endif
+                    // Not in the demo above: without a host the phone never listens for a computer.
+                    phoneLink.attach(host: tunnel)
                     // A background refresh may have launched the app and read everything already. `loaded` alone is not
                     // enough: a background launch before the first unlock could not read the subscription groups, and
                     // the front loads again so the groups appear (writes refuse to replace them until then).
@@ -90,8 +95,9 @@ struct NetworkCoreAppMain: App {
 /// icons and the other accent elements inherit it). It is not a SwiftUI `.tint(`, which would recolour the switches
 /// too; a UISwitch's on-colour ignores `tintColor`, so switches stay the system green. The AccentColor asset alone
 /// is not picked up by SwiftUI. Dynamic, so it follows the system and the in-app appearance override
-/// (`ui_lint.py` U10: this is the one `tintColor =` in the app).
-private struct BrandWindowTint: UIViewRepresentable {
+/// (`ui_lint.py` U10: this is the one `tintColor =` in the app; the
+/// window of a computer's confirmation uses it too).
+struct BrandWindowTint: UIViewRepresentable {
     func makeUIView(context: Context) -> TintProbe { TintProbe() }
     func updateUIView(_ uiView: TintProbe, context: Context) {}
 

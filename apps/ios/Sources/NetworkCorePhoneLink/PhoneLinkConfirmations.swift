@@ -126,3 +126,20 @@ public final class PhoneLinkConfirmations {
         entry.continuation.resume(returning: answer)
     }
 }
+
+#if DEBUG
+extension PhoneLinkConfirmations {
+    /// Screenshots and UI tests: a question no computer asked; its answer goes nowhere. Waits until a dialog can be
+    /// shown.
+    public func askForDemo(computerName: String, action: AgentAction) async {
+        while !Task.isCancelled {
+            do {
+                _ = try await ask(computerID: "demo", computerName: computerName, action: action, timeout: 600)
+                return
+            } catch {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+}
+#endif

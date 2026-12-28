@@ -5,9 +5,9 @@
 
 状态：加密通道（`crates/client-mcp/src/link.rs`）、手机端逻辑（`crates/client-core/src/client/phone.rs`）、电脑端的 `anixops-mcp`
 命令和 Android 界面（设置 › 高级 › 外部工具访问：扫码配对、开关、分项授权、确认框、访问记录）已实现；Android 的真机行为尚未验收
-（[manual-intervention.md](manual-intervention.md)）。**iOS 界面尚未实现。** 没有实现 `Platform::confirm_computer_action` 的
-平台，电脑请求的操作一律拒绝。iOS 已有 Rust 层（`crates/phone-link-ffi`，C 接口）、XCFramework 打包和 Swift 侧逻辑
-（`NetworkCorePhoneLink`，§8）；没有界面，用户还无法打开开关或配对，应用不监听。
+（[manual-intervention.md](manual-intervention.md)）。iOS 有 Rust 层（`crates/phone-link-ffi`，C 接口）、XCFramework 打包、
+Swift 侧逻辑和界面（`NetworkCorePhoneLink` 与 App，§8）；界面尚未经编译和设备验证。没有实现
+`Platform::confirm_computer_action` 的平台，电脑请求的操作一律拒绝。
 
 ## 1. 结构
 
@@ -102,7 +102,8 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 
 1. 加密通道与测试（本文件）。
 2. Android：`anixops-mcp` 的配对与连接命令、手机端共享逻辑、扫码配对、开关与分项授权、确认、访问记录的界面（已实现，待真机验收）。
-3. iOS：Rust 层与 C 接口（§7）、XCFramework 打包与 Swift 侧逻辑（§8）已实现；界面未实现，未在设备上验证。
+3. iOS：Rust 层与 C 接口（§7）、XCFramework 打包与 Swift 侧逻辑（§8）与界面已实现，未在设备上验证。功能对照表的 iOS 入口为 `fail` 且是
+   必需项，走查通过前阻断发布 iOS 的版本。页面与确认框的无障碍审计已写好（§8），尚未运行过。
 4. 功能对照表：`X-no-mcp-mobile` 已删去，手机端入口已登记。
 
 ## 7. iOS 的 C 接口（`crates/phone-link-ffi`）
@@ -132,5 +133,14 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 - 确认由界面实现：显示 `PhoneLinkConfirmations.current`，视图出现和消失时调用 `attach`、`detach`，用户选择后调用 `answer`。
   没有能显示确认框的视图或应用不在活动状态时，操作直接拒绝。停止监听或删除电脑时待答的问题记为未回答。
 - 首次配对时系统会询问本地网络权限，第一次连接可能失败：应用回到活动状态后自动再试一次。
+- 界面在 设置 › 高级 › 外部工具访问（`PhoneLinkAccessView.swift`），页面写明仅在应用处于前台且已连接时接受请求。确认框
+  （`PhoneLinkConfirmationView.swift`）在应用窗口之上的独立窗口里显示，打开的 sheet、全屏页和提示框不能遮挡它；“允许”出现
+  1 秒后可点，框外点按无效，VoiceOver 退出手势和键盘 Esc 视为拒绝。「允许」不响应回车键，
+  避免误触（与 Mac 端一致，按不可撤销操作对待）。
+- 演示与截图模式用另一份偏好设置和不打开任何端口的假库（`PhoneLinkDemo.swift`），不接入应用状态、不打开相机，因此不监听、不弹系统权限框。
+  仅调试构建的启动参数 `-AnixOpsDemoPhoneLink paired|pairing|confirm|log` 摆出已配对、待确认配对、电脑请求确认和访问记录四种状态，供 UI 测试和截图用。
+- 访问记录按日期分组，分组头写日期和条数、固定在顶部并可折叠；折叠时写未允许的条数。
+- 无障碍审计（`UITests/NetworkCoreApp/PhoneLinkAuditTests.swift`，iOS UI 测试的 `phone-link-audit` 分组，只在夜间运行和发版验证里跑）
+  覆盖页面（关闭、已配对，各看首屏和页尾）、访问记录（有记录、无记录）、清除记录 / 配对 / 移除三个提示框和确认框。尚未运行过。
 - 回答的 JSON 与 `client_mcp::backend` 的类型一致，样例 `crates/client-mcp/tests/fixtures/phone_answers.json` 两端测试共用。
   执行操作与 Mac 端共用 `TunnelController+AgentActions.swift`。
