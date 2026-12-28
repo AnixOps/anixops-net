@@ -200,12 +200,17 @@ fn reverse_names(
 }
 
 /// The payload of this process's echo requests.
-#[cfg(any(target_os = "linux", target_os = "android", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    windows
+))]
 const PAYLOAD: &[u8; 16] = b"anixops-net-scan";
 
-/// ICMP echo from a datagram socket, which needs no privilege where `net.ipv4.ping_group_range` allows it, else from
-/// a raw one (the daemon has `CAP_NET_RAW`).
-#[cfg(any(target_os = "linux", target_os = "android"))]
+/// ICMP echo from a datagram socket, which needs no privilege on Apple systems and where Linux's
+/// `net.ipv4.ping_group_range` allows it, else from a raw one (the Linux daemon has `CAP_NET_RAW`).
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
 mod ping {
     use std::net::{IpAddr, Ipv4Addr, UdpSocket};
     use std::os::fd::{FromRawFd, OwnedFd};
@@ -217,6 +222,7 @@ mod ping {
         sequence: u16,
     }
 
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn open_socket(kind: libc::c_int) -> Option<UdpSocket> {
         let flags = libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
         // SAFETY: plain `socket(2)`; the descriptor is owned right below.
@@ -227,6 +233,22 @@ mod ping {
         // SAFETY: `raw` is a new open descriptor nothing else owns. `UdpSocket` only sends and receives datagrams
         // on it, which an ICMP socket does the same way.
         Some(UdpSocket::from(unsafe { OwnedFd::from_raw_fd(raw) }))
+    }
+
+    /// As above; Apple's `socket(2)` takes no flags, so they are set afterwards.
+    #[cfg(target_vendor = "apple")]
+    fn open_socket(kind: libc::c_int) -> Option<UdpSocket> {
+        // SAFETY: plain `socket(2)`; the descriptor is owned right below.
+        let raw = unsafe { libc::socket(libc::AF_INET, kind, libc::IPPROTO_ICMP) };
+        if raw < 0 {
+            return None;
+        }
+        // SAFETY: `raw` is a new open descriptor nothing else owns; it carries datagrams, as above.
+        let socket = UdpSocket::from(unsafe { OwnedFd::from_raw_fd(raw) });
+        // SAFETY: `fcntl(2)` on the open descriptor, with no pointer.
+        unsafe { libc::fcntl(raw, libc::F_SETFD, libc::FD_CLOEXEC) };
+        socket.set_nonblocking(true).ok()?;
+        Some(socket)
     }
 
     impl Pinger {
@@ -348,7 +370,12 @@ mod ping {
 }
 
 /// No scan on other systems.
-#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    windows
+)))]
 mod ping {
     use std::net::Ipv4Addr;
 

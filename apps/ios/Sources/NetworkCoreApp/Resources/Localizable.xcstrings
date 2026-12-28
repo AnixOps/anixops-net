@@ -1,6 +1,326 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "扫描子网": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Scan subnet"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "掃描子網"
+        }
+      }
+    }
+  },
+  "扫描子网 %@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Scan subnet %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "掃描子網 %@"
+        }
+      }
+    }
+  },
+  "命名": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Name"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "命名"
+        }
+      }
+    }
+  },
+  "命名 %@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Name %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "命名 %@"
+        }
+      }
+    }
+  },
+  "离线": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Offline"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "離線"
+        }
+      }
+    }
+  },
+  "名称仅保存在本机，并按地址生效（所有组网通用）。留空并保存即清除名称。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The name is kept on this device and applies to this address on all networks. Save it empty to clear it."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "名稱僅儲存在本機，並依位址生效（所有組網通用）。留空並儲存即清除名稱。"
+        }
+      }
+    }
+  },
+  "名称须为 1 到 64 个字符，且不含逗号。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "A name has 1 to 64 characters and no commas."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "名稱須為 1 到 64 個字元，且不含逗號。"
+        }
+      }
+    }
+  },
+  "正在扫描 %lld/%lld": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Scanning %lld/%lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在掃描 %lld/%lld"
+        }
+      }
+    }
+  },
+  "未发现设备。部分设备不应答扫描。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No devices found. Some devices do not answer a scan."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未發現裝置。部分裝置不回應掃描。"
+        }
+      }
+    }
+  },
+  "已发现 %lld 台设备": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Devices found: %lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已發現 %lld 台裝置"
+        }
+      }
+    }
+  },
+  "另一项扫描正在进行。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Another scan is in progress."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "另一項掃描正在進行。"
+        }
+      }
+    }
+  },
+  "系统不允许发送 ICMP 回显请求，无法扫描。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cannot scan. The system does not allow ICMP echo requests."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "系統不允許傳送 ICMP 回應要求，無法掃描。"
+        }
+      }
+    }
+  },
+  "仅支持扫描 IPv4 子网。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Only IPv4 subnets can be scanned."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅支援掃描 IPv4 子網。"
+        }
+      }
+    }
+  },
+  "该子网与本机网络重叠，未经组网转发，无法扫描。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cannot scan. This subnet overlaps a local network and is not forwarded through the mesh."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "該子網與本機網路重疊，未經組網轉送，無法掃描。"
+        }
+      }
+    }
+  },
+  "当前组网中无成员通告该子网。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No member of the mesh advertises this subnet."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前組網中沒有成員通告該子網。"
+        }
+      }
+    }
+  },
+  "组网未连接，无法扫描。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cannot scan. The mesh is not connected."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "組網未連線，無法掃描。"
+        }
+      }
+    }
+  },
+  "仅支持扫描私有地址子网。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Only private address subnets can be scanned."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅支援掃描私有位址子網。"
+        }
+      }
+    }
+  },
+  "本机没有经组网到达该子网的路由，无法扫描。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cannot scan. This device has no route to the subnet through the mesh."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "本機沒有經組網到達該子網的路由，無法掃描。"
+        }
+      }
+    }
+  },
+  "仅支持扫描前缀长度不小于 /22 的子网。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Only subnets of /22 or smaller can be scanned."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅支援掃描前綴長度不小於 /22 的子網。"
+        }
+      }
+    }
+  },
+  "扫描失败。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The scan failed."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "掃描失敗。"
+        }
+      }
+    }
+  },
   "内核状态": {
     "localizations": {
       "en": {

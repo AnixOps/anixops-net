@@ -339,7 +339,7 @@ pub struct Client {
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: AtomicBool,
     /// The scans of advertised subnets the user asked for.
-    scans: crate::backend::subnet_scan::Scanner,
+    scans: subnet_scan::Scanner,
     /// Held for the whole of a TUN mode switch ([`Client::switch_tun_mode`]), which stops the engine and starts
     /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
     /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.

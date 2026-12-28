@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning a subnet that this Mac advertises accesses devices on the local network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描本机通告的子网时访问本地网络中的设备。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描本機通告的子網時存取本地網路中的裝置。"
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription": {
       "localizations": {
         "en": {

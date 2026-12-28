@@ -16,8 +16,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use super::mesh_dns::private_prefix;
-
 /// The file under the client's data folder.
 pub const FILE: &str = "subnet-devices.json";
 /// The shortest prefix a scan takes: 1022 hosts.
@@ -27,6 +25,22 @@ pub const MIN_PREFIX: u8 = 22;
 const TUNNEL_SOURCES: [Ipv4Addr; 2] = [Ipv4Addr::new(198, 18, 0, 1), Ipv4Addr::new(172, 19, 0, 1)];
 /// How often a running scan asks for the status again, to see that the range may still be scanned.
 const RECHECK: Duration = Duration::from_secs(5);
+
+/// The private ranges (10/8, 172.16/12, 192.168/16, 100.64/10): the IPv4 ones of `client-core`'s
+/// `mesh_dns::private_prefix`.
+const PRIVATE: [(Ipv4Addr, u8); 4] = [
+    (Ipv4Addr::new(10, 0, 0, 0), 8),
+    (Ipv4Addr::new(172, 16, 0, 0), 12),
+    (Ipv4Addr::new(192, 168, 0, 0), 16),
+    (Ipv4Addr::new(100, 64, 0, 0), 10),
+];
+
+/// Whether the range `network`/`prefix` lies wholly inside one of [`PRIVATE`].
+fn private_prefix(network: u32, prefix: u8) -> bool {
+    PRIVATE.iter().any(|&(base, range)| {
+        prefix >= range && (network ^ u32::from(base)) >> (32 - u32::from(range)) == 0
+    })
+}
 
 /// An IPv4 range that may be scanned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +66,7 @@ impl Range {
             return Err("too_large");
         }
         let network = u32::from(address) & (u32::MAX << (32 - u32::from(prefix)));
-        if !private_prefix(IpAddr::V4(Ipv4Addr::from(network)), prefix) {
+        if !private_prefix(network, prefix) {
             return Err("not_private");
         }
         Ok(Range { network, prefix })

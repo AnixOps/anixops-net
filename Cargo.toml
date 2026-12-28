@@ -23,6 +23,7 @@ members = [
     "crates/network-watch",
     "crates/node-edits",
     "crates/on-demand",
+    "crates/subnet-scan",
     "crates/subscription-meta",
     "crates/traffic-stats",
     "crates/windows-data",

@@ -21,7 +21,7 @@
 | cargo | gtk4 | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
 | cargo | jni | apps/android-native/rust | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | libadwaita | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
-| cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | libc | apps/linux-daemon, crates/client-core, crates/client-ipc, crates/desktop-mitm, crates/subnet-scan | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | qrcode | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | rcgen | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | relm4 | apps/linux-native | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |

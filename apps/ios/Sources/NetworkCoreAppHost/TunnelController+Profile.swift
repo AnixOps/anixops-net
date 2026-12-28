@@ -497,8 +497,46 @@ extension TunnelController {
         }
     }
 
+    /// The name of a machine behind an advertised mesh subnet, removed when `name` is empty. It is saved with the
+    /// other device names and in the profile; a running tunnel is not reloaded or reconnected, which would drop the
+    /// mesh, so `DEVICE-NAME` rules read it from the next start. False for a name that cannot be saved.
+    func nameSubnetDevice(_ address: String, name: String) async -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next: LocalRules
+        if name.isEmpty {
+            next = localRules.removing(device: address)
+        } else if let saved = try? localRules.saving(device: address, name: name) {
+            next = saved
+        } else {
+            return false
+        }
+        do {
+            try next.save(to: LocalRules.defaultURL)
+        } catch {
+            message = String(localized: "无法保存本地规则")
+            return true
+        }
+        localRules = next
+        _ = await saveLocalRulesToProfile()
+        return true
+    }
+
     /// Puts the current local rules in the saved profile and reconnects a running tunnel when they changed.
     private func applyLocalRulesToProfile() async {
+        guard let saved = await saveLocalRulesToProfile(), isConnected else {
+            return
+        }
+        // Rule lines alone swap into the running engine without dropping a connection; anything more (a new rule
+        // list URL, an older extension, a refused line) restarts the tunnel as before.
+        if let answer = await reloadLocalRules(saved), answer.reloaded {
+            lastRulesReload = Date()
+        } else {
+            restart()
+        }
+    }
+
+    /// The local rules as written to the saved profile; nil when nothing changed there or the write failed.
+    private func saveLocalRulesToProfile() async -> Data? {
         // The rules as they are when this write's turn comes, so the last of quick edits is the one saved.
         let saved = await profileWrites.run { () async -> Data? in
             guard let value = try? localRules.profileValue() else {
@@ -528,16 +566,7 @@ extension TunnelController {
             refresh()
             return outcome.isSaved ? value : nil
         }
-        guard let saved, isConnected else {
-            return
-        }
-        // Rule lines alone swap into the running engine without dropping a connection; anything more (a new rule
-        // list URL, an older extension, a refused line) restarts the tunnel as before.
-        if let answer = await reloadLocalRules(saved), answer.reloaded {
-            lastRulesReload = Date()
-        } else {
-            restart()
-        }
+        return saved
     }
 
     /// The running tunnel's session, for messages that need no answer.

@@ -87,6 +87,7 @@ expect crates/client-view/src/mesh_connection.rs all
 expect crates/client-view/include/mesh_connection.h all
 expect crates/client-view-ffi/src/lib.rs all
 expect crates/client-view-ffi/include/anixops_view.h all
+expect crates/subnet-scan/src/probe.rs all
 expect apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift apple
 expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native

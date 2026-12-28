@@ -389,7 +389,7 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             let answer = client.backend().remove_mesh_network(&network)?;
             Ok(client.mesh_changed(answer))
         },
-        // The machines behind an advertised subnet (`backend::subnet_scan`): scanned when the user asks, on a
+        // The machines behind an advertised subnet (`subnet_scan`): scanned when the user asks, on a
         // thread of its own, so neither command waits for the scan. The backend is held only to read.
         "scan_subnet" => |client, args| {
             let Subnet { subnet } = parse(args)?;

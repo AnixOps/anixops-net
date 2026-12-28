@@ -242,6 +242,8 @@ extension Image {
 /// The address is in the member detail.
 struct MeshMemberRow: View {
     let row: MeshObject
+    /// Offers 扫描子网 and 命名 on the unfolded children; nil where the row only lists them.
+    var scanning: MeshScanContext?
     let showDetail: (String) -> Void
     @Environment(\.brand) private var brand
     @State private var open: Bool?
@@ -266,7 +268,7 @@ struct MeshMemberRow: View {
             if isOpen, !children.isEmpty {
                 let visible = all ? children.count : max(row.int("visibleChildren") ?? children.count, 0)
                 ForEach(Array(children.prefix(visible).enumerated()), id: \.offset) { _, child in
-                    MeshChildRow(child: child)
+                    childRows(child)
                 }
                 if visible < children.count {
                     Button("另 \(children.count - visible) 项") {
@@ -301,6 +303,19 @@ struct MeshMemberRow: View {
                     Pasteboard.copy(address)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func childRows(_ child: MeshObject) -> some View {
+        if let scanning, child.string("kind") == "device" {
+            MeshDeviceRow(child: child, context: scanning)
+        } else {
+            MeshChildRow(child: child)
+        }
+        if let scanning, child.string("kind") == "subnet", let subnet = child.string("name") {
+            MeshSubnetScanRow(subnet: subnet, context: scanning)
+                .padding(.leading, 42)
         }
     }
 
@@ -371,7 +386,7 @@ struct MeshChildRow: View {
     /// and the address or domain (monospaced) on one baseline at one size.
     private var macBody: some View {
         LabeledContent {
-            if let detail = child.string("domain") ?? child.string("address") {
+            if let detail {
                 Text(detail)
                     .monospaced()
                     .foregroundStyle(brand.text2)
@@ -403,7 +418,7 @@ struct MeshChildRow: View {
                             .foregroundStyle(brand.text2)
                     }
                 }
-                if let detail = child.string("domain") ?? child.string("address") {
+                if let detail {
                     Text(detail)
                         .font(child.string("kind") == "external" ? .footnote.monospaced() : .caption2.monospaced())
                         .foregroundStyle(brand.text2)
@@ -413,6 +428,19 @@ struct MeshChildRow: View {
         }
         .padding(.leading, 18)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The domain or address beside the name, and for a scanned device whether it answered. A device without a name
+    /// is called by its address, which is not said twice.
+    private var detail: String? {
+        var parts: [String] = []
+        if !child.bool("unnamed"), let place = child.string("domain") ?? child.string("address") {
+            parts.append(place)
+        }
+        if child.raw["online"] != nil {
+            parts.append(child.bool("online") ? String(localized: "在线") : String(localized: "离线"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var childNameFont: Font {
@@ -540,7 +568,18 @@ struct MeshMemberDetail: View {
                             Text(subnet)
                                 .meshValueMonospaced()
                                 .listRowBackground(brand.surface)
+                            #if os(macOS)
+                            // The Mac's member table lists no children, so the inspector has the scan and the devices.
+                            MeshSubnetScanRow(subnet: subnet, context: MeshScanContext(tunnel: tunnel, model: model))
+                                .listRowBackground(brand.surface)
+                            #endif
                         }
+                        #if os(macOS)
+                        ForEach(model.scan.devices(of: id, status: model.status), id: \.meshAddress) { child in
+                            MeshDeviceRow(child: child, context: MeshScanContext(tunnel: tunnel, model: model))
+                                .listRowBackground(brand.surface)
+                        }
+                        #endif
                     }
                 }
                 let vms = member.objects("vms")
