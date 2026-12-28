@@ -84,13 +84,14 @@ check_extension() {
     if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsView'; then
       fail "${file} links AnixOpsView"
     fi
-    if nm "${file}" 2>/dev/null | grep -q '_anixops_view_'; then
+    # awk reads all of nm's output: `grep -q` would end the pipe at a match, and pipefail would hide the match.
+    if nm "${file}" 2>/dev/null | awk '/_anixops_view_/ { found = 1 } END { exit !found }'; then
       fail "${file} has shared-layer symbols"
     fi
     if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsPhone'; then
       fail "${file} links AnixOpsPhoneLink"
     fi
-    if nm "${file}" 2>/dev/null | grep -q '_anixops_phone_'; then
+    if nm "${file}" 2>/dev/null | awk '/_anixops_phone_/ { found = 1 } END { exit !found }'; then
       fail "${file} has phone link symbols"
     fi
     echo "  ${file##*/}: $(size_of "${file}") bytes"

@@ -39,12 +39,18 @@ extension TunnelController: PhoneLinkHost {
     }
 
     func phoneLinkCheck(_ action: AgentAction) -> String? {
-        guard case let .selectNode(node, group) = action,
-              case let .failure(failure) = commandResolveNode(node, group: group)
-        else {
+        switch action {
+        case let .selectNode(node, group):
+            if case let .failure(failure) = commandResolveNode(node, group: group) {
+                return failure.agentSentence
+            }
+            return nil
+        case .setCapture, .clearCapture, .closeConnection:
+            // What needs the engine is refused before the user is asked about it; it is away while reconnecting.
+            return connection == .connected ? nil : "not_connected"
+        default:
             return nil
         }
-        return failure.agentSentence
     }
 
     func phoneLinkTake(_ action: AgentAction) async -> String? {

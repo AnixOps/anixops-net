@@ -293,8 +293,14 @@ public final class PhoneLinkController {
             let paired = computers.map(\.id)
             let opened = try await offMain { try library.start(identity: identity, port: port, paired: paired) }
             // The settings as they are now: they may have changed while the port was opened.
-            try library.setContent(opened.handle, level: access.content.rawValue)
-            try library.setPaired(opened.handle, paired: computers.map(\.id))
+            do {
+                try library.setContent(opened.handle, level: access.content.rawValue)
+                try library.setPaired(opened.handle, paired: computers.map(\.id))
+            } catch {
+                // Never leave a port open that nothing here would close.
+                try? await offMain { library.stop(opened.handle) }
+                throw error
+            }
             listener = opened
             listeningPort = opened.port
             listenError = nil
