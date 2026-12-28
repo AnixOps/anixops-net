@@ -421,3 +421,109 @@ fn a_lost_settings_file_drops_the_base() {
     assert!(!config.join("sync/base.json").exists());
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_name_or_interval_that_would_be_altered_is_not_applied() {
+    let (mut first, dir) = backend("sync-altered");
+    fill(&mut first);
+    let replica = records(first.sync_snapshot(None));
+    let held = first.sync_snapshot(None);
+    let source = only(&replica, kind::SOURCE);
+    let long = "n".repeat(subscription_meta::MAX_NAME_CHARS + 1);
+    for (field, value) in [
+        ("name", serde_json::json!(" Work ")),
+        ("name", serde_json::json!(long)),
+        ("intervalHours", serde_json::json!(100_000)),
+    ] {
+        let mut altered = source.clone();
+        altered.clock.ms += 1;
+        altered.payload[field] = value;
+        assert!(!first.apply_synced(&[&altered], None).contains(&altered.id));
+        assert_eq!(first.sync_snapshot(None), held);
+    }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_synced_removal_of_a_node_that_must_stay_is_not_applied() {
+    let (mut first, dir) = backend("sync-keep-node");
+    first.import(URL, LINK).unwrap();
+    let node = first.node_list()[0].id.clone();
+    assert!(first.remove_node(&node).is_err());
+    let source = record_id(kind::SOURCE, &[URL]);
+    let mut replica = records(first.sync_snapshot(None));
+    let mut removal = only(&replica, kind::SOURCE);
+    removal.kind = kind::NODE_EDIT.to_string();
+    removal.id = record_id(kind::NODE_EDIT, &[&source, &node]);
+    removal.payload = serde_json::json!({ "source": source, "node": node, "removed": true });
+    replica.insert(removal.clone());
+
+    assert!(!apply(&mut first, &replica).contains(&removal.id));
+    assert_eq!(first.node_list().len(), 1);
+    let id = first.state.sources[0].id.clone();
+    assert!(first.saved_node_edits(&id).unwrap().is_empty());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_damaged_edits_file_is_set_aside_by_an_update_without_deleting_anything() {
+    let (mut first, dir) = backend("sync-set-aside");
+    fill(&mut first);
+    let first = Mutex::new(first);
+    let (round, mut keys, storage) = (Mutex::new(()), Keys::default(), MemoryStorage::new());
+    let mut host = SyncHost::new(&first, &round, &mut keys);
+    let outcome = Engine::new(&storage, &mut host).enable(PASS, 1_000);
+    assert!(matches!(outcome, Ok(Outcome::Done(_))), "{outcome:?}");
+    drop(host);
+
+    let mut client = first.lock().unwrap();
+    let id = client.state.sources[0].id.clone();
+    let before = client.sync_snapshot(None);
+    let path = client.node_edits_path(&id);
+    fs::write(&path, "{ half").unwrap();
+    client.finish_refresh(&id, Ok(LINK.to_string())).unwrap();
+    client.finish_refresh(&id, Ok(LINK.to_string())).unwrap();
+    // The same records read back, parked, and the damaged file is still there.
+    assert_eq!(client.sync_snapshot(None), before);
+    assert_eq!(
+        client
+            .saved_node_edits(&id)
+            .unwrap()
+            .superseded_changed
+            .len(),
+        1
+    );
+    let kept = fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .any(|entry| fs::read_to_string(entry.path()).unwrap() == "{ half");
+    assert!(kept);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn settings_the_engine_does_not_start_with_are_put_back() {
+    let (mut first, dir) = backend("sync-no-start");
+    let (mut other, other_dir) = backend("sync-no-start-other");
+    other.state.dns_preset = DnsPreset::Encrypted;
+    let replica = records(other.sync_snapshot(None));
+    let preset = replica
+        .get(&record_id(kind::SETTING, &["dns-preset"]))
+        .unwrap();
+
+    first.set_direct_egress(true).unwrap();
+    let envelope = first.envelope().unwrap();
+    first.engine.start(&envelope, "direct", 0).unwrap();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    first.state.listen_port = taken.local_addr().unwrap().port();
+
+    assert!(!first.apply_synced(&[preset], None).contains(&preset.id));
+    assert_eq!(first.state.dns_preset, DnsPreset::System);
+    let log = fs::read_to_string(first.log_path()).unwrap();
+    // A fixed sentence with nothing of the engine's after it.
+    assert!(log
+        .lines()
+        .any(|line| line.ends_with("the synced settings could not be started")));
+    let _ = fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(other_dir);
+}

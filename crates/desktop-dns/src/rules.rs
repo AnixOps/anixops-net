@@ -15,6 +15,7 @@
 //! the profile has its own set of that name; other categories need a set of that name in the subscription.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
@@ -395,9 +396,28 @@ pub fn save(path: &Path, text: &str) -> Result<Vec<String>, String> {
     let dir = path.parent().ok_or("the rules file has no folder")?;
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let temporary = dir.join(".my-rules.tmp");
-    fs::write(&temporary, text).map_err(|error| format!("{}: {error}", temporary.display()))?;
+    // Durable, so that what sync records as applied is never ahead of the file.
+    fs::File::create(&temporary)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .map_err(|error| format!("{}: {error}", temporary.display()))?;
     fs::rename(&temporary, path).map_err(|error| format!("{}: {error}", path.display()))?;
+    sync_folder(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     Ok(lines)
+}
+
+/// Makes a rename in `folder` durable.
+#[cfg(unix)]
+fn sync_folder(folder: &Path) -> std::io::Result<()> {
+    fs::File::open(folder)?.sync_all()
+}
+
+/// Folders cannot be opened and flushed this way here.
+#[cfg(not(unix))]
+fn sync_folder(_folder: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// The folder name, under a client's own data folder, the engine keeps the remote rule sets' downloads in
@@ -470,6 +490,17 @@ mod tests {
             routed
         );
         assert!(with_rule_set_cache("not json", &dir).is_err());
+    }
+
+    #[test]
+    fn saving_replaces_the_file_and_leaves_no_temporary() {
+        let dir = std::env::temp_dir().join(format!("anixops-rules-{}", std::process::id()));
+        let path = dir.join("my-rules.txt");
+        save(&path, "DOMAIN,a.test,DIRECT").unwrap();
+        save(&path, "DOMAIN,b.test,DIRECT").unwrap();
+        assert_eq!(load(&path), "DOMAIN,b.test,DIRECT");
+        assert!(!dir.join(".my-rules.tmp").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

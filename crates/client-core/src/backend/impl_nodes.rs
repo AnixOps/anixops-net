@@ -149,10 +149,16 @@ impl Backend {
     /// Takes the edits of source `id` out of effect after an update. With a sync base they are parked, not
     /// deleted: deleting would be synced as a deletion and remove them on every device.
     pub(super) fn supersede_node_edits(&self, id: &str) -> io::Result<()> {
+        let saved = self.saved_node_edits(id);
+        // A damaged file must not stop every later update: it is kept aside.
+        let damaged = [io::ErrorKind::Other, io::ErrorKind::InvalidData];
+        if saved.as_ref().is_err_and(|e| damaged.contains(&e.kind())) {
+            return self.set_aside_node_edits(id, now());
+        }
         if !sync::has_base(&self.store)? {
             return self.remove_node_edits(id);
         }
-        let mut edits = self.saved_node_edits(id)?;
+        let mut edits = saved?;
         edits.park();
         edits.save(&self.node_edits_path(id))
     }

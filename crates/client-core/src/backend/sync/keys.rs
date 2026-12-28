@@ -1,10 +1,11 @@
 //! The desktop key stores of the sync data key ([`SyncKeys`]). Windows seals it with Data Protection (DPAPI) in
-//! the current user's scope, in a file of the sync folder. Linux keeps it in the Secret Service (GNOME Keyring,
-//! KWallet) through `secret-tool`. Android's is the Keystore, asked for through the client's platform
+//! the current user's scope, in a file of the sync folder. A Linux process of the user keeps it in the Secret
+//! Service (GNOME Keyring, KWallet) through `secret-tool`; the Linux daemon, a root service with no session bus,
+//! in a root-only file (`FileKeys`). Android's is the Keystore, asked for through the client's platform
 //! (`client::PlatformKeys`).
 //!
-//! Unlike the capture session key ([`crate::backend::session_key`]), there is no file fallback: without a usable
-//! key store every call is an error, and the data key is written nowhere else.
+//! Unlike the capture session key ([`crate::backend::session_key`]), there is no falling back from one store to
+//! another: the platform picks one, and when it cannot be used every call is an error.
 
 #[cfg(any(windows, target_os = "linux"))]
 use client_sync::DataKey;
@@ -17,15 +18,129 @@ use super::SyncKeys;
 #[cfg(windows)]
 pub use dpapi::DpapiKeys;
 #[cfg(target_os = "linux")]
+pub use key_file::FileKeys;
+#[cfg(target_os = "linux")]
 pub use secret_service::SecretServiceKeys;
+
+#[cfg(any(windows, target_os = "linux"))]
+const BAD_VAULT: HostError = HostError("the sync vault identifier is not valid");
+
+/// A key's file in the data folder. The identifier comes from the server, so it must not name a path.
+#[cfg(any(windows, target_os = "linux"))]
+fn key_file_name(vault_id: &str, extension: &str) -> Result<String, HostError> {
+    let valid = !vault_id.is_empty()
+        && vault_id.len() <= client_sync::MAX_IDENTIFIER
+        && vault_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    if !valid {
+        return Err(BAD_VAULT);
+    }
+    Ok(format!("sync/key-{vault_id}.{extension}"))
+}
+
+#[cfg(target_os = "linux")]
+mod key_file {
+    use std::fs;
+    use std::io;
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::path::PathBuf;
+
+    use super::super::sync_folder;
+    use super::*;
+    use crate::backend::state::Store;
+
+    const UNREADABLE: HostError = HostError("the sync key on this device cannot be read");
+    const UNSAVED: HostError = HostError("the sync key on this device cannot be saved");
+    const UNDELETED: HostError = HostError("the sync key on this device cannot be removed");
+
+    /// The data keys of the Linux daemon, as they are, in files only its account (root) can open. Whoever can read
+    /// one can also decrypt what is on the WebDAV server.
+    pub struct FileKeys {
+        store: Store,
+    }
+
+    impl FileKeys {
+        /// `data_dir` is the daemon's data folder.
+        pub fn new(data_dir: PathBuf) -> Self {
+            FileKeys {
+                store: Store::new(data_dir),
+            }
+        }
+
+        /// The key folder, made owner-only also when another file of sync made it first.
+        fn folder(&self) -> io::Result<()> {
+            let folder = self.store.dir().join("sync");
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&folder)?;
+            fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))
+        }
+    }
+
+    impl SyncKeys for FileKeys {
+        fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
+            let file = key_file_name(vault_id, "key")?;
+            match fs::read(self.store.dir().join(file)) {
+                Ok(bytes) => DataKey::from_bytes(&bytes)
+                    .map(Some)
+                    .map_err(|_| UNREADABLE),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(UNREADABLE),
+            }
+        }
+
+        fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
+            let file = key_file_name(vault_id, "key")?;
+            self.folder()
+                .and_then(|()| self.store.write_file(&file, key.as_bytes()))
+                .and_then(|()| sync_folder(&self.store, &file))
+                .map_err(|_| UNSAVED)
+        }
+
+        fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
+            let file = key_file_name(vault_id, "key")?;
+            match fs::remove_file(self.store.dir().join(&file)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(UNDELETED),
+                _ => sync_folder(&self.store, &file).map_err(|_| UNDELETED),
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_key_is_kept_owner_only_and_removed() {
+            let dir = std::env::temp_dir().join(format!("anixops-key-file-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(dir.join("sync")).unwrap();
+            let mut keys = FileKeys::new(dir.clone());
+            let key = DataKey::from_bytes(&[7; 32]).unwrap();
+            assert_eq!(keys.load("ab12"), Ok(None));
+            keys.store("ab12", &key).unwrap();
+            let mode = |path: &str| fs::metadata(dir.join(path)).unwrap().permissions().mode();
+            assert_eq!(mode("sync") & 0o777, 0o700);
+            assert_eq!(mode("sync/key-ab12.key") & 0o777, 0o600);
+            assert_eq!(keys.load("ab12"), Ok(Some(key.clone())));
+            fs::write(dir.join("sync/key-ab12.key"), b"damaged").unwrap();
+            assert_eq!(keys.load("ab12"), Err(UNREADABLE));
+            keys.delete("ab12").unwrap();
+            keys.delete("ab12").unwrap();
+            assert_eq!(keys.load("ab12"), Ok(None));
+            assert_eq!(keys.store("../ab12", &key), Err(BAD_VAULT));
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+}
 
 #[cfg(windows)]
 mod dpapi {
     use std::fs;
     use std::io;
     use std::path::PathBuf;
-
-    use client_sync::MAX_IDENTIFIER;
 
     use super::*;
     use crate::backend::session_key::crypt;
@@ -35,7 +150,6 @@ mod dpapi {
     const UNREADABLE: HostError = HostError("the sync key on this device cannot be opened");
     const UNSAVED: HostError = HostError("the sync key on this device cannot be saved");
     const UNDELETED: HostError = HostError("the sync key on this device cannot be removed");
-    const BAD_VAULT: HostError = HostError("the sync vault identifier is not valid");
 
     /// The data keys under the client's data folder, each sealed for this Windows account on this computer.
     pub struct DpapiKeys {
@@ -51,17 +165,8 @@ mod dpapi {
         }
     }
 
-    /// The key's file in the data folder. The identifier comes from the server, so it must not name a path.
     fn file(vault_id: &str) -> Result<String, HostError> {
-        let valid = !vault_id.is_empty()
-            && vault_id.len() <= MAX_IDENTIFIER
-            && vault_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
-        if !valid {
-            return Err(BAD_VAULT);
-        }
-        Ok(format!("sync/key-{vault_id}.dpapi"))
+        key_file_name(vault_id, "dpapi")
     }
 
     impl SyncKeys for DpapiKeys {
@@ -126,6 +231,8 @@ mod dpapi {
 mod secret_service {
     use std::io::{self, Write};
     use std::process::{Command, Output, Stdio};
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use desktop_mitm::capture::{decode_base64, encode_base64};
 
@@ -137,6 +244,10 @@ mod secret_service {
     );
     const DAMAGED: HostError = HostError("the sync key in the system keyring is damaged");
     const UNSAVED: HostError = HostError("the system keyring did not keep the sync key");
+    const UNDELETED: HostError = HostError("the system keyring did not remove the sync key");
+
+    /// How long the tool may take, an unlock prompt the user has to answer included.
+    const TIMEOUT: Duration = Duration::from_secs(120);
 
     /// Runs `secret-tool` with these arguments and this input.
     type Tool = Box<dyn FnMut(&[&str], &[u8]) -> io::Result<Output> + Send>;
@@ -156,8 +267,15 @@ mod secret_service {
     }
 
     fn secret_tool(args: &[&str], input: &[u8]) -> io::Result<Output> {
-        let mut child = Command::new("secret-tool")
-            .args(args)
+        let mut command = Command::new("secret-tool");
+        command.args(args);
+        bounded(command, input, TIMEOUT)
+    }
+
+    /// Runs `command` with `input`, or kills it after `timeout`. For a program that prints little: its output is
+    /// read once it has ended.
+    fn bounded(mut command: Command, input: &[u8], timeout: Duration) -> io::Result<Output> {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -167,6 +285,15 @@ mod secret_service {
             .stdin
             .take()
             .map_or(Ok(()), |mut stdin| stdin.write_all(input));
+        let deadline = Instant::now() + timeout;
+        while child.try_wait()?.is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
         let output = child.wait_with_output()?;
         if output.status.success() {
             written?;
@@ -186,8 +313,8 @@ mod secret_service {
     }
 
     impl SecretServiceKeys {
-        /// What the tool printed, or `None` when there is no such item. `secret-tool` fails without a message
-        /// for a missing item, and with one when the Secret Service cannot be used.
+        /// What the tool printed, or `None` when there is no such item: `secret-tool` then exits with 1 and no
+        /// message. Any other failure means the Secret Service cannot be used.
         fn run(
             &mut self,
             command: &[&str],
@@ -198,7 +325,7 @@ mod secret_service {
             let output = (self.tool)(&args, input).map_err(|_| UNAVAILABLE)?;
             if output.status.success() {
                 Ok(Some(output.stdout))
-            } else if output.stderr.is_empty() {
+            } else if output.status.code() == Some(1) && output.stderr.is_empty() {
                 Ok(None)
             } else {
                 Err(UNAVAILABLE)
@@ -228,7 +355,12 @@ mod secret_service {
         }
 
         fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
-            self.run(&["clear"], vault_id, b"").map(|_| ())
+            self.run(&["clear"], vault_id, b"")?;
+            // Looked up again: a locked item can be left behind without a message.
+            match self.run(&["lookup"], vault_id, b"")? {
+                None => Ok(()),
+                Some(_) => Err(UNDELETED),
+            }
         }
     }
 
@@ -301,6 +433,39 @@ mod secret_service {
                 assert_eq!(keys.store("a", &key()), Err(UNAVAILABLE));
                 assert_eq!(keys.delete("a"), Err(UNAVAILABLE));
             }
+        }
+
+        #[test]
+        fn only_a_silent_exit_with_1_means_no_item() {
+            // Another exit code, and a tool a signal ended.
+            for raw in [2 << 8, 9] {
+                let mut keys = SecretServiceKeys {
+                    tool: Box::new(move |_, _| {
+                        Ok(Output {
+                            status: ExitStatus::from_raw(raw),
+                            stdout: Vec::new(),
+                            stderr: Vec::new(),
+                        })
+                    }),
+                };
+                assert_eq!(keys.load("a"), Err(UNAVAILABLE));
+            }
+        }
+
+        #[test]
+        fn a_key_that_stays_after_clearing_is_an_error() {
+            let mut keys = SecretServiceKeys {
+                tool: Box::new(|_, _| output(0, b"c2VjcmV0", "")),
+            };
+            assert_eq!(keys.delete("a"), Err(UNDELETED));
+        }
+
+        #[test]
+        fn a_tool_that_does_not_end_is_stopped() {
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            let error = bounded(command, b"", Duration::from_millis(100)).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         }
 
         #[test]

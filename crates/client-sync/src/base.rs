@@ -48,6 +48,11 @@ impl Base {
         self.records.get(id).map(|applied| &applied.record)
     }
 
+    /// What the local configuration held at the last comparison or apply.
+    pub fn records(&self) -> impl Iterator<Item = &Record> {
+        self.records.values().map(|applied| &applied.record)
+    }
+
     pub(crate) fn applied(&self, id: &str) -> Option<&Applied> {
         self.records.get(id)
     }
