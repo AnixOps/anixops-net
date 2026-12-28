@@ -19,6 +19,9 @@ let package = Package(
         // The shared layer (crates/client-view) for the apps only. NetworkCoreBridge must never depend on it: the
         // tunnel extensions and the widget link NetworkCoreBridge (.github/scripts/check-extension-isolation.sh).
         .library(name: "NetworkCoreView", targets: ["NetworkCoreView"]),
+        // The link to AI tools on a paired computer (crates/phone-link-ffi), for the iPhone app only, like
+        // NetworkCoreView: it listens in the app process, never in an extension.
+        .library(name: "NetworkCorePhoneLink", targets: ["NetworkCorePhoneLink"]),
     ],
     targets: [
         .target(
@@ -45,6 +48,21 @@ let package = Package(
             name: "NetworkCoreViewTests",
             dependencies: ["NetworkCoreView"],
             path: "Tests/NetworkCoreViewTests"
+        ),
+        // Built by .github/scripts/build-phone-link-xcframework.sh; never committed.
+        .binaryTarget(
+            name: "AnixOpsPhoneRust",
+            path: "Generated/AnixOpsPhoneLink.xcframework"
+        ),
+        .target(
+            name: "NetworkCorePhoneLink",
+            dependencies: ["NetworkCoreBridge", "AnixOpsPhoneRust"],
+            path: "Sources/NetworkCorePhoneLink"
+        ),
+        .testTarget(
+            name: "NetworkCorePhoneLinkTests",
+            dependencies: ["NetworkCorePhoneLink", "NetworkCoreBridge"],
+            path: "Tests/NetworkCorePhoneLinkTests"
         ),
         .testTarget(
             name: "NetworkCoreBridgeTests",

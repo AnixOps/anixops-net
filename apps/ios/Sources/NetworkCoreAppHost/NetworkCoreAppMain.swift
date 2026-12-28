@@ -1,4 +1,5 @@
 import NetworkCoreBridge
+import NetworkCorePhoneLink
 import NetworkExtension
 import SwiftUI
 import UIKit
@@ -8,6 +9,8 @@ import UIKit
 @main
 struct NetworkCoreAppMain: App {
     @State private var tunnel = TunnelController()
+    /// AI tools on a paired computer; listens only while the app is not in the background.
+    @State private var phoneLink = PhoneLinkController()
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,6 +26,8 @@ struct NetworkCoreAppMain: App {
                 .background(BrandWindowTint())
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
+                    phoneLink.attach(host: tunnel)
+                    phoneLink.setPhase(PhoneLinkPhase(scenePhase))
                     #if DEBUG
                     // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
                     if TunnelController.isDemo {
@@ -42,6 +47,9 @@ struct NetworkCoreAppMain: App {
                     // 启动后自动连接 (S5), once the saved configuration is read.
                     tunnel.connectOnLaunchIfWanted()
                 }
+                .onChange(of: tunnel.connection) {
+                    phoneLink.connectionChanged()
+                }
                 // The 30-minute pick of the fastest node, when turned on (清单 S6); it runs while the app is open.
                 .task {
                     while !Task.isCancelled {
@@ -51,6 +59,7 @@ struct NetworkCoreAppMain: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            phoneLink.setPhase(PhoneLinkPhase(phase))
             switch phase {
             case .active:
                 Task {

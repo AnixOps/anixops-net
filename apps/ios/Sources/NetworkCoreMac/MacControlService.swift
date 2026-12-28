@@ -68,7 +68,7 @@ final class MacControlService {
         case .select:
             return await select(node: request.node ?? "", group: request.group)
         case .test:
-            if let filter = request.group, findGroup(filter) == nil {
+            if let filter = request.group, tunnel.commandFindGroup(filter) == nil {
                 return .failure(.notFound, "没有叫 \(filter) 的订阅")
             }
             await tunnel.testLatency()
@@ -185,58 +185,26 @@ final class MacControlService {
         guard AgentAccess.load().act else {
             return .failure(.actOff, "AnixOps Net has not allowed actions by AI tools.")
         }
-        let done: ControlResponse
-        switch action {
-        case .connect:
-            done = await connect()
-        case .disconnect:
-            done = await disconnect()
-        case let .setMode(mode):
-            done = await self.mode(mode)
-        case let .selectNode(node, group):
-            done = await select(node: node, group: group)
-        case .testNodeDelays:
-            await tunnel.testLatency()
-            done = ControlResponse()
-        case let .setCapture(on):
-            done = await engineAction(.setCapture(on))
-        case .clearCapture:
-            done = await engineAction(.clearCapture)
-        case let .closeConnection(id):
-            done = await engineAction(.closeConnection(id))
-        }
-        // The window's answers are for people; the AI tool gets English.
-        guard done.ok else {
-            return .failure(done.error ?? .failed, Self.agentFailure(done.error))
+        if let failure = await tunnel.agentTake(action) {
+            return .failure(Self.code(failure), failure.agentSentence)
         }
         return ControlResponse()
     }
 
-    /// An engine request of an action, sent as the window sends it, so the app's own view of capture stays right.
-    private func engineAction(_ command: RuntimeControl) async -> ControlResponse {
-        guard tunnel.connection == .connected else {
-            return .failure(.notConnected, "")
-        }
-        guard await tunnel.tunnelControl(command) != nil else {
-            return .failure(.failed, "")
-        }
-        return ControlResponse()
-    }
-
-    private static func agentFailure(_ error: ControlErrorCode?) -> String {
-        switch error {
-        case .notFound:
-            return "No subscription or node has that name."
-        case .usage:
-            return "The action is not possible now: several subscriptions have that node, or the mode needs rules this subscription does not have."
-        case .unavailable:
-            return "The action is not possible now: nothing is imported yet."
-        case .timeout:
-            return "AnixOps Net did not finish the action in time."
+    private static func code(_ failure: AppCommandFailure) -> ControlErrorCode {
+        switch failure {
+        case .groupNotFound, .nodeNotFound:
+            return .notFound
+        case .needsRules, .ambiguousNode:
+            return .usage
+        case .nothingImported:
+            return .unavailable
+        case .connectTimeout, .disconnectTimeout:
+            return .timeout
         case .notConnected:
-            return "AnixOps Net is not connected."
-        default:
-            return "AnixOps Net could not take the action."
+            return .notConnected
+        case .connectFailed, .modeFailed, .selectFailed, .notSaved, .engineFailed:
+            return .failed
         }
     }
 
@@ -263,40 +231,21 @@ final class MacControlService {
         if tunnel.connection == .connected {
             return ControlResponse(message: "已经连接", status: status())
         }
-        if tunnel.phase == .unconfigured {
+        switch await tunnel.commandConnect() {
+        case nil:
+            return ControlResponse(message: "已连接", status: status())
+        case .nothingImported?:
             return .failure(.unavailable, "还没有导入节点，先运行 anixops import <链接>")
+        case .connectTimeout?:
+            return .failure(.timeout, tunnel.message ?? "等待连接超时")
+        default:
+            return .failure(.failed, tunnel.message ?? "连接失败")
         }
-        if !tunnel.isConnected {
-            tunnel.toggle()
-        }
-        let started = Date()
-        while Date().timeIntervalSince(started) < 40 {
-            try? await Task.sleep(for: .milliseconds(250))
-            switch tunnel.connection {
-            case .connected:
-                return ControlResponse(message: "已连接", status: status())
-            case .disconnected, .invalid:
-                // Saving the profile or activating the system extension comes first; give it a moment.
-                if Date().timeIntervalSince(started) > 5 {
-                    return .failure(.failed, tunnel.message ?? "连接失败")
-                }
-            default:
-                break
-            }
-        }
-        return .failure(.timeout, tunnel.message ?? "等待连接超时")
     }
 
     private func disconnect() async -> ControlResponse {
-        if tunnel.isConnected {
-            tunnel.toggle()
-        }
-        let started = Date()
-        while tunnel.connection != .disconnected, tunnel.connection != .invalid {
-            guard Date().timeIntervalSince(started) < 20 else {
-                return .failure(.timeout, "等待断开超时")
-            }
-            try? await Task.sleep(for: .milliseconds(250))
+        if await tunnel.commandDisconnect() != nil {
+            return .failure(.timeout, "等待断开超时")
         }
         return ControlResponse(message: "已断开", status: status())
     }
@@ -305,53 +254,33 @@ final class MacControlService {
         guard let next else {
             return ControlResponse(status: status())
         }
-        if tunnel.phase == .unconfigured {
+        switch await tunnel.commandSetMode(next) {
+        case nil:
+            return ControlResponse(message: "已切换", status: status())
+        case .nothingImported?:
             return .failure(.unavailable, "还没有导入节点")
-        }
-        if next == .rule, tunnel.library == nil {
+        case .needsRules?:
             return .failure(.usage, "单个节点没有规则，无法用规则模式。导入订阅或多个节点后可用")
-        }
-        await tunnel.setMode(next)
-        guard tunnel.mode == next else {
+        default:
             return .failure(.failed, tunnel.message ?? "切换模式失败")
         }
-        return ControlResponse(message: "已切换", status: status())
     }
 
     private func select(node query: String, group filter: String?) async -> ControlResponse {
-        let candidates: [SubscriptionGroup]
-        if let filter {
-            guard let group = findGroup(filter) else {
-                return .failure(.notFound, "没有叫 \(filter) 的订阅")
-            }
-            candidates = [group]
-        } else {
-            candidates = tunnel.subscriptions.groups
-        }
-        var matches: [(group: SubscriptionGroup, node: NativeImportReport.Node)] = []
-        for group in candidates {
-            if let node = Self.findNode(query, in: group.library.nodes) {
-                matches.append((group, node))
-            }
-        }
-        if matches.count > 1, let active = matches.first(where: { $0.group.id == tunnel.subscriptions.activeID }) {
-            matches = [active]
-        }
-        guard let match = matches.first else {
+        switch await tunnel.commandSelect(node: query, group: filter) {
+        case let .success(name):
+            return ControlResponse(message: "已切换到 \(name)", status: status())
+        case .failure(.groupNotFound):
+            return .failure(.notFound, "没有叫 \(filter ?? "") 的订阅")
+        case .failure(.nodeNotFound):
             return .failure(.notFound, "没有叫 \(query) 的节点")
-        }
-        guard matches.count == 1 else {
+        case .failure(.ambiguousNode):
             return .failure(.usage, "多个订阅里都有 \(query)，请用 --group 指定订阅")
-        }
-        await tunnel.selectNode(match.node.id, inGroup: match.group.id)
-        guard !tunnel.subscriptionsUnsaved else {
+        case .failure(.notSaved):
             return .failure(.failed, TunnelController.subscriptionsNotSavedText)
-        }
-        let current = tunnel.subscriptions
-        guard current.activeID == match.group.id, current.group(id: match.group.id)?.library.selectedID == match.node.id else {
+        case .failure:
             return .failure(.failed, tunnel.message ?? "切换节点失败")
         }
-        return ControlResponse(message: "已切换到 \(match.node.name)", status: status())
     }
 
     private func importNodes(_ text: String) async -> ControlResponse {
@@ -399,7 +328,7 @@ final class MacControlService {
     private func groups(filter: String?) -> ControlResponse {
         var groups = tunnel.subscriptions.groups
         if let filter {
-            guard let group = findGroup(filter) else {
+            guard let group = tunnel.commandFindGroup(filter) else {
                 return .failure(.notFound, "没有叫 \(filter) 的订阅")
             }
             groups = [group]
@@ -423,25 +352,6 @@ final class MacControlService {
                 }
             )
         })
-    }
-
-    /// A group by id, then by exact name, then by name ignoring case when only one matches.
-    private func findGroup(_ query: String) -> SubscriptionGroup? {
-        let groups = tunnel.subscriptions.groups
-        if let group = groups.first(where: { $0.id == query }) ?? groups.first(where: { $0.name == query }) {
-            return group
-        }
-        let folded = groups.filter { $0.name.caseInsensitiveCompare(query) == .orderedSame }
-        return folded.count == 1 ? folded[0] : nil
-    }
-
-    /// A node by id, then by exact name, then by name ignoring case when only one matches.
-    static func findNode(_ query: String, in nodes: [NativeImportReport.Node]) -> NativeImportReport.Node? {
-        if let node = nodes.first(where: { $0.id == query }) ?? nodes.first(where: { $0.name == query }) {
-            return node
-        }
-        let folded = nodes.filter { $0.name.caseInsensitiveCompare(query) == .orderedSame }
-        return folded.count == 1 ? folded[0] : nil
     }
 
     private static func millis(_ latency: NodeLatency) -> Int? {

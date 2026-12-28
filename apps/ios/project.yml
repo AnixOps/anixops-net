@@ -49,6 +49,11 @@ targets:
         # Scanning node and subscription QR codes in the import sheet; nothing is recorded or uploaded. English is the
         # fallback; Sources/NetworkCoreApp/Resources/InfoPlist.xcstrings has the Chinese.
         NSCameraUsageDescription: The camera scans node and subscription QR codes. Nothing is recorded or uploaded.
+        # Asked the first time the app connects to a paired computer (NetworkCorePhoneLink) or probes a subnet it
+        # advertises. InfoPlist.xcstrings has the Chinese; the Mac app uses the same sentence.
+        NSLocalNetworkUsageDescription: AnixOps Net uses the local network to reach paired computers and to scan subnets this device advertises.
+        # The app's own keychain access group, where its link identity is kept (PhoneLinkKeychain).
+        AnixOpsAppKeychainPrefix: $(AppIdentifierPrefix)
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         # iPad takes every orientation, which Split View and Stage Manager require.
@@ -87,6 +92,10 @@ targets:
       # only. No extension, no widget and not NetworkCoreBridge may depend on it (.github/scripts/check-extension-isolation.sh).
       - package: NetworkCoreIOS
         product: NetworkCoreView
+      # AI tools on a paired computer (crates/phone-link-ffi), a dynamic framework embedded in this app only, like
+      # NetworkCoreView. Not in the Mac app, no extension, no widget (.github/scripts/check-extension-isolation.sh).
+      - package: NetworkCoreIOS
+        product: NetworkCorePhoneLink
       - target: NetworkCorePacketTunnel
         embed: true
       # The TestFlight workflow drops this target when no widget provisioning profile is configured.
@@ -246,6 +255,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/RuleToolsView.swift
       - path: Sources/NetworkCoreAppHost/TunnelController.swift
       - path: Sources/NetworkCoreAppHost/TunnelControllerTypes.swift
+      - path: Sources/NetworkCoreAppHost/TunnelController+AgentActions.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+CaptureCopies.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+Maintenance.swift
       - path: Sources/NetworkCoreAppHost/MaintenanceSections.swift
@@ -292,7 +302,7 @@ targets:
               - anixops
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         # 扫描子网 of a subnet this Mac advertises probes its local network (MeshScan.swift).
-        NSLocalNetworkUsageDescription: Scanning a subnet that this Mac advertises accesses devices on the local network.
+        NSLocalNetworkUsageDescription: AnixOps Net uses the local network to reach paired computers and to scan subnets this device advertises.
         # Non-exempt: the bundled runtime implements its own standard encryption (TLS, AEAD ciphers, WireGuard) for
         # the tunnel, beyond Apple's system encryption (docs/manual-intervention.md, 出口合规).
         ITSAppUsesNonExemptEncryption: true

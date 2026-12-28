@@ -6,19 +6,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scanning a subnet that this Mac advertises accesses devices on the local network."
+            "value": "AnixOps Net uses the local network to reach paired computers and to scan subnets this device advertises."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "扫描本机通告的子网时访问本地网络中的设备。"
+            "value": "AnixOps Net 使用本地网络连接已配对的电脑，并扫描本机通告的子网。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "掃描本機通告的子網時存取本地網路中的裝置。"
+            "value": "AnixOps Net 使用本地網路連接已配對的電腦，並掃描本機通告的子網。"
           }
         }
       }

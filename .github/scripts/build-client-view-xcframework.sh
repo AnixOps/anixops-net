@@ -14,13 +14,37 @@
 #   package host: a macOS slice for the runner's own architecture (the Swift package job, which runs `swift test`).
 #
 # ANIXOPS_VIEW_PREBUILT_DIR (optional): package <dir>/<triple>/release/libanixops_view_ffi.dylib instead of building.
+#
+# ANIXOPS_FRAMEWORK=phone-link (set by build-phone-link-xcframework.sh) builds crates/phone-link-ffi (the phone's side
+# of the MCP link, docs/mcp-mobile.md) the same way, as apps/ios/Generated/AnixOpsPhoneLink.xcframework (binary target
+# AnixOpsPhoneRust); its prebuilt directory is ANIXOPS_PHONE_PREBUILT_DIR and its library libanixops_phone_link.dylib.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
-lib=libanixops_view_ffi.dylib
-crate=client-view-ffi
-name=AnixOpsView
-bundle_id=com.example.networkcore.view
+framework="${ANIXOPS_FRAMEWORK:-view}"
+case "${framework}" in
+  view)
+    lib=libanixops_view_ffi.dylib
+    crate=client-view-ffi
+    name=AnixOpsView
+    bundle_id=com.example.networkcore.view
+    header_name=anixops_view.h
+    prebuilt_var=ANIXOPS_VIEW_PREBUILT_DIR
+    ;;
+  phone-link)
+    lib=libanixops_phone_link.dylib
+    crate=phone-link-ffi
+    name=AnixOpsPhoneLink
+    bundle_id=com.example.networkcore.phone-link
+    header_name=anixops_phone.h
+    prebuilt_var=ANIXOPS_PHONE_PREBUILT_DIR
+    ;;
+  *)
+    echo "::error::ANIXOPS_FRAMEWORK must be view or phone-link"
+    exit 2
+    ;;
+esac
+header="${root}/crates/${crate}/include/${header_name}"
 
 device_target=aarch64-apple-ios
 sim_targets=(aarch64-apple-ios-sim x86_64-apple-ios)
@@ -85,9 +109,10 @@ esac
 # source_lib <triple>: the library of one target, from the prebuilt directory or from a build here.
 source_lib() {
   local target="$1"
-  if [[ -n "${ANIXOPS_VIEW_PREBUILT_DIR:-}" ]]; then
-    local prebuilt="${ANIXOPS_VIEW_PREBUILT_DIR}/${target}/release/${lib}"
-    [[ -f "${prebuilt}" ]] || { echo "::error::prebuilt ${lib} missing for ${target} in ${ANIXOPS_VIEW_PREBUILT_DIR}"; exit 1; }
+  local prebuilt_dir="${!prebuilt_var:-}"
+  if [[ -n "${prebuilt_dir}" ]]; then
+    local prebuilt="${prebuilt_dir}/${target}/release/${lib}"
+    [[ -f "${prebuilt}" ]] || { echo "::error::prebuilt ${lib} missing for ${target} in ${prebuilt_dir}"; exit 1; }
     echo "${prebuilt}"
   else
     build_one "${target}" >&2
@@ -95,7 +120,7 @@ source_lib() {
   fi
 }
 
-work="${RUNNER_TEMP:-${root}/target}/anixops-view-framework"
+work="${RUNNER_TEMP:-${root}/target}/anixops-${framework}-framework"
 out="${root}/apps/ios/Generated/${name}.xcframework"
 rm -rf "${work}" "${out}"
 mkdir -p "${work}" "$(dirname "${out}")"
@@ -143,13 +168,34 @@ PLIST
 }
 
 write_modulemap() {
-  printf 'framework module %s {\n    header "anixops_view.h"\n    export *\n}\n' "${name}" > "$1"
+  printf 'framework module %s {\n    header "%s"\n    export *\n}\n' "${name}" "${header_name}" > "$1"
 }
 
-# frame <slice> <ios|macos>: AnixOpsView.framework from ${work}/<slice>/<lib>. iOS frameworks are flat, macOS ones versioned.
+# check_exports <slice> <binary>: the functions the framework must export, no more and no fewer.
+check_exports() {
+  local slice="$1" binary="$2" found="${work}/$1-exports.txt" expected="${work}/$1-expected.txt"
+  if [[ "${framework}" == view ]]; then
+    printf '%s\n' _anixops_mesh_connection _anixops_view_abi_version _anixops_view_free _anixops_view_invoke \
+      | LC_ALL=C sort > "${expected}"
+  else
+    # Every function the header declares.
+    sed -nE 's/^[A-Za-z0-9_]+ \*?(anixops_phone_[a-z_]+)\(.*/_\1/p' "${header}" | LC_ALL=C sort > "${expected}"
+    if [[ ! -s "${expected}" ]]; then
+      echo "::error::no function declarations read from ${header}"
+      exit 1
+    fi
+  fi
+  nm -gU "${binary}" | awk '$NF ~ /^_anixops_/ { print $NF }' | LC_ALL=C sort > "${found}"
+  if ! diff "${expected}" "${found}"; then
+    echo "::error::${slice}: ${name} does not export exactly the expected functions (< expected, > exported)"
+    exit 1
+  fi
+}
+
+# frame <slice> <ios|macos>: ${name}.framework from ${work}/<slice>/<lib>. iOS frameworks are flat, macOS ones versioned.
 frame() {
   local slice="$1" platform="$2"
-  local fw="${work}/${slice}/${name}.framework" binary="${work}/${slice}/${lib}" header="${root}/crates/client-view-ffi/include/anixops_view.h"
+  local fw="${work}/${slice}/${name}.framework" binary="${work}/${slice}/${lib}"
   local content id
   strip -x "${binary}"
   if [[ "${platform}" == macos ]]; then
@@ -170,7 +216,7 @@ frame() {
   fi
   cp "${binary}" "${content}/${name}"
   install_name_tool -id "${id}" "${content}/${name}"
-  cp "${header}" "${content}/Headers/anixops_view.h"
+  cp "${header}" "${content}/Headers/${header_name}"
   write_modulemap "${content}/Modules/module.modulemap"
   # Ad hoc: install_name_tool and strip invalidate the linker's signature, and Xcode signs again when it embeds.
   codesign --force --sign - "${fw}"
@@ -179,12 +225,7 @@ frame() {
   # docs/manual-intervention.md).
   ls -l "${content}/${name}"
   size -m "${content}/${name}" | tail -n 3
-  nm -gU "${content}/${name}" | grep -E ' _anixops_(view_(abi_version|invoke|free)|mesh_connection)$' | sort > "${work}/${slice}-exports.txt"
-  if [[ "$(wc -l < "${work}/${slice}-exports.txt" | tr -d ' ')" != 4 ]]; then
-    echo "::error::${slice}: ${name} does not export exactly the four expected functions"
-    cat "${work}/${slice}-exports.txt"
-    exit 1
-  fi
+  check_exports "${slice}" "${content}/${name}"
   echo "${slice}: undefined symbols that name a system API (privacy manifest review):"
   nm -u "${content}/${name}" | grep -w -E '_(stat|fstat|lstat|statfs|getattrlist|mach_absolute_time|clock_gettime|getrusage|sysctl|fcntl|open|read)' | sort -u || true
   # No dependency on another dylib of ours: the library must stand alone.

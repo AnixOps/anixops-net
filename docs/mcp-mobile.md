@@ -6,7 +6,8 @@
 状态：加密通道（`crates/client-mcp/src/link.rs`）、手机端逻辑（`crates/client-core/src/client/phone.rs`）、电脑端的 `anixops-mcp`
 命令和 Android 界面（设置 › 高级 › 外部工具访问：扫码配对、开关、分项授权、确认框、访问记录）已实现；Android 的真机行为尚未验收
 （[manual-intervention.md](manual-intervention.md)）。**iOS 界面尚未实现。** 没有实现 `Platform::confirm_computer_action` 的
-平台，电脑请求的操作一律拒绝。iOS 目前只有 Rust 一层（`crates/phone-link-ffi`，C 接口）；XCFramework 打包、Swift 侧与界面尚未实现。
+平台，电脑请求的操作一律拒绝。iOS 已有 Rust 层（`crates/phone-link-ffi`，C 接口）、XCFramework 打包和 Swift 侧逻辑
+（`NetworkCorePhoneLink`，§8）；没有界面，用户还无法打开开关或配对，应用不监听。
 
 ## 1. 结构
 
@@ -101,7 +102,7 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 
 1. 加密通道与测试（本文件）。
 2. Android：`anixops-mcp` 的配对与连接命令、手机端共享逻辑、扫码配对、开关与分项授权、确认、访问记录的界面（已实现，待真机验收）。
-3. iOS：Rust 层与 C 接口已实现（§7）；XCFramework 打包、Swift 侧与界面未实现，未在设备上验证。
+3. iOS：Rust 层与 C 接口（§7）、XCFramework 打包与 Swift 侧逻辑（§8）已实现；界面未实现，未在设备上验证。
 4. 功能对照表：`X-no-mcp-mobile` 已删去，手机端入口已登记。
 
 ## 7. iOS 的 C 接口（`crates/phone-link-ffi`）
@@ -119,3 +120,17 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 - **停止**：`stop` 释放全部等待者并关闭端口与连接；刚回复过操作（0.5 秒内）时先等应答送出。因为断开连接而停止监听时，先回复再停止。
 - **首次配对**：先以端口 0 启动（名单为空）取得端口，再带该端口配对；用户确认电脑名称后把它加入名单。端口之后沿用。
 
+
+## 8. iOS 应用侧（`apps/ios/Sources/NetworkCorePhoneLink`）
+
+- 打包：`.github/scripts/build-phone-link-xcframework.sh` 生成 `AnixOpsPhoneLink.xcframework`，打包时核对导出符号与头文件一致；
+  只有 iOS App 链接，扩展、Widget 和 Mac App 不含它（`check-extension-isolation.sh` 检查）。
+- `PhoneLinkController` 负责开关、配对、监听的起停、闸门、15 分钟授权和访问记录，权限规则与 §4 和 Android 相同。身份存应用自己的
+  钥匙串访问组（`ThisDeviceOnly`，不同步、不随备份迁到别的设备）；开关、电脑名单与端口存应用的偏好设置。
+- 离开前台（`.background`）立即停止监听，即使有操作正在执行，电脑可能收到「已停止」；`.inactive` 时保留监听但不弹确认框、不配对。
+  电脑要求断开连接时先送出应答再停止监听。
+- 确认由界面实现：显示 `PhoneLinkConfirmations.current`，视图出现和消失时调用 `attach`、`detach`，用户选择后调用 `answer`。
+  没有能显示确认框的视图或应用不在活动状态时，操作直接拒绝。停止监听或删除电脑时待答的问题记为未回答。
+- 首次配对时系统会询问本地网络权限，第一次连接可能失败：应用回到活动状态后自动再试一次。
+- 回答的 JSON 与 `client_mcp::backend` 的类型一致，样例 `crates/client-mcp/tests/fixtures/phone_answers.json` 两端测试共用。
+  执行操作与 Mac 端共用 `TunnelController+AgentActions.swift`。
