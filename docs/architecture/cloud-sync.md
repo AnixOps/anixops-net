@@ -127,7 +127,7 @@
   `sync/key-<vault_id>.dpapi`。
 - **Linux 用户进程**（`SecretServiceKeys`）：经 `secret-tool` 存进运行进程所属用户的 Secret Service，属性
   `application=anixops-net`、`purpose=sync-data-key`、`vault=<vault_id>`。只有退出码 1 且 stderr 为空表示没有这一项，
-  其余失败一律按用不了处理；清除后再查一次确认；`secret-tool` 超过 120 秒（含解锁提示无人回应）即被终止。
+  其余失败一律按用不了处理；清除后再查一次确认；`secret-tool` 超过 120 秒（含钥匙串密码提示无人回应）即被终止。
 - **Linux 守护进程**（`FileKeys`）：`anixops-netd` 是 root 系统服务，没有会话总线，用不了 Secret Service。数据密钥原样
   存为数据目录的 `sync/key-<vault_id>.key`（文件 0600、目录 0700、原子写入）。这是明确的选择，不是回退：只有 root
   读得到。**代价**：能读这个文件的人本来就能读本机的明文配置，但另外还能解密 WebDAV 上的同步数据（含其他设备写入的内容）。
