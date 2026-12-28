@@ -58,6 +58,7 @@ mod inner_head;
 mod inner_tables;
 mod network;
 mod rows;
+mod scan;
 
 pub(crate) use self::cells::*;
 

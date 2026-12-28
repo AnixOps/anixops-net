@@ -95,12 +95,20 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
         {
             sections.Add(new MeshDetailSection("vms", strings["mesh.detail.vms"], vms));
         }
-        var devices = row.Children.Where(child => child.Kind == "device").Select(child => new MeshFact("device", child.Name, child.Domain ?? child.Address)).ToList();
+        var devices = row.Children.Where(child => child.Kind == "device").Select(child => new MeshFact("device", child.Name, DeviceValue(strings, child))).ToList();
         if (devices.Count > 0)
         {
             sections.Add(new MeshDetailSection("devices", strings["mesh.detail.devices"], devices));
         }
         return new MeshDetailShown(row.Id, strings["mesh.detail.member"], row.Name, sections);
+    }
+
+    // A device's address, and whether it answered the last scan; an unnamed one is listed by its address already.
+    private static string? DeviceValue(Strings strings, MeshChild child)
+    {
+        var address = child.Unnamed ? null : child.Domain ?? child.Address;
+        var state = child.Online is { } online ? strings[online ? "mesh.device.online" : "mesh.device.offline"] : null;
+        return address is null ? state : state is null ? address : address + " · " + state;
     }
 
     /// <summary>The pane of a subnet.</summary>

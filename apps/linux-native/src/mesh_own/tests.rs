@@ -1068,6 +1068,21 @@ fn the_whole_list_of_paths_goes_by_virtual_address() {
     assert_eq!(routing(&status, Some("p-1"), None), Some(Vec::new()));
 }
 
+/// The snapshot names a node that is not a member now by its address: it is sent back as it is, so that the paths
+/// through it can still be removed.
+#[test]
+fn a_path_through_a_node_that_left_does_not_block_removal() {
+    let mut status = demo(Some("paths"));
+    status["paths"] = json!([
+        {"id": "p-1", "target": {"subnet": "192.0.2.0/24"}, "via": ["192.0.2.9"]},
+        {"id": "p-2", "target": {"peer": "192.0.2.8"}, "via": ["192.0.2.9"]},
+    ]);
+    assert_eq!(
+        routing(&status, Some("p-1"), None),
+        Some(vec![json!({"to_peer": "192.0.2.8", "via": ["192.0.2.9"]})])
+    );
+}
+
 #[test]
 fn a_member_without_an_address_stops_the_list() {
     let mut status = demo(Some("paths"));

@@ -389,6 +389,34 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             let answer = client.backend().remove_mesh_network(&network)?;
             Ok(client.mesh_changed(answer))
         },
+        // The machines behind an advertised subnet (`backend::subnet_scan`): scanned when the user asks, on a
+        // thread of its own, so neither command waits for the scan. The backend is held only to read.
+        "scan_subnet" => |client, args| {
+            let Subnet { subnet } = parse(args)?;
+            let dir = client.backend().data_dir();
+            let backend = Arc::clone(&client.backend);
+            // Asked again while the scan runs; the backend is let go between two questions.
+            let status = move || {
+                lock(&backend)
+                    .runtime_control(&serde_json::json!({ "cmd": "mesh_status" }))
+                    .unwrap_or(Value::Null)
+            };
+            client.scans.start(&dir, status, &subnet);
+            Ok(serde_json::json!({ "ok": true }))
+        },
+        "subnet_devices" => |client, args| {
+            let MeshSnapshot { status } = parse(args)?;
+            let (named, dir) = {
+                let backend = client.backend();
+                (backend.devices(), backend.data_dir())
+            };
+            Ok(client.scans.answer(&dir, &status, &json(named)?))
+        },
+        "name_subnet_device" => |client, args| {
+            let Device { address, name } = parse(args)?;
+            client.backend().name_subnet_device(&address, &name)?;
+            Ok(serde_json::json!({ "ok": true }))
+        },
         "devices" => |client, _| json(client.backend().devices()),
         "save_device" => |client, args| {
             let Device { address, name } = parse(args)?;

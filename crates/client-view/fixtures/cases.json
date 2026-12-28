@@ -5693,6 +5693,7 @@
          "kind": "device",
          "name": "printer",
          "address": "192.168.20.9",
+         "named": true,
          "match": false
         }
        ],
@@ -6039,6 +6040,7 @@
          "kind": "device",
          "name": "printer",
          "address": "192.168.20.9",
+         "named": true,
          "match": true
         }
        ],
