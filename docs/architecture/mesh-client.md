@@ -811,7 +811,7 @@ macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧�
 
 ## 默认监听
 
-桌面用户自行添加的网络（标准或前向保密）默认使用完整节点。监听端口可达时，其他成员可主动发起直连。完整节点仍可主动拨号或打洞，实际路径由选路策略和用户设置决定。手机（iOS、Android）继续以接入端加入，内核拒绝接入节点监听。
+桌面用户自行添加的网络（标准或前向保密）默认使用完整节点。监听端口可达时，其他成员可主动发起直连。完整节点仍可主动拨号或打洞，实际路径由选路策略和用户设置决定。手机（iOS、Android）继续以接入端加入，内核拒绝接入节点监听。经共享层保存或启动已加入的网络时（Windows、Linux、Android），没有 `routing.policy` 的配置写入 `latency`，与页面显示的默认值一致（内核自身默认 `hops`）。macOS 与 iOS 自行生成配置，尚未写入，仍按 `hops` 运行。
 
 - 添加网络的表单（Windows `MeshNetworkForm`、Linux `NetworkForm`）不再写 `node.role: "access"`，由内核按平台缺省（桌面为 `full`）；此前显式写 `access` 的配置带监听端口会被内核整份拒绝，所以 Linux 的监听端口字段也从未生效。
 - `client-core` 的 `mesh::default_listen`（经 `save_network`、`set_joined`、`with_listen_defaults` 调用）：平台不是 Android、iOS（`LISTENS_BY_DEFAULT`），配置没有 `node.listen` 键，且 `node.role` 缺省或为 `full` 时，写入 `[{transport: tcp, port: P}, {transport: udp, port: P}]`。P 从 11010 起递增，跳过其他已加入网络已占用的端口，并用 TCP、UDP 各试绑定一次，跳过已被本机其他程序占用的端口；选定后写回保存的网络文件，之后不再改变。显式的 `listen: []` 表示不监听，原样保留；同处写明 `role: "full"`（不让内核的平台缺省值决定），并对没有 `node.relay` 键的完整节点写入 `relay: false`（桌面默认不替他人中转，显式值保留）；`role: access` 且没有 `listen` 的旧配置（旧版表单写入，不是用户的选择）把角色改写为 `full`，补齐缺省的中转和监听设置并写回，重复执行不再改动；`access` 带 `listen` 键的配置与其他角色不动，手机平台不迁移。
