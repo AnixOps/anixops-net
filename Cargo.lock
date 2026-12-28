@@ -594,6 +594,9 @@ version = "1.4.1"
 dependencies = [
  "base64",
  "client-ipc",
+ "rcgen",
+ "ring",
+ "rustls",
  "serde",
  "serde_json",
 ]
