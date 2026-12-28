@@ -25,7 +25,8 @@
 # modules: NetworkCoreRuntimeC (tunnel runtime and delay test) and NetworkCoreImportC (the
 # node-import C ABI, whose symbols the engine-embedded library carries).
 # The packaging modes also build apps/ios/Generated/AnixOpsView.xcframework (crates/client-view-ffi, see
-# build-client-view-xcframework.sh) for the same slices.
+# build-client-view-xcframework.sh) and AnixOpsPhoneLink.xcframework (crates/phone-link-ffi, see
+# build-phone-link-xcframework.sh) for the same slices.
 set -euo pipefail
 
 slices="${1:-all}"
@@ -179,6 +180,16 @@ if [[ -z "${view_prebuilt}" && -n "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; th
   done
 fi
 ANIXOPS_VIEW_PREBUILT_DIR="${view_prebuilt}" bash "${root}/.github/scripts/build-client-view-xcframework.sh" package "${slices}"
+
+# The phone link (AnixOpsPhoneLink.xcframework, the apps' side of the MCP link) is found the same way.
+phone_prebuilt="${ANIXOPS_PHONE_PREBUILT_DIR:-}"
+if [[ -z "${phone_prebuilt}" && -n "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
+  phone_prebuilt="${NETWORKCORE_RUNTIME_PREBUILT_DIR}"
+  for target in "${targets[@]}"; do
+    [[ -f "${phone_prebuilt}/${target}/release/libanixops_phone_link.dylib" ]] || phone_prebuilt=""
+  done
+fi
+ANIXOPS_PHONE_PREBUILT_DIR="${phone_prebuilt}" bash "${root}/.github/scripts/build-phone-link-xcframework.sh" package "${slices}"
 
 # The macOS app also bundles the MCP program (docs/mcp-desktop.md).
 if [[ "${slices}" != device ]]; then

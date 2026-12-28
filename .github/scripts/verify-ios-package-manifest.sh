@@ -35,7 +35,8 @@ fi
 
 # Product and target names fixed by the manifest-only contract.
 grep -q 'name: "NetworkCoreIOS"' "${manifest}" || fail "product NetworkCoreIOS is missing"
-for target in NetworkCoreBridge NetworkCoreApp NetworkCoreBridgeTests NetworkCoreView NetworkCoreViewTests AnixOpsViewRust; do
+for target in NetworkCoreBridge NetworkCoreApp NetworkCoreBridgeTests NetworkCoreView NetworkCoreViewTests AnixOpsViewRust \
+  NetworkCorePhoneLink NetworkCorePhoneLinkTests AnixOpsPhoneRust; do
   grep -q "name: \"${target}\"" "${manifest}" || fail "target ${target} is missing"
 done
 
@@ -50,16 +51,20 @@ if grep -Eq "${forbidden}" "${manifest}"; then
   fail "Package.swift contains forbidden signing, path, identifier or dependency material"
 fi
 
-# Every target path must stay under Sources/ or Tests/ inside apps/ios. The one exception is the binary target of
-# the shared-layer framework, which is generated in CI at a fixed path and is not Swift source.
-binary_path="Generated/AnixOpsView.xcframework"
-paths="$(grep -o 'path: "[^"]*"' "${manifest}" | sed -E 's/^path: "(.*)"$/\1/' | grep -v -x -F "${binary_path}" || true)"
-if [[ "$(grep -c 'path: "Generated/' "${manifest}")" != "1" ]] || ! grep -q "path: \"${binary_path}\"" "${manifest}"; then
-  fail "the only target path outside Sources and Tests is the binary target ${binary_path}"
+# Every target path must stay under Sources/ or Tests/ inside apps/ios. The exceptions are the binary targets of
+# the two Rust frameworks (the shared layer and the phone link), which are generated in CI at fixed paths and are not
+# Swift source.
+binary_paths=("Generated/AnixOpsView.xcframework" "Generated/AnixOpsPhoneLink.xcframework")
+paths="$(grep -o 'path: "[^"]*"' "${manifest}" | sed -E 's/^path: "(.*)"$/\1/' || true)"
+if [[ "$(grep -c 'path: "Generated/' "${manifest}")" != "${#binary_paths[@]}" ]]; then
+  fail "the only target paths outside Sources and Tests are the binary targets ${binary_paths[*]}"
 fi
-if ! grep -A3 'binaryTarget' "${manifest}" | grep -q "path: \"${binary_path}\""; then
-  fail "${binary_path} must be declared by a binaryTarget"
-fi
+for binary_path in "${binary_paths[@]}"; do
+  if ! grep -A3 'binaryTarget' "${manifest}" | grep -q "path: \"${binary_path}\""; then
+    fail "${binary_path} must be declared by a binaryTarget"
+  fi
+  paths="$(grep -v -x -F "${binary_path}" <<< "${paths}" || true)"
+done
 while IFS= read -r p; do
   [[ -z "${p}" ]] && continue
   case "${p}" in
@@ -68,10 +73,10 @@ while IFS= read -r p; do
   esac
 done <<< "${paths}"
 
-# The shared-layer library must not reach the extensions through NetworkCoreBridge (docs/architecture/apple-client-view.md 2.4).
+# The Rust frameworks must not reach the extensions through NetworkCoreBridge (docs/architecture/apple-client-view.md 2.4).
 bridge_block="$(awk '/name: "NetworkCoreBridge",/{f=1} f{print} f&&/\),/{exit}' "${manifest}")"
-if grep -Eq 'NetworkCoreView|AnixOpsView' <<< "${bridge_block}"; then
-  fail "NetworkCoreBridge must not depend on NetworkCoreView or AnixOpsView"
+if grep -Eq 'NetworkCoreView|AnixOpsView|NetworkCorePhoneLink|AnixOpsPhone' <<< "${bridge_block}"; then
+  fail "NetworkCoreBridge must not depend on NetworkCoreView, NetworkCorePhoneLink or their frameworks"
 fi
 
 if [[ "${phase}" == "manifest-only" ]]; then

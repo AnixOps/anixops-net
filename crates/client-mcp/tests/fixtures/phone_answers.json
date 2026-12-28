@@ -1,0 +1,39 @@
+{
+  "status": [
+    {
+      "connection": "connected",
+      "mode": "rule",
+      "subscription": "sub.example.com",
+      "node": "香港 01",
+      "takeover": "tun"
+    },
+    {
+      "connection": "disconnected",
+      "mode": "global",
+      "subscription": null,
+      "node": null,
+      "takeover": null
+    }
+  ],
+  "nodes": [
+    {
+      "name": "sub.example.com",
+      "current": true,
+      "nodes": [
+        { "name": "香港 01", "protocol": "trojan", "latency_ms": 42, "selected": true },
+        { "name": "b", "protocol": "hysteria2", "latency_ms": null, "selected": false }
+      ]
+    },
+    {
+      "name": "other",
+      "current": false,
+      "nodes": [{ "name": "c", "protocol": "vless", "latency_ms": null, "selected": false }]
+    }
+  ],
+  "logs": [
+    { "at_ms": 1700000000000, "level": "error", "message": "a" },
+    { "at_ms": 1700000000001, "level": "warn", "message": "b" },
+    { "at_ms": 1700000000002, "level": "info", "message": "c" },
+    { "at_ms": 1700000000003, "level": "debug", "message": "d" }
+  ]
+}

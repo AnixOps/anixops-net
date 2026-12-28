@@ -1210,6 +1210,12 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
   `ping` 与 UDP 不通；扩大范围期间没有空窗；结束服务后再启动能读到遗留的过滤器并在适配器就绪后撤掉；`netsh wfp show filters` 里只有本程序的 provider 与 sublayer。
   卸载（`--purge`）现在会调用 `mesh_block_windows::remove_leftover` 删除持久过滤器、sublayer 与 provider：需在真机上让阻断存在（例如临时让路由写入失败）后卸载，确认 `netsh wfp show filters` 里不再有本程序的条目；升级不清理，新服务启动后应接管。
 
+## iOS：手机端 MCP（docs/mcp-mobile.md §8）
+
+- [ ] 首个含 `AnixOpsPhoneLink.framework` 的夜间运行：确认框架生成、导出检查、`NetworkCorePhoneLinkTests` 与隔离检查通过。
+- [ ] 首个含此改动的下游发布构建：App 内嵌并签名 `AnixOpsPhoneLink.framework`，描述文件允许应用自身的钥匙串访问组。
+- [ ] 界面完成后在真机核对：本地网络权限提示与配对重试；VPN 已连接时局域网的电脑能否连到手机；进入后台即不可访问、回到前台恢复。
+
 ## Apple：共享层框架的下游发布流程（1.4 T9b-1）
 
 - [ ] 两个 App 无条件依赖 `NetworkCoreView`，其二进制目标 `Generated/AnixOpsView.xcframework` 不入库。`build-ios-runtime-xcframework.sh` 的打包模式现在会一并生成它，所以下游发布流程（私有仓库已调用该脚本的 iOS、macOS 发布流程）无需改动，只是首次会在 runner 上多一次 `client-view-ffi` 的 cargo 构建（需要能访问 crates 源）。首个含此改动的发布构建要确认框架生成、导出检查和 App 内嵌都通过。

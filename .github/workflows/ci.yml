@@ -702,6 +702,11 @@ jobs:
         shell: bash
         run: bash .github/scripts/build-client-view-xcframework.sh package host
 
+      # AnixOpsPhoneLink.xcframework is a binary target too; its export list is checked while packaging.
+      - name: Build the phone link framework for this runner
+        shell: bash
+        run: bash .github/scripts/build-phone-link-xcframework.sh package host
+
       # The gate must keep working with macOS bash 3.2; this keeps the script working there.
       - name: Mesh release gate runs with the macOS bash
         shell: bash
@@ -785,6 +790,11 @@ jobs:
       - name: Build the shared-layer library
         shell: bash
         run: bash .github/scripts/build-client-view-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
+
+      # The phone's side of the MCP link (crates/phone-link-ffi), packaged as AnixOpsPhoneLink.xcframework for the apps.
+      - name: Build the phone link library
+        shell: bash
+        run: bash .github/scripts/build-phone-link-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
 
       # The artifact holds <target>/release/libengine_embedded.a (and anixops-mcp on macOS), the layout NETWORKCORE_RUNTIME_PREBUILT_DIR reads.
       # overwrite: a re-run of this job in the same run replaces its artifact instead of failing on the name.

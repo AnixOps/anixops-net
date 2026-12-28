@@ -494,9 +494,15 @@ public struct AgentGrants: Equatable, Sendable {
     public mutating func revokeAll() {
         until.removeAll()
     }
+
+    /// Ends the grants of the kinds `ended` names, for grants kept under keys of their own (the iPhone's paired
+    /// computers).
+    public mutating func revoke(where ended: (String) -> Bool) {
+        until = until.filter { !ended($0.key) }
+    }
 }
 
-/// The last calls of AI tools and what came of them (设置 › 高级 › 外部工具访问 › 访问记录). Kept on this Mac only, in
+/// The last calls of AI tools and what came of them (设置 › 高级 › 外部工具访问 › 访问记录). Kept on this device only, in
 /// the app's preferences; never sent anywhere, not part of a diagnostics report.
 public struct AgentAccessLog: Equatable, Sendable {
     public enum Outcome: String, Codable, Sendable {
@@ -518,12 +524,25 @@ public struct AgentAccessLog: Equatable, Sendable {
         /// The request: an engine command, `logs`, or an action's kind.
         public var call: String
         public var outcome: Outcome
+        /// The paired computer that asked (iPhone); nil for a tool on this device.
+        public var computer: String?
+        /// That computer's id (its certificate's fingerprint), which its name alone does not tell.
+        public var computerID: String?
 
-        public init(id: UUID = UUID(), at: Date = Date(), call: String, outcome: Outcome) {
+        public init(
+            id: UUID = UUID(),
+            at: Date = Date(),
+            call: String,
+            outcome: Outcome,
+            computer: String? = nil,
+            computerID: String? = nil
+        ) {
             self.id = id
             self.at = at
             self.call = call
             self.outcome = outcome
+            self.computer = computer
+            self.computerID = computerID
         }
     }
 
