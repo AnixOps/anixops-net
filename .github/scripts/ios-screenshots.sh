@@ -288,7 +288,7 @@ layout_wait_secs() {
 shoot_attempt() {
     rm -f "${layout}" "${file}"
     TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
-        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AnixOpsDemoSession "${session}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
+        -AnixOpsSettingsPage "${subpage}" -AnixOpsDemoPhoneLink "${phone_link:-}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AnixOpsDemoSession "${session}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
         || die "simctl launch of the app failed"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -385,6 +385,10 @@ shoot() {
     if [ -n "${session}" ]; then
         file="${out}/activity-${session}-${appearance}.png"
     fi
+    # `phone_link` is a demo state of 外部工具访问 (PhoneLinkDemo.swift); the picture is `…-computers-<state>-…`.
+    if [ -n "${phone_link:-}" ]; then
+        file="${out}/${section}-${subpage}-${phone_link}-${appearance}.png"
+    fi
     file="${file%.png}${language_suffix:-}.png"
     shot_start="${SECONDS}"
     shots_taken=$((shots_taken + 1))
@@ -444,6 +448,13 @@ if [ "${part}" = all ] || [ "${part}" = 1 ]; then
     # The sub-pages one level below the settings (docs/ui-ux.md).
     shoot settings light proxy advanced
     shoot settings light proxy privacy
+    # 外部工具访问 under 高级: off, paired, the pairing alert, a computer's confirmation and the access log.
+    shoot settings light proxy computers
+    phone_link=paired shoot settings light proxy computers
+    phone_link=pairing shoot settings light proxy computers
+    phone_link=confirm shoot settings light proxy computers
+    phone_link=log shoot settings light proxy computers
+    language_suffix=-en language=en phone_link=paired shoot settings light proxy computers
     # Debug mode: requests · rewrite · exit · settings.
     shoot requests light debug
     shoot exit light debug
@@ -468,6 +479,11 @@ if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home dark
     shoot home dark proxy "" members
     shoot requests dark debug
+    shoot settings dark proxy computers
+    phone_link=paired shoot settings dark proxy computers
+    phone_link=pairing shoot settings dark proxy computers
+    phone_link=confirm shoot settings dark proxy computers
+    phone_link=log shoot settings dark proxy computers
 fi
 if [ "${part}" = all ] || [ "${part}" = 3 ]; then
     shoot home dark proxy "" edit

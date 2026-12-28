@@ -13,9 +13,22 @@ struct PhoneLinkAccessView: View {
     @State private var connecting = false
     @State private var failure: String?
     @State private var removing: PhoneLinkComputer?
+    /// The name of the computer just removed, said in place for eight seconds (actions D8).
+    @State private var removed: String?
+    @State private var showsAll = false
+    /// The pairing's busy indicator: after 300 ms of waiting, then for at least 400 ms (motion M15).
+    @State private var showsBusy = false
+    @State private var busyShownAt: ContinuousClock.Instant?
+    #if DEBUG
+    @State private var demoLog = false
+    #endif
 
     /// How a pairing code of `anixops-mcp pair` begins (`crates/client-mcp/src/link.rs`).
     private static let codePrefix = "anxpair1:"
+    /// The computers shown before 显示全部（N） (density N26).
+    private static let folded = 5
+    /// As `GroupedForm`'s cap.
+    fileprivate static let contentWidth: CGFloat = 720
 
     var body: some View {
         Form {
@@ -24,6 +37,28 @@ struct PhoneLinkAccessView: View {
             computerSection
             logSection
         }
+        // The rows do not stretch across a wide window (density N22).
+        .frame(maxWidth: Self.contentWidth)
+        .frame(maxWidth: .infinity)
+        .task(id: connecting) {
+            await updateBusy()
+        }
+        .task(id: removed) {
+            if removed != nil, (try? await Task.sleep(for: .seconds(8))) != nil {
+                removed = nil
+            }
+        }
+        #if DEBUG
+        // Screenshots: `-AnixOpsDemoPhoneLink log` opens the access log.
+        .navigationDestination(isPresented: $demoLog) {
+            PhoneLinkLogView()
+        }
+        .task {
+            if TunnelController.isDemo, UserDefaults.standard.string(forKey: "AnixOpsDemoPhoneLink") == "log" {
+                demoLog = true
+            }
+        }
+        #endif
         .sheet(isPresented: $scanning) {
             QRScannerSheet { code in
                 pair(code)
@@ -39,6 +74,7 @@ struct PhoneLinkAccessView: View {
             Button("配对") {
                 confirm(computer)
             }
+            .keyboardShortcut(.defaultAction)
             Button("取消", role: .cancel) {
                 link.cancelPairing()
             }
@@ -52,6 +88,7 @@ struct PhoneLinkAccessView: View {
         ) { computer in
             Button("移除", role: .destructive) {
                 link.remove(computer.id)
+                removed = computer.name
             }
             Button("取消", role: .cancel) {}
         }
@@ -76,7 +113,7 @@ struct PhoneLinkAccessView: View {
     /// Whether a computer can reach the phone now, and why not.
     private var status: Text {
         if let error = link.listenError {
-            return Text("无法接受连接（\(error)）")
+            return Text("无法接受连接（\(error)）。关闭后重新打开访问开关。")
         }
         if !link.enabled {
             return Text("已关闭，电脑无法访问本机。")
@@ -110,6 +147,8 @@ struct PhoneLinkAccessView: View {
                 Text("摘要和请求头").tag(AgentContentLevel.headers)
                 Text("摘要、请求头和正文").tag(AgentContentLevel.bodies)
             }
+            // Exclusive levels as single-choice rows: the labels are too long for segments.
+            .pickerStyle(.inline)
             .disabled(!link.access.read)
             .accessibilityIdentifier("settings.mcp.content")
         } header: {
@@ -132,17 +171,38 @@ struct PhoneLinkAccessView: View {
 
     private var computerSection: some View {
         Section {
+            if let removed {
+                Text("已移除电脑“\(removed)”。")
+                    .foregroundStyle(brand.text2)
+            }
             if link.computers.isEmpty {
                 Text("尚未配对电脑")
                     .foregroundStyle(brand.text2)
             }
-            ForEach(link.computers) { computer in
+            ForEach(showsAll ? link.computers : Array(link.computers.prefix(Self.folded))) { computer in
                 computerRow(computer)
+            }
+            if link.computers.count > Self.folded {
+                Button {
+                    showsAll.toggle()
+                } label: {
+                    if showsAll {
+                        Text("收起")
+                    } else {
+                        Text("显示全部（\(link.computers.count)）")
+                    }
+                }
             }
             Button {
                 scan()
             } label: {
-                Label("扫码配对", systemImage: "qrcode.viewfinder")
+                HStack {
+                    Label("扫码配对", systemImage: "qrcode.viewfinder")
+                    if showsBusy {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
             }
             .disabled(connecting)
             .accessibilityIdentifier("settings.mcp.pair")
@@ -150,7 +210,7 @@ struct PhoneLinkAccessView: View {
             Text("已配对的电脑")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                if connecting {
+                if showsBusy {
                     Text("正在连接电脑…")
                 } else {
                     Text("在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。")
@@ -169,7 +229,7 @@ struct PhoneLinkAccessView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: computer.name)
                 Text("指纹 \(Self.fingerprint(computer.id))")
-                    .font(.caption.monospaced())
+                    .font(.footnote.monospaced())
                     .foregroundStyle(brand.text2)
             }
             Spacer()
@@ -185,6 +245,7 @@ struct PhoneLinkAccessView: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("电脑“\(computer.name)”的更多操作"))
+            .help(Text("电脑“\(computer.name)”的更多操作"))
         }
     }
 
@@ -195,6 +256,7 @@ struct PhoneLinkAccessView: View {
             } label: {
                 LabeledContent("访问记录") {
                     Text(verbatim: "\(link.log.entries.count)")
+                        .monospacedDigit()
                 }
             }
             .accessibilityIdentifier("settings.mcp.log")
@@ -205,6 +267,23 @@ struct PhoneLinkAccessView: View {
     /// The start of a certificate's fingerprint, enough to tell two computers of one name apart.
     private static func fingerprint(_ id: String) -> String {
         String(id.prefix(12))
+    }
+
+    private func updateBusy() async {
+        if connecting {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            busyShownAt = .now
+            showsBusy = true
+            return
+        }
+        guard showsBusy, let shownAt = busyShownAt else { return }
+        let remaining = Duration.milliseconds(400) - (ContinuousClock.now - shownAt)
+        if remaining > .zero {
+            // A cancelled wait only ends the minimum early.
+            try? await Task.sleep(for: remaining)
+        }
+        showsBusy = false
+        busyShownAt = nil
     }
 
     private func scan() {
@@ -221,7 +300,7 @@ struct PhoneLinkAccessView: View {
     private func pair(_ text: String) {
         let code = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard code.hasPrefix(Self.codePrefix) else {
-            failure = String(localized: "该二维码不是 AnixOps Net 配对码")
+            failure = String(localized: "该二维码不是 AnixOps Net 配对码。扫描 anixops-mcp pair 显示的二维码。")
             return
         }
         guard !connecting else {
@@ -252,41 +331,83 @@ struct PhoneLinkAccessView: View {
     private static func sentence(for error: Error) -> String {
         switch error as? PhoneLinkError {
         case let .library(reason)?:
-            return String(localized: "配对失败（\(reason)）")
+            return String(localized: "配对失败（\(reason)）。重新扫描二维码。")
         case .notActive?:
             return String(localized: "应用须处于前台才能配对。")
         case let .keychain(status)?:
-            return String(localized: "无法访问钥匙串（错误 \(String(status))）")
+            return String(localized: "无法访问钥匙串（错误 \(String(status))）。重新启动应用后重试。")
         case .noPendingComputer?:
             return String(localized: "配对已过期，须重新扫描二维码。")
         case nil:
-            return String(localized: "配对失败（\(error.localizedDescription)）")
+            return String(localized: "配对失败（\(error.localizedDescription)）。重新扫描二维码。")
         }
     }
 }
 
-/// The last requests of paired computers, the newest first. Kept on this phone only.
+/// The last requests of paired computers, the newest first, grouped by day (density N28, N29). Kept on this phone
+/// only. A card per day in a lazy stack, because an inset grouped list does not pin its section headers.
 struct PhoneLinkLogView: View {
+    private struct Day: Identifiable {
+        let id: Date
+        var entries: [AgentAccessLog.Entry]
+    }
+
     @Environment(PhoneLinkController.self) private var link
     @Environment(\.brand) private var brand
     @State private var clearing = false
+    @State private var folded: Set<Date> = []
+    /// How many entries were just cleared, said in place for eight seconds (actions D8).
+    @State private var cleared: Int?
+
+    private var days: [Day] {
+        var days: [Day] = []
+        for entry in link.log.entries.reversed() {
+            let day = Calendar.current.startOfDay(for: entry.at)
+            if days.last?.id == day {
+                days[days.count - 1].entries.append(entry)
+            } else {
+                days.append(Day(id: day, entries: [entry]))
+            }
+        }
+        return days
+    }
 
     var body: some View {
-        Form {
-            Section {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                if let cleared {
+                    Text("已清除 \(cleared) 条访问记录。")
+                        .foregroundStyle(brand.text2)
+                        .padding(.vertical, 8)
+                }
                 if link.log.entries.isEmpty {
                     Text("暂无访问记录")
                         .foregroundStyle(brand.text2)
+                        .padding(.vertical, 8)
                 }
-                ForEach(link.log.entries.reversed()) { entry in
-                    row(entry)
+                ForEach(days) { day in
+                    Section {
+                        if !folded.contains(day.id) {
+                            ForEach(day.entries) { entry in
+                                card(row(entry), first: entry.id == day.entries.first?.id,
+                                     last: entry.id == day.entries.last?.id)
+                            }
+                        }
+                    } header: {
+                        header(day)
+                    }
                 }
-            } footer: {
                 Text("仅保存在此手机，最多 200 条。")
+                    .font(.footnote)
+                    .foregroundStyle(brand.text2)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
             }
-            .listRowBackground(brand.surface)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: PhoneLinkAccessView.contentWidth)
+            .frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden)
+        .foregroundStyle(brand.text)
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("访问记录")
         .navigationBarTitleDisplayMode(.inline)
@@ -298,12 +419,78 @@ struct PhoneLinkLogView: View {
                 .disabled(link.log.entries.isEmpty)
             }
         }
-        .alert("清除访问记录？", isPresented: $clearing) {
+        .alert("清除 \(link.log.entries.count) 条访问记录？", isPresented: $clearing) {
             Button("清除记录", role: .destructive) {
+                let count = link.log.entries.count
                 link.clearLog()
+                cleared = count
             }
             Button("取消", role: .cancel) {}
         }
+        .task(id: cleared) {
+            if cleared != nil, (try? await Task.sleep(for: .seconds(8))) != nil {
+                cleared = nil
+            }
+        }
+    }
+
+    /// The day, its count and, while folded, how many of its requests were not allowed (N29, N33).
+    private func header(_ day: Day) -> some View {
+        let isFolded = folded.contains(day.id)
+        let notAllowed = day.entries.filter { $0.outcome != .allowed && $0.outcome != .granted }.count
+        return Button {
+            if isFolded {
+                folded.remove(day.id)
+            } else {
+                folded.insert(day.id)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isFolded ? "chevron.right" : "chevron.down")
+                    .accessibilityHidden(true)
+                Text("\(day.id.formatted(.dateTime.year().month().day())) · \(day.entries.count) 条")
+                Spacer()
+                if isFolded, notAllowed > 0 {
+                    Circle()
+                        .fill(brand.text2)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    Text("\(notAllowed) 条未允许")
+                }
+            }
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(brand.text2)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(brand.bg)
+        .accessibilityValue(isFolded ? Text("已折叠") : Text("已展开"))
+    }
+
+    /// One row of a day's card: rounded at the card's ends, with a divider between rows.
+    private func card(_ content: some View, first: Bool, last: Bool) -> some View {
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            if !last {
+                Divider()
+                    .padding(.leading, 16)
+            }
+        }
+        .background(
+            brand.surface,
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: first ? 14 : 0,
+                bottomLeadingRadius: last ? 14 : 0,
+                bottomTrailingRadius: last ? 14 : 0,
+                topTrailingRadius: first ? 14 : 0,
+                style: .continuous
+            )
+        )
     }
 
     private func row(_ entry: AgentAccessLog.Entry) -> some View {
@@ -312,10 +499,10 @@ struct PhoneLinkLogView: View {
             HStack {
                 Text(Self.outcome(entry.outcome))
                 Spacer()
-                Text(entry.at, format: .dateTime.month().day().hour().minute().second())
+                Text(entry.at, format: .dateTime.hour().minute().second())
                     .monospacedDigit()
             }
-            .font(.caption)
+            .font(.footnote)
             .foregroundStyle(brand.text2)
         }
         .accessibilityElement(children: .combine)

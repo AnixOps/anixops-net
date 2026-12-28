@@ -1,6 +1,70 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "%lld 条未允许": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld not allowed"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld 筆未允許"
+        }
+      }
+    }
+  },
+  "%@ · %lld 条": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%1$@ · %2$lld entries"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%1$@ · %2$lld 筆"
+        }
+      }
+    }
+  },
+  "已清除 %lld 条访问记录。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cleared %lld access log entries."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已清除 %lld 筆存取記錄。"
+        }
+      }
+    }
+  },
+  "已移除电脑“%@”。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Removed the computer “%@”."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已移除電腦「%@」。"
+        }
+      }
+    }
+  },
   "扫描子网": {
     "localizations": {
       "en": {
@@ -31892,18 +31956,18 @@
       }
     }
   },
-  "无法接受连接（%@）": {
+  "无法接受连接（%@）。关闭后重新打开访问开关。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Not accepting connections (%@)"
+          "value": "Not accepting connections (%@). Turn access off and on again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "無法接受連線（%@）"
+          "value": "無法接受連線（%@）。關閉後重新開啟存取開關。"
         }
       }
     }
@@ -32180,34 +32244,34 @@
       }
     }
   },
-  "该二维码不是 AnixOps Net 配对码": {
+  "该二维码不是 AnixOps Net 配对码。扫描 anixops-mcp pair 显示的二维码。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "This is not a pairing code of AnixOps Net"
+          "value": "This is not a pairing code of AnixOps Net. Scan the QR code that anixops-mcp pair shows."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "此 QR 碼不是 AnixOps Net 配對碼"
+          "value": "此 QR 碼不是 AnixOps Net 配對碼。掃描 anixops-mcp pair 顯示的 QR 碼。"
         }
       }
     }
   },
-  "配对失败（%@）": {
+  "配对失败（%@）。重新扫描二维码。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Pairing failed (%@)"
+          "value": "Pairing failed (%@). Scan the QR code again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "配對失敗（%@）"
+          "value": "配對失敗（%@）。重新掃描 QR 碼。"
         }
       }
     }
@@ -32228,18 +32292,18 @@
       }
     }
   },
-  "无法访问钥匙串（错误 %@）": {
+  "无法访问钥匙串（错误 %@）。重新启动应用后重试。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The keychain cannot be accessed (error %@)"
+          "value": "The keychain cannot be accessed (error %@). Restart the app and try again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "無法存取鑰匙圈（錯誤 %@）"
+          "value": "無法存取鑰匙圈（錯誤 %@）。重新啟動 App 後再試。"
         }
       }
     }
@@ -32260,18 +32324,18 @@
       }
     }
   },
-  "清除访问记录？": {
+  "清除 %lld 条访问记录？": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Clear the access log?"
+          "value": "Clear %lld access log entries?"
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "清除存取記錄？"
+          "value": "清除 %lld 筆存取記錄？"
         }
       }
     }

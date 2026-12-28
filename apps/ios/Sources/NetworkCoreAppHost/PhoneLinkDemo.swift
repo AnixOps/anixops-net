@@ -25,7 +25,7 @@ extension PhoneLinkController {
 }
 
 #if DEBUG
-/// The states of the page and of the confirmation the UI tests audit: `-AnixOpsDemoPhoneLink paired|pairing|confirm`
+/// The states of the page and of the confirmation the UI tests audit: `-AnixOpsDemoPhoneLink paired|pairing|confirm|log`
 /// (debug builds only). Without it everything is off and nothing is paired.
 private enum PhoneLinkDemoState: String {
     /// Two paired computers, reading and actions allowed, requests in the log.
@@ -34,6 +34,8 @@ private enum PhoneLinkDemoState: String {
     case pairing
     /// The same as `paired`, and a computer asks for an action.
     case confirm
+    /// The same as `paired`; the page opens the access log.
+    case log
 
     static var launch: PhoneLinkDemoState? {
         UserDefaults.standard.string(forKey: "AnixOpsDemoPhoneLink").flatMap(PhoneLinkDemoState.init(rawValue:))
@@ -56,7 +58,7 @@ extension PhoneLinkController {
         setEnabled(true)
         setAccess(AgentAccess(read: true, act: true, content: .headers))
         switch state {
-        case .paired:
+        case .paired, .log:
             break
         case .pairing:
             _ = await pairDemo(DemoPhoneLink.pendingCode)

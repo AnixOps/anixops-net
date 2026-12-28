@@ -135,9 +135,11 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 - 首次配对时系统会询问本地网络权限，第一次连接可能失败：应用回到活动状态后自动再试一次。
 - 界面在 设置 › 高级 › 外部工具访问（`PhoneLinkAccessView.swift`），页面写明仅在应用处于前台且已连接时接受请求。确认框
   （`PhoneLinkConfirmationView.swift`）在应用窗口之上的独立窗口里显示，打开的 sheet、全屏页和提示框不能遮挡它；“允许”出现
-  1 秒后可点，框外点按无效，VoiceOver 退出手势和键盘 Esc 视为拒绝。
+  1 秒后可点，框外点按无效，VoiceOver 退出手势和键盘 Esc 视为拒绝。「允许」不响应回车键，
+  避免误触（与 Mac 端一致，按不可撤销操作对待）。
 - 演示与截图模式用另一份偏好设置和不打开任何端口的假库（`PhoneLinkDemo.swift`），不接入应用状态、不打开相机，因此不监听、不弹系统权限框。
-  仅调试构建的启动参数 `-AnixOpsDemoPhoneLink paired|pairing|confirm` 摆出已配对、待确认配对和电脑请求确认三种状态，供 UI 测试用。
+  仅调试构建的启动参数 `-AnixOpsDemoPhoneLink paired|pairing|confirm|log` 摆出已配对、待确认配对、电脑请求确认和访问记录四种状态，供 UI 测试和截图用。
+- 访问记录按日期分组，分组头写日期和条数、固定在顶部并可折叠；折叠时写未允许的条数。
 - 无障碍审计（`UITests/NetworkCoreApp/PhoneLinkAuditTests.swift`，iOS UI 测试的 `phone-link-audit` 分组，只在夜间运行和发版验证里跑）
   覆盖页面（关闭、已配对，各看首屏和页尾）、访问记录（有记录、无记录）、清除记录 / 配对 / 移除三个提示框和确认框。尚未运行过。
 - 回答的 JSON 与 `client_mcp::backend` 的类型一致，样例 `crates/client-mcp/tests/fixtures/phone_answers.json` 两端测试共用。
