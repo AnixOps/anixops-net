@@ -54,6 +54,22 @@ final class MeshPathsTests: XCTestCase {
         ))
     }
 
+    /// The snapshot names a node that is not a member now by its address: it is sent back as it is, so that the
+    /// paths through it can still be removed.
+    func testAPathThroughANodeThatLeftDoesNotBlockRemoval() {
+        let left: [String: Any] = [
+            "members": [[String: Any]](),
+            "paths": [
+                ["id": "p1", "target": ["subnet": "192.0.2.0/24"], "via": ["192.0.2.9"]],
+                ["id": "p2", "target": ["peer": "192.0.2.8"], "via": ["192.0.2.9"]],
+            ],
+        ]
+        XCTAssertEqual(
+            MeshPaths.routing(status: left, remove: "p1"),
+            [MeshRoutingPath(target: .peer("192.0.2.8"), via: ["192.0.2.9"])]
+        )
+    }
+
     func testBidirectionalIsKeptAndWrittenOnlyWhenOn() throws {
         var both = status
         both["paths"] = [
