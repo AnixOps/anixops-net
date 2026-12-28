@@ -34,6 +34,18 @@ impl SyncKeys for Keys {
         self.0.remove(vault_id);
         Ok(())
     }
+
+    fn load_password(&mut self) -> Result<Option<String>, HostError> {
+        Ok(None)
+    }
+
+    fn store_password(&mut self, _: &str) -> Result<(), HostError> {
+        Ok(())
+    }
+
+    fn delete_password(&mut self) -> Result<(), HostError> {
+        Ok(())
+    }
 }
 
 /// A subscription, pasted links, a node edit, rules and settings.

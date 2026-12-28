@@ -11,6 +11,7 @@
 
 mod apply;
 mod keys;
+mod recover;
 mod rules;
 mod snapshot;
 #[cfg(test)]
@@ -33,6 +34,8 @@ use super::Backend;
 pub use keys::DpapiKeys;
 #[cfg(target_os = "linux")]
 pub use keys::{FileKeys, SecretServiceKeys};
+pub(in crate::backend) use recover::ApplyMemory;
+pub(crate) use snapshot::Snapshot;
 
 const STATE_FILE: &str = "sync/state.json";
 /// The replica and the clock together.
@@ -43,9 +46,9 @@ const UNREADABLE: HostError = HostError("the sync data on this device cannot be 
 const UNSAVED: HostError = HostError("the sync data on this device cannot be saved");
 const BLOCKED: HostError = HostError("the settings of this device cannot be saved");
 
-/// The data keys in the platform's key store (DPAPI, Secret Service, AndroidKeyStore, or the Linux daemon's
-/// root-only file).
-/// The methods are those of [`LocalStore`].
+/// The data keys and the WebDAV password in the platform's key store (DPAPI, Secret Service, AndroidKeyStore, or the
+/// Linux daemon's root-only file).
+/// The key methods are those of [`LocalStore`].
 pub trait SyncKeys {
     fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError>;
 
@@ -53,6 +56,15 @@ pub trait SyncKeys {
 
     /// Removing what is not there succeeds.
     fn delete(&mut self, vault_id: &str) -> Result<(), HostError>;
+
+    /// The WebDAV password, kept as the data keys are. `None` can also mean that an unlock prompt was dismissed,
+    /// so a caller that expects a password treats it as a failure and never replaces or removes anything.
+    fn load_password(&mut self) -> Result<Option<String>, HostError>;
+
+    fn store_password(&mut self, password: &str) -> Result<(), HostError>;
+
+    /// Removing what is not there succeeds.
+    fn delete_password(&mut self) -> Result<(), HostError>;
 }
 
 #[derive(Serialize)]
