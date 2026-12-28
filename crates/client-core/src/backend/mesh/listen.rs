@@ -3,9 +3,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::{
-    mesh_only, with_default_policy, SavedNetwork, FIRST_LISTEN_PORT, LISTENS_BY_DEFAULT,
-};
+use super::{mesh_only, with_default_policy, SavedNetwork, FIRST_LISTEN_PORT, LISTENS_BY_DEFAULT};
 
 /// `EAFNOSUPPORT`: the address family (IPv6) is not available on this device.
 #[cfg(target_os = "linux")]

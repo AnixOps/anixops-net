@@ -323,7 +323,11 @@ fn a_network_without_a_policy_runs_with_the_one_the_pages_show() {
     let mut networks = load(&dir).unwrap();
     assert_eq!(networks[0].config["routing"]["policy"], DEFAULT_POLICY);
     // One saved before this default gets it when the engine takes it; a chosen policy stays.
-    networks[0].config.as_object_mut().unwrap().remove("routing");
+    networks[0]
+        .config
+        .as_object_mut()
+        .unwrap()
+        .remove("routing");
     let next = with_listen_defaults(&dir, networks).unwrap();
     assert_eq!(next[0].config["routing"]["policy"], DEFAULT_POLICY);
     let mut chosen = next;
