@@ -62,10 +62,12 @@ while IFS= read -r path; do
     apps/ios/Design/*) apple=true; android_native=true; windows_native=true; linux_native=true ;;
     crates/client-ipc/fixtures/* | crates/client-service/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true ;;
-    # Shared files read by Swift package tests and the mesh connection decision linked by the Apple apps.
+    # Shared files read by Swift package tests, the mesh connection decision linked by the Apple apps, and the C
+    # interfaces built for them (client-view-ffi, phone-link-ffi).
     crates/client-view/fixtures/* | crates/client-health/src/* | crates/client-mcp/policy.json \
       | crates/client-view/src/mesh_connection.rs | crates/client-view/include/mesh_connection.h | crates/client-view-ffi/* \
       | crates/subnet-scan/* \
+      | crates/phone-link-ffi/* \
       | crates/client-mcp/src/control_channel.rs | crates/client-mcp/tests/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true
       linux_native=true; apple=true ;;

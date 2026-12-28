@@ -134,12 +134,39 @@ pub fn allowed_at(request: &Value, content: ContentLevel) -> Result<(), Refusal>
     Ok(())
 }
 
-/// What an AI tool may see of the engine's answer to `command` at the user's content level. Captured requests
+/// What `set_connection_details` adds to a connection row, for the windows' own pages: the program's path and id,
+/// the source and remote addresses and the route decision. No AI tool is given any of it.
+const CONNECTION_DETAILS: [&str; 6] = [
+    "process_path",
+    "pid",
+    "source",
+    "remote_ip",
+    "remote_geo",
+    "route_trace",
+];
+
+/// Takes [`CONNECTION_DETAILS`] out of every row of a `connections` answer.
+fn without_connection_details(answer: &mut Value) {
+    for list in ["active", "closed"] {
+        let rows = answer.get_mut(list).and_then(Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            if let Some(row) = row.as_object_mut() {
+                for field in CONNECTION_DETAILS {
+                    row.remove(field);
+                }
+            }
+        }
+    }
+}
+
+/// What an AI tool may see of the engine's answer to `command` at the user's content level. Connection rows lose
+/// [`CONNECTION_DETAILS`]. Captured requests
 /// lose their query values, user names and fragments at every level; a `capture_exchange` answer keeps only the
 /// fields named here, its headers from [`ContentLevel::Headers`] on and its body data only at
 /// [`ContentLevel::Bodies`].
 pub fn engine_answer(command: &str, answer: &mut Value, content: ContentLevel) {
     match command {
+        "connections" => without_connection_details(answer),
         "capture_requests" => {
             let rows = answer.get_mut("requests").and_then(Value::as_array_mut);
             for row in rows.into_iter().flatten() {
@@ -404,6 +431,23 @@ mod tests {
         assert_eq!(
             allowed_at(&json!({ "cmd": "capture_requests", "filter": 1 }), Bodies),
             Err(Refusal::Malformed)
+        );
+    }
+
+    #[test]
+    fn an_ai_tool_gets_no_connection_details() {
+        let row = json!({
+            "id": 1, "host": "example.com", "process": "browser",
+            "process_path": "/usr/bin/browser", "pid": 7, "source": "192.168.1.9:1",
+            "remote_ip": "203.0.113.7", "remote_geo": { "country": "CN" },
+            "route_trace": { "checked": [] },
+        });
+        let mut answer = json!({ "active": [row.clone()], "closed": [row] });
+        engine_answer("connections", &mut answer, ContentLevel::Bodies);
+        let kept = json!({ "id": 1, "host": "example.com", "process": "browser" });
+        assert_eq!(
+            answer,
+            json!({ "active": [kept.clone()], "closed": [kept] })
         );
     }
 

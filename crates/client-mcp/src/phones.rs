@@ -231,6 +231,20 @@ pub fn is_invisible(character: char) -> bool {
     )
 }
 
+/// A name the other side of a link chose, as a phone may show it: one line of at most 64 characters, without
+/// control, direction or zero-width characters.
+pub fn one_line_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|character| !character.is_control() && !is_invisible(*character))
+        .take(64)
+        .collect();
+    match name.trim() {
+        "" => "?".to_string(),
+        name => name.to_string(),
+    }
+}
+
 /// A name a phone chose, as it may be printed, typed and copied into a shell: at most 64 characters, only
 /// letters and digits of any script, spaces and `-_.`; control and invisible characters are dropped, anything
 /// else becomes `_`.

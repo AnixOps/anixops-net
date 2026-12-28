@@ -24,6 +24,7 @@ members = [
     "crates/network-watch",
     "crates/node-edits",
     "crates/on-demand",
+    "crates/phone-link-ffi",
     "crates/subnet-scan",
     "crates/subscription-meta",
     "crates/traffic-stats",

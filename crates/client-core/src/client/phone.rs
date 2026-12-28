@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use client_mcp::link::{self, Fingerprint, Identity, PairCode, PhoneInfo, PhoneServer};
-use client_mcp::phones::is_invisible;
+use client_mcp::phones::one_line_name as shown_name;
 use client_mcp::NOT_CONNECTED;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -145,20 +145,6 @@ fn listen(port: u16) -> std::io::Result<TcpListener> {
         TcpListener::bind(SocketAddr::new(any, port)).or_else(|_| v4())
     } else {
         v4()
-    }
-}
-
-/// A name the other side chose, as it may be shown: one line of at most 64 characters, without control,
-/// direction or zero-width characters.
-fn shown_name(name: &str) -> String {
-    let name: String = name
-        .chars()
-        .filter(|character| !character.is_control() && !is_invisible(*character))
-        .take(64)
-        .collect();
-    match name.trim() {
-        "" => "?".to_string(),
-        name => name.to_string(),
     }
 }
 
