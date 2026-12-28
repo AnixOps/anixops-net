@@ -56,6 +56,18 @@ class MeshRoutingTest {
         assertNull(MeshRouting.paths(status, add = MeshRouting.Draft(false, "10.9.0.0/16", List(7) { "a" })))
     }
 
+    // The snapshot names a node that is not a member now by its address: it is sent back as it is, so that the paths
+    // through it can still be removed.
+    @Test
+    fun aPathThroughANodeThatLeftDoesNotBlockRemoval() {
+        val left = json(
+            """{"members":[],"paths":[
+                {"id":"p1","target":{"subnet":"192.0.2.0/24"},"via":["192.0.2.9"]},
+                {"id":"p2","target":{"peer":"192.0.2.8"},"via":["192.0.2.9"]}]}""",
+        )
+        assertEquals(json("""[{"to_peer":"192.0.2.8","via":["192.0.2.9"]}]"""), MeshRouting.paths(left, remove = "p1"))
+    }
+
     private val both = Json.parseToJsonElement(
         """
         {"self":{"id":"me","address":"10.144.0.2/16"},

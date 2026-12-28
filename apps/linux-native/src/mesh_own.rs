@@ -7,7 +7,7 @@
 //! the page that would show it is not drawn. Only the arguments of a command are made here; the page sends them (and
 //! sends nothing in demo mode). The sentences are the catalogue's, by id.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
 pub use client_view::mesh_form::{read_peer, Peer};
@@ -948,6 +948,8 @@ pub fn routing(
             .iter()
             .find(|(known, _)| known == id)
             .map(|(_, address)| address.clone())
+            // The snapshot names a node that is not a member now by its virtual address itself.
+            .or_else(|| IpAddr::from_str(id).ok().map(|_| id.to_owned()))
     };
     let mut drafts: Vec<PathDraft> = current_paths(status)
         .into_iter()
