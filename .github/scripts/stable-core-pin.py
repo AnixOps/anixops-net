@@ -29,8 +29,8 @@ CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.2", "1.4": "0.6.0"}
 # prerelease of the required Core version itself (client 1.4 release candidates pin Core v0.6.0-rc.N).
 CORE_FIRST_RELEASE_LINES = {"1.4"}
 # Patch releases that moved to a newer stable Core of the same line: (minor, first patch) -> Core version.
-# Client 1.3.0 ships on Core 0.5.2; 1.3.1 and later ship on Core 0.5.3. Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1. Client 1.4.0 shipped on Core 0.6.0; 1.4.1 ships on Core 0.6.1; 1.4.2 and later ship on Core 0.6.2.
-CORE_PATCH_VERSIONS = {("1.2", 1): "0.4.1", ("1.3", 1): "0.5.3", ("1.4", 1): "0.6.1", ("1.4", 2): "0.6.2"}
+# Client 1.3.0 ships on Core 0.5.2; 1.3.1 and later ship on Core 0.5.3. Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1. Client 1.4.0 shipped on Core 0.6.0; 1.4.1 ships on Core 0.6.1; 1.4.2 ships on Core 0.6.2; 1.4.3 and later ship on Core 0.6.3.
+CORE_PATCH_VERSIONS = {("1.2", 1): "0.4.1", ("1.3", 1): "0.5.3", ("1.4", 1): "0.6.1", ("1.4", 2): "0.6.2", ("1.4", 3): "0.6.3"}
 PAIRED_NET_TAG = re.compile(r"v(1\.[234])\.([0-9]+)(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
 NET_PRERELEASE_TAG = re.compile(r"v(1\.[234])\.[0-9]+-(?:alpha|beta|rc)\.[1-9][0-9]*")
 CORE_PRERELEASE = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)-(?:alpha|beta|rc)\.[1-9][0-9]*")
@@ -184,7 +184,8 @@ def self_test():
     assert required_core_version("v1.4.1") == "0.6.1"
     assert required_core_version("v1.4.2-rc.1") == "0.6.2"
     assert required_core_version("v1.4.2") == "0.6.2"
-    assert required_core_version("v1.4.10") == "0.6.2"
+    assert required_core_version("v1.4.3") == "0.6.3"
+    assert required_core_version("v1.4.10") == "0.6.3"
     assert required_core_version("v1.4.0-rc.1") == "0.6.0"
     assert required_core_version("v1.4.0-beta.2") == "0.6.0"
     for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0-rc.0", "v1.5.0", "v1.4", "v2.4.0"):
