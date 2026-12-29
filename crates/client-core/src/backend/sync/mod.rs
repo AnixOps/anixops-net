@@ -112,6 +112,22 @@ impl<'a> SyncHost<'a> {
         }
     }
 
+    /// For turning sync off when the saved state cannot be parsed: removes it with the replica and the base, and
+    /// answers whether it did. The state named the vault, so its data key cannot be named any more and stays
+    /// unused in the key store; which vaults were abandoned is forgotten, and turning sync on again makes a new
+    /// device identity. The state goes last, so that an interrupted call can be repeated.
+    pub(crate) fn discard_damaged_state(&mut self) -> Result<bool, HostError> {
+        let damaged = self
+            .read_bytes(STATE_FILE)?
+            .is_some_and(|bytes| serde_json::from_slice::<SyncState>(&bytes).is_err());
+        if damaged {
+            self.remove(BASE_FILE)?;
+            self.remove(REPLICA_FILE)?;
+            self.remove(STATE_FILE)?;
+        }
+        Ok(damaged)
+    }
+
     fn with_backend<R>(&mut self, f: impl FnOnce(&mut Backend) -> R) -> R {
         match &mut self.frozen {
             Some(backend) => f(backend),

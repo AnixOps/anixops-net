@@ -2,8 +2,9 @@
 //! the background rounds, and answers the `sync_*` commands (`commands`).
 //!
 //! Nothing here exists until a platform calls [`Client::start_sync`]: without it the commands are unknown, no thread
-//! runs, and the linker drops the engine, its transport and its cryptography. No platform calls it yet. While sync
-//! is off the service reads and sends nothing.
+//! runs, and the linker drops the engine, its transport and its cryptography. Only the Linux daemon calls it, and it
+//! lets only root reach the commands (`apps/linux-daemon`, `polkit::Guarded`); there is no interface yet. While sync
+//! is off the service sends nothing.
 
 mod commands;
 mod status;
@@ -215,7 +216,20 @@ impl SyncService {
                 Ok(engine.sync(answers, now_ms())?)
             })
         });
-        self.shared().finish(outcome, Instant::now())
+        let result = self.shared().finish(outcome, Instant::now());
+        if result.is_err() {
+            self.recheck_pending(client);
+        }
+        result
+    }
+
+    /// A round that failed may have recorded the user's answers first: the question it answered is asked again only
+    /// if it still stands. A second answer to a settled one would change nothing, also when it says "keep".
+    fn recheck_pending(&self, client: &Client) {
+        let asked = self.shared().status.pending.take().is_some();
+        if asked {
+            self.note(client);
+        }
     }
 
     /// Records what the user changed, without using the network.
@@ -224,6 +238,10 @@ impl SyncService {
             Ok(engine.note_local_change(&Deletions::default(), now_ms())?)
         });
         let mut shared = self.shared();
+        // Turned off meanwhile: what this look found, a failure too, is about nothing any more.
+        if !shared.status.enabled {
+            return;
+        }
         match noted {
             Ok(pending) => shared.status.pending = pending,
             Err(failure) => shared.status.error = Some(failure.0),

@@ -269,3 +269,93 @@ fn an_argument_error_does_not_quote_the_arguments() {
     );
     let _ = fs::remove_dir_all(&device.dir);
 }
+
+const RULES: &str = "DOMAIN,a.example,DIRECT\nDOMAIN,b.example,DIRECT\n";
+
+#[test]
+fn an_answered_question_does_not_come_back_after_a_round_that_failed() {
+    let device = device("answered");
+    device.client.backend().save_my_rules(RULES).unwrap();
+    device.enable().unwrap();
+    device.client.backend().save_my_rules("").unwrap();
+    let status = device.invoke("sync_now", Value::Null).unwrap();
+    let ids = status["pendingDeletions"]["kinds"][0]["ids"].clone();
+    assert!(ids.is_array(), "{status}");
+
+    // The answer is recorded before the server is asked for anything.
+    device.server.fail_after(Some(0));
+    assert_eq!(
+        device.invoke("sync_answer_deletions", json!({ "confirm": ids })),
+        Err("sync.network".to_string())
+    );
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["pendingDeletions"], Value::Null);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+/// The path of this device's own file on the server, when it is the only device.
+fn own_file(device: &Device) -> String {
+    let files = device.server.files();
+    let own = files.into_iter().find(|path| path.contains("/devices/"));
+    own.unwrap()
+}
+
+#[test]
+fn a_reset_that_leaves_unreadable_files_still_needs_the_sync_before_it() {
+    let device = device("reset-after-failure");
+    device.enable().unwrap();
+    let before = device.server.files();
+    // The round fails on this file; a reset would not read it.
+    device
+        .server
+        .refuse(&own_file(&device), Some(StorageError::Network));
+    assert_eq!(
+        device.invoke(
+            "sync_reset",
+            json!({ "passphrase": "another long passphrase", "leaveUnreadable": true }),
+        ),
+        Err("sync.network".to_string())
+    );
+    assert_eq!(device.server.files(), before);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_damaged_state_can_be_turned_off_and_sync_turned_on_again() {
+    let device = device("damaged-state");
+    device.enable().unwrap();
+    fs::write(device.dir.join("sync/state.json"), b"damaged").unwrap();
+    assert_eq!(device.enable(), Err("sync.already_enabled".to_string()));
+    let status = device.invoke("sync_disable", Value::Null).unwrap();
+    assert_eq!(status["enabled"], false);
+    assert!(!device.dir.join("sync/state.json").exists());
+    assert!(!device.dir.join(ACCOUNT_FILE).exists());
+    assert_eq!(device.enable().unwrap()["enabled"], true);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_round_that_could_not_write_this_devices_file_is_no_success() {
+    let device = device("own-refused");
+    device.enable().unwrap();
+    device.service.shared().status.last_success_ms = None;
+    device
+        .server
+        .refuse(&own_file(&device), Some(StorageError::Forbidden));
+    let status = device.invoke("sync_now", Value::Null).unwrap();
+    assert_eq!(status["error"], "forbidden");
+    assert_eq!(status["lastSuccessMs"], Value::Null);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_look_that_ends_after_sync_was_turned_off_leaves_no_error() {
+    let device = device("late-note");
+    device.enable().unwrap();
+    device.invoke("sync_disable", Value::Null).unwrap();
+    // As the worker does when its tick began before the disable.
+    device.service.note(&device.client);
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["error"], Value::Null);
+    let _ = fs::remove_dir_all(&device.dir);
+}
