@@ -610,6 +610,9 @@ impl Backend {
         let answer = mesh::edit::save(self.store.dir(), status, edit, |request| {
             self.stage_mesh_request(request, adapter, &mut leaving)
         })?;
+        if answer["unchanged"] != true {
+            self.log_mesh_answer("edit", &name, &Ok(answer.clone()));
+        }
         if answer["ok"] == true && answer["unchanged"] != true {
             self.select_saved_mesh(&name, leaving, unsent);
             self.mesh_refusals().remove(&name);
