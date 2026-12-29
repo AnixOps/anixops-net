@@ -250,7 +250,7 @@
 
 `client-core` 的 `client/sync_service` 持有 `Engine`、WebDAV 账户和后台轮次。平台调用 `Client::start_sync(SyncSetup)`
 后它才存在：不调用时 `sync_*` 命令是未知命令，没有线程，链接器也不会把同步引擎、传输和加密代码链接进程序。
-目前只有 `anixops-netd` 调用它（无界面）。同步关闭时服务不读配置、不联网、不写文件。
+**目前没有任何平台调用它。**同步关闭时服务不读配置、不联网、不写文件。
 
 - 账户：地址和用户名存 `sync/account.json`；WebDAV 密码由 `SyncKeys` 按数据密钥同样的方式保存（DPAPI 文件、
   Linux 守护进程的仅 root 可读文件 `sync/webdav-password.key`、Secret Service、AndroidKeyStore）。读不到密码
@@ -274,7 +274,8 @@
 接入时新增专用的 polkit 动作（`auth_admin`，对话框文案是用户可见文字）；不复用网关的动作。AI 工具和命令行工具的
 请求清单里没有同步。
 
-接入其他平台时还要做：调用 `start_sync`；改 WebDAV 密码目前只能关闭后重新开启。
+接入平台时还要做：调用 `start_sync`。`anixops-netd` 启动同步后实测 49,831,976 字节，超出体积预算 48,516,096
+字节 1,315,880 字节（CI `linux-native`，2026-12-29），解决体积之前不接入。改 WebDAV 密码目前只能关闭后重新开启。
 
 ## 分步
 

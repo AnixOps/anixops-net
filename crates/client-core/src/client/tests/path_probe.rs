@@ -41,7 +41,14 @@ fn probe_in_flight(client: &Arc<Client>, server: &UdpSocket) -> JoinHandle<Value
 fn a_probe_in_flight_does_not_hold_the_backend_lock() {
     let (client, dir, server) = probing_client("probe-lock");
     let probe = probe_in_flight(&client, &server);
-    assert!(client.backend.try_lock().is_ok());
+    // The network watch takes the backend for a moment at every sample, so one try can lose to it; the probe
+    // itself runs for seconds.
+    let waited = Instant::now();
+    while client.backend.try_lock().is_err() {
+        assert!(waited.elapsed() < Duration::from_secs(1), "backend held");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!probe.is_finished(), "the probe had ended");
     assert!(client.tun_switch.try_lock().is_ok());
     let answer = probe.join().unwrap();
     assert_eq!(answer["running"], true, "{answer}");
