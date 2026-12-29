@@ -132,8 +132,11 @@ struct PhoneLinkAccessView: View {
             // Every row of this section marks its text: the geometry check tells rows apart by their lines (G6) and
             // measures the section's ends by the first and last row that has text (G7).
             Toggle(isOn: access(\.read)) {
-                Text("读取状态").uiGeometry(role: .text, name: "key", style: .body)
+                // The identifiers of the texts below serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
+                Text("读取状态").accessibilityIdentifier("settings.mcp.read.title")
+                    .uiGeometry(role: .text, name: "key", style: .body)
                 Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
+                    .accessibilityIdentifier("settings.mcp.read.hint")
                     .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
@@ -141,6 +144,7 @@ struct PhoneLinkAccessView: View {
             Toggle(isOn: access(\.act)) {
                 Text("执行操作").uiGeometry(role: .text, name: "key", style: .body)
                 Text("每次操作均需在本机确认。须先打开读取状态。")
+                    .accessibilityIdentifier("settings.mcp.act.hint")
                     .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
@@ -161,7 +165,7 @@ struct PhoneLinkAccessView: View {
             .disabled(!link.access.read)
             .accessibilityIdentifier("settings.mcp.content")
         } header: {
-            Text("权限")
+            Text("权限").accessibilityIdentifier("settings.mcp.permission.header")
         }
         .listRowBackground(brand.surface)
     }
@@ -216,7 +220,7 @@ struct PhoneLinkAccessView: View {
             .disabled(connecting)
             .accessibilityIdentifier("settings.mcp.pair")
         } header: {
-            Text("已配对的电脑")
+            Text("已配对的电脑").accessibilityIdentifier("settings.mcp.computers.header")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if showsBusy {
@@ -404,6 +408,7 @@ struct PhoneLinkLogView: View {
                     }
                 }
                 Text("仅保存在此手机，最多 200 条。")
+                    .accessibilityIdentifier("settings.mcp.log.kept")
                     .font(.footnote)
                     .foregroundStyle(brand.text2)
                     .padding(.horizontal, 16)

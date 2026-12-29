@@ -167,10 +167,12 @@ private struct PhoneLinkConfirmationCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("允许电脑“\(question.computerName)”执行此操作？")
+                .accessibilityIdentifier("computer.confirm.question")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             // The names come from the computer and can be long: wrap them whole at every text size.
             action
+                .accessibilityIdentifier("computer.confirm.action")
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("15 分钟内允许此类操作", isOn: $forKind)
