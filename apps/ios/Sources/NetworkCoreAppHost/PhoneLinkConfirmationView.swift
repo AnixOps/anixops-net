@@ -169,8 +169,10 @@ private struct PhoneLinkConfirmationCard: View {
             Text("允许电脑“\(question.computerName)”执行此操作？")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
+            // The names come from the computer and can be long: wrap them whole at every text size.
             action
                 .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle("15 分钟内允许此类操作", isOn: $forKind)
                 .accessibilityIdentifier("computer.confirm.grant")
             Text("60 秒内未选择视为拒绝。")

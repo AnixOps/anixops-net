@@ -129,23 +129,32 @@ struct PhoneLinkAccessView: View {
 
     private var permissionSection: some View {
         Section {
+            // Every row of this section marks its text: the geometry check tells rows apart by their lines (G6) and
+            // measures the section's ends by the first and last row that has text (G7).
             Toggle(isOn: access(\.read)) {
-                Text("读取状态")
+                Text("读取状态").uiGeometry(role: .text, name: "key", style: .body)
                 Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
+                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
             .accessibilityIdentifier("settings.mcp.read")
             Toggle(isOn: access(\.act)) {
-                Text("执行操作")
+                Text("执行操作").uiGeometry(role: .text, name: "key", style: .body)
                 Text("每次操作均需在本机确认。须先打开读取状态。")
+                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
             .disabled(!link.access.read)
             .accessibilityIdentifier("settings.mcp.act")
-            Picker("请求内容", selection: access(\.content)) {
-                Text("仅摘要").tag(AgentContentLevel.summary)
-                Text("摘要和请求头").tag(AgentContentLevel.headers)
-                Text("摘要、请求头和正文").tag(AgentContentLevel.bodies)
+            Picker(selection: access(\.content)) {
+                Text("仅摘要").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.summary)
+                Text("摘要和请求头").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.headers)
+                Text("摘要、请求头和正文").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.bodies)
+            } label: {
+                Text("请求内容").uiGeometry(role: .text, name: "key", style: .body)
             }
             // Exclusive levels as single-choice rows: the labels are too long for segments.
             .pickerStyle(.inline)
@@ -388,10 +397,7 @@ struct PhoneLinkLogView: View {
                 ForEach(days) { day in
                     Section {
                         if !folded.contains(day.id) {
-                            ForEach(day.entries) { entry in
-                                card(row(entry), first: entry.id == day.entries.first?.id,
-                                     last: entry.id == day.entries.last?.id)
-                            }
+                            card(day)
                         }
                     } header: {
                         header(day)
@@ -469,38 +475,36 @@ struct PhoneLinkLogView: View {
         .accessibilityValue(isFolded ? Text("已折叠") : Text("已展开"))
     }
 
-    /// One row of a day's card: rounded at the card's ends, with a divider between rows.
-    private func card(_ content: some View, first: Bool, last: Bool) -> some View {
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            if !last {
-                Divider()
-                    .padding(.leading, 16)
+    /// A day's requests on one card, with a divider between rows.
+    private func card(_ day: Day) -> some View {
+        BrandCard(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(day.entries) { entry in
+                    row(entry)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .uiGeometry(role: .row, name: "log-row")
+                    if entry.id != day.entries.last?.id {
+                        Divider()
+                            .padding(.leading, 16)
+                    }
+                }
             }
         }
-        .background(
-            brand.surface,
-            in: UnevenRoundedRectangle(
-                topLeadingRadius: first ? 14 : 0,
-                bottomLeadingRadius: last ? 14 : 0,
-                bottomTrailingRadius: last ? 14 : 0,
-                topTrailingRadius: first ? 14 : 0,
-                style: .continuous
-            )
-        )
     }
 
     private func row(_ entry: AgentAccessLog.Entry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(entry.computer ?? String(localized: "本机"))：\(Self.call(entry.call))")
+                .uiGeometry(role: .text, name: "key", style: .body)
             HStack {
                 Text(Self.outcome(entry.outcome))
+                    .uiGeometry(role: .text, name: "outcome", style: .footnote)
                 Spacer()
                 Text(entry.at, format: .dateTime.hour().minute().second())
                     .monospacedDigit()
+                    .uiGeometry(role: .text, name: "time", style: .footnote)
             }
             .font(.footnote)
             .foregroundStyle(brand.text2)

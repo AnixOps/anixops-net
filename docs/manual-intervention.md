@@ -1212,7 +1212,7 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 
 ## iOS：手机端 MCP（docs/mcp-mobile.md §8）
 
-- [ ] 首个含 `phone-link-audit` 分组的夜间运行：看 10 个无障碍审计的结果（尚未运行过），报出的问题改界面，不加豁免。ParityGate 走查 D2 的 iOS 入口通过后把 `docs/parity/features.json` 里的状态改为 `pass`；在此之前发布 iOS 的版本会被 `pretag` 拒绝。
+- [ ] `phone-link-audit` 分组的 10 个无障碍审计：首次夜间运行（run 52445386287）通过 1 个、9 个报问题（动态字体 8 个、确认框文字截断 1 个）。被报的元素都是系统文字样式或系统弹窗自己的标题，应用内没有固定字号或上限；是否系统误报尚未用 AX3 实测证明，不加豁免。每个用例在第一个问题处停止，后面可能还有未报出的。ParityGate 走查 D2 的 iOS 入口通过后把 `docs/parity/features.json` 里的状态改为 `pass`；在此之前发布 iOS 的版本会被 `pretag` 拒绝。
 - [ ] 首个含 `AnixOpsPhoneLink.framework` 的夜间运行：确认框架生成、导出检查、`NetworkCorePhoneLinkTests` 与隔离检查通过。
 - [ ] 首个含此改动的下游发布构建：App 内嵌并签名 `AnixOpsPhoneLink.framework`，描述文件允许应用自身的钥匙串访问组。
 - [ ] 在真机核对：本地网络权限提示与配对重试；VPN 已连接时局域网的电脑能否连到手机；进入后台即不可访问、回到前台恢复。
