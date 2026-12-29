@@ -64,6 +64,7 @@ mod impl_routing;
 mod impl_snapshot;
 mod impl_subscriptions;
 mod impl_winhttp;
+mod mesh_log;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -446,6 +447,8 @@ pub struct Backend {
     /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
     /// away ([`mesh::with_refusals`]); the engine reports such a network as absent or joining.
     mesh_refused: std::sync::Mutex<mesh::Refused>,
+    /// The last mesh status line written to the log ([`mesh_log`]).
+    mesh_logged: std::sync::Mutex<String>,
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
@@ -567,6 +570,7 @@ impl Backend {
             mesh_ending: false,
             mesh_joined: std::sync::Mutex::default(),
             mesh_refused: std::sync::Mutex::default(),
+            mesh_logged: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
             #[cfg(any(target_os = "linux", windows))]
