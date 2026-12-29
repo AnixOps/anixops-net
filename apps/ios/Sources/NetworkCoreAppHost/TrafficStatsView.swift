@@ -65,6 +65,7 @@ struct TrafficStatsView: View {
             } footer: {
                 if fromCache {
                     Text("隧道未连接，显示上次读取的统计。")
+                        .brandChromeText()
                 }
             }
 
@@ -80,6 +81,7 @@ struct TrafficStatsView: View {
                 }
             } footer: {
                 Text("统计由隧道每 5 秒读取一次连接列表累计，只记主机名和字节数，保存在本机，保留 7 天。")
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)

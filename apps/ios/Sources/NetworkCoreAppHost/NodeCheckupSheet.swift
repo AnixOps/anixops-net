@@ -36,11 +36,14 @@ struct NodeCheckupSheet: View {
                     .disabled(running)
                 } header: {
                     Text(verbatim: node.displayName)
+                        .brandChromeText()
                 } footer: {
                     if throughput {
                         Text("经该节点访问 1.1.1.1 和 www.gstatic.com 测延迟，并从 speed.cloudflare.com 下载约 8 秒测速度（最多 200 MB，会消耗节点流量）。仅在点击开始时运行，不经过隧道。")
+                            .brandChromeText()
                     } else {
                         Text("经该节点访问 1.1.1.1 和 www.gstatic.com 各 5 次，测握手、请求延迟、抖动和丢包。仅在点击开始时运行，不经过隧道。")
+                            .brandChromeText()
                     }
                 }
                 .listRowBackground(brand.surface)
@@ -99,6 +102,7 @@ struct NodeCheckupSheet: View {
             }
         } header: {
             Text("延迟")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -116,9 +120,11 @@ struct NodeCheckupSheet: View {
             }
         } header: {
             Text("下载")
+                .brandChromeText()
         } footer: {
             if throughput.capped {
                 Text("达到 200 MB 上限，提前结束。")
+                    .brandChromeText()
             }
         }
         .listRowBackground(brand.surface)

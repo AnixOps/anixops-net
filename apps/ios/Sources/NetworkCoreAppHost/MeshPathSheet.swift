@@ -116,6 +116,7 @@ struct MeshPathSheet: View {
                 } footer: {
                     if !isMember, let advertiser = subnets.first(where: { $0.cidr == target })?.advertiser {
                         Text("由 \(advertiser) 通告")
+                            .brandChromeText()
                     }
                 }
                 .listRowBackground(brand.surface)
@@ -274,7 +275,7 @@ struct MeshPathSheet: View {
             }
         }
         .listRowBackground(brand.surface)
-        Section("途经点") {
+        Section {
             ForEach(Array(via.enumerated()), id: \.offset) { index, id in
                 waypointRow(index: index, id: id)
             }
@@ -306,6 +307,9 @@ struct MeshPathSheet: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("row-path-preview")
+        } header: {
+            Text("途经点")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
         bidirectionalSection
@@ -402,11 +406,14 @@ private func waypointRow(index: Int, id: String) -> some View {
     @ViewBuilder
     private var destinationResults: some View {
         if let state, !state.destinations.isEmpty {
-            Section("双向") {
+            Section {
                 ForEach(Array(state.destinations.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .foregroundStyle(brand.text2)
                 }
+            } header: {
+                Text("双向")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             .accessibilityIdentifier("row-path-destinations")

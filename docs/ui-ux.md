@@ -413,6 +413,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U21 模板只在主题里（Windows） | `Theme/Mac*.xaml` 之外的 `ControlTemplate`、C# 的 `.Template =`、`XamlReader`；引用系统默认外观的 `DefaultToggleSwitchStyle`、`DefaultTextBoxStyle`、`DefaultComboBoxStyle`、`DefaultAutoSuggestBoxStyle`、`DefaultRadioButtonsStyle` | 控件的外观改在 `Theme/Mac*.xaml`；页面用样式键或隐式样式 |
 | U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
 | U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
+| U24 iOS 次要文字（`ui-ux#ios-secondary-text`） | iOS 目标能编译到的 Swift（不含 Mac 应用、隧道、命令行工具，只在 macOS 生效的 `#if` 分支不读）里：`.secondary` 或 `secondaryLabel`；带标题或 header 参数的 `Section`；`Section` 页眉页脚（及 `SettingsSection` 页脚）、`LabeledContent` / `GeoLabeledContent` 的值、`ContentUnavailableView` 说明里的 `Text` / `Label` 没有 `.brandChromeText()`、`.brandSecondaryText()` 或 `brand.` 前景色；`LabeledContent(value:)`；`Toggle` / `Picker` 标签未标注的第二行。应用自定义的视图和辅助函数不跟踪 | 用 `.brandSecondaryText()`、`.brandChromeText()` 或 `brand.text2`；`Section("…")` 改成 `header:` 闭包；值写成 `{ Text(verbatim: value).brandChromeText() }` |
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -474,8 +475,16 @@ GTK 里 `.mesh-missing` 以外的 `@brand_text_3` 都失败，改用 `text2`。�
 `SystemFillColorCritical / Success / Caution`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush`（例如 `SystemFillColorAttention`，现在没有用到）先从 microsoft-ui-xaml 的 `Common_themeresources_any.xaml` 取值声明再用；
 libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
 
-**Apple 的系统语义色（已决定）。** Apple 端的次要文字继续用系统颜色（`.secondary`、`secondaryLabel`），不换成令牌；三级、四级标签色不用于文字（见下）；
-要求是在「增强对比度」打开时它们在所在的背景上不低于 4.5:1，默认对比度下这些系统颜色按此决定接受，不按 4.5:1 检查，上面的 `text3` 源码检查也不管它们。
+**Apple 的系统语义色（已决定）。** <a id="ios-secondary-text"></a>
+iOS（含小组件和实时活动）的次要小字用品牌令牌 `brand.text2`，不用系统灰（2026-12-29 决定，在 iOS 上取代 2026-11-30 的决定）：默认对比度下系统灰在浅色样式里只有约
+3.2–4.0:1，`text2` 在 `bg`、`surface` 上浅色 5.33 / 5.80:1，深色 8.16 / 6.61:1，由 `ui_contrast.py` 按令牌检查。写法（`BrandPalette.swift`）：应用自己标成次要的文字用
+`.brandSecondaryText()`；系统默认画灰的文字（分区页眉和页脚、`LabeledContent` 的值、开关和选择器的副标题、`ContentUnavailableView` 的说明）用 `.brandChromeText()`；
+带标题的 `Section("…")` 改写成 `header:` 闭包；应用自定义视图放进页眉时在视图内部标注。`ui_lint.py` 的 U24 按源码检查。
+灵动岛恒为黑底，用深色配色的 `text2`；锁定屏幕的附件小组件由系统按单色鲜明效果绘制，令牌颜色不起作用，文字不再另设灰色。
+系统自己绘制、应用改不了颜色的灰字（系统弹窗、标签栏、搜索框、菜单、输入框占位文字）按系统外观接受。
+macOS 不变：次要文字继续用系统颜色（`.secondary`、`secondaryLabel`），同一套辅助方法在 Mac 上保持原样。
+三级、四级标签色不用于文字（见下）；要求是在「增强对比度」打开时系统次要颜色在所在的背景上不低于 4.5:1，Mac 上默认对比度下这些系统颜色按决定接受，不按 4.5:1 检查，
+上面的 `text3` 源码检查也不管它们。
 Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 说明数值随版本变化，不要写死），所以不写进脚本，而是让系统自己给值：
 两个 UI 测试 target 里的 `SystemColourContrastTests`（共用 `apps/ios/UITests/Shared/WCAGContrast.swift` 的计算，每对的比值都打印到测试日志）把这些颜色按增强对比度解析出来，
 再按 alpha 叠在它们所在的背景上，要求不低于 4.5:1。iOS（CI 的 “iOS UI tests (entry)”）：浅色、深色样式加 `UITraitCollection(accessibilityContrast: .high)`，
@@ -487,10 +496,7 @@ macOS（CI 里打开系统「增强对比度」后单独跑这个测试类，`ma
 `alternatingContentBackgroundColors`；iOS：各级 `systemBackground` 和 `systemGroupedBackground`）而对应平台的 `SystemColourContrastTests.swift` 没有解析它，就失败，
 所以新用一种系统背景时必须同时把它加进测试。
 
-**例外（待维护者确认）：iOS 外部工具访问页。** 设置 › 高级 › 外部工具访问的分区页眉、页脚、开关副标题和值文字用 `brand.text2`：默认对比度下系统灰在浅色样式里
-只有约 3.2–4.0:1（夜间截图取样）。`text2` 在 `bg`、`surface` 上浅色 5.33 / 5.80:1，深色 8.16 / 6.61:1，由 `ui_contrast.py` 按令牌检查。
-
-**三级、四级标签色不用于文字。** 增强对比度下实测，三级标签色在这些背景上不到 4.5:1，所以只用次要（`.secondary`、`secondaryLabel`），不用 `.tertiary`、`tertiaryLabel`、`.quaternary*`：
+**三级、四级标签色不用于文字。** 增强对比度下实测，三级标签色在这些背景上不到 4.5:1，所以只用次要（Mac 上 `.secondary`、`secondaryLabel`，iOS 上 `brand.text2`），不用 `.tertiary`、`tertiaryLabel`、`.quaternary*`：
 
 - iOS：浅色的 `tertiaryLabel` 在增强对比度下 4.09–4.46:1（令牌 `bg` 4.28、`surface` 4.46，`systemBackground` 4.46，`secondarySystemBackground` 和 `systemGroupedBackground` 4.09，`secondarySystemGroupedBackground` 4.46）。iOS 测试只断言 `secondaryLabel`，`apps/ios/Sources` 里 Mac 以外的源码不得出现这些颜色（`ui_contrast.py` 的 `check_tertiary_uses` 检查，没有豁免）。
 - macOS：表格行不用三级文字。深色交替行上 `tertiaryLabelColor` 是 4.31:1（白色 α 0.498 叠在「白色 α 0.098 叠在 32,32,32」得到的灰 53.9 上），次要文字通过。Mac 测试里的配对是明确的：`secondaryLabelColor` 用在所有背景上，`tertiaryLabelColor` 只用在令牌背景、`windowBackgroundColor`、`controlBackgroundColor` 和 `alternatingContentBackgroundColors[0]` 上（例如仪表盘里缺失值的破折号）。`ui_contrast.py` 在 Mac 源码的 `Table`、`TableColumn`、`List` 内容里发现 `.tertiary`、`tertiaryLabelColor` 就失败，缺失值的破折号在表格里也用 `.secondary`。

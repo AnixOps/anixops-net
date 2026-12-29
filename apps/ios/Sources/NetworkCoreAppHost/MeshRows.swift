@@ -524,7 +524,7 @@ struct MeshMemberDetail: View {
                 }
                 notes(member, status: status)
                 if !isSelf {
-                    Section("当前路径") {
+                    Section {
                         GeoLabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
                                 .foregroundStyle(brand.text2).geometryValue()
@@ -559,11 +559,14 @@ struct MeshMemberDetail: View {
                             latency(member)
                         }
                         .listRowBackground(brand.surface)
+                    } header: {
+                        Text("当前路径")
+                            .brandChromeText()
                     }
                 }
                 let subnets = member.strings("subnets")
                 if !subnets.isEmpty {
-                    Section("通告子网") {
+                    Section {
                         ForEach(subnets, id: \.self) { subnet in
                             Text(subnet)
                                 .meshValueMonospaced()
@@ -580,15 +583,21 @@ struct MeshMemberDetail: View {
                                 .listRowBackground(brand.surface)
                         }
                         #endif
+                    } header: {
+                        Text("通告子网")
+                            .brandChromeText()
                     }
                 }
                 let vms = member.objects("vms")
                 if !vms.isEmpty {
-                    Section("虚拟机") {
+                    Section {
                         ForEach(Array(vms.enumerated()), id: \.offset) { _, vm in
                             MeshChildRow(child: vm)
                                 .listRowBackground(brand.surface)
                         }
+                    } header: {
+                        Text("虚拟机")
+                            .brandChromeText()
                     }
                 }
             } else {

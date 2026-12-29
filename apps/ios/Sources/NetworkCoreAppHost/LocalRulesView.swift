@@ -32,6 +32,7 @@ struct LocalRulesSection: View {
             if !hasSubscriptionRules {
                 Text("订阅不含规则时，规则模式按此处的规则和规则集分流，其余走代理。")
                     .wholePointHeight()
+                    .brandChromeText()
             }
         }
     }
@@ -139,6 +140,7 @@ struct LocalRulesView: View {
                 Text(hasSubscriptionRules
                     ? "从上到下匹配，先匹配先生效，全部排在订阅规则前面。“代理”指订阅的第一个策略组。"
                     : "从上到下匹配，先匹配先生效：自定规则、规则集，其余走代理。“代理”指当前选中的节点。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }
@@ -268,9 +270,11 @@ struct LocalRulesView: View {
             }
         } header: {
             Text("我的规则")
+                .brandChromeText()
         } footer: {
             if rules.rules.isEmpty {
                 Text("按域名、IP、端口等写规则，兼容常见规则语法。")
+                    .brandChromeText()
             }
         }
         .listRowBackground(brand.surface)
@@ -365,8 +369,10 @@ struct LocalRulesView: View {
             }
         } header: {
             Text("规则集")
+                .brandChromeText()
         } footer: {
             Text("填任意常见格式规则列表的 https 链接，由内核经代理下载，每天自动更新。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -427,8 +433,10 @@ struct LocalRulesView: View {
             ))
         } header: {
             Text("其余流量")
+                .brandChromeText()
         } footer: {
             Text("没有被上面规则和规则集匹配的流量都走代理。只在规则模式下生效。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -466,6 +474,7 @@ struct RuleSetSubscriptionSheet: View {
                         .plainTextEntry(url: true)
                 } footer: {
                     Text("支持常见的 .list 规则列表和 classical / domain 列表（https）。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -477,6 +486,7 @@ struct RuleSetSubscriptionSheet: View {
                     .pickerStyle(.segmented)
                 } header: {
                     Text("匹配后")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if let failure {
@@ -576,6 +586,7 @@ private struct LocalRuleSheet: View {
                     }
                 } footer: {
                     Text(hint)
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -735,15 +746,18 @@ private struct LocalRulesImportSheet: View {
                     #endif
                 } header: {
                     Text("规则")
+                        .brandChromeText()
                 } footer: {
                     Text(verbatim: "DOMAIN-SUFFIX,example.com,Proxy\nIP-CIDR,10.0.0.0/8,DIRECT,no-resolve\nRULE-SET,https://example.com/ads.list,REJECT")
                         .font(.caption.monospaced())
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
                     EmptyView()
                 } footer: {
                     Text("粘贴整份配置（仅读取 [Rule] 段）或每行一条规则。DIRECT、REJECT 保留，其他策略名视为代理；FINAL 和不支持的类型跳过。")
+                        .brandChromeText()
                 }
             }
             .scrollContentBackground(.hidden)

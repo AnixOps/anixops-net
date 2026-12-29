@@ -349,9 +349,10 @@ struct MeshRegionSheet: View {
                         }
                     } footer: {
                         Text(MeshText.regionPending(model.region.object("request")?.string("regionName") ?? ""))
+                            .brandChromeText()
                     }
                 } else {
-                    Section("目标地区") {
+                    Section {
                         ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
                             let code = target.string("code") ?? ""
                             Button {
@@ -378,8 +379,11 @@ struct MeshRegionSheet: View {
                             .accessibilityAddTraits(code == current ? .isSelected : [])
                             .listRowBackground(brand.surface)
                         }
+                    } header: {
+                        Text("目标地区")
+                            .brandChromeText()
                     }
-                    Section("申请理由（可选）") {
+                    Section {
                         TextField("申请理由（可选）", text: $reason, axis: .vertical)
                             .lineLimit(3...6)
                             .labelsHidden()
@@ -390,6 +394,9 @@ struct MeshRegionSheet: View {
                             }
                             .accessibilityIdentifier("mesh-region-reason")
                             .listRowBackground(brand.surface)
+                    } header: {
+                        Text("申请理由（可选）")
+                            .brandChromeText()
                     }
                 }
                 if let refusal = model.refusal {
@@ -459,10 +466,13 @@ struct MeshRegionSheet: View {
             onConfirm: submit,
             onAppear: { model.clearRefusal() }
         ) {
-            Section("目标地区") {
+            Section {
                 ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
                     targetRow(target)
                 }
+            } header: {
+                Text("目标地区")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             Section {

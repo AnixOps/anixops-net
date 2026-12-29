@@ -72,7 +72,7 @@ struct MeshNetworkSheet: View {
             Form {
                 Section {
                     if let original {
-                        LabeledContent("网络名称") { Text(verbatim: original.name) }
+                        LabeledContent("网络名称") { Text(verbatim: original.name).brandChromeText() }
                     } else {
                         TextField("网络名称", text: $draft.name)
                             .plainTextEntry()
@@ -81,7 +81,7 @@ struct MeshNetworkSheet: View {
                     SecureField("网络密钥", text: $draft.secret)
                         .accessibilityIdentifier(editing ? "mesh-edit-secret" : "mesh-add-secret")
                 } footer: {
-                    if editing { Text("留空保留原密钥。") }
+                    if editing { Text("留空保留原密钥。").brandChromeText() }
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -91,8 +91,10 @@ struct MeshNetworkSheet: View {
                         .accessibilityIdentifier(editing ? "mesh-edit-peers" : "mesh-add-peers")
                 } header: {
                     Text("对端地址")
+                        .brandChromeText()
                 } footer: {
                     Text("每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。")
+                        .brandChromeText()
                     if let peerNote { phoneError(peerNote) }
                 }
                 .listRowBackground(brand.surface)
@@ -101,7 +103,8 @@ struct MeshNetworkSheet: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(addressHint)
-                        if draft.autoAddress { Text("仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。") }
+                            .brandChromeText()
+                        if draft.autoAddress { Text("仅自动分配时使用。尚无成员可推断网段时须填写，如 10.88.0.0/24。").brandChromeText() }
                         if let note = editing ? editAddressNote : addressNote { phoneError(note) }
                     }
                 }
@@ -116,6 +119,7 @@ struct MeshNetworkSheet: View {
                     securityPicker
                 } header: {
                     Text("加密模式")
+                        .brandChromeText()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let error = error ?? encryptionNote {
@@ -123,8 +127,9 @@ struct MeshNetworkSheet: View {
                         }
                         if draft.security == .standard {
                             Text("标准模式未启用前向保密。")
+                                .brandChromeText()
                         }
-                        if editing { Text("保存后，已加入的网络将重新连接，现有连接可能中断。") }
+                        if editing { Text("保存后，已加入的网络将重新连接，现有连接可能中断。").brandChromeText() }
                     }
                 }
                 .listRowBackground(brand.surface)

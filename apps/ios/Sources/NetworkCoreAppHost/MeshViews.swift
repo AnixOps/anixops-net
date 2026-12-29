@@ -917,6 +917,7 @@ struct MeshPage: View {
                 subnetRows(external, showsKind: false)
             } header: {
                 Text("外部网络")
+                    .brandChromeText()
             } footer: {
                 if other.isEmpty {
                     refusedSubnets(answer.int("refused") ?? 0)
@@ -936,6 +937,7 @@ struct MeshPage: View {
     private func refusedSubnets(_ count: Int) -> some View {
         if count > 0 {
             Text("已拒绝 \(count) 项公网网段通告。")
+                .brandChromeText()
         }
     }
 
@@ -956,6 +958,7 @@ struct MeshPage: View {
             // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
             LabeledContent("选路策略") {
                 Text(MeshText.policy(answer.string("policy")))
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             Text(note)
@@ -963,7 +966,9 @@ struct MeshPage: View {
                 .foregroundStyle(brand.text2)
                 .listRowBackground(brand.surface)
           } else if !canSetPolicy {
-            LabeledContent("选路策略", value: answer.string("policy") == "hops" ? String(localized: "跳数最低") : String(localized: "延迟最低"))
+            LabeledContent("选路策略") {
+                Text(verbatim: answer.string("policy") == "hops" ? String(localized: "跳数最低") : String(localized: "延迟最低")).brandChromeText()
+            }
                 .listRowBackground(brand.surface)
           } else {
             Picker("选路策略", selection: Binding(

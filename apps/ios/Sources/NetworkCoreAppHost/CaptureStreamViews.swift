@@ -34,10 +34,12 @@ struct StreamMessagesView: View {
             } header: {
                 Text(summary)
                     .monospacedDigit()
+                    .brandChromeText()
             } footer: {
                 Text(isWebSocket
                     ? "只读查看：消息原样转发，不能改写。每个请求保留最近 512 条、每条前 4 KiB。"
                     : "事件原样逐条转发给 App。每个请求保留最近 512 条、每条前 4 KiB。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }
@@ -212,8 +214,10 @@ struct H2FramesView: View {
             } header: {
                 Text(summary)
                     .monospacedDigit()
+                    .brandChromeText()
             } footer: {
                 Text("只记帧头（类型、标志、流、长度）和错误码、窗口增量等，不保存帧内容。每个连接保留最近 512 帧。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }

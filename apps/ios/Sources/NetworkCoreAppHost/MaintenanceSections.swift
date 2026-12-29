@@ -29,6 +29,7 @@ struct ConfigCheckSection: View {
             }
         } footer: {
             Text("检查节点、本地规则和 DNS 设置是否有效，不改动配置，也不需要连接。")
+                .brandChromeText()
         }
     }
 
@@ -64,6 +65,7 @@ struct CoreMaintenanceSection: View {
             GeoLabeledContent("内核状态") {
                 Text(Self.statusText(tunnel.connection))
                     .accessibilityIdentifier("settings.core_status")
+                    .brandChromeText()
             }
             // On the phone the label is marked as text like the row above: a button row with no marked child is
             // skipped, and the section's bottom padding (G7) would be measured to the row before it. On the Mac the
@@ -97,6 +99,7 @@ struct CoreMaintenanceSection: View {
             Text("重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。")
             #else
             Text("重启内核会断开并按已保存的配置重新连接。")
+                .brandChromeText()
             #endif
         }
         .confirmationDialog("重启内核？", isPresented: $confirmsRestart, titleVisibility: .visible) {

@@ -78,9 +78,11 @@ struct RulesView: View {
             } header: {
                 Text("策略组 · \(routing.rules.count) 条规则")
                     .wholePointHeight()
+                    .brandChromeText()
             } footer: {
                 Text("色条为每个成员最近一次测得的延迟：绿色低于 120 ms，琥珀色低于 250 ms，橙色更慢，灰色无数据。")
                     .wholePointHeight()
+                    .brandChromeText()
             }
             .disabled(tunnel.mode != .rule)
 
@@ -149,9 +151,11 @@ struct RulesView: View {
         } header: {
             Text("代理模式")
                 .wholePointHeight()
+                .brandChromeText()
         } footer: {
             Text(ProxyModeText.footer(tunnel.mode))
                 .wholePointHeight()
+                .brandChromeText()
         }
     }
 

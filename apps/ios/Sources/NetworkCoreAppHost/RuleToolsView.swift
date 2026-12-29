@@ -105,8 +105,10 @@ struct DataListsSection: View {
             .listRowBackground(brand.surface)
         } header: {
             Text("GeoIP 与 ASN 数据")
+                .brandChromeText()
         } footer: {
             Text("客户端仅内置中国大陆的 GeoIP 列表。其他国家的 GEOIP 和 IP-ASN 规则需按 URL 添加开源列表，经代理每天下载一次。")
+                .brandChromeText()
         }
         .task(id: tunnel.connection) {
             await load()
@@ -200,8 +202,10 @@ struct DeviceNamesSection: View {
             .listRowBackground(brand.surface)
         } header: {
             Text("设备名")
+                .brandChromeText()
         } footer: {
             Text("为将这台 Mac 用作网关的设备命名，DEVICE-NAME 规则按名称匹配（不区分大小写）。设备按来源 IP 识别，建议在路由器中固定其地址。")
+                .brandChromeText()
         }
     }
 
@@ -306,6 +310,7 @@ struct RuleTestSection: View {
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                         .macGeometry(role: .text, name: "value", style: .footnote)
+                        .brandChromeText()
                 } label: {
                     Text("匹配的规则").macGeometry(role: .text, name: "key", style: .body)
                 }
@@ -315,6 +320,7 @@ struct RuleTestSection: View {
                 LabeledContent {
                     Text(verbatim: answer.test.path)
                         .macGeometry(role: .text, name: "value", style: .body)
+                        .brandChromeText()
                 } label: {
                     Text("出口").macGeometry(role: .text, name: "key", style: .body)
                 }
@@ -340,9 +346,11 @@ struct RuleTestSection: View {
         } header: {
             Text("规则测试")
                 .wholePointHeight()
+                .brandChromeText()
         } footer: {
             Text("查看当前规则对此类连接的匹配结果与出口，不发起连接，不计入命中次数。")
                 .wholePointHeight()
+                .brandChromeText()
         }
     }
 
@@ -409,6 +417,7 @@ struct RuleHitsSection: View {
                 }
             } header: {
                 Text("规则命中")
+                    .brandChromeText()
             } footer: {
                 #if os(macOS)
                 // A note is not a row of the grouped form: on the Mac it goes in the section's footer.
@@ -420,6 +429,7 @@ struct RuleHitsSection: View {
                 }
                 #else
                 Text("规则加载以来每条规则决定了多少个连接。修改规则后重新计数。")
+                    .brandChromeText()
                 #endif
             }
             .task {

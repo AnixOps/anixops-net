@@ -23,8 +23,10 @@ struct ExtensionsView: View {
                     .listRowBackground(brand.surface)
                 } header: {
                     Text("HTTPS 解密")
+                        .brandChromeText()
                 } footer: {
                     Text("解密 HTTPS 需要先在本机生成并信任一张根证书。证书和私钥只保存在本机钥匙串。")
+                        .brandChromeText()
                 }
 
                 DecryptHostsSection(tunnel: tunnel)
@@ -62,11 +64,11 @@ struct CertificateView: View {
                             .font(.headline)
                         Text(model.state.detail)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .brandSecondaryText()
                         if model.state == .notTrusted, let reason = model.failureReason {
                             Text("系统返回：\(reason)")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                                 .textSelection(.enabled)
                         }
                     }
@@ -76,10 +78,13 @@ struct CertificateView: View {
                 .listRowBackground(brand.surface)
             }
 
-            Section("步骤") {
+            Section {
                 step(1, "生成根证书", done: model.authority != nil)
                 step(2, "安装描述文件", done: model.state == .trusted, note: "在 Safari 中允许下载，然后到 设置 > 已下载描述文件 安装。")
                 step(3, "开启完全信任", done: model.state == .trusted, note: "设置 > 通用 > 关于本机 > 证书信任设置，打开这张证书的开关。名称需与下方一致，旧证书的开关不算。")
+            } header: {
+                Text("步骤")
+                    .brandChromeText()
             }
 
             Section {
@@ -101,13 +106,15 @@ struct CertificateView: View {
             }
 
             if let authority = model.authority {
-                Section("证书") {
-                    LabeledContent("名称", value: authority.commonName)
+                Section {
+                    LabeledContent("名称") {
+                        Text(verbatim: authority.commonName).brandChromeText()
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("SHA-256 指纹")
                         Text(authority.sha256Fingerprint)
                             .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
+                            .brandSecondaryText()
                             .textSelection(.enabled)
                     }
                     ShareLink(
@@ -116,6 +123,9 @@ struct CertificateView: View {
                     ) {
                         Text("导出证书（.cer）")
                     }
+                } header: {
+                    Text("证书")
+                        .brandChromeText()
                 }
 
                 Section {
@@ -124,6 +134,7 @@ struct CertificateView: View {
                     }
                 } footer: {
                     Text("重新生成后，已连接的隧道自动重新连接并改用新证书；新证书需重新安装并信任。请在 设置 > 通用 > VPN与设备管理 中删除旧描述文件。")
+                        .brandChromeText()
                 }
             }
 
@@ -177,7 +188,7 @@ struct CertificateView: View {
                 if let note {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .brandSecondaryText()
                 }
             }
         }

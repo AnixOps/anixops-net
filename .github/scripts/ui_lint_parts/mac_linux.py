@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .ios_text import check_ios_secondary
 from .rules import (
     CSS_COLOUR,
     DEFAULT_LOOKS,
@@ -262,6 +263,7 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     findings.extend(check_mac_swipe(texts))
     findings.extend(check_mac_form_inset(texts))
     findings.extend(check_mac_labels_hidden(texts, mac))
+    findings.extend(check_ios_secondary(texts))
     return findings
 
 

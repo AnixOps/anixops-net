@@ -234,6 +234,40 @@ private struct BrandSheetModifier: ViewModifier {
     }
 }
 
+extension View {
+    /// Secondary text the app marks itself: `brand.text2` on iOS, where the system's grey is under 4.5:1 in light
+    /// mode; `.secondary` on the Mac (docs/ui-ux.md, ui-ux#ios-secondary-text).
+    @ViewBuilder
+    func brandSecondaryText() -> some View {
+        #if os(iOS)
+        modifier(BrandText2Modifier())
+        #else
+        foregroundStyle(.secondary)
+        #endif
+    }
+
+    /// Text the system draws grey on its own (a section's header and footer, a `LabeledContent` value, the subtitle
+    /// of a switch or picker): `brand.text2` on iOS, left as the system draws it on the Mac.
+    @ViewBuilder
+    func brandChromeText() -> some View {
+        #if os(iOS)
+        modifier(BrandText2Modifier())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct BrandText2Modifier: ViewModifier {
+    @Environment(\.brand) private var brand
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(brand.text2)
+    }
+}
+#endif
+
 /// A rounded surface card in the current palette.
 struct BrandCard<Content: View>: View {
     @Environment(\.brand) private var brand

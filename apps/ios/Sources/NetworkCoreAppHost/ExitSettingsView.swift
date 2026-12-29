@@ -14,13 +14,16 @@ struct ExitSettingsView: View {
                 DebugExitPicker(tunnel: tunnel)
             } footer: {
                 Text(DebugExitPicker.footer(tunnel))
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             Section {
                 NavigationLink {
                     ProxiesView(tunnel: tunnel, importing: $importing, embedded: true)
                 } label: {
-                    LabeledContent("订阅与节点", value: nodeSummary)
+                    LabeledContent("订阅与节点") {
+                        Text(verbatim: nodeSummary).brandChromeText()
+                    }
                 }
                 NavigationLink {
                     RulesView(tunnel: tunnel, embedded: true)
@@ -29,6 +32,7 @@ struct ExitSettingsView: View {
                 }
             } footer: {
                 Text("出口为“经过节点”时才用到订阅、节点和规则；直连时它们原样保留。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }

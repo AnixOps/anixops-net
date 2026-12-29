@@ -216,6 +216,7 @@ struct ProxiesView: View {
                         .listRowBackground(brand.surface)
                 } header: {
                     Text("当前节点")
+                        .brandChromeText()
                 }
             }
             ForEach(tunnel.subscriptions.groups) { group in
@@ -229,8 +230,10 @@ struct ProxiesView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if tunnel.library?.routesByRules == true {
                         Text("按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。")
+                            .brandChromeText()
                     }
                     Text("下拉更新全部订阅。延迟为经该节点访问 `http://www.gstatic.com/generate_204` 的耗时，超过 5 秒显示超时。")
+                        .brandChromeText()
                 }
             }
         }
@@ -467,8 +470,10 @@ struct ProxiesView: View {
                     .listRowBackground(brand.surface)
             } header: {
                 Text("节点")
+                    .brandChromeText()
             } footer: {
                 Text("导入订阅链接后，每个订阅成为一个订阅组，支持测延迟、切换节点和更新。")
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)

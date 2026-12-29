@@ -37,7 +37,7 @@ struct MeshOwnSections: View {
 
     /// 身份: name, internal domain and virtual address (both copyable), in this order.
     private func identity(_ own: MeshObject) -> some View {
-        Section("身份") {
+        Section {
             if let name = own.string("name") {
                 GeoLabeledContent("名称") {
                     Text(name).foregroundStyle(brand.text2).geometryValue()
@@ -51,6 +51,9 @@ struct MeshOwnSections: View {
             if let address = own.string("address") {
                 MeshCopyRow(title: "虚拟地址", value: address, identifier: "row-address")
             }
+        } header: {
+            Text("身份")
+                .brandChromeText()
         }
     }
 
@@ -58,7 +61,7 @@ struct MeshOwnSections: View {
     @ViewBuilder
     private func region(_ own: MeshObject) -> some View {
         if let code = own.string("region") {
-            Section("地区") {
+            Section {
                 GeoLabeledContent("当前地区") {
                     Text(model.regionLine(own, code: code))
                         .foregroundStyle(brand.text2)
@@ -67,6 +70,9 @@ struct MeshOwnSections: View {
                 .listRowBackground(brand.surface)
                 .accessibilityIdentifier("row-region")
                 MeshRegionRows(tunnel: tunnel, model: model, request: requestRegion)
+            } header: {
+                Text("地区")
+                    .brandChromeText()
             }
         }
     }
@@ -84,7 +90,7 @@ struct MeshOwnSections: View {
         #endif
         let host = model.region.bool("canSetHostMode") ? own.raw["hostMode"] as? Bool : nil
         if relay != nil || host != nil {
-            Section("角色") {
+            Section {
                 if let relay {
                     relayToggle(relay)
                         .disabled(model.busy)
@@ -95,6 +101,9 @@ struct MeshOwnSections: View {
                         .disabled(model.busy)
                         .listRowBackground(brand.surface)
                 }
+            } header: {
+                Text("角色")
+                    .brandChromeText()
             }
         }
     }
@@ -188,7 +197,7 @@ struct MeshOwnSections: View {
             let suggested = canAdvertise
                 ? own.objects("suggestedSubnets").filter { !ranges.contains($0.string("cidr") ?? "") }
                 : []
-            Section("通告子网") {
+            Section {
                 if ranges.isEmpty, suggested.isEmpty {
                     Text("暂无通告子网")
                         .font(.meshSecondary(.subheadline))
@@ -221,6 +230,9 @@ struct MeshOwnSections: View {
                         }
                     }
                 }
+            } header: {
+                Text("通告子网")
+                    .brandChromeText()
             }
         }
     }
@@ -273,7 +285,7 @@ struct MeshOwnSections: View {
         let forwarding = MeshText.ipForwarding(own.string("ipForwarding"))
         let backbone = own.object("backbone")
         if !listen.isEmpty || forwarding != nil || backbone != nil {
-            Section("运行") {
+            Section {
                 if !listen.isEmpty {
                     GeoLabeledContent("监听端口") {
                         Text(listen)
@@ -296,6 +308,9 @@ struct MeshOwnSections: View {
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("mesh-backbone")
                 }
+            } header: {
+                Text("运行")
+                    .brandChromeText()
             }
         }
     }

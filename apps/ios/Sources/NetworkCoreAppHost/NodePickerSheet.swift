@@ -83,11 +83,14 @@ struct NodePickerSheet: View {
                 }
             } header: {
                 Text(verbatim: group.name)
+                    .brandChromeText()
             } footer: {
                 if nodes.isEmpty {
                     Text("没有匹配的节点。")
+                        .brandChromeText()
                 } else {
                     Text("按延迟排序，未测速的节点在后。连接中切换节点会自动重连。")
+                        .brandChromeText()
                 }
             }
             Section {

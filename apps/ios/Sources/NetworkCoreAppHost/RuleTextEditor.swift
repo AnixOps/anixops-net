@@ -213,6 +213,7 @@ struct RuleTextEditorView: View {
                     }
                 } header: {
                     Text("\(issues.count) 处错误，改好后才能保存")
+                        .brandChromeText()
                 }
             }
             .scrollContentBackground(.hidden)

@@ -37,6 +37,7 @@ struct NodeEditSheet: View {
                         .accessibilityIdentifier("node.port")
                 } header: {
                     Text(ProtocolBadge.spokenName(for: node.protocol))
+                        .brandChromeText()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let error {
@@ -44,6 +45,7 @@ struct NodeEditSheet: View {
                                 .foregroundStyle(brand.danger)
                         }
                         Text("密码、密钥和传输设置保持导入时的值。订阅更新后会恢复为订阅里的节点。")
+                            .brandChromeText()
                     }
                 }
                 .listRowBackground(brand.surface)

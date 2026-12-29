@@ -11,7 +11,9 @@ struct DnsSection: View {
             NavigationLink {
                 DnsSettingsView(tunnel: tunnel)
             } label: {
-                LabeledContent("DNS", value: summary)
+                LabeledContent("DNS") {
+                    Text(verbatim: summary).brandChromeText()
+                }
             }
             .accessibilityIdentifier("rules.dns")
             .listRowBackground(brand.surface)
@@ -121,6 +123,7 @@ struct DnsSettingsView: View {
             }
         } footer: {
             Text("默认设置下所有查询经代理发往 1.1.1.1。")
+                .brandChromeText()
         }
     }
 
@@ -192,8 +195,10 @@ struct DnsSettingsView: View {
             }
         } header: {
             Text("服务器")
+                .brandChromeText()
         } footer: {
             Text("未命中规则的域名由默认服务器解析。长按服务器可设为默认、加入默认竞速（最多 4 个同时查询）或设为备用。")
+                .brandChromeText()
         }
     }
 
@@ -329,11 +334,14 @@ struct DnsSettingsView: View {
             }
         } header: {
             Text("按域名选择服务器")
+                .brandChromeText()
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("从上到下第一条命中的规则生效。RULE-SET 使用规则页的规则集，如 geosite-cn。")
+                    .brandChromeText()
                 if !dns.rules.isEmpty {
                     Text("已用 \(dns.ruleDomainCount) / \(DnsSettings.maxRuleDomains) 个域名、后缀和关键词")
+                        .brandChromeText()
                 }
                 // Saved over the limit by an earlier version: the tunnel leaves the last rules out.
                 if dns.ruleDomainCount > DnsSettings.maxRuleDomains {
@@ -357,6 +365,7 @@ struct DnsSettingsView: View {
             .dnsRowBackground(brand.surface)
         } footer: {
             Text("开启后，应用查询域名时立即获得 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流；局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址。更改后个别应用需重新打开。")
+                .brandChromeText()
         }
     }
 
@@ -367,6 +376,7 @@ struct DnsSettingsView: View {
                     Text(verbatim: (dns.hosts[name] ?? []).joined(separator: ", "))
                         .font(.footnote.monospaced())
                         .lineLimit(2)
+                        .brandChromeText()
                 } label: {
                     Text(verbatim: name)
                 }
@@ -402,8 +412,10 @@ struct DnsSettingsView: View {
             .dnsRowBackground(brand.surface)
         } header: {
             Text("Hosts")
+                .brandChromeText()
         } footer: {
             Text("这些域名直接返回填写的地址，不查询服务器。*.example.com 匹配它的所有子域名。")
+                .brandChromeText()
         }
     }
 
@@ -426,7 +438,7 @@ struct DnsSettingsView: View {
     /// The one-line secondary text an empty list shows, as System Settings does.
     private func emptyPlaceholder(_ isEmpty: Bool, _ text: LocalizedStringKey) -> some View {
         Text(text)
-            .foregroundStyle(.secondary)
+            .brandSecondaryText()
             .opacity(isEmpty ? 1 : 0)
             .accessibilityHidden(!isEmpty)
             .allowsHitTesting(false)
@@ -457,15 +469,15 @@ struct DnsSettingsView: View {
                         HStack(spacing: 8) {
                             Text(verbatim: server.name)
                             Text(verbatim: server.kind)
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                             Spacer(minLength: 8)
                             if dns.effectiveDefaults.contains(server.name) {
                                 Text("默认")
-                                    .foregroundStyle(.secondary)
+                                    .brandSecondaryText()
                             }
                             if dns.fallbackServer == server.name {
                                 Text("备用")
-                                    .foregroundStyle(.secondary)
+                                    .brandSecondaryText()
                             }
                         }
                         .lineLimit(1)
@@ -535,7 +547,7 @@ struct DnsSettingsView: View {
                                 .truncationMode(.tail)
                             Spacer(minLength: 8)
                             Text(verbatim: rule.server)
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                         }
                         .frame(height: Self.macRowHeight, alignment: .center)
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
@@ -607,7 +619,7 @@ struct DnsSettingsView: View {
                             Spacer(minLength: 8)
                             Text(verbatim: (dns.hosts[name] ?? []).joined(separator: ", "))
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -733,6 +745,7 @@ private struct DnsServerSheet: View {
                         .plainTextEntry()
                 } footer: {
                     Text("地址可写 1.1.1.1、udp://、tcp://、tls://（DoT）、https://（DoH）、quic://（DoQ）或 system（本机网络的 DNS）。IP 地址形式的 DoT/DoH/DoQ 需填写证书上的 TLS 名称。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -743,6 +756,7 @@ private struct DnsServerSheet: View {
                     .pickerStyle(.segmented)
                 } footer: {
                     Text("国内的 DNS 服务器建议直连。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if let failure {
@@ -815,9 +829,11 @@ private struct DnsRuleSheet: View {
                         .frame(minHeight: 120)
                 } header: {
                     Text("域名")
+                        .brandChromeText()
                 } footer: {
                     Text(verbatim: "example.com\nDOMAIN,api.example.com\nDOMAIN-KEYWORD,example\nRULE-SET,geosite-cn")
                         .font(.caption.monospaced())
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -890,6 +906,7 @@ private struct DnsHostSheet: View {
                         .plainTextEntry()
                 } footer: {
                     Text("多个地址用逗号或空格分隔，最多 8 个。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if let failure {

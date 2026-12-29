@@ -29,7 +29,8 @@ struct TunnelLiveActivity: Widget {
                             .font(.headline)
                         NodeLine(state: state)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            // The Dynamic Island is black in both appearances.
+                            .foregroundStyle(BrandPalette.dark.text2)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {

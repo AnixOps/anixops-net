@@ -216,8 +216,10 @@ struct NotificationSettingsSection: View {
         } footer: {
             if permission == .denied, settings.anyOn {
                 Text("系统设置里关闭了 AnixOps Net 的通知，上面的开关目前不会发出任何通知。")
+                    .brandChromeText()
             } else {
                 Text("关闭后不再发出此类系统通知。全部通知可在系统设置中关闭。")
+                    .brandChromeText()
             }
         }
         .task {
