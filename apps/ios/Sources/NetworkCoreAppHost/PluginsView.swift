@@ -81,6 +81,7 @@ struct PluginsSection: View {
             .listRowBackground(brand.surface)
         } header: {
             Text("插件")
+                .brandChromeText()
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 // Within the 8 MB decryption budget but over the engine config this version takes.
@@ -89,6 +90,7 @@ struct PluginsSection: View {
                         .foregroundStyle(brand.warning)
                 }
                 Text(model.footer)
+                    .brandChromeText()
             }
         }
         .fileImporter(isPresented: $importingFile, allowedContentTypes: PluginsModel.contentTypes) { result in
@@ -160,8 +162,10 @@ struct PluginsSection: View {
             foldRow(count: model.scriptReferences.count, noun: .scripts, showsAll: $showsAllScripts)
         } header: {
             Text("脚本")
+                .brandChromeText()
         } footer: {
             Text("脚本在隧道内的 QuickJS 中运行，可以读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的那一份；\(Self.revokeHint)")
+                .brandChromeText()
         }
         .confirmationDialog(
             "允许运行这个脚本？",
@@ -262,7 +266,7 @@ private struct ScriptRow: View {
                 Text(reference.tag ?? reference.url?.lastPathComponent ?? reference.path)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
                     .lineLimit(2)
             }
             Spacer()
@@ -294,7 +298,7 @@ private struct PluginRow: View {
                 Text(plugin.name)
                 Text(Self.detail(plugin.counts))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
                     .lineLimit(2)
             }
         }

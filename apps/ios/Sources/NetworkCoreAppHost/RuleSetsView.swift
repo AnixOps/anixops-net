@@ -22,13 +22,17 @@ struct RuleSetsSection: View {
         Section {
             #if os(macOS)
             // The main window never pushes a page (macos-structure.md X4): 我的规则 lists the rules under the editor.
-            LabeledContent("全部规则", value: "\(rules.count)")
+            LabeledContent("全部规则") {
+                Text(verbatim: "\(rules.count)").brandChromeText()
+            }
                 .listRowBackground(brand.surface)
             #else
             NavigationLink {
                 RuleListView(rules: rules)
             } label: {
-                LabeledContent("全部规则", value: "\(rules.count)")
+                LabeledContent("全部规则") {
+                    Text(verbatim: "\(rules.count)").brandChromeText()
+                }
                     .wholePointHeight()
             }
             .listRowBackground(brand.surface)
@@ -65,9 +69,11 @@ struct RuleSetsSection: View {
         } header: {
             Text("规则与规则集")
                 .wholePointHeight()
+                .brandChromeText()
         } footer: {
             Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。")
                 .wholePointHeight()
+                .brandChromeText()
         }
         .task(id: tunnel.connection) {
             await load()
@@ -86,9 +92,11 @@ struct RuleSetsSection: View {
             } header: {
                 Text("导入时跳过的规则")
                     .wholePointHeight()
+                    .brandChromeText()
             } footer: {
                 Text("这些规则在导入订阅时没有导入，不会生效。")
                     .wholePointHeight()
+                    .brandChromeText()
             }
         }
     }

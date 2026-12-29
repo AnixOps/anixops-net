@@ -71,6 +71,7 @@ struct DiagnosticFilterPickers: View {
 /// One line of the event log: time, level glyph, module and the message.
 struct DiagnosticEventRow: View {
     let event: TunnelDiagnosticEvent
+    @Environment(\.brand) private var brand
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -83,7 +84,7 @@ struct DiagnosticEventRow: View {
                     Text(event.module.label)
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .brandSecondaryText()
                 Text(event.message)
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
@@ -93,7 +94,12 @@ struct DiagnosticEventRow: View {
 
     private var color: Color {
         switch event.level {
-        case .debug: return .secondary
+        case .debug:
+            #if os(iOS)
+            return brand.text2
+            #else
+            return .secondary
+            #endif
         case .info: return .accentColor
         case .warning: return .orange
         case .error: return .red

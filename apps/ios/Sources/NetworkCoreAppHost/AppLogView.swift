@@ -74,14 +74,14 @@ struct AppLogView: View {
                 Spacer()
                 Text("\(shown.count) 条")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
                     .monospacedDigit()
             }
             .padding(12)
             Divider()
             if shown.isEmpty {
                 Text("没有符合条件的日志")
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Table(Array(shown.enumerated()).map { AppLogRow(id: $0.offset, event: $0.element) }) {
@@ -89,7 +89,7 @@ struct AppLogView: View {
                         TableCellContent {
                             Text(row.event.time, format: .dateTime.hour().minute().second())
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                         }
                     }
                     .width(min: 64, ideal: 76, max: 90)
@@ -103,7 +103,7 @@ struct AppLogView: View {
                     TableColumn("模块") { (row: AppLogRow) in
                         TableCellContent {
                             Text(row.event.module.label)
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                                 .lineLimit(1)
                         }
                     }
@@ -131,13 +131,14 @@ struct AppLogView: View {
             Section {
                 if shown.isEmpty {
                     Text("没有符合条件的日志")
-                        .foregroundStyle(.secondary)
+                        .brandSecondaryText()
                 }
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, event in
                     DiagnosticEventRow(event: event)
                 }
             } footer: {
                 Text("\(shown.count) 条")
+                    .brandChromeText()
             }
         }
         .accessibilityIdentifier("activity.logs")

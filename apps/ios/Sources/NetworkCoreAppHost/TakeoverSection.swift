@@ -20,6 +20,7 @@ struct TakeoverSection: View {
                     } label: {
                         LabeledContent("跳过代理的地址") {
                             Text(exceptionsSummary)
+                                .brandChromeText()
                         }
                     }
                     .buttonStyle(.borderless)
@@ -64,8 +65,8 @@ struct TakeoverSection: View {
             // Marked text, so the check sees a row with a key and a value, not a row of the picker's kind (alignment G6).
             GeoLabeledContent("系统代理") {
                 Text(systemProxyStatus)
-                    .foregroundStyle(.secondary)
                     .geometryValue()
+                    .brandSecondaryText()
                     #if os(macOS)
                     // The id sits on the status text itself: a merged container has no role on macOS ("Unknown role" in the audit).
                     .accessibilityIdentifier("settings.system_proxy_status")
@@ -86,8 +87,8 @@ struct TakeoverSection: View {
                         .uiGeometry(role: .text, name: "key", style: .body)
                     Spacer(minLength: 8)
                     Text(exceptionsSummary)
-                        .foregroundStyle(.secondary)
                         .geometryValue()
+                        .brandSecondaryText()
                     Button("编辑…") {
                         editingExceptions = true
                     }
@@ -98,6 +99,7 @@ struct TakeoverSection: View {
             #endif
         } footer: {
             Text(Self.explanation(tunnel.takeover))
+                .brandChromeText()
         }
     }
 
@@ -210,6 +212,7 @@ struct ProxyExceptionsEditor: View {
                         }
                 } footer: {
                     Text("每行一项：域名、通配符（*.local）、IP 或网段（192.168.0.0/16）。这些地址不走系统代理。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if !rejected.isEmpty {

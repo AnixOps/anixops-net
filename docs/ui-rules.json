@@ -279,6 +279,7 @@
     {"id":"ui-ux#component-mapping","source":"ui-ux","platforms":["all"],"status":"selfcheck","selfcheck":"控件按 docs/ui-ux.md 的强调级别对应表选用组件？（ui-ux#component-mapping）"},
     {"id":"ui-ux#switch-vs-segmented","source":"ui-ux","platforms":["all"],"status":"partial","checks":["ui_lint:U9"],"selfcheck":"即时生效项都是开关，2–4 个互斥模式都是分段控件？（ui-ux#switch-vs-segmented）"},
     {"id":"ui-ux#desktop-controls","source":"ui-ux","platforms":[],"status":"not-applicable","reason":"该条描述已移除的 Tauri 桌面端（windows-gui）控件，原生客户端由 alignment:G1、G2 覆盖"},
+    {"id":"ui-ux#ios-secondary-text","source":"ui-ux","platforms":["ios"],"status":"partial","checks":["ui_lint:U24"],"selfcheck":"iOS 上的次要小字（含分区页眉页脚、值文字、副标题、应用自定义视图里的说明）都用 brand.text2，没有系统灰？（ui-ux#ios-secondary-text）"},
     {"id":"ui-ux#system-fonts","source":"ui-ux","platforms":["all"],"status":"partial","checks":["ui_lint:U11"],"selfcheck":"桌面端使用系统字体，字号通过令牌取得？（ui-ux#system-fonts）"},
     {"id":"ui-ux#scope-positions","source":"ui-ux","platforms":["all"],"status":"selfcheck","selfcheck":"各作用范围的操作放在 docs/ui-ux.md 规定的位置？（ui-ux#scope-positions）"},
     {"id":"ui-ux#applicable-actions","source":"ui-ux","platforms":["all"],"status":"selfcheck","selfcheck":"只显示当前适用的操作，不适用的隐藏、暂不可用的禁用并说明原因？（ui-ux#applicable-actions）"},

@@ -29,7 +29,7 @@ struct AboutSection: View {
                 Text("版本")
                 Spacer()
                 Text("\(DeveloperMode.appVersion) (\(DeveloperMode.appBuild))")
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -38,7 +38,7 @@ struct AboutSection: View {
             if let hint = hint {
                 Text(hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .brandSecondaryText()
             }
             Link(destination: TermsConsent.url) {
                 Label("用户协议", systemImage: "doc.text")
@@ -54,8 +54,10 @@ struct AboutSection: View {
             }
         } header: {
             Text("关于")
+                .brandChromeText()
         } footer: {
             Text("AnixOps Studio 出品")
+                .brandChromeText()
         }
     }
 
@@ -88,14 +90,17 @@ struct DeveloperView: View {
 
     var body: some View {
         Form {
-            Section("概览") {
+            Section {
                 row("App", "\(DeveloperMode.appVersion) (\(DeveloperMode.appBuild))")
                 row(String(localized: "系统"), systemVersion)
                 row(String(localized: "连接"), ConnectPhase.describe(tunnel.connection))
                 row(String(localized: "出站协议"), tunnel.outboundKind ?? String(localized: "未导入"))
+            } header: {
+                Text("概览")
+                    .brandChromeText()
             }
 
-            Section("扩展") {
+            Section {
                 if let diagnostics = tunnel.diagnostics {
                     row(String(localized: "内存占用"), diagnostics.memoryFootprintBytes.map(DeveloperReport.megabytes) ?? String(localized: "未知"))
                     row(String(localized: "运行时长"), diagnostics.uptimeSeconds.map(DeveloperReport.duration) ?? String(localized: "未启动"))
@@ -105,39 +110,51 @@ struct DeveloperView: View {
                     )
                 } else {
                     Text(tunnel.isConnected ? "扩展没有响应" : "隧道未运行")
-                        .foregroundStyle(.secondary)
+                        .brandSecondaryText()
                 }
                 Toggle("每 2 秒自动刷新", isOn: $autoRefresh)
                 Button("立即刷新") {
                     refresh()
                 }
+            } header: {
+                Text("扩展")
+                    .brandChromeText()
             }
 
-            Section("上次停止原因") {
+            Section {
                 Text(tunnel.lastDisconnectError ?? String(localized: "无记录"))
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)
                     .accessibilityIdentifier("activity.last_error")
+            } header: {
+                Text("上次停止原因")
+                    .brandChromeText()
             }
 
-            Section("运行状态") {
+            Section {
                 Text(tunnel.diagnostics?.runtimeStatus.map(DeveloperReport.prettyJSON) ?? String(localized: "无"))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
                     .accessibilityIdentifier("activity.session")
+            } header: {
+                Text("运行状态")
+                    .brandChromeText()
             }
 
-            Section("扩展事件（最近 \(TunnelDiagnosticLog.defaultCapacity) 条）") {
+            Section {
                 DiagnosticFilterPickers(minimum: $minimum, module: $module)
                 let events = (tunnel.diagnostics?.events ?? [])
                     .filtered(minimum: minimum, modules: DiagnosticFilterKeys.modules(module))
                 if events.isEmpty {
                     Text("无")
-                        .foregroundStyle(.secondary)
+                        .brandSecondaryText()
                 }
                 ForEach(Array(events.reversed().enumerated()), id: \.offset) { _, event in
                     DiagnosticEventRow(event: event)
                 }
+            } header: {
+                Text("扩展事件（最近 \(TunnelDiagnosticLog.defaultCapacity) 条）")
+                    .brandChromeText()
             }
 
             Section {
@@ -152,6 +169,7 @@ struct DeveloperView: View {
                 }
             } footer: {
                 Text("诊断信息不含节点名称、服务器地址和密钥。")
+                    .brandChromeText()
             }
         }
         .navigationTitle("开发者模式")
@@ -196,7 +214,7 @@ struct DeveloperView: View {
             Text(title)
             Spacer()
             Text(value)
-                .foregroundStyle(.secondary)
+                .brandSecondaryText()
                 .textSelection(.enabled)
         }
     }

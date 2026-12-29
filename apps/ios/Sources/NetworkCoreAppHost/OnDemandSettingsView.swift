@@ -26,6 +26,7 @@ struct OnDemandSections: View {
                 } label: {
                     LabeledContent("Wi-Fi 规则") {
                         Text("\(settings.wifi.count) 条")
+                            .brandChromeText()
                     }
                 }
                 .accessibilityIdentifier("settings.on_demand")
@@ -34,7 +35,7 @@ struct OnDemandSections: View {
                 LabeledContent("Wi-Fi 规则") {
                     HStack {
                         Text("\(settings.wifi.count) 条")
-                            .foregroundStyle(.secondary)
+                            .brandSecondaryText()
                         Button("编辑…") {
                             editingRules = true
                         }
@@ -46,6 +47,7 @@ struct OnDemandSections: View {
             }
         } footer: {
             Text("意外退出后由系统自动重新连接；手动断开时会一并关闭，下次连接再打开。")
+                .brandChromeText()
         }
         #if os(iOS)
         .listRowBackground(brand.surface)
@@ -120,7 +122,7 @@ struct VPNConfigurationSection: View {
                                 .controlSize(.small)
                             Text("正在移除 VPN 配置")
                                 .geometryValue()
-                                .foregroundStyle(.secondary)
+                                .brandSecondaryText()
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -129,7 +131,7 @@ struct VPNConfigurationSection: View {
                 case .removed:
                     Text("已从系统移除")
                         .geometryValue()
-                        .foregroundStyle(.secondary)
+                        .brandSecondaryText()
                         .accessibilityIdentifier("settings.remove_vpn_configuration.removed")
                 }
             }
@@ -140,6 +142,7 @@ struct VPNConfigurationSection: View {
             switch phase {
             case .idle, .removing:
                 Text("从系统中移除此应用的 VPN 配置，并断开连接。")
+                    .brandChromeText()
             case .failed:
                 Text("VPN 配置移除失败，请重试。自动连接已暂停，手动连接后恢复。")
                     .foregroundStyle(brand.danger)
@@ -261,6 +264,7 @@ struct OnDemandWiFiRulesPage: View {
                 #endif
             } footer: {
                 Text("加入网络时由系统立即执行，无需打开 App。设为“断开”的网络下，手动连接也会被断开。")
+                    .brandChromeText()
             }
             #if os(iOS)
             .listRowBackground(brand.surface)

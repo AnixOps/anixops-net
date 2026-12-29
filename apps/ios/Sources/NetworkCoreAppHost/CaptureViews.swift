@@ -206,8 +206,10 @@ struct CaptureStatusLine: View {
             if status.enabled {
                 Text("抓包中 · \(status.connections) 个连接 · \(TrafficFormat.bytes(status.usedBytes)) / \(TrafficFormat.bytes(status.maxTotalBytes))")
                     .monospacedDigit()
+                    .brandChromeText()
             } else {
                 Text("抓包未开启")
+                    .brandChromeText()
             }
         } icon: {
             Image(systemName: status.enabled ? "record.circle" : "pause.circle")
@@ -272,17 +274,24 @@ struct CaptureDetailView: View {
         List {
             if let capture {
                 Section {
-                    LabeledContent("上传", value: Self.totals(capture.upload))
-                    LabeledContent("下载", value: Self.totals(capture.download))
+                    LabeledContent("上传") {
+                        Text(verbatim: Self.totals(capture.upload)).brandChromeText()
+                    }
+                    LabeledContent("下载") {
+                        Text(verbatim: Self.totals(capture.download)).brandChromeText()
+                    }
                     if capture.decrypted {
-                        LabeledContent("内容", value: String(localized: "HTTPS 已解密（MITM）"))
+                        LabeledContent("内容") {
+                            Text(verbatim: String(localized: "HTTPS 已解密（MITM）")).brandChromeText()
+                        }
                     }
                 } footer: {
                     Text("每个方向保留前 64 KiB。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if !capture.http.isEmpty {
-                    Section("HTTP 请求") {
+                    Section {
                         ForEach(Array(capture.http.enumerated()), id: \.offset) { index, exchange in
                             NavigationLink {
                                 HttpExchangeView(
@@ -297,6 +306,9 @@ struct CaptureDetailView: View {
                                 ExchangeRow(exchange: exchange)
                             }
                         }
+                    } header: {
+                        Text("HTTP 请求")
+                            .brandChromeText()
                     }
                     .listRowBackground(brand.surface)
                 }
@@ -305,10 +317,13 @@ struct CaptureDetailView: View {
                         NavigationLink {
                             H2FramesView(tunnel: tunnel, connectionID: connection.id)
                         } label: {
-                            LabeledContent("HTTP/2 帧", value: String(frames.seen))
+                            LabeledContent("HTTP/2 帧") {
+                                Text(verbatim: String(frames.seen)).brandChromeText()
+                            }
                         }
                     } footer: {
                         Text("App 与 AnixOps、AnixOps 与服务器两段的帧头。")
+                            .brandChromeText()
                     }
                     .listRowBackground(brand.surface)
                 }
@@ -332,12 +347,14 @@ struct CaptureDetailView: View {
                         }
                     } header: {
                         Text(capture.network == "udp" ? "数据报" : "数据")
+                            .brandChromeText()
                     } footer: {
                         if let decryptFailure {
                             Text(decryptFailure)
                                 .foregroundStyle(brand.danger)
                         } else if capture.looksLikeTLS {
                             Text(encryptedNote)
+                                .brandChromeText()
                         }
                     }
                     .listRowBackground(brand.surface)
@@ -351,6 +368,7 @@ struct CaptureDetailView: View {
                     CaptureExportItems(tunnel: tunnel, connection: connection.id, hasRequests: !capture.http.isEmpty)
                 } footer: {
                     Text("zip 内含连接清单、HAR 和 pcapng。“完整”不遮盖账号、Cookie 等敏感信息，请仅发给信任的人。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
             } else {
@@ -700,6 +718,7 @@ struct CaptureHostGroupsView: View {
                 CaptureHostGroupRows(tunnel: tunnel, groups: groups, domains: domains, results: results, decrypt: decrypt)
             } footer: {
                 Text("这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在请求中。")
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)

@@ -111,6 +111,7 @@ struct HttpExchangeView: View {
                         Label("没有响应", systemImage: "hourglass")
                     } description: {
                         Text(exchange.endedAt == nil ? "响应到达后显示在这里。" : "这个请求结束时没有收到响应。")
+                            .brandChromeText()
                     }
                     .frame(maxHeight: .infinity)
                 }
@@ -191,29 +192,49 @@ struct HttpExchangeView: View {
     private var overview: some View {
         List {
             Section {
-                LabeledContent("方法", value: exchange.method)
-                LabeledContent("状态", value: exchange.status.map { String($0) } ?? String(localized: "没有响应"))
-                LabeledContent("开始", value: CaptureClock.time(exchange.startedAt))
+                LabeledContent("方法") {
+                    Text(verbatim: exchange.method).brandChromeText()
+                }
+                LabeledContent("状态") {
+                    Text(verbatim: exchange.status.map { String($0) } ?? String(localized: "没有响应")).brandChromeText()
+                }
+                LabeledContent("开始") {
+                    Text(verbatim: CaptureClock.time(exchange.startedAt)).brandChromeText()
+                }
                 if let ended = exchange.endedAt {
-                    LabeledContent("耗时", value: "\(Int((ended.timeIntervalSince(exchange.startedAt) * 1000).rounded())) ms")
+                    LabeledContent("耗时") {
+                        Text(verbatim: "\(Int((ended.timeIntervalSince(exchange.startedAt) * 1000).rounded())) ms").brandChromeText()
+                    }
                 }
                 if exchange.inProgress {
-                    LabeledContent("状态", value: String(localized: "进行中"))
+                    LabeledContent("状态") {
+                        Text(verbatim: String(localized: "进行中")).brandChromeText()
+                    }
                 }
                 if let type = exchange.response.header("Content-Type") {
-                    LabeledContent("类型", value: type)
+                    LabeledContent("类型") {
+                        Text(verbatim: type).brandChromeText()
+                    }
                 }
                 if exchange.request.body.size > 0 {
-                    LabeledContent("请求体", value: Self.bodySize(exchange.request.body))
+                    LabeledContent("请求体") {
+                        Text(verbatim: Self.bodySize(exchange.request.body)).brandChromeText()
+                    }
                 }
                 if exchange.response.body.size > 0 {
-                    LabeledContent("响应体", value: Self.bodySize(exchange.response.body))
+                    LabeledContent("响应体") {
+                        Text(verbatim: Self.bodySize(exchange.response.body)).brandChromeText()
+                    }
                 }
                 if let note = Self.noteText(exchange.note) {
-                    LabeledContent("说明", value: note)
+                    LabeledContent("说明") {
+                        Text(verbatim: note).brandChromeText()
+                    }
                 }
                 if exchange.rulesSkipped {
-                    LabeledContent("改写", value: Self.skippedText(exchange.note))
+                    LabeledContent("改写") {
+                        Text(verbatim: Self.skippedText(exchange.note)).foregroundStyle(brand.warning)
+                    }
                         .foregroundStyle(brand.warning)
                 }
             }
@@ -224,10 +245,9 @@ struct HttpExchangeView: View {
                         NavigationLink {
                             StreamMessagesView(tunnel: tunnel, exchange: exchange, connectionID: connectionID, index: index)
                         } label: {
-                            LabeledContent(
-                                exchange.status == 101 ? "WebSocket 消息" : "事件",
-                                value: String(exchange.messages?.seen ?? 0)
-                            )
+                            LabeledContent(exchange.status == 101 ? "WebSocket 消息" : "事件") {
+                                Text(verbatim: String(exchange.messages?.seen ?? 0)).brandChromeText()
+                            }
                         }
                     }
                     if hasFrames {
@@ -256,6 +276,7 @@ struct HttpExchangeView: View {
                 }
             } footer: {
                 Text(replay.complete ? "从本机重新发出这个请求，不带 Cookie 存储，不跟随重定向。" : "请求体没有完整抓到，只能编辑后重放。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             Section {
@@ -272,8 +293,10 @@ struct HttpExchangeView: View {
                 }
             } header: {
                 Text("导出这条请求")
+                    .brandChromeText()
             } footer: {
                 Text(redact ? "Cookie、Authorization 和名字含 token、password、session 等的请求头、参数与字段会换成 <redacted>。" : "导出内容包含完整的 Cookie 和令牌，请只发给信任的人。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             Section {
@@ -289,6 +312,7 @@ struct HttpExchangeView: View {
                 }
             } footer: {
                 Text("用这次的响应生成 Map Local，或将此 URL 转到另一个地址。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }
@@ -1132,7 +1156,9 @@ private struct TimelinePane: View {
 
     private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
         VStack(spacing: 0) {
-            LabeledContent(title, value: value)
+            LabeledContent(title) {
+                Text(verbatim: value).brandChromeText()
+            }
                 .font(.footnote)
                 .padding(.vertical, 7)
             Divider()

@@ -144,6 +144,7 @@ struct SettingsSection<Content: View, Footer: View>: View {
             content
         } header: {
             Text(header)
+                .brandChromeText()
         } footer: {
             footer
         }
@@ -182,6 +183,7 @@ struct AppModeSection: View {
             Text(tunnel.appMode == .debug
                 ? "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。"
                 : "代理模式按订阅规则分流。切换不会删除任何数据，连接中会自动重连。")
+                .brandChromeText()
         }
     }
 }

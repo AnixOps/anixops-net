@@ -22,8 +22,10 @@ struct BlockQuicSection: View {
             .accessibilityIdentifier("settings.block_quic")
         } header: {
             Text("网络")
+                .brandChromeText()
         } footer: {
             Text("开启后拒绝 UDP 443 端口的 QUIC（HTTP/3）流量，浏览器和应用改用 TCP；直连和全局模式下同样生效。")
+                .brandChromeText()
         }
     }
 }

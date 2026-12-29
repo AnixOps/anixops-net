@@ -28,6 +28,7 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 } header: {
                     Text("外观")
+                        .brandChromeText()
                 }
 
                 // Its own group: the footer is about the Live Activity, not the appearance, and a segmented control
@@ -40,6 +41,7 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 } footer: {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
+                        .brandChromeText()
                 }
 
                 AutomationSections(tunnel: tunnel)
@@ -126,8 +128,10 @@ struct SettingsView: View {
                     LogExportButton(tunnel: tunnel)
                 } header: {
                     Text("诊断")
+                        .brandChromeText()
                 } footer: {
                     Text("将诊断信息保存为 .log 文件，经系统分享发送；地址、网址、账号和密钥已去除。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
             }

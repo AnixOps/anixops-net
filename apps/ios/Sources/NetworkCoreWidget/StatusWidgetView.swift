@@ -26,7 +26,9 @@ struct StatusWidgetView: View {
                     .widgetAccentable()
                 Text(phase.title)
                 if let name = snapshot.nodeName {
-                    Text(name).foregroundStyle(.secondary).lineLimit(1)
+                    // No grey of its own: the Lock Screen draws an accessory widget vibrantly, where a palette
+                    // colour cannot apply and a dimmed line is hard to read.
+                    Text(name).lineLimit(1)
                 }
             }
             .containerBackground(for: .widget) { Color.clear }

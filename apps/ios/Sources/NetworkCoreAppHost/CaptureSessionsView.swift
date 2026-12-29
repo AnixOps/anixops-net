@@ -68,6 +68,7 @@ struct CaptureSessionsView: View {
                 }
             } footer: {
                 Text(footerText)
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)
@@ -239,8 +240,10 @@ struct SavedCaptureBanner: View {
                 Label {
                     if tunnel.viewedOnStop {
                         Text("隧道已断开，下面是断开前抓到的内容，已加密保存 7 天，可以在 ⋯ 里打包导出。")
+                            .brandChromeText()
                     } else {
                         Text("正在查看已保存的会话：\(CaptureSessionsView.title(session))")
+                            .brandChromeText()
                     }
                 } icon: {
                     Image(systemName: "clock.arrow.circlepath")

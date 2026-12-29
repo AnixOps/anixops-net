@@ -230,6 +230,7 @@ struct CaptureRequestsView: View {
                         Label("选择一条请求", systemImage: "cursorarrow.click.2")
                     } description: {
                         Text("在列表里选一条，这里显示它的请求和响应，可以重放、映射和导出。")
+                            .brandChromeText()
                     }
                 }
             }
@@ -250,6 +251,7 @@ struct CaptureRequestsView: View {
             Text(summary)
                 .monospacedDigit()
                 .accessibilityIdentifier("requests.count")
+                .brandChromeText()
             if let capture, tunnel.viewedCapture == nil {
                 CaptureStatusLine(status: capture)
             }
@@ -303,6 +305,7 @@ struct CaptureRequestsView: View {
                 statusLines
             } footer: {
                 Text("只列出 HTTPS 解密（MITM）后的请求和明文 HTTP 请求。搜索支持表达式，如 host:api.example.com status:>=400 -method:GET。")
+                    .brandChromeText()
             }
             if log.rows.isEmpty {
                 hostGroupSection
@@ -327,8 +330,10 @@ struct CaptureRequestsView: View {
                 }
             } header: {
                 Text("抓到的连接 · \(hostGroups.count) 个域名或地址")
+                    .brandChromeText()
             } footer: {
                 Text("这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在上方。")
+                    .brandChromeText()
             }
         }
     }

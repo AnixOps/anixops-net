@@ -242,15 +242,18 @@ struct ConnectionsView: View {
                     SavedCaptureBanner(tunnel: tunnel)
                     if showingLast {
                         Text("隧道已断开，显示断开前的记录")
+                            .brandChromeText()
                     }
                     Text(summary)
                         .monospacedDigit()
+                        .brandChromeText()
                     if let capture, capture.enabled {
                         CaptureStatusLine(status: capture)
                     }
                 }
             } footer: {
                 Text("站点标识为本机按主机名生成的字母，不联网获取图标。上传、下载为该连接经隧道的字节数；目标域名只保存在内存中，下次连接或退出 App 时清空。")
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)
@@ -604,19 +607,28 @@ private struct ConnectionDetail: View {
                 .padding(.vertical, 4)
             }
             .listRowBackground(brand.surface)
-            Section("路由判定") {
+            Section {
                 RouteDecisionSection(tunnel: tunnel, connection: connection)
                     .accessibilityIdentifier("section-inspector-route")
+            } header: {
+                Text("路由判定")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
-            Section("流量") {
+            Section {
                 InspectorThroughput(connection: connection)
                     .accessibilityIdentifier("section-inspector-throughput")
+            } header: {
+                Text("流量")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
-            Section("地址") {
+            Section {
                 InspectorAddresses(connection: connection)
                     .accessibilityIdentifier("section-inspector-addresses")
+            } header: {
+                Text("地址")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
             if connection.captured {

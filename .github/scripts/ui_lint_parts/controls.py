@@ -56,11 +56,11 @@ def open_groups(masked: str, at: int) -> list[int]:
     return stack
 
 
-def swift_condition(condition: str) -> bool:
-    """Whether `#if condition` holds when the file is compiled for macOS. What it cannot tell (DEBUG, a compiler
+def swift_condition(condition: str, system: str = "macOS") -> bool:
+    """Whether `#if condition` holds when the file is compiled for `system` ("macOS" or "iOS"). What it cannot tell (DEBUG, a compiler
     version, a platform it does not know) counts as true, so no code goes unread."""
-    expr = re.sub(r"\bos\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == "macOS" else " False ", condition)
-    expr = re.sub(r"\bcanImport\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == "AppKit" else " False ", expr)
+    expr = re.sub(r"\bos\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == system else " False ", condition)
+    expr = re.sub(r"\bcanImport\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == ("AppKit" if system == "macOS" else "UIKit") else " False ", expr)
     expr = re.sub(r"\b(?:compiler|swift)\([^)]*\)", " True ", expr)
     expr = re.sub(r"\b(?!True\b|False\b)[A-Za-z_]\w*(?:\([^()]*\))?", " True ", expr)
     expr = expr.replace("&&", " and ").replace("||", " or ")
@@ -74,20 +74,25 @@ def swift_condition(condition: str) -> bool:
 
 
 def macos_view(masked: str) -> str:
-    """The masked source as the macOS compiler sees it: the branches of #if / #elseif / #else that do not apply to
-    macOS, and the directives themselves, are blanked (same length, so lines still match)."""
+    """`swift_condition_view` for macOS."""
+    return swift_condition_view(masked, "macOS")
+
+
+def swift_condition_view(masked: str, system: str) -> str:
+    """The masked source as the compiler of `system` sees it: the branches of #if / #elseif / #else that do not apply
+    to it, and the directives themselves, are blanked (same length, so lines still match)."""
     out: list[str] = []
     stack: list[tuple[bool, bool]] = []  # (the enclosing branch is active, a branch of this #if was taken)
     active = True
     for line in masked.split("\n"):
         s = line.strip()
         if s.startswith("#if"):
-            taken = swift_condition(s[3:])
+            taken = swift_condition(s[3:], system)
             stack.append((active, taken))
             active = active and taken
         elif s.startswith("#elseif") and stack:
             parent, taken = stack[-1]
-            holds = swift_condition(s[7:]) and not taken
+            holds = swift_condition(s[7:], system) and not taken
             stack[-1] = (parent, taken or holds)
             active = parent and holds
         elif s.startswith("#else") and stack:

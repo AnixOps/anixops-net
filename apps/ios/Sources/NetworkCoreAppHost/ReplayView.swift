@@ -44,9 +44,11 @@ struct ReplayView: View {
                     .plainTextEntry(url: true)
             } header: {
                 Text("请求")
+                    .brandChromeText()
             } footer: {
                 if !complete {
                     Text("抓到的请求体不完整，未带上；可在下方补全。")
+                        .brandChromeText()
                 }
             }
             .listRowBackground(brand.surface)
@@ -58,14 +60,18 @@ struct ReplayView: View {
                     .plainTextEntry()
             } header: {
                 Text("请求头")
+                    .brandChromeText()
             } footer: {
                 Text("每行一个，写“名称: 值”。Host、Content-Length 由系统填写。")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
 
-            Section("请求体") {
+            Section {
                 if binaryBody {
-                    LabeledContent("请求体", value: String(localized: "二进制内容 · \(TrafficFormat.bytes(UInt64(original.body.count)))"))
+                    LabeledContent("请求体") {
+                        Text(verbatim: String(localized: "二进制内容 · \(TrafficFormat.bytes(UInt64(original.body.count)))")).brandChromeText()
+                    }
                     Button("改为文本") {
                         binaryBody = false
                         bodyText = ""
@@ -76,6 +82,9 @@ struct ReplayView: View {
                         .frame(minHeight: 120)
                         .plainTextEntry()
                 }
+            } header: {
+                Text("请求体")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
 
@@ -118,16 +127,24 @@ struct ReplayView: View {
     @ViewBuilder
     private func resultSections(_ result: ReplayResult) -> some View {
         Section {
-            LabeledContent("状态", value: String(result.status))
-            LabeledContent("耗时", value: "\(Int((result.duration * 1000).rounded())) ms")
-            LabeledContent("大小", value: TrafficFormat.bytes(UInt64(result.body.count)))
+            LabeledContent("状态") {
+                Text(verbatim: String(result.status)).brandChromeText()
+            }
+            LabeledContent("耗时") {
+                Text(verbatim: "\(Int((result.duration * 1000).rounded())) ms").brandChromeText()
+            }
+            LabeledContent("大小") {
+                Text(verbatim: TrafficFormat.bytes(UInt64(result.body.count))).brandChromeText()
+            }
         } header: {
             Text("响应")
+                .brandChromeText()
         } footer: {
             Text("连接中时这次请求也会出现在抓包里。重定向不会自动跟随。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
-        Section("响应头") {
+        Section {
             ForEach(Array(result.headers.enumerated()), id: \.offset) { _, header in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(header.name)
@@ -138,10 +155,13 @@ struct ReplayView: View {
                         .textSelection(.enabled)
                 }
             }
+        } header: {
+            Text("响应头")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
         if !result.body.isEmpty {
-            Section("响应体") {
+            Section {
                 if let text = result.bodyText {
                     Text(verbatim: String(text.prefix(64 * 1024)))
                         .font(.footnote.monospaced())
@@ -150,6 +170,9 @@ struct ReplayView: View {
                     Text("二进制内容 · \(TrafficFormat.bytes(UInt64(result.body.count)))")
                         .foregroundStyle(brand.text2)
                 }
+            } header: {
+                Text("响应体")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }

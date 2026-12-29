@@ -1114,6 +1114,7 @@ struct DashboardEditSheet: View {
                     }
                 } footer: {
                     Text("拖动右侧把手调整顺序，关闭的卡片不在活动页显示。")
+                        .brandChromeText()
                 }
                 Section {
                     Button("恢复默认") {

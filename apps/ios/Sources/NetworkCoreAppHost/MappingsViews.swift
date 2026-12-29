@@ -13,6 +13,7 @@ struct MappingsSection: View {
             } label: {
                 LabeledContent {
                     Text(summary)
+                        .brandChromeText()
                 } label: {
                     Label("Map Local / Map Remote", systemImage: "arrow.triangle.swap")
                 }
@@ -21,6 +22,7 @@ struct MappingsSection: View {
             .listRowBackground(brand.surface)
         } footer: {
             Text("用本机内容应答请求，或将请求转到另一个地址。")
+                .brandChromeText()
         }
     }
 
@@ -88,6 +90,7 @@ struct MappingsView: View {
                             .foregroundStyle(brand.warning)
                     }
                     Text("从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。")
+                        .brandChromeText()
                 }
             }
         }
@@ -282,6 +285,7 @@ struct MappingEditor: View {
                     TextField("名称（可选）", text: $entry.name)
                 } footer: {
                     Text(entry.kind == .local ? "Map Local：用这里写的响应直接应答，不连接服务器。" : "Map Remote：把请求转到另一个地址，例如测试环境或本机开发服务器。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
 
@@ -296,8 +300,10 @@ struct MappingEditor: View {
                         .plainTextEntry(url: entry.match != .regex)
                 } header: {
                     Text("匹配请求")
+                        .brandChromeText()
                 } footer: {
                     Text(matchFooter)
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
 
@@ -310,8 +316,10 @@ struct MappingEditor: View {
                             .plainTextEntry(url: true)
                     } header: {
                         Text("转到")
+                            .brandChromeText()
                     } footer: {
                         Text(entry.match == .regex ? "正则匹配时目标原样使用，可以用 $1 引用第一个括号。" : entry.match == .prefix ? "URL 剩下的部分接在目标后面。" : "原请求的查询参数接在目标后面。")
+                            .brandChromeText()
                     }
                     .listRowBackground(brand.surface)
                 }
@@ -353,13 +361,17 @@ struct MappingEditor: View {
                 .plainTextEntry()
         } header: {
             Text("响应")
+                .brandChromeText()
         } footer: {
             Text("响应头每行一个，写“名称: 值”。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
         Section {
             if binaryBody {
-                LabeledContent("响应体", value: String(localized: "二进制内容 · \(TrafficFormat.bytes(UInt64(entry.body.count)))"))
+                LabeledContent("响应体") {
+                    Text(verbatim: String(localized: "二进制内容 · \(TrafficFormat.bytes(UInt64(entry.body.count)))")).brandChromeText()
+                }
                 Button("改为文本") {
                     binaryBody = false
                     bodyText = ""
@@ -372,8 +384,10 @@ struct MappingEditor: View {
             }
         } header: {
             Text("响应体")
+                .brandChromeText()
         } footer: {
             Text("最大 256 KB。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -445,6 +459,7 @@ struct DecryptHostsSection: View {
             } label: {
                 LabeledContent {
                     Text(summary)
+                        .brandChromeText()
                 } label: {
                     Label("解密域名", systemImage: "globe")
                 }
@@ -453,6 +468,7 @@ struct DecryptHostsSection: View {
             .listRowBackground(brand.surface)
         } footer: {
             Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
+                .brandChromeText()
         }
     }
 
@@ -573,6 +589,7 @@ struct DecryptHostsView: View {
             }
         } footer: {
             Text("* 匹配任意字符（含点），? 匹配一个字符；*.example.com 匹配所有子域名，不含 example.com 本身。排除的域名永不解密，优先于其他解密规则。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -619,8 +636,10 @@ struct DecryptHostsView: View {
             .accessibilityIdentifier("extensions.decrypt_results_clear")
         } header: {
             Text("解密失败")
+                .brandChromeText()
         } footer: {
             Text("根据本次连接以来的解密结果自动标出，只记录域名、次数和原因，断开后清空。排除后连接原样转发。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -646,6 +665,7 @@ struct DecryptHostsView: View {
                 }
             } header: {
                 Text(exclude ? "排除" : "解密")
+                    .brandChromeText()
             }
             .listRowBackground(brand.surface)
         }
@@ -734,8 +754,10 @@ struct DecryptHostsView: View {
             }
         } header: {
             Text("来自插件和映射")
+                .brandChromeText()
         } footer: {
             Text("在插件和映射里修改。这里的排除同样作用于它们。")
+                .brandChromeText()
         }
         .listRowBackground(brand.surface)
     }
@@ -893,6 +915,7 @@ struct DecryptHostEditor: View {
                     .pickerStyle(.segmented)
                 } footer: {
                     Text("* 匹配任意字符（包括点），? 匹配一个字符。排除的域名永不解密。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
 

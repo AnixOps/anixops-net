@@ -88,6 +88,14 @@ G1, G2, G9, G10), read from the source on every platform:
                       accessibility audit reports a "Parent/Child mismatch" with no element for every switch drawn with its
                       label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle("", isOn:)` with
                       `.accessibilityLabel(...)` instead. Checked by `check_mac_labels_hidden`.
+  U24 ios-secondary-text  grey text the system would draw on iOS, under 4.5:1 in light mode, in the Swift files an iOS
+                      target can compile (not the Mac app, the tunnel or the command-line tool; macOS-only `#if` branches
+                      are not read): `.secondary` or `secondaryLabel`; a `Section` with a title or header argument; a
+                      `Text` or `Label` in a Section header or footer (or a `SettingsSection` footer), in a `LabeledContent`
+                      / `GeoLabeledContent` value or a `ContentUnavailableView` description without `.brandChromeText()`,
+                      `.brandSecondaryText()` or a `brand.` foreground style; `LabeledContent(value:)`; an unstyled second
+                      line of a `Toggle` or `Picker` label. Views and helper functions of the app's own are not followed.
+                      Checked by `check_ios_secondary` (ui_lint_parts/ios_text.py).
 
   U19 mac-style       the macOS-like look of the Windows client (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"; user decision
                       2026-12-06) is in place: App.xaml merges Theme/BrandTokens.xaml and then Theme/MacStyle.xaml; MacStyle.xaml,
@@ -162,6 +170,7 @@ from ui_lint_parts.rules import (  # noqa: E402,F401
     XAML,
     r,
 )
+from ui_lint_parts.ios_text import check_ios_secondary  # noqa: E402
 from ui_lint_parts.structure import (  # noqa: E402,F401
     COPY_RULES_FILE,
     CopyEntry,
@@ -707,6 +716,43 @@ def self_test() -> int:
         (check_mac_labels_hidden, {app_file: "Toggle(\"a\", isOn: $a)\n.toggleStyle(.switch)\n// .labelsHidden() would hide it"}, False),
         (check_mac_labels_hidden, {app_file: "#if os(iOS)\nToggle(\"a\", isOn: $a).labelsHidden()\n#endif"}, False),
         (check_mac_labels_hidden, {host_file: "Toggle(\"a\", isOn: $a).labelsHidden()"}, False),
+    ]
+    ios = APP_HOST + "Rows.swift"
+
+    def body(code: str) -> dict:
+        return {ios: code}
+
+    mac_cases += [
+        (check_ios_secondary, body("Text(\"a\")\n.foregroundStyle(.secondary)"), True),
+        (check_ios_secondary, body("let c = Color.secondary"), True),
+        (check_ios_secondary, body("label.textColor = .secondaryLabel"), True),
+        (check_ios_secondary, body("#if os(macOS)\nText(\"a\").foregroundStyle(.secondary)\n#endif"), False),
+        (check_ios_secondary, body("#if os(iOS)\nx()\n#else\nfoo.foregroundStyle(.secondary)\n#endif"), False),
+        (check_ios_secondary, {app_file: "Text(\"a\").foregroundStyle(.secondary)"}, False),
+        (check_ios_secondary, body("switch k { case .secondary: return 1 }\nBrandButtonStyle(kind: .secondary)"), False),
+        (check_ios_secondary, body("Text(\"a\").brandSecondaryText()\n// .secondary in a comment"), False),
+        (check_ios_secondary, body("Section(\"a\") { Row() }"), True),
+        (check_ios_secondary, body("Section(title) { Row() }"), True),
+        (check_ios_secondary, body("Section { Row() } header: { Text(\"a\") }"), True),
+        (check_ios_secondary, body("Section { Row() } header: { Text(\"a\").brandChromeText() }"), False),
+        (check_ios_secondary, body("Section { Row() } footer: { Text(\"a\").foregroundStyle(brand.text2) }"), False),
+        (check_ios_secondary, body("Section { Row() } footer: { Text(\"a\").foregroundStyle(.red) }"), True),
+        (check_ios_secondary, body("Section { } footer: { VStack { Text(\"a\"); Text(\"b\") }.foregroundStyle(brand.text2) }"), False),
+        (check_ios_secondary, body("Section { } footer: {\nVStack {\nif x {\nText(\"a\").brandChromeText()\n} else {\nText(\"b\")\n}\n}\n}"), True),
+        (check_ios_secondary, body("Section { } footer: { Button(\"a\") { } }"), False),
+        (check_ios_secondary, body("Section { } header: { Banner(a: b) }"), False),
+        (check_ios_secondary, body("SettingsSection(header: \"a\") { Row() } footer: { Text(\"b\") }"), True),
+        (check_ios_secondary, body("struct SettingsSection: View { var body: some View { Section { content } footer: { footer } } }"), False),
+        (check_ios_secondary, body("LabeledContent(\"a\", value: b)"), True),
+        (check_ios_secondary, body("LabeledContent(\"a\") { Text(b) }"), True),
+        (check_ios_secondary, body("LabeledContent(\"a\") { Text(b).brandChromeText() }"), False),
+        (check_ios_secondary, body("LabeledContent { Text(b) } label: { Text(\"a\") }"), True),
+        (check_ios_secondary, body("GeoLabeledContent(\"a\") { Text(b).geometryValue() }"), True),
+        (check_ios_secondary, body("GeoLabeledContent(\"a\", centered: true) { Text(b) }"), False),
+        (check_ios_secondary, body("Toggle(isOn: $a) {\nText(\"a\")\nText(\"b\")\n}"), True),
+        (check_ios_secondary, body("Toggle(isOn: $a) {\nText(\"a\")\nText(\"b\").brandChromeText()\n}"), False),
+        (check_ios_secondary, body("ContentUnavailableView { Label(\"a\", systemImage: \"b\") } description: { Text(\"c\") }"), True),
+        (check_ios_secondary, body("ContentUnavailableView(\"a\", systemImage: \"b\", description: Text(\"c\"))"), True),
     ]
     for check, texts, expect in mac_cases:
         got = check(texts)

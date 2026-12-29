@@ -11,7 +11,9 @@ struct RedirectSection: View {
             NavigationLink {
                 RedirectsView(tunnel: tunnel)
             } label: {
-                LabeledContent("重定向", value: summary)
+                LabeledContent("重定向") {
+                    Text(verbatim: summary).brandChromeText()
+                }
             }
             .accessibilityIdentifier("extensions.redirects")
             .listRowBackground(brand.surface)
@@ -68,6 +70,7 @@ struct RedirectsView: View {
                 }
             } footer: {
                 Text("命中的 TCP 连接和 UDP 流改发到新地址，App 看到的仍是原地址。从上到下第一条命中的生效；域名只能匹配 TCP（按 TLS 名称或 HTTP Host）。")
+                    .brandChromeText()
             }
         }
         .scrollContentBackground(.hidden)
@@ -203,8 +206,10 @@ private struct RedirectSheet: View {
                     .pickerStyle(.segmented)
                 } header: {
                     Text("匹配")
+                        .brandChromeText()
                 } footer: {
                     Text("原地址可写 IP、网段（203.0.113.0/24）或域名（含子域名），也可以直接写一条规则，例如 DOMAIN,login.example.com。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 Section {
@@ -212,8 +217,10 @@ private struct RedirectSheet: View {
                         .plainTextEntry(url: true)
                 } header: {
                     Text("改发到")
+                        .brandChromeText()
                 } footer: {
                     Text("IP 或域名，可带 :端口；不写端口沿用原端口。IPv6 带端口写 [地址]:端口。")
+                        .brandChromeText()
                 }
                 .listRowBackground(brand.surface)
                 if let failure {
