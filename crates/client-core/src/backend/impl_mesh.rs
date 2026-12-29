@@ -559,6 +559,7 @@ impl Backend {
     /// failure until it is removed, left, edited, joined again successfully or run by the engine; any other answer
     /// ends it. Nothing is kept while no engine runs (the start's own failure is reported on its own).
     pub(super) fn note_mesh_answer(&self, name: &str, answer: &Result<Value, String>) {
+        self.log_mesh_answer("join", name, answer);
         let running = self.engine.is_running() || self.mesh_only.is_running();
         let mut refused = self.mesh_refusals();
         match answer.as_ref().ok().and_then(mesh::refusal_code) {
@@ -574,12 +575,14 @@ impl Backend {
     /// `status` with the networks the engine refused kept failed ([`mesh::with_refusals`]).
     pub(super) fn with_mesh_refusals(&self, status: &mut Value) {
         let mut refused = self.mesh_refusals();
-        if refused.is_empty() {
-            return;
+        if !refused.is_empty() {
+            if let Ok(networks) = mesh::load(self.store.dir()) {
+                mesh::with_refusals(status, &networks, &mut refused);
+            }
         }
-        if let Ok(networks) = mesh::load(self.store.dir()) {
-            mesh::with_refusals(status, &networks, &mut refused);
-        }
+        drop(refused);
+        // Every status a window gets passes here.
+        self.log_mesh_status(status);
     }
 
     pub(crate) fn mesh_network_form(&self, name: &str) -> Result<Value, String> {
@@ -729,7 +732,10 @@ impl Backend {
                 }
             }
             self.note_mesh_answer(name, &answer);
-        } else if persisted {
+        } else {
+            self.log_mesh_answer("leave", name, &answer);
+        }
+        if !joined && persisted {
             if defer_leave {
                 self.engine.mesh_proxy.defer_leave(name);
             } else if confirm_leave {
