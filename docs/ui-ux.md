@@ -487,7 +487,7 @@ macOS（CI 里打开系统「增强对比度」后单独跑这个测试类，`ma
 `alternatingContentBackgroundColors`；iOS：各级 `systemBackground` 和 `systemGroupedBackground`）而对应平台的 `SystemColourContrastTests.swift` 没有解析它，就失败，
 所以新用一种系统背景时必须同时把它加进测试。
 
-**例外：iOS 外部工具访问页。** 设置 › 高级 › 外部工具访问的分区页眉、页脚、开关副标题和值文字用 `brand.text2`：默认对比度下系统灰在浅色样式里
+**例外（待维护者确认）：iOS 外部工具访问页。** 设置 › 高级 › 外部工具访问的分区页眉、页脚、开关副标题和值文字用 `brand.text2`：默认对比度下系统灰在浅色样式里
 只有约 3.2–4.0:1（夜间截图取样）。`text2` 在 `bg`、`surface` 上浅色 5.33 / 5.80:1，深色 8.16 / 6.61:1，由 `ui_contrast.py` 按令牌检查。
 
 **三级、四级标签色不用于文字。** 增强对比度下实测，三级标签色在这些背景上不到 4.5:1，所以只用次要（`.secondary`、`secondaryLabel`），不用 `.tertiary`、`tertiaryLabel`、`.quaternary*`：
