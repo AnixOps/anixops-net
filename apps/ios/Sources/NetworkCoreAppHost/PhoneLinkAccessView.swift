@@ -5,7 +5,9 @@ import SwiftUI
 import UIKit
 
 /// 设置 › 高级 › 外部工具访问 on the iPhone (docs/mcp-mobile.md): the switch, the paired computers, what they may do
-/// and what they asked. The confirmation of an action is `PhoneLinkConfirmationPresenter`, not part of this page.
+/// and what they asked. The confirmations of a pairing and of an action are dialogs of their own
+/// (PhoneLinkConfirmationView.swift). Secondary text is `brand.text2`: the system's grey of headers, footers and
+/// subtitles is under 4.5:1.
 struct PhoneLinkAccessView: View {
     @Environment(PhoneLinkController.self) private var link
     @Environment(\.brand) private var brand
@@ -65,22 +67,8 @@ struct PhoneLinkAccessView: View {
             }
             .brandSheet()
         }
-        // Closed by its two buttons only, so the setter has nothing to do.
-        .alert(
-            Text("与电脑“\(link.pending?.name ?? "")”配对？"),
-            isPresented: Binding(get: { link.pending != nil }, set: { _ in }),
-            presenting: link.pending
-        ) { computer in
-            Button("配对") {
-                confirm(computer)
-            }
-            .keyboardShortcut(.defaultAction)
-            Button("取消", role: .cancel) {
-                link.cancelPairing()
-            }
-        } message: { computer in
-            Text("指纹 \(Self.fingerprint(computer.id))。该电脑可按权限设置读取和操作，电脑上也须确认保存。")
-        }
+        // Not a system alert: its filled button is white on the dark theme's light accent (2.4:1).
+        .background(PhoneLinkPairingPresenter(link: link) { confirm($0) })
         .alert(
             Text("移除电脑“\(removing?.name ?? "")”？"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -106,6 +94,7 @@ struct PhoneLinkAccessView: View {
                 Text("仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。")
                 status
             }
+            .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -129,30 +118,46 @@ struct PhoneLinkAccessView: View {
 
     private var permissionSection: some View {
         Section {
+            // Every row of this section marks its text: the geometry check tells rows apart by their lines (G6) and
+            // measures the section's ends by the first and last row that has text (G7).
             Toggle(isOn: access(\.read)) {
-                Text("读取状态")
+                // The identifiers of the texts below serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
+                Text("读取状态").accessibilityIdentifier("settings.mcp.read.title")
+                    .uiGeometry(role: .text, name: "key", style: .body)
                 Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
+                    .accessibilityIdentifier("settings.mcp.read.hint")
+                    .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
             .accessibilityIdentifier("settings.mcp.read")
             Toggle(isOn: access(\.act)) {
-                Text("执行操作")
+                Text("执行操作").uiGeometry(role: .text, name: "key", style: .body)
                 Text("每次操作均需在本机确认。须先打开读取状态。")
+                    .accessibilityIdentifier("settings.mcp.act.hint")
+                    .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
             .disabled(!link.access.read)
             .accessibilityIdentifier("settings.mcp.act")
-            Picker("请求内容", selection: access(\.content)) {
-                Text("仅摘要").tag(AgentContentLevel.summary)
-                Text("摘要和请求头").tag(AgentContentLevel.headers)
-                Text("摘要、请求头和正文").tag(AgentContentLevel.bodies)
+            Picker(selection: access(\.content)) {
+                Text("仅摘要").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.summary)
+                Text("摘要和请求头").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.headers)
+                Text("摘要、请求头和正文").uiGeometry(role: .text, name: "key", style: .body)
+                    .tag(AgentContentLevel.bodies)
+            } label: {
+                Text("请求内容").uiGeometry(role: .text, name: "key", style: .body)
             }
             // Exclusive levels as single-choice rows: the labels are too long for segments.
             .pickerStyle(.inline)
             .disabled(!link.access.read)
             .accessibilityIdentifier("settings.mcp.content")
         } header: {
-            Text("权限")
+            Text("权限").accessibilityIdentifier("settings.mcp.permission.header")
+                .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -207,7 +212,8 @@ struct PhoneLinkAccessView: View {
             .disabled(connecting)
             .accessibilityIdentifier("settings.mcp.pair")
         } header: {
-            Text("已配对的电脑")
+            Text("已配对的电脑").accessibilityIdentifier("settings.mcp.computers.header")
+                .foregroundStyle(brand.text2)
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if showsBusy {
@@ -220,6 +226,7 @@ struct PhoneLinkAccessView: View {
                         .foregroundStyle(brand.danger)
                 }
             }
+            .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -257,6 +264,7 @@ struct PhoneLinkAccessView: View {
                 LabeledContent("访问记录") {
                     Text(verbatim: "\(link.log.entries.count)")
                         .monospacedDigit()
+                        .foregroundStyle(brand.text2)
                 }
             }
             .accessibilityIdentifier("settings.mcp.log")
@@ -265,7 +273,7 @@ struct PhoneLinkAccessView: View {
     }
 
     /// The start of a certificate's fingerprint, enough to tell two computers of one name apart.
-    private static func fingerprint(_ id: String) -> String {
+    static func fingerprint(_ id: String) -> String {
         String(id.prefix(12))
     }
 
@@ -388,16 +396,14 @@ struct PhoneLinkLogView: View {
                 ForEach(days) { day in
                     Section {
                         if !folded.contains(day.id) {
-                            ForEach(day.entries) { entry in
-                                card(row(entry), first: entry.id == day.entries.first?.id,
-                                     last: entry.id == day.entries.last?.id)
-                            }
+                            card(day)
                         }
                     } header: {
                         header(day)
                     }
                 }
                 Text("仅保存在此手机，最多 200 条。")
+                    .accessibilityIdentifier("settings.mcp.log.kept")
                     .font(.footnote)
                     .foregroundStyle(brand.text2)
                     .padding(.horizontal, 16)
@@ -469,38 +475,36 @@ struct PhoneLinkLogView: View {
         .accessibilityValue(isFolded ? Text("已折叠") : Text("已展开"))
     }
 
-    /// One row of a day's card: rounded at the card's ends, with a divider between rows.
-    private func card(_ content: some View, first: Bool, last: Bool) -> some View {
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            if !last {
-                Divider()
-                    .padding(.leading, 16)
+    /// A day's requests on one card, with a divider between rows.
+    private func card(_ day: Day) -> some View {
+        BrandCard(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(day.entries) { entry in
+                    row(entry)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .uiGeometry(role: .row, name: "log-row")
+                    if entry.id != day.entries.last?.id {
+                        Divider()
+                            .padding(.leading, 16)
+                    }
+                }
             }
         }
-        .background(
-            brand.surface,
-            in: UnevenRoundedRectangle(
-                topLeadingRadius: first ? 14 : 0,
-                bottomLeadingRadius: last ? 14 : 0,
-                bottomTrailingRadius: last ? 14 : 0,
-                topTrailingRadius: first ? 14 : 0,
-                style: .continuous
-            )
-        )
     }
 
     private func row(_ entry: AgentAccessLog.Entry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(entry.computer ?? String(localized: "本机"))：\(Self.call(entry.call))")
+                .uiGeometry(role: .text, name: "key", style: .body)
             HStack {
                 Text(Self.outcome(entry.outcome))
+                    .uiGeometry(role: .text, name: "outcome", style: .footnote)
                 Spacer()
                 Text(entry.at, format: .dateTime.hour().minute().second())
                     .monospacedDigit()
+                    .uiGeometry(role: .text, name: "time", style: .footnote)
             }
             .font(.footnote)
             .foregroundStyle(brand.text2)

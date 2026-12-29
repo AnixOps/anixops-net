@@ -18,7 +18,8 @@ import UIKit
 ///
 /// A node the picture cuts (scrolled out, under the navigation bar or the tab bar) is left out, as only what is
 /// whole on the picture can be measured; the page content keeps its visible part. The nodes of the page under a
-/// sheet are left out: only the topmost presented view controller is dumped.
+/// sheet are left out: only the topmost presented view controller is dumped. A system alert has no elements of the
+/// app's, so its layout has no nodes and says why (`empty`).
 ///
 /// The file is written again every 2 seconds, so it is the page as it is now; the screenshot script copies it
 /// after the picture has settled (`ios-screenshots.sh`).
@@ -143,7 +144,7 @@ enum UIGeometryDump {
             }
             nodes.append(node)
         }
-        let document: [String: Any] = [
+        var document: [String: Any] = [
             "schema": 1,
             "platform": "ios",
             "page": name,
@@ -154,6 +155,10 @@ enum UIGeometryDump {
             "form": form,
             "nodes": nodes,
         ]
+        // The system draws an alert itself and the page under it is left out, so there is nothing to measure.
+        if nodes.isEmpty, top is UIAlertController {
+            document["empty"] = "a system alert covers the page"
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: document),
               let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
             return

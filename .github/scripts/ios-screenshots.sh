@@ -448,7 +448,7 @@ if [ "${part}" = all ] || [ "${part}" = 1 ]; then
     # The sub-pages one level below the settings (docs/ui-ux.md).
     shoot settings light proxy advanced
     shoot settings light proxy privacy
-    # 外部工具访问 under 高级: off, paired, the pairing alert, a computer's confirmation and the access log.
+    # 外部工具访问 under 高级: off, paired, the pairing dialog, a computer's confirmation and the access log.
     shoot settings light proxy computers
     phone_link=paired shoot settings light proxy computers
     phone_link=pairing shoot settings light proxy computers

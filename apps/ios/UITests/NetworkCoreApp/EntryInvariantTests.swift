@@ -283,9 +283,9 @@ final class EntryInvariantTests: XCTestCase {
                 // ancestors. XCUIElement equality does not hold across queries (the Mac audit found the same), so the
                 // ancestry is read from the element's own path (`debugDescription`: Application first, the element
                 // last), the one place that reports it.
-                if let kind = RegisteredIssue(issue.auditType), !element.identifier.isEmpty,
+                if let kind = RegisteredIssue(issue.auditType),
                    let proof = proofs.first(where: {
-                       $0.page == name && $0.identifier == element.identifier && $0.covers(kind) && $0.passed(kind)
+                       $0.page == name && $0.covers(kind) && $0.passed(kind) && $0.isProof(of: element)
                    }) {
                     provenIssues["\(proof.identifier)|\(kind.rawValue)", default: 0] += 1
                     print("AUDIT-DYNAMICTYPE-PROVEN page=\(name) id=\(proof.identifier) issue=\(kind.rawValue) "
@@ -473,6 +473,18 @@ final class EntryInvariantTests: XCTestCase {
         var window: CGRect
         var top: CGFloat
         var bottom: CGFloat
+        /// Set when the identifier is shared with other elements (a picker's rows): the label must match too.
+        var matchLabel: String? = nil
+        /// A text of a system alert, which has no identifier: matched by its full label inside an Alert. `identifier`
+        /// then only names the registration.
+        var inAlert = false
+        func isProof(of element: XCUIElement) -> Bool {
+            if inAlert {
+                return element.identifier.isEmpty && element.label == fullLabel && EntryInvariantTests.isAlertText(element)
+            }
+            return !element.identifier.isEmpty && element.identifier == identifier
+                && (matchLabel == nil || element.label == matchLabel)
+        }
         var ratio: CGFloat { defaultHeight > 0 ? ax3Height / defaultHeight : 0 }
         var widthRatio: CGFloat { defaultWidth > 0 ? ax3Width / defaultWidth : 0 }
         var referenceRatio: CGFloat { referenceDefaultHeight > 0 ? referenceAx3Height / referenceDefaultHeight : 0 }
@@ -591,22 +603,33 @@ final class EntryInvariantTests: XCTestCase {
 
     /// Whether the element is a button inside a navigation bar, from the path in its `debugDescription`.
     private static func isNavigationBarButton(_ element: XCUIElement) -> Bool {
+        let types = pathTypes(of: element)
+        guard types.count >= 2, types.last == "Button" else {
+            return false
+        }
+        return types.dropLast().contains("NavigationBar")
+    }
+
+    /// Whether the element is a text inside a system alert, from the same path.
+    private static func isAlertText(_ element: XCUIElement) -> Bool {
+        let types = pathTypes(of: element)
+        return types.last == "StaticText" && types.dropLast().contains("Alert")
+    }
+
+    /// The element types from the application down to the element, from its `debugDescription`; empty without a path.
+    private static func pathTypes(of element: XCUIElement) -> [String] {
         let text = element.debugDescription
         guard let start = text.range(of: "Path to element:\n") else {
-            return false
+            return []
         }
         var path = String(text[start.upperBound...])
         if let end = path.range(of: "Query chain") {
             path = String(path[..<end.lowerBound])
         }
-        let types = path.split(separator: "\n").map { line -> String in
+        return path.split(separator: "\n").map { line -> String in
             let trimmed = line.trimmingCharacters(in: CharacterSet(charactersIn: " →↳"))
             return (trimmed.split(separator: ",").first.map(String.init) ?? trimmed).components(separatedBy: " (").first ?? trimmed
         }
-        guard types.count >= 2, types.last == "Button" else {
-            return false
-        }
-        return types.dropLast().contains("NavigationBar")
     }
 
     /// The paths page of the demo network (`-AnixOpsMeshVariant paths`: links and two custom paths), opened at launch.
