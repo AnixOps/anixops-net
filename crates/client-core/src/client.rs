@@ -17,6 +17,7 @@ mod impl_nodes;
 mod impl_sync;
 mod impl_tunnel;
 mod phone;
+mod sync_service;
 #[cfg(test)]
 mod tests;
 
@@ -27,7 +28,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 #[cfg(any(target_os = "linux", windows))]
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -66,6 +67,7 @@ use self::handlers::handler;
 pub use impl_sync::PlatformKeys;
 /// The network a [`Platform`] reports.
 pub use on_demand::Network;
+pub use sync_service::SyncSetup;
 
 /// How often the nodes are tested for the fastest one while `auto_select_fastest` is on.
 const AUTO_FASTEST_EVERY: Duration = Duration::from_secs(30 * 60);
@@ -281,6 +283,12 @@ pub trait Platform: Send + Sync + 'static {
         Err(NO_SYNC_KEYS.to_string())
     }
 
+    /// Certificate authorities only the platform can read (DER, as base64), which sync trusts besides the
+    /// built-in and system ones (Android: `AndroidCAStore`). Desktop systems have none.
+    fn ca_roots(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
     /// The absolute path of the directory where the engine keeps the address it chose for itself (`mesh_state_dir`):
     /// private to the app and kept out of backups (Android: `noBackupFilesDir/mesh-state`). The engine makes it. An error:
     /// this platform has none (yet), and the engine then starts without one.
@@ -389,6 +397,8 @@ pub struct Client {
     tun_switch: Mutex<()>,
     /// One sync operation at a time ([`Client::sync_host`]).
     sync_round: Mutex<()>,
+    /// The sync service, where the platform started one ([`Client::start_sync`]).
+    sync: OnceLock<Arc<dyn sync_service::SyncCommands>>,
 }
 
 /// The wait before the Wi-Fi rules try a connect again after its `failures`-th failure in a row, or `None` to stop:
@@ -569,6 +579,7 @@ impl Client {
             scans: Default::default(),
             tun_switch: Mutex::new(()),
             sync_round: Mutex::new(()),
+            sync: OnceLock::new(),
         });
         if auto_connect && !client.platform.has_system_vpn() {
             let starting = client.clone();
@@ -607,6 +618,9 @@ impl Client {
         crate::backend::winhttp_leftover::machine::stop();
         #[cfg(any(target_os = "linux", windows))]
         self.mesh_ending.store(true, Ordering::Release);
+        if let Some(sync) = self.sync.get() {
+            sync.stop();
+        }
         self.gateway_off();
         self.phone_stop();
         self.backend().shutdown();
@@ -649,6 +663,12 @@ impl Client {
         }
         if let Some(answer) = client_view::invoke(command, &args) {
             return answer;
+        }
+        if command.starts_with("sync_") {
+            let sync = self.sync.get();
+            if let Some(answer) = sync.and_then(|sync| sync.invoke(self, command, args.clone())) {
+                return answer;
+            }
         }
         match handler(command) {
             Some(handler) => handler(self, args),

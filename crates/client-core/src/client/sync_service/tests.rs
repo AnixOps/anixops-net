@@ -1,0 +1,271 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use client_sync::DataKey;
+use client_sync_webdav::{
+    Condition, Entry, Fetched, HostError, MemoryStorage, RemotePath, Storage, StorageError,
+};
+use serde_json::{json, Value};
+
+use super::{SyncService, SyncSetup, ACCOUNT_FILE};
+use crate::backend::sync::SyncKeys;
+use crate::client::{Client, Config, Platform};
+
+const PASSWORD: &str = "app-password-93417";
+const PASSPHRASE: &str = "correct horse battery staple";
+
+struct Plain;
+
+impl Platform for Plain {}
+
+#[derive(Default)]
+struct Kept {
+    keys: BTreeMap<String, Vec<u8>>,
+    password: Option<String>,
+}
+
+struct Keys(Arc<Mutex<Kept>>);
+
+impl SyncKeys for Keys {
+    fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
+        let kept = self.0.lock().unwrap();
+        let bytes = kept.keys.get(vault_id);
+        Ok(bytes.and_then(|bytes| DataKey::from_bytes(bytes).ok()))
+    }
+
+    fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
+        let bytes = key.as_bytes().to_vec();
+        self.0.lock().unwrap().keys.insert(vault_id.into(), bytes);
+        Ok(())
+    }
+
+    fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
+        self.0.lock().unwrap().keys.remove(vault_id);
+        Ok(())
+    }
+
+    fn load_password(&mut self) -> Result<Option<String>, HostError> {
+        Ok(self.0.lock().unwrap().password.clone())
+    }
+
+    fn store_password(&mut self, password: &str) -> Result<(), HostError> {
+        self.0.lock().unwrap().password = Some(password.into());
+        Ok(())
+    }
+
+    fn delete_password(&mut self) -> Result<(), HostError> {
+        self.0.lock().unwrap().password = None;
+        Ok(())
+    }
+}
+
+struct Server(Arc<MemoryStorage>);
+
+impl Storage for Server {
+    fn list(&self, dir: &RemotePath, max: usize) -> Result<Vec<Entry>, StorageError> {
+        self.0.list(dir, max)
+    }
+
+    fn get(&self, file: &RemotePath, max_bytes: usize) -> Result<Fetched, StorageError> {
+        self.0.get(file, max_bytes)
+    }
+
+    fn put(
+        &self,
+        file: &RemotePath,
+        bytes: &[u8],
+        condition: Condition<'_>,
+    ) -> Result<(), StorageError> {
+        self.0.put(file, bytes, condition)
+    }
+
+    fn mkdir(&self, dir: &RemotePath) -> Result<(), StorageError> {
+        self.0.mkdir(dir)
+    }
+}
+
+struct Device {
+    client: Arc<Client>,
+    service: Arc<SyncService>,
+    server: Arc<MemoryStorage>,
+    kept: Arc<Mutex<Kept>>,
+    /// How often a storage was asked for.
+    connects: Arc<AtomicUsize>,
+    dir: PathBuf,
+}
+
+fn device(name: &str) -> Device {
+    let dir = std::env::temp_dir().join(format!("anixops-sync-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let client = Client::open(
+        Config {
+            dir: dir.clone(),
+            executable: dir.join("anixops-net"),
+            shared_service: false,
+        },
+        Arc::new(Plain),
+    );
+    let server = Arc::new(MemoryStorage::new());
+    let kept = Arc::new(Mutex::new(Kept::default()));
+    let connects = Arc::new(AtomicUsize::new(0));
+    let (storage, asked) = (server.clone(), connects.clone());
+    let setup = SyncSetup {
+        keys: Box::new(Keys(kept.clone())),
+        connect: Box::new(move |_, _, _| {
+            asked.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(Server(storage.clone())))
+        }),
+    };
+    let service = client.install_sync(setup).unwrap();
+    Device {
+        client,
+        service,
+        server,
+        kept,
+        connects,
+        dir,
+    }
+}
+
+impl Device {
+    fn invoke(&self, command: &str, args: Value) -> Result<Value, String> {
+        self.client.invoke(command, args)
+    }
+
+    fn enable(&self) -> Result<Value, String> {
+        self.invoke(
+            "sync_enable",
+            json!({
+                "url": "https://dav.example/me/",
+                "username": "me",
+                "password": PASSWORD,
+                "passphrase": PASSPHRASE,
+            }),
+        )
+    }
+}
+
+/// Whether any file below `dir` holds `text`.
+fn written(dir: &Path, text: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            return written(&path, text);
+        }
+        let bytes = fs::read(path).unwrap_or_default();
+        bytes
+            .windows(text.len())
+            .any(|part| part == text.as_bytes())
+    })
+}
+
+#[test]
+fn a_service_that_was_not_started_has_no_commands() {
+    let dir = std::env::temp_dir().join(format!("anixops-sync-unstarted-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let client = Client::open(
+        Config {
+            dir: dir.clone(),
+            executable: dir.join("anixops-net"),
+            shared_service: false,
+        },
+        Arc::new(Plain),
+    );
+    assert!(client.invoke("sync_status", Value::Null).is_err());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn while_off_nothing_is_connected_or_written() {
+    let device = device("off");
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["enabled"], false);
+    device
+        .service
+        .tick(&device.client, Instant::now() + Duration::from_secs(3600));
+    assert_eq!(
+        device.invoke("sync_now", Value::Null),
+        Err("sync.not_enabled".to_string())
+    );
+    assert_eq!(device.connects.load(Ordering::Relaxed), 0);
+    assert!(!device.dir.join("sync").exists());
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn enabling_keeps_the_password_in_the_key_store_and_disabling_removes_it() {
+    let device = device("enable");
+    let status = device.enable().unwrap();
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["error"], Value::Null);
+    assert!(!device.server.files().is_empty());
+    assert!(!written(&device.dir, PASSWORD));
+    assert!(!written(&device.dir, PASSPHRASE));
+    assert!(!status.to_string().contains(PASSWORD));
+
+    let status = device.invoke("sync_disable", Value::Null).unwrap();
+    assert_eq!(status["enabled"], false);
+    assert!(device.kept.lock().unwrap().password.is_none());
+    assert!(device.kept.lock().unwrap().keys.is_empty());
+    assert!(!device.dir.join(ACCOUNT_FILE).exists());
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn an_enable_that_fails_leaves_nothing_behind() {
+    let device = device("enable-fails");
+    device.server.fail_after(Some(0));
+    assert!(device.enable().is_err());
+    assert!(device.kept.lock().unwrap().password.is_none());
+    assert!(!device.dir.join(ACCOUNT_FILE).exists());
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["enabled"], false);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_password_that_cannot_be_read_is_an_error_and_changes_nothing() {
+    let device = device("no-password");
+    device.enable().unwrap();
+    device.kept.lock().unwrap().password = None;
+    assert_eq!(
+        device.invoke("sync_now", Value::Null),
+        Err("sync.password".to_string())
+    );
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["error"], "password");
+    assert!(device.dir.join(ACCOUNT_FILE).exists());
+    assert!(!device.kept.lock().unwrap().keys.is_empty());
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_local_change_is_synced_after_a_quiet_moment() {
+    let device = device("change");
+    device.enable().unwrap();
+    let start = Instant::now();
+    device.service.tick(&device.client, start);
+    device.client.backend().set_block_quic(true).unwrap();
+    device.service.tick(&device.client, start);
+    let before = device.connects.load(Ordering::Relaxed);
+    device
+        .service
+        .tick(&device.client, start + Duration::from_secs(11));
+    assert_eq!(device.connects.load(Ordering::Relaxed), before + 1);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn an_argument_error_does_not_quote_the_arguments() {
+    let device = device("arguments");
+    assert_eq!(
+        device.invoke("sync_enable", json!({ "password": 93417 })),
+        Err("sync.arguments".to_string())
+    );
+    let _ = fs::remove_dir_all(&device.dir);
+}

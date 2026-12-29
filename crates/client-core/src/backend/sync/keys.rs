@@ -79,32 +79,61 @@ mod key_file {
         }
     }
 
-    impl SyncKeys for FileKeys {
-        fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
-            let file = key_file_name(vault_id, "key")?;
+    const PASSWORD_FILE: &str = "sync/webdav-password.key";
+
+    impl FileKeys {
+        fn read(&self, file: &str) -> Result<Option<Vec<u8>>, HostError> {
             match fs::read(self.store.dir().join(file)) {
-                Ok(bytes) => DataKey::from_bytes(&bytes)
-                    .map(Some)
-                    .map_err(|_| UNREADABLE),
+                Ok(bytes) => Ok(Some(bytes)),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
                 Err(_) => Err(UNREADABLE),
             }
         }
 
-        fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
-            let file = key_file_name(vault_id, "key")?;
+        fn write(&self, file: &str, bytes: &[u8]) -> Result<(), HostError> {
             self.folder()
-                .and_then(|()| self.store.write_file(&file, key.as_bytes()))
-                .and_then(|()| sync_folder(&self.store, &file))
+                .and_then(|()| self.store.write_file(file, bytes))
+                .and_then(|()| sync_folder(&self.store, file))
                 .map_err(|_| UNSAVED)
         }
 
-        fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
-            let file = key_file_name(vault_id, "key")?;
-            match fs::remove_file(self.store.dir().join(&file)) {
+        fn remove(&self, file: &str) -> Result<(), HostError> {
+            match fs::remove_file(self.store.dir().join(file)) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(UNDELETED),
-                _ => sync_folder(&self.store, &file).map_err(|_| UNDELETED),
+                _ => sync_folder(&self.store, file).map_err(|_| UNDELETED),
             }
+        }
+    }
+
+    impl SyncKeys for FileKeys {
+        fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
+            let bytes = self.read(&key_file_name(vault_id, "key")?)?;
+            bytes
+                .map(|bytes| DataKey::from_bytes(&bytes).map_err(|_| UNREADABLE))
+                .transpose()
+        }
+
+        fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
+            self.write(&key_file_name(vault_id, "key")?, key.as_bytes())
+        }
+
+        fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
+            self.remove(&key_file_name(vault_id, "key")?)
+        }
+
+        fn load_password(&mut self) -> Result<Option<String>, HostError> {
+            let bytes = self.read(PASSWORD_FILE)?;
+            bytes
+                .map(|bytes| String::from_utf8(bytes).map_err(|_| UNREADABLE))
+                .transpose()
+        }
+
+        fn store_password(&mut self, password: &str) -> Result<(), HostError> {
+            self.write(PASSWORD_FILE, password.as_bytes())
+        }
+
+        fn delete_password(&mut self) -> Result<(), HostError> {
+            self.remove(PASSWORD_FILE)
         }
     }
 
@@ -169,31 +198,62 @@ mod dpapi {
         key_file_name(vault_id, "dpapi")
     }
 
-    impl SyncKeys for DpapiKeys {
-        fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
-            let sealed = match fs::read(self.store.dir().join(file(vault_id)?)) {
+    const PASSWORD_FILE: &str = "sync/webdav-password.dpapi";
+
+    impl DpapiKeys {
+        fn open(&self, file: &str) -> Result<Option<Vec<u8>>, HostError> {
+            let sealed = match fs::read(self.store.dir().join(file)) {
                 Ok(sealed) => sealed,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
                 Err(_) => return Err(UNREADABLE),
             };
-            let bytes = crypt(&sealed, false, WHAT).map_err(|_| UNREADABLE)?;
-            DataKey::from_bytes(&bytes)
+            crypt(&sealed, false, WHAT)
                 .map(Some)
                 .map_err(|_| UNREADABLE)
         }
 
-        fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
-            let sealed = crypt(key.as_bytes(), true, WHAT).map_err(|_| UNSAVED)?;
-            self.store
-                .write_file(&file(vault_id)?, &sealed)
-                .map_err(|_| UNSAVED)
+        fn seal(&self, file: &str, bytes: &[u8]) -> Result<(), HostError> {
+            let sealed = crypt(bytes, true, WHAT).map_err(|_| UNSAVED)?;
+            self.store.write_file(file, &sealed).map_err(|_| UNSAVED)
         }
 
-        fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
-            match fs::remove_file(self.store.dir().join(file(vault_id)?)) {
+        fn remove(&self, file: &str) -> Result<(), HostError> {
+            match fs::remove_file(self.store.dir().join(file)) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(UNDELETED),
                 _ => Ok(()),
             }
+        }
+    }
+
+    impl SyncKeys for DpapiKeys {
+        fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
+            let bytes = self.open(&file(vault_id)?)?;
+            bytes
+                .map(|bytes| DataKey::from_bytes(&bytes).map_err(|_| UNREADABLE))
+                .transpose()
+        }
+
+        fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
+            self.seal(&file(vault_id)?, key.as_bytes())
+        }
+
+        fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
+            self.remove(&file(vault_id)?)
+        }
+
+        fn load_password(&mut self) -> Result<Option<String>, HostError> {
+            let bytes = self.open(PASSWORD_FILE)?;
+            bytes
+                .map(|bytes| String::from_utf8(bytes).map_err(|_| UNREADABLE))
+                .transpose()
+        }
+
+        fn store_password(&mut self, password: &str) -> Result<(), HostError> {
+            self.seal(PASSWORD_FILE, password.as_bytes())
+        }
+
+        fn delete_password(&mut self) -> Result<(), HostError> {
+            self.remove(PASSWORD_FILE)
         }
     }
 
@@ -301,6 +361,13 @@ mod secret_service {
         Ok(output)
     }
 
+    const PASSWORD_ATTRIBUTES: [&str; 4] = [
+        "application",
+        "anixops-net",
+        "purpose",
+        "sync-webdav-password",
+    ];
+
     fn attributes(vault_id: &str) -> [&str; 6] {
         [
             "application",
@@ -318,10 +385,10 @@ mod secret_service {
         fn run(
             &mut self,
             command: &[&str],
-            vault_id: &str,
+            attributes: &[&str],
             input: &[u8],
         ) -> Result<Option<Vec<u8>>, HostError> {
-            let args = [command, &attributes(vault_id)].concat();
+            let args = [command, attributes].concat();
             let output = (self.tool)(&args, input).map_err(|_| UNAVAILABLE)?;
             if output.status.success() {
                 Ok(Some(output.stdout))
@@ -333,9 +400,20 @@ mod secret_service {
         }
     }
 
+    impl SecretServiceKeys {
+        /// Looked up again after clearing: a locked item can be left behind without a message.
+        fn clear(&mut self, attributes: &[&str]) -> Result<(), HostError> {
+            self.run(&["clear"], attributes, b"")?;
+            match self.run(&["lookup"], attributes, b"")? {
+                None => Ok(()),
+                Some(_) => Err(UNDELETED),
+            }
+        }
+    }
+
     impl SyncKeys for SecretServiceKeys {
         fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
-            let Some(text) = self.run(&["lookup"], vault_id, b"")? else {
+            let Some(text) = self.run(&["lookup"], &attributes(vault_id), b"")? else {
                 return Ok(None);
             };
             let text = String::from_utf8(text).map_err(|_| DAMAGED)?;
@@ -345,7 +423,7 @@ mod secret_service {
 
         fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError> {
             let secret = encode_base64(key.as_bytes());
-            self.run(&["store", LABEL], vault_id, secret.as_bytes())?
+            self.run(&["store", LABEL], &attributes(vault_id), secret.as_bytes())?
                 .ok_or(UNSAVED)?;
             // Read back: the engine counts on a stored key being there.
             match self.load(vault_id)? {
@@ -355,12 +433,30 @@ mod secret_service {
         }
 
         fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
-            self.run(&["clear"], vault_id, b"")?;
-            // Looked up again: a locked item can be left behind without a message.
-            match self.run(&["lookup"], vault_id, b"")? {
-                None => Ok(()),
-                Some(_) => Err(UNDELETED),
+            self.clear(&attributes(vault_id))
+        }
+
+        fn load_password(&mut self) -> Result<Option<String>, HostError> {
+            let Some(text) = self.run(&["lookup"], &PASSWORD_ATTRIBUTES, b"")? else {
+                return Ok(None);
+            };
+            let text = String::from_utf8(text).map_err(|_| DAMAGED)?;
+            let bytes = decode_base64(text.trim()).map_err(|_| DAMAGED)?;
+            String::from_utf8(bytes).map(Some).map_err(|_| DAMAGED)
+        }
+
+        fn store_password(&mut self, password: &str) -> Result<(), HostError> {
+            let secret = encode_base64(password.as_bytes());
+            self.run(&["store", LABEL], &PASSWORD_ATTRIBUTES, secret.as_bytes())?
+                .ok_or(UNSAVED)?;
+            match self.load_password()? {
+                Some(kept) if kept == password => Ok(()),
+                _ => Err(UNSAVED),
             }
+        }
+
+        fn delete_password(&mut self) -> Result<(), HostError> {
+            self.clear(&PASSWORD_ATTRIBUTES)
         }
     }
 

@@ -82,7 +82,7 @@ impl Item {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     /// By record identifier.
     pub(super) items: BTreeMap<String, Item>,
     pub(super) not_loaded: BTreeSet<&'static str>,

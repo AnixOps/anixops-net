@@ -11,6 +11,9 @@ const DAMAGED: HostError = HostError("the sync key in the system key store is da
 /// The sync data key in the platform's own key store ([`Platform::sync_key`]; Android).
 pub struct PlatformKeys(pub Arc<dyn Platform>);
 
+/// Where the platform keeps the WebDAV password, among the data keys. A vault identifier is random, so it is not one.
+const PASSWORD_ENTRY: &str = "webdav-password";
+
 impl SyncKeys for PlatformKeys {
     fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError> {
         let Some(text) = self.0.sync_key(vault_id).map_err(|_| UNAVAILABLE)? else {
@@ -28,6 +31,27 @@ impl SyncKeys for PlatformKeys {
 
     fn delete(&mut self, vault_id: &str) -> Result<(), HostError> {
         self.0.delete_sync_key(vault_id).map_err(|_| UNAVAILABLE)
+    }
+
+    fn load_password(&mut self) -> Result<Option<String>, HostError> {
+        let kept = self.0.sync_key(PASSWORD_ENTRY).map_err(|_| UNAVAILABLE)?;
+        let Some(text) = kept else {
+            return Ok(None);
+        };
+        let bytes = decode_base64(&text).map_err(|_| DAMAGED)?;
+        String::from_utf8(bytes).map(Some).map_err(|_| DAMAGED)
+    }
+
+    fn store_password(&mut self, password: &str) -> Result<(), HostError> {
+        self.0
+            .store_sync_key(PASSWORD_ENTRY, &encode_base64(password.as_bytes()))
+            .map_err(|_| UNAVAILABLE)
+    }
+
+    fn delete_password(&mut self) -> Result<(), HostError> {
+        self.0
+            .delete_sync_key(PASSWORD_ENTRY)
+            .map_err(|_| UNAVAILABLE)
     }
 }
 

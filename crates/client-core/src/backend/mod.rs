@@ -493,6 +493,8 @@ pub struct Backend {
     disconnect_watch: DisconnectWatch,
     /// The engine stopped by itself and the user asked for it to be started again ([`Backend::take_recover`]).
     recover_pending: bool,
+    /// What applying synced records keeps between rounds.
+    sync_apply: sync::ApplyMemory,
     /// Counts the user's disconnects. A recovery remembers the count it started at and gives up when it moved
     /// ([`Backend::recovery_allowed`]), so a retry never reconnects what the user switched off meanwhile.
     disconnects: u64,
@@ -599,6 +601,7 @@ impl Backend {
             on_demand_watch: OnDemandWatch::default(),
             capture_key: None,
             capture_note: None,
+            sync_apply: Default::default(),
         };
         #[cfg(any(target_os = "linux", windows))]
         backend.mesh_only.set_log(backend.log_path());
@@ -886,7 +889,11 @@ impl Backend {
             return Ok(false);
         }
         let capture = self.preserve_capture(desktop_mitm::sessions::AutoSave::Reconnect);
-        self.launch()?;
+        if let Err(error) = self.launch() {
+            // For a caller that puts the settings back and starts the engine again (`sync`).
+            self.sync_apply.interrupted = Some(capture);
+            return Err(error);
+        }
         self.resume_capture(&capture);
         Ok(true)
     }

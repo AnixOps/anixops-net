@@ -17,13 +17,6 @@ use super::snapshot::{
 };
 use super::BASE_FILE;
 
-/// The synced settings that shape the engine's configuration, as they were before a batch of records.
-struct EngineSettings {
-    preset: DnsPreset,
-    block_quic: bool,
-    dns: io::Result<Vec<u8>>,
-}
-
 /// The name and update interval of a source record, only when this device would keep them as they are: an altered
 /// value would be written back to every device as the user's change.
 fn kept_fields(record: &Record) -> Option<(Option<String>, Option<u32>)> {
@@ -78,74 +71,43 @@ fn source_key(record: &Record) -> Option<&str> {
 }
 
 impl Backend {
-    /// Applies `records` and returns the identifiers the configuration now reflects.
+    /// Applies `records` and returns the identifiers the configuration now reflects. Ones that stopped the engine
+    /// from starting are left out for a while.
     pub(super) fn apply_synced(
         &mut self,
         records: &[&Record],
         base: Option<&Base>,
     ) -> BTreeSet<String> {
-        let rules_held = self.apply_rules(&of_kind(records, kind::RULE), base);
+        let records = self.sync_apply.not_held_back(records);
+        self.sync_apply.interrupted = None;
+        let rules_held = self.apply_rules_keeping_engine(&of_kind(&records, kind::RULE), base);
         let running = self.envelope().ok();
         let earlier = self.engine_settings();
-        let removed = self.apply_state(records);
+        let removed = self.apply_state(&records);
         for id in removed {
             self.store.remove_source(&id);
             let _ = self.remove_node_edits(&id);
         }
-        self.apply_node_edits(&of_kind(records, kind::NODE_EDIT));
+        self.apply_node_edits(&of_kind(&records, kind::NODE_EDIT));
         self.reload_nodes();
         // Restarted only when the connection's configuration changed, so that open connections stay.
         if running.is_some() && self.envelope().ok().is_some_and(|now| Some(now) != running) {
             // The engine's error can quote a rule or a server's address, so it is not logged.
             if self.restart_if_running().is_err() {
                 self.log(LogLevel::Error, "the synced settings could not be started");
+                self.sync_apply.hold_back(&of_kind(&records, kind::SETTING));
                 self.restore_engine_settings(earlier);
             }
         }
-        let mut applied = self.reflected(records);
+        let mut applied = self.reflected(&records);
         // Their order is not compared one by one: rules that could not be written count as none applied, or the
         // old order would be taken for the user's.
         if !rules_held {
-            for record in of_kind(records, kind::RULE) {
+            for record in of_kind(&records, kind::RULE) {
                 applied.remove(&record.id);
             }
         }
         applied
-    }
-
-    fn engine_settings(&self) -> EngineSettings {
-        EngineSettings {
-            preset: self.state.dns_preset,
-            block_quic: self.state.block_quic,
-            dns: fs::read(self.store.dir().join(DNS_FILE)),
-        }
-    }
-
-    /// Puts the settings back as they were and starts the engine with them again: the failed start stopped it.
-    /// Their records then read as not applied.
-    fn restore_engine_settings(&mut self, earlier: EngineSettings) {
-        self.state.dns_preset = earlier.preset;
-        self.state.block_quic = earlier.block_quic;
-        let dns = match earlier.dns {
-            Ok(bytes) => self.store.write_file(DNS_FILE, &bytes),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                match fs::remove_file(self.store.dir().join(DNS_FILE)) {
-                    Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                    _ => Ok(()),
-                }
-            }
-            // Unreadable then, so nothing was written over it.
-            Err(_) => Ok(()),
-        };
-        if dns.is_err() || self.save().is_err() {
-            self.log(
-                LogLevel::Error,
-                "the earlier settings could not be saved again",
-            );
-        }
-        if self.launch().is_err() {
-            self.log(LogLevel::Error, "the engine could not be started again");
-        }
     }
 
     fn reflected(&self, records: &[&Record]) -> BTreeSet<String> {
@@ -169,7 +131,7 @@ impl Backend {
     }
 
     /// Writes the rules with `records` applied; false when the file does not hold that afterwards.
-    fn apply_rules(&mut self, records: &[&Record], base: Option<&Base>) -> bool {
+    pub(super) fn apply_rules(&mut self, records: &[&Record], base: Option<&Base>) -> bool {
         if records.is_empty() {
             return true;
         }

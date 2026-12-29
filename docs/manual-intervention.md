@@ -1251,3 +1251,10 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - 删除电脑、关闭开关、断开 VPN 后电脑立即（约 1 秒内）无法访问。
 - Windows 防火墙对 `anixops-mcp pair` 临时端口的提示与放行。
 
+## 多端同步：接入平台前要决定的事
+
+- [ ] `anixops-netd` 调用 `Client::start_sync` 后会链接同步引擎、WebDAV、XML 和 Argon2 代码。现有体积 48,331,360
+  字节，预算 48,516,096（余 185 KB），预计不够（估计增加 0.5 到 1 MB，未实测）。接入前决定提高预算（附
+  `raise_reason`）还是先缩小守护进程。
+- [ ] Android 接入后在真机上核对：用户安装的 CA 签发证书的 WebDAV 能连通（`caRoots` 读 `AndroidCAStore`），密码和
+  数据密钥在 AndroidKeyStore 中读写正常。

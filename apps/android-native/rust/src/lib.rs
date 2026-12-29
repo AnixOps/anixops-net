@@ -148,6 +148,17 @@ impl<B: Bridge> Platform for BridgePlatform<B> {
             .map(drop)
     }
 
+    fn ca_roots(&self) -> Result<Vec<String>, String> {
+        let answer = self.request("caRoots", json!({}))?;
+        let roots = answer.get("certificates").and_then(Value::as_array);
+        let roots = roots.ok_or("caRoots answered no certificates")?;
+        Ok(roots
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect())
+    }
+
     fn mesh_state_dir(&self) -> Result<String, String> {
         let answer = self.request("meshStateDir", json!({}))?;
         Self::string_field(&answer, "path", "meshStateDir")

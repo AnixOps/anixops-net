@@ -28,8 +28,10 @@ import io.anixops.net.R
 import io.anixops.net.core.Envelope
 import io.anixops.net.core.PlatformBridge
 import java.io.File
+import java.security.KeyStore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -81,12 +83,21 @@ class AndroidPlatform(
                 syncKeys.delete(string(arguments, "vaultId"))
                 Envelope.empty
             }
+            "caRoots" -> buildJsonObject { put("certificates", JsonArray(caRoots().map(::JsonPrimitive))) }
             "meshStateDir" -> buildJsonObject { put("path", JsonPrimitive(MeshStateDir.path(context.noBackupFilesDir))) }
             "currentNetwork" -> currentNetwork()
             "router" -> router()
             "postNotice" -> postNotice(arguments)
             "confirmComputerAction" -> confirmComputerAction(arguments)
             else -> throw IllegalArgumentException("Unknown platform call $method")
+        }
+    }
+
+    /** The system's and the user's certificate authorities (DER, base64), which the Rust client cannot read itself. */
+    private fun caRoots(): List<String> {
+        val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+        return store.aliases().toList().mapNotNull { alias ->
+            store.getCertificate(alias)?.let { Base64.encodeToString(it.encoded, Base64.NO_WRAP) }
         }
     }
 

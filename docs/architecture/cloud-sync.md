@@ -1,6 +1,6 @@
 # 多端配置云同步
 
-状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；Windows、Linux 和 Android 的系统钥匙串也已实现（见「数据密钥的保存」）；界面和平台接入尚未实现。
+状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；Windows、Linux 和 Android 的系统钥匙串也已实现（见「数据密钥的保存」）；`client-core` 里的同步服务和命令已实现（见「客户端里的同步服务」）；界面和平台接入尚未实现。
 
 ## 目标
 
@@ -236,13 +236,36 @@
 - 订阅名称、更新间隔若本机要改写后才能保存（首尾空白、超过 64 个字符、超过 720 小时等），整条记录不应用，
   否则改写后的值会被当成用户改动推给所有设备。
 - 引擎用同步来的设置启动失败时，DNS 预设、自定义 DNS 和屏蔽 QUIC 恢复原值并按原值重新启动，这些记录不算已应用。
-  日志只写固定句子。
+  日志只写固定句子。重启前开着的抓包在按原值启动后重新打开。
+- 同步来的规则让引擎停掉时（不能原地换规则、重启又失败），规则文件恢复原内容并重新启动。
+- 让引擎启动失败的记录版本一小时内不再尝试（同一记录的新版本照常尝试）；只记在内存里，客户端重启后全部再试一次。
 - 规则文件保存时对文件和目录做 fsync，基线不会超前于规则文件。
 - 设置文件丢失或因无法解析被改名时，客户端删掉基线，下一轮按没有基线处理（`join`），不会生成删除。Windows 服务从旧客户端迁移时，在写第一个文件之前做同样的删除，删不掉就不迁移。
 - 同步加入的订阅还没有下载内容；第一次下载保留随它同步来的节点编辑。之后更新订阅（含后台自动更新）让节点编辑
   失效：有基线时不删除，而是在节点编辑文件里挪到 `superseded_changed`、`superseded_removed`（停放），本机节点按订阅
   原样显示，记录照旧，因此不会作为删除同步出去；没有基线（没开同步）时照旧删除。停放项在收到相同的记录时保持停放；
   收到不同的值、或本机再次编辑该节点时重新生效；墓碑连停放项一起删除。删除订阅仍删除它的全部节点编辑。
+
+## 客户端里的同步服务
+
+`client-core` 的 `client/sync_service` 持有 `Engine`、WebDAV 账户和后台轮次。平台调用 `Client::start_sync(SyncSetup)`
+后它才存在：不调用时 `sync_*` 命令是未知命令，没有线程，链接器也不会把同步引擎、传输和加密代码链接进程序。
+**目前没有任何平台调用它。** 同步关闭时服务不读配置、不联网、不写文件。
+
+- 账户：地址和用户名存 `sync/account.json`；WebDAV 密码由 `SyncKeys` 按数据密钥同样的方式保存（DPAPI 文件、
+  Linux 守护进程的仅 root 可读文件 `sync/webdav-password.key`、Secret Service、AndroidKeyStore）。读不到密码
+  （钥匙串提示被关掉时读出来就是“没有”）只报错，不重建、不删除任何东西。
+- 证书：`Platform::ca_roots`（Android 从 `AndroidCAStore` 读取）经 `WebDav::with_roots` 传入。
+- 命令：`sync_status`、`sync_enable`、`sync_now`、`sync_answer_deletions`、`sync_keep_lost`、`sync_rechoose`、
+  `sync_change_passphrase`、`sync_reset`、`sync_disable`。每个命令回答状态；失败回答固定代码 `sync.<代码>`，
+  状态和错误里没有密码、同步密码和同步内容。AI 工具没有对应的工具。
+- 重置前先同步一轮；有读不出的设备文件时拒绝（`sync.unreadable_files`），只有 `leaveUnreadable` 才继续。
+- 后台：开启后每 5 秒比较本机配置，变化时立即记录（`note_local_change`，不联网），安静 10 秒（最迟 60 秒）后同步；
+  没有变化时每 15 分钟一轮；失败后等 1、2、4 分钟……最长 1 小时，本机改动不提前。
+- 状态里的 `revision` 在同步改了本机配置时增加，首轮失败（应用数报 0）时也一样，窗口据此重新读取。
+
+接入平台时还要做：调用 `start_sync`；`anixops-netd` 要先解决体积预算；Linux 守护进程决定 `sync_*` 是否经 polkit
+授权；改 WebDAV 密码目前只能关闭后重新开启。
 
 ## 分步
 
