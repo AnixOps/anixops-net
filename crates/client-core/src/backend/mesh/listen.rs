@@ -3,7 +3,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::{mesh_only, SavedNetwork, FIRST_LISTEN_PORT, LISTENS_BY_DEFAULT};
+use super::{mesh_only, with_default_policy, SavedNetwork, FIRST_LISTEN_PORT, LISTENS_BY_DEFAULT};
 
 /// `EAFNOSUPPORT`: the address family (IPv6) is not available on this device.
 #[cfg(target_os = "linux")]
@@ -106,13 +106,13 @@ pub(super) fn default_listen(
     config
 }
 
-/// `config` with the default listening port ([`default_listen`]) on this device, the other joined networks of
-/// `networks` being `name`'s neighbours.
+/// `config` with the defaults of a saved network on this device: the listening port ([`default_listen`]), the other
+/// joined networks of `networks` being `name`'s neighbours, and the path policy.
 pub(super) fn with_default_listen(config: Value, networks: &[SavedNetwork], name: &str) -> Value {
-    default_listen(
+    with_default_policy(default_listen(
         config,
         LISTENS_BY_DEFAULT,
         &taken_ports(networks, name),
         port_is_free,
-    )
+    ))
 }

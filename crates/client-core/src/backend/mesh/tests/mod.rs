@@ -316,6 +316,28 @@ fn saving_and_joining_write_the_chosen_port_back_and_keep_it() {
 }
 
 #[test]
+fn a_network_without_a_policy_runs_with_the_one_the_pages_show() {
+    let dir = std::env::temp_dir().join(format!("mesh-policy-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    save_network(&dir, full_config(), |_| Some(json!({ "ok": true }))).unwrap();
+    let mut networks = load(&dir).unwrap();
+    assert_eq!(networks[0].config["routing"]["policy"], DEFAULT_POLICY);
+    // One saved before this default gets it when the engine takes it; a chosen policy stays.
+    networks[0]
+        .config
+        .as_object_mut()
+        .unwrap()
+        .remove("routing");
+    let next = with_listen_defaults(&dir, networks).unwrap();
+    assert_eq!(next[0].config["routing"]["policy"], DEFAULT_POLICY);
+    let mut chosen = next;
+    chosen[0].config["routing"] = json!({ "policy": "hops" });
+    let kept = with_listen_defaults(&dir, chosen).unwrap();
+    assert_eq!(kept[0].config["routing"]["policy"], "hops");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_network_saved_before_the_default_gets_its_port_when_it_is_joined() {
     let dir = std::env::temp_dir().join(format!("mesh-listen-old-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
@@ -758,7 +780,10 @@ fn a_routing_edit_is_stored_exactly_as_the_engine_took_it() {
         sent,
         [json!({ "cmd": "mesh_set_paths", "network": "a", "paths": one_path() })]
     );
-    assert_eq!(saved_routing(&dir, "a"), (one_path(), Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (one_path(), json!(DEFAULT_POLICY))
+    );
 
     let mut sent = Vec::new();
     save_routing(&dir, "a", None, Some("hops"), |request| {
@@ -881,7 +906,10 @@ fn an_undo_the_engine_refuses_is_not_called_restored() {
     assert_eq!(answer["error"]["code"], "routing_not_restored");
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[2]["cmd"], "mesh_set_paths");
-    assert_eq!(saved_routing(&dir, "a"), (Value::Null, Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (Value::Null, json!(DEFAULT_POLICY))
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -943,7 +971,10 @@ fn a_routing_edit_of_an_unknown_network_or_bad_value_is_refused_before_the_engin
         .unwrap_err()
         .starts_with("error.invalid_routing"));
     assert!(!asked);
-    assert_eq!(saved_routing(&dir, "a"), (Value::Null, Value::Null));
+    assert_eq!(
+        saved_routing(&dir, "a"),
+        (Value::Null, json!(DEFAULT_POLICY))
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 

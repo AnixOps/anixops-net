@@ -409,8 +409,11 @@ fn set_joined_gated(
                 config = with_private_key(config, None)?;
             }
             let config = with_instance_id(config, &id);
-            let config = default_listen(config, LISTENS_BY_DEFAULT, &taken, port_is_free);
+            let mut config = default_listen(config, LISTENS_BY_DEFAULT, &taken, port_is_free);
             if config != network.config {
+                // Only along with another change, so that joining a complete configuration sends the engine
+                // nothing extra; such a one gets the policy at the next start ([`with_listen_defaults`]).
+                config = with_default_policy(config);
                 network.config = config.clone();
                 keyed_config = Some(config);
             }
@@ -441,6 +444,19 @@ fn set_joined_gated(
 
 /// The default path policy a configuration without `routing.policy` runs with.
 pub const DEFAULT_POLICY: &str = "latency";
+
+/// `config` naming [`DEFAULT_POLICY`] when it names no policy. The kernel's own default is `hops` (the reference
+/// implementation's), so a configuration that says nothing has to be told what the pages show.
+fn with_default_policy(config: Value) -> Value {
+    let named = config
+        .get("routing")
+        .and_then(|routing| routing.get("policy"))
+        .is_some();
+    if named || !config.is_object() {
+        return config;
+    }
+    with_routing(&config, None, Some(DEFAULT_POLICY))
+}
 
 /// The path policies the kernel takes (`mesh_set_policy`, `routing.policy`).
 const POLICIES: [&str; 2] = ["latency", "hops"];
