@@ -270,7 +270,8 @@ impl SyncService {
     /// Removes a saved state that cannot be read, which no other command gets past; whether there was one.
     fn discard_damaged(&self, client: &Client) -> Result<bool, Failure> {
         let mut keys = lock(&self.keys);
-        Ok(client.sync_host(&mut **keys).discard_damaged_state()?)
+        let discarded = client.sync_host(&mut **keys).discard_damaged_state()?;
+        Ok(discarded)
     }
 
     /// Also finishes a turning off that could not remove the account.
