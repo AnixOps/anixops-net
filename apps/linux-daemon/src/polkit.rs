@@ -6,6 +6,10 @@
 //! password, kept for a few minutes), as the TUN mode's action was. The daemon asks `pkcheck` about the process at the
 //! other end of the connection, so the desktop's authentication agent shows the dialog in that user's session. Root needs
 //! no question. Turning the gateway off is always allowed.
+//!
+//! Configuration sync (every `sync_` command) is root's alone: it sends the configuration this daemon holds for every
+//! user to a server the caller names, and applies what that server holds. No polkit action is defined for it, so
+//! there is no question to ask anyone else; they are refused.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -100,7 +104,10 @@ impl Authority for Pkcheck {
     }
 }
 
-/// The commands of one window's connection, with the actions that need an answer from polkit held back until it says yes.
+const SYNC_NOT_ALLOWED: &str = "sync.not_authorized";
+
+/// The commands of one window's connection, with the actions that need the administrator held back: from polkit
+/// until it says yes, or, for sync, from everyone but root.
 pub struct Guarded {
     pub inner: Arc<dyn Commands>,
     pub authority: Arc<dyn Authority>,
@@ -135,6 +142,9 @@ impl Guarded {
 
 impl Commands for Guarded {
     fn invoke(&self, command: &str, args: Value) -> Result<Value, String> {
+        if self.uid != 0 && command.starts_with("sync_") {
+            return Err(SYNC_NOT_ALLOWED.to_string());
+        }
         if self.uid != 0 && turns_gateway_on(command, &args) {
             if let Some(refusal) = self.refusal_of_its_own() {
                 return Err(refusal.to_string());
@@ -316,6 +326,37 @@ mod tests {
             .unwrap();
         assert!(authority.1.lock().unwrap().is_empty());
         assert_eq!(inner.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn only_root_reaches_the_sync_commands() {
+        let commands = [
+            "sync_status",
+            "sync_enable",
+            "sync_now",
+            "sync_answer_deletions",
+            "sync_keep_lost",
+            "sync_rechoose",
+            "sync_change_passphrase",
+            "sync_reset",
+            "sync_disable",
+        ];
+        // Even where polkit would say yes to anything.
+        let (guard, inner, authority) = guarded(true, 1000);
+        for command in commands {
+            assert_eq!(
+                guard.invoke(command, Value::Null),
+                Err(SYNC_NOT_ALLOWED.to_string()),
+                "{command}"
+            );
+        }
+        assert!(inner.0.lock().unwrap().is_empty());
+        assert!(authority.1.lock().unwrap().is_empty());
+        let (root, inner, _) = guarded(false, 0);
+        for command in commands {
+            root.invoke(command, Value::Null).unwrap();
+        }
+        assert_eq!(*inner.0.lock().unwrap(), commands);
     }
 
     #[test]
