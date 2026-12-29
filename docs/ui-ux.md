@@ -369,8 +369,9 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
      | 同上 4 页 | 内联选择器标题「请求内容」（`settings.mcp.content`，与三个选项共用标识，故同时匹配全文） | dynamicType | off、off end of page 报 |
      | 同上 4 页 | 「已配对的电脑」分区标题（`settings.mcp.computers.header`） | dynamicType | paired 报 |
      | external tools log、external tools empty log | 页脚「仅保存在此手机，最多 200 条。」（`settings.mcp.log.kept`） | dynamicType | log 报；empty log 是同一元素 |
-     | external tools clear log / pairing / removal alert | 系统弹窗标题 | dynamicType | 三页各报一次 |
-     | external tools pairing alert | 弹窗说明文字 | dynamicType | 未报；与标题同为弹窗文字 |
+     | external tools clear log / removal alert | 系统弹窗标题 | dynamicType | 两页各报一次 |
+     | external tools pairing dialog | 配对框标题（`pairing.confirm.question`） | dynamicType | 改用应用内对话框前的系统弹窗标题报过一次 |
+     | external tools pairing dialog | 配对框说明（`pairing.confirm.message`） | dynamicType | 未报；与标题同为对话框文字 |
      | computer action confirmation | 操作文字（`computer.confirm.action`） | dynamicType、textClipped | textClipped 报；dynamicType 按 `mesh-path-add-label` 的先例一并登记 |
      | computer action confirmation | 问题标题（`computer.confirm.question`） | dynamicType、textClipped | 未报；卡片里同样换行、含电脑名称的文字 |
 
@@ -485,6 +486,9 @@ macOS（CI 里打开系统「增强对比度」后单独跑这个测试类，`ma
 `ui_contrast.py` 读 `apps/ios/Sources`：源码里出现系统背景色（Mac：`windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`、`textBackgroundColor`、
 `alternatingContentBackgroundColors`；iOS：各级 `systemBackground` 和 `systemGroupedBackground`）而对应平台的 `SystemColourContrastTests.swift` 没有解析它，就失败，
 所以新用一种系统背景时必须同时把它加进测试。
+
+**例外：iOS 外部工具访问页。** 设置 › 高级 › 外部工具访问的分区页眉、页脚、开关副标题和值文字用 `brand.text2`：默认对比度下系统灰在浅色样式里
+只有约 3.2–4.0:1（夜间截图取样）。`text2` 在 `bg`、`surface` 上浅色 5.33 / 5.80:1，深色 8.16 / 6.61:1，由 `ui_contrast.py` 按令牌检查。
 
 **三级、四级标签色不用于文字。** 增强对比度下实测，三级标签色在这些背景上不到 4.5:1，所以只用次要（`.secondary`、`secondaryLabel`），不用 `.tertiary`、`tertiaryLabel`、`.quaternary*`：
 

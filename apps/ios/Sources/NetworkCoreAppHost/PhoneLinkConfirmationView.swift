@@ -5,128 +5,193 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// Shows the confirmations of paired computers' actions (`PhoneLinkConfirmations`) in a window of their own above the
-/// app's, so that no sheet, cover or alert of the app can hide one. It is put behind the root view once: it attaches
-/// when the view has a window scene and detaches when SwiftUI removes it. A cover over the root view takes this view
-/// off the screen without removing it, so the questions are observed here and not through SwiftUI updates.
+/// Shows the confirmations of paired computers' actions (`PhoneLinkConfirmations`) above everything else of the app.
+/// It is put behind the root view once: it attaches when the view has a window scene and detaches when SwiftUI
+/// removes it.
 struct PhoneLinkConfirmationPresenter: UIViewRepresentable {
     let confirmations: PhoneLinkConfirmations
 
-    func makeUIView(context: Context) -> Probe {
-        Probe(confirmations: confirmations)
-    }
-
-    func updateUIView(_ uiView: Probe, context: Context) {}
-
-    static func dismantleUIView(_ uiView: Probe, coordinator: ()) {
-        uiView.stop()
-    }
-
-    final class Probe: UIView {
-        private let confirmations: PhoneLinkConfirmations
-        private weak var scene: UIWindowScene?
-        private weak var previousKey: UIWindow?
-        private var overlay: UIWindow?
-        private var attached = false
-
-        init(confirmations: PhoneLinkConfirmations) {
-            self.confirmations = confirmations
-            super.init(frame: .zero)
-            isUserInteractionEnabled = false
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) is not used")
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard !attached, let found = window?.windowScene else {
-                return
+    func makeUIView(context: Context) -> PhoneLinkDialogProbe {
+        let confirmations = confirmations
+        let probe = PhoneLinkDialogProbe(level: .alert + 1) {
+            guard let question = confirmations.current else {
+                return nil
             }
-            scene = found
-            attached = true
-            confirmations.attach()
-            observe()
-        }
-
-        func stop() {
-            guard attached else {
-                return
+            let answer = { (allow: Bool, forKind: Bool) in
+                confirmations.answer(question.id, allow: allow, forKind: forKind)
             }
-            attached = false
+            // VoiceOver's escape gesture dismisses, which refuses.
+            return AnyView(PhoneLinkDialogScreen(dismiss: { answer(false, false) }) {
+                // A card of its own for each question: nothing chosen or armed carries over to the next one.
+                PhoneLinkConfirmationCard(question: question, answer: answer)
+                    .id(question.id)
+            })
+        }
+        probe.attach = { confirmations.attach() }
+        probe.detach = {
             // A dialog that goes away refuses.
             if let question = confirmations.current {
                 confirmations.answer(question.id, allow: false)
             }
-            close()
             confirmations.detach()
         }
+        return probe
+    }
 
-        private func observe() {
-            guard attached else {
-                return
-            }
-            let question = withObservationTracking {
-                confirmations.current
-            } onChange: { [weak self] in
-                // Called before the change: read the new question on the next turn.
-                Task { @MainActor [weak self] in
-                    self?.observe()
-                }
-            }
-            if let question {
-                show(question)
-            } else {
-                close()
-            }
-        }
+    func updateUIView(_ uiView: PhoneLinkDialogProbe, context: Context) {}
 
-        private func show(_ question: PhoneLinkQuestion) {
-            guard let scene else {
-                return
-            }
-            let confirmations = confirmations
-            let content = PhoneLinkConfirmationScreen(question: question) { allow, forKind in
-                confirmations.answer(question.id, allow: allow, forKind: forKind)
-            }
-            if let host = overlay?.rootViewController as? UIHostingController<PhoneLinkConfirmationScreen> {
-                host.rootView = content
-                return
-            }
-            let host = UIHostingController(rootView: content)
-            host.view.backgroundColor = .clear
-            let shown = UIWindow(windowScene: scene)
-            shown.windowLevel = .alert + 1
-            shown.rootViewController = host
-            shown.accessibilityViewIsModal = true
-            previousKey = scene.windows.first { $0.isKeyWindow }
-            // The keyboard would cover the buttons.
-            for window in scene.windows {
-                window.endEditing(true)
-            }
-            shown.makeKeyAndVisible()
-            overlay = shown
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
-        }
-
-        private func close() {
-            guard let shown = overlay else {
-                return
-            }
-            overlay = nil
-            shown.isHidden = true
-            previousKey?.makeKey()
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
-        }
+    static func dismantleUIView(_ uiView: PhoneLinkDialogProbe, coordinator: ()) {
+        uiView.stop()
     }
 }
 
-/// The dimmed screen with the question's card. The dimmed part takes every tap and does nothing with it.
-struct PhoneLinkConfirmationScreen: View {
-    let question: PhoneLinkQuestion
-    let answer: (_ allow: Bool, _ forKind: Bool) -> Void
+/// Shows the question of a pairing (`PhoneLinkController.pending`) while the page exists. Only its two buttons and
+/// VoiceOver's escape gesture, which cancels, close it. Below the confirmation of an action.
+struct PhoneLinkPairingPresenter: UIViewRepresentable {
+    let link: PhoneLinkController
+    let confirm: @MainActor (PhoneLinkComputer) -> Void
+
+    func makeUIView(context: Context) -> PhoneLinkDialogProbe {
+        let link = link
+        let confirm = confirm
+        return PhoneLinkDialogProbe(level: .alert) {
+            guard let computer = link.pending else {
+                return nil
+            }
+            let cancel = { link.cancelPairing() }
+            return AnyView(PhoneLinkDialogScreen(dismiss: cancel) {
+                PhoneLinkPairingCard(
+                    name: computer.name,
+                    fingerprint: PhoneLinkAccessView.fingerprint(computer.id),
+                    pair: { confirm(computer) },
+                    cancel: cancel
+                )
+            })
+        }
+    }
+
+    func updateUIView(_ uiView: PhoneLinkDialogProbe, context: Context) {}
+
+    static func dismantleUIView(_ uiView: PhoneLinkDialogProbe, coordinator: ()) {
+        uiView.stop()
+    }
+}
+
+/// Shows a dialog of the phone link in a window of its own above the app's, so that no sheet, cover or alert of the
+/// app can hide it. A cover over the view this probe is behind takes the probe off the screen without removing it, so
+/// what `dialog` reads is observed here and not through SwiftUI updates.
+final class PhoneLinkDialogProbe: UIView {
+    /// Called once, when the probe can show a dialog, and once when it goes away.
+    var attach: @MainActor () -> Void = {}
+    var detach: @MainActor () -> Void = {}
+
+    private let level: UIWindow.Level
+    private let dialog: @MainActor () -> AnyView?
+    private weak var scene: UIWindowScene?
+    private weak var previousKey: UIWindow?
+    private var overlay: UIWindow?
+    private var attached = false
+
+    init(level: UIWindow.Level, dialog: @escaping @MainActor () -> AnyView?) {
+        self.level = level
+        self.dialog = dialog
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard !attached, let found = window?.windowScene else {
+            return
+        }
+        scene = found
+        attached = true
+        attach()
+        observe()
+    }
+
+    func stop() {
+        guard attached else {
+            return
+        }
+        attached = false
+        detach()
+        close()
+    }
+
+    private func observe() {
+        guard attached else {
+            return
+        }
+        let content = withObservationTracking {
+            dialog()
+        } onChange: { [weak self] in
+            // Called before the change: read the new state on the next turn.
+            Task { @MainActor [weak self] in
+                self?.observe()
+            }
+        }
+        if let content {
+            show(content)
+        } else {
+            close()
+        }
+    }
+
+    private func show(_ content: AnyView) {
+        guard let scene else {
+            return
+        }
+        if let host = overlay?.rootViewController as? UIHostingController<AnyView> {
+            host.rootView = content
+            return
+        }
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        let shown = UIWindow(windowScene: scene)
+        shown.windowLevel = level
+        shown.rootViewController = host
+        shown.accessibilityViewIsModal = true
+        let key = scene.windows.first { $0.isKeyWindow }
+        // The keyboard would cover the buttons.
+        for window in scene.windows {
+            window.endEditing(true)
+        }
+        if let key, key.windowLevel > level {
+            // A dialog above keeps the keyboard.
+            shown.isHidden = false
+        } else {
+            previousKey = key
+            shown.makeKeyAndVisible()
+        }
+        overlay = shown
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func close() {
+        guard let shown = overlay else {
+            return
+        }
+        overlay = nil
+        let wasKey = shown.isKeyWindow
+        shown.isHidden = true
+        if wasKey {
+            previousKey?.makeKey()
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+}
+
+/// The dimmed screen with a dialog's card. The dimmed part takes every tap and does nothing with it.
+struct PhoneLinkDialogScreen<Card: View>: View {
+    /// VoiceOver's escape gesture.
+    let dismiss: () -> Void
+    @ViewBuilder let card: () -> Card
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @Environment(\.colorScheme) private var colorScheme
 
@@ -134,9 +199,7 @@ struct PhoneLinkConfirmationScreen: View {
         let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
         GeometryReader { screen in
             ScrollView {
-                // A card of its own for each question: nothing chosen or armed carries over to the next one.
-                PhoneLinkConfirmationCard(question: question, answer: answer)
-                    .id(question.id)
+                card()
                     .frame(maxWidth: 420)
                     .padding(24)
                     .frame(maxWidth: .infinity, minHeight: screen.size.height)
@@ -146,10 +209,64 @@ struct PhoneLinkConfirmationScreen: View {
         .background(BrandWindowTint())
         .environment(\.brand, brand)
         .preferredColorScheme(appearance.colorScheme)
-        // VoiceOver's escape gesture dismisses, which refuses.
         .accessibilityAction(.escape) {
-            answer(false, false)
+            dismiss()
         }
+    }
+}
+
+/// Confirms the computer that answered a pairing. 配对 is the primary action (Return), 取消 the cancel action (Esc).
+struct PhoneLinkPairingCard: View {
+    let name: String
+    let fingerprint: String
+    let pair: () -> Void
+    let cancel: () -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("与电脑“\(name)”配对？")
+                .accessibilityIdentifier("pairing.confirm.question")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+                .uiGeometry(role: .text, name: "title", style: .headline)
+            Text("指纹 \(fingerprint)。该电脑可按权限设置读取和操作，电脑上也须确认保存。")
+                .accessibilityIdentifier("pairing.confirm.message")
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .uiGeometry(role: .text, name: "message", style: .body)
+            VStack(spacing: 8) {
+                Button {
+                    pair()
+                } label: {
+                    Text("配对").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.brandPrimary)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("pairing.confirm.pair")
+                .uiGeometry(role: .button, name: "pairing-pair")
+                Button {
+                    cancel()
+                } label: {
+                    Text("取消").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.brandSecondary)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("pairing.confirm.cancel")
+                .uiGeometry(role: .button, name: "pairing-cancel")
+            }
+        }
+        .phoneLinkCard(brand)
+    }
+}
+
+private extension View {
+    /// The card of a phone link dialog.
+    func phoneLinkCard(_ brand: BrandPalette) -> some View {
+        foregroundStyle(brand.text)
+            .padding(20)
+            .background(brand.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -199,9 +316,7 @@ private struct PhoneLinkConfirmationCard: View {
                 .accessibilityIdentifier("computer.confirm.deny")
             }
         }
-        .foregroundStyle(brand.text)
-        .padding(20)
-        .background(brand.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .phoneLinkCard(brand)
         .task {
             try? await Task.sleep(for: Self.armDelay)
             if !Task.isCancelled {

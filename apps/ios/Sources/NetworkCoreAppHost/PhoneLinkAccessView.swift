@@ -5,7 +5,9 @@ import SwiftUI
 import UIKit
 
 /// 设置 › 高级 › 外部工具访问 on the iPhone (docs/mcp-mobile.md): the switch, the paired computers, what they may do
-/// and what they asked. The confirmation of an action is `PhoneLinkConfirmationPresenter`, not part of this page.
+/// and what they asked. The confirmations of a pairing and of an action are dialogs of their own
+/// (PhoneLinkConfirmationView.swift). Secondary text is `brand.text2`: the system's grey of headers, footers and
+/// subtitles is under 4.5:1.
 struct PhoneLinkAccessView: View {
     @Environment(PhoneLinkController.self) private var link
     @Environment(\.brand) private var brand
@@ -65,22 +67,8 @@ struct PhoneLinkAccessView: View {
             }
             .brandSheet()
         }
-        // Closed by its two buttons only, so the setter has nothing to do.
-        .alert(
-            Text("与电脑“\(link.pending?.name ?? "")”配对？"),
-            isPresented: Binding(get: { link.pending != nil }, set: { _ in }),
-            presenting: link.pending
-        ) { computer in
-            Button("配对") {
-                confirm(computer)
-            }
-            .keyboardShortcut(.defaultAction)
-            Button("取消", role: .cancel) {
-                link.cancelPairing()
-            }
-        } message: { computer in
-            Text("指纹 \(Self.fingerprint(computer.id))。该电脑可按权限设置读取和操作，电脑上也须确认保存。")
-        }
+        // Not a system alert: its filled button is white on the dark theme's light accent (2.4:1).
+        .background(PhoneLinkPairingPresenter(link: link) { confirm($0) })
         .alert(
             Text("移除电脑“\(removing?.name ?? "")”？"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -106,6 +94,7 @@ struct PhoneLinkAccessView: View {
                 Text("仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。")
                 status
             }
+            .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -137,6 +126,7 @@ struct PhoneLinkAccessView: View {
                     .uiGeometry(role: .text, name: "key", style: .body)
                 Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
                     .accessibilityIdentifier("settings.mcp.read.hint")
+                    .foregroundStyle(brand.text2)
                     .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
@@ -145,6 +135,7 @@ struct PhoneLinkAccessView: View {
                 Text("执行操作").uiGeometry(role: .text, name: "key", style: .body)
                 Text("每次操作均需在本机确认。须先打开读取状态。")
                     .accessibilityIdentifier("settings.mcp.act.hint")
+                    .foregroundStyle(brand.text2)
                     .uiGeometry(role: .text, name: "hint", style: .subheadline)
             }
             .switchRowInset()
@@ -166,6 +157,7 @@ struct PhoneLinkAccessView: View {
             .accessibilityIdentifier("settings.mcp.content")
         } header: {
             Text("权限").accessibilityIdentifier("settings.mcp.permission.header")
+                .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -221,6 +213,7 @@ struct PhoneLinkAccessView: View {
             .accessibilityIdentifier("settings.mcp.pair")
         } header: {
             Text("已配对的电脑").accessibilityIdentifier("settings.mcp.computers.header")
+                .foregroundStyle(brand.text2)
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if showsBusy {
@@ -233,6 +226,7 @@ struct PhoneLinkAccessView: View {
                         .foregroundStyle(brand.danger)
                 }
             }
+            .foregroundStyle(brand.text2)
         }
         .listRowBackground(brand.surface)
     }
@@ -270,6 +264,7 @@ struct PhoneLinkAccessView: View {
                 LabeledContent("访问记录") {
                     Text(verbatim: "\(link.log.entries.count)")
                         .monospacedDigit()
+                        .foregroundStyle(brand.text2)
                 }
             }
             .accessibilityIdentifier("settings.mcp.log")
@@ -278,7 +273,7 @@ struct PhoneLinkAccessView: View {
     }
 
     /// The start of a certificate's fingerprint, enough to tell two computers of one name apart.
-    private static func fingerprint(_ id: String) -> String {
+    static func fingerprint(_ id: String) -> String {
         String(id.prefix(12))
     }
 

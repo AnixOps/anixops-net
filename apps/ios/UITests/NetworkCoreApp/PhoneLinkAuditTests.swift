@@ -24,10 +24,10 @@ private struct PhoneLinkElement {
     static let clearLogAlert = [
         PhoneLinkElement(identifier: "alert.clear-log.title", label: "清除 5 条访问记录？", inAlert: true),
     ]
-    static let pairingAlert = [
-        PhoneLinkElement(identifier: "alert.pairing.title", label: "与电脑“ThinkPad”配对？", inAlert: true),
-        PhoneLinkElement(identifier: "alert.pairing.message",
-                         label: "指纹 B7xKd1oP5vSi。该电脑可按权限设置读取和操作，电脑上也须确认保存。", inAlert: true),
+    static let pairingDialog = [
+        PhoneLinkElement(identifier: "pairing.confirm.question", label: "与电脑“ThinkPad”配对？"),
+        PhoneLinkElement(identifier: "pairing.confirm.message",
+                         label: "指纹 B7xKd1oP5vSi。该电脑可按权限设置读取和操作，电脑上也须确认保存。"),
     ]
     static let removalAlert = [
         PhoneLinkElement(identifier: "alert.removal.title", label: "移除电脑“MacBook Pro”？", inAlert: true),
@@ -130,16 +130,16 @@ extension EntryInvariantTests {
         try audit(app, named: "external tools clear log alert", proofs: proofs)
     }
 
-    func testPhoneLinkPairingAlertPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools pairing alert", PhoneLinkElement.pairingAlert,
+    func testPhoneLinkPairingDialogPassesAccessibilityAudit() throws {
+        let proofs = try phoneLinkProofs(forPage: "external tools pairing dialog", PhoneLinkElement.pairingDialog,
                                          state: "pairing") { app in
-            XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 30), "No pairing to confirm")
+            XCTAssertTrue(app.buttons["pairing.confirm.pair"].waitForExistence(timeout: 30), "No pairing to confirm")
         }
         let app = try launchPhoneLink(state: "pairing")
         defer { app.terminate() }
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 30), "No pairing to confirm")
-        XCTAssertTrue(app.alerts.buttons["配对"].exists, "The alert is not the pairing's")
-        try audit(app, named: "external tools pairing alert", proofs: proofs)
+        XCTAssertTrue(app.buttons["pairing.confirm.pair"].waitForExistence(timeout: 30), "No pairing to confirm")
+        XCTAssertTrue(app.buttons["pairing.confirm.cancel"].exists, "The pairing cannot be declined")
+        try audit(app, named: "external tools pairing dialog", proofs: proofs)
     }
 
     func testPhoneLinkRemovalAlertPassesAccessibilityAudit() throws {
@@ -185,7 +185,8 @@ extension EntryInvariantTests {
         app.launch()
         let enabled = app.descendants(matching: .any).matching(identifier: "settings.mcp.enabled").firstMatch
         let question = app.buttons["computer.confirm.allow"]
-        let shown = { enabled.exists || question.exists || app.alerts.firstMatch.exists }
+        let pairing = app.buttons["pairing.confirm.pair"]
+        let shown = { enabled.exists || question.exists || pairing.exists || app.alerts.firstMatch.exists }
         // As `launch(mode:page:)`: a cold simulator's first launch may come up without its arguments.
         if !enabled.waitForExistence(timeout: 30), !shown() {
             app.terminate()
@@ -294,7 +295,7 @@ extension EntryInvariantTests {
                 sample.frame = node.frame
                 sample.window = app.windows.firstMatch.frame
                 // A dialog lies above the app's bars; a page lies between them.
-                let dialog = element.inAlert || state == "confirm" && open != nil
+                let dialog = element.inAlert || (state == "confirm" || state == "pairing") && open != nil
                 let bars = dialog ? (top: sample.window.minY, bottom: sample.window.maxY) : freeArea(of: app)
                 sample.top = bars.top
                 sample.bottom = bars.bottom
