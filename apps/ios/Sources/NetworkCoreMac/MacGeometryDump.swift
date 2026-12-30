@@ -247,7 +247,7 @@ enum UIGeometryDump {
                 if let style = box.style {
                     let font = NSFont.preferredFont(forTextStyle: textStyle(style))
                     item.fontPx = font.pointSize * scale
-                    if let first = box.first, let last = box.last {
+                    if case let (first, last)? = box.baselines(height: rect.height) {
                         item.firstBaseline = (rect.minY + first) * scale
                         item.baseline = (rect.minY + last) * scale
                         let height = max(font.ascender - font.descender + font.leading, 1)

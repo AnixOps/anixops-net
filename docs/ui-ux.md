@@ -363,20 +363,23 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
      | 页面（审计名） | 元素（标识） | 问题类型 | 依据 |
      |---|---|---|---|
-     | external tools off / paired（各自含 end of page，共 4 页） | 「权限」分区标题（`settings.mcp.permission.header`） | dynamicType | 未报；与被报的「已配对的电脑」同一构造 |
-     | 同上 4 页 | 读取状态的说明（`settings.mcp.read.hint`） | dynamicType | 未报；与被报的执行操作说明同一构造 |
-     | 同上 4 页 | 执行操作的说明（`settings.mcp.act.hint`） | dynamicType | paired, end of page 报 |
-     | 同上 4 页 | 内联选择器标题「请求内容」（`settings.mcp.content`，与三个选项共用标识，故同时匹配全文） | dynamicType | off、off end of page 报 |
-     | 同上 4 页 | 「已配对的电脑」分区标题（`settings.mcp.computers.header`） | dynamicType | paired 报 |
+     | external tools off / paired（各自含 end of page，共 4 页） | 开关标题「允许已配对的电脑访问」（`settings.mcp.enabled` 里的文字）、「读取状态」「执行操作」（`settings.mcp.read.title` / `act.title`）及两条说明（`read.hint` / `act.hint`） | dynamicType | 执行操作的标题和说明报过；其余同一构造 |
+     | 同上 4 页 | 首个分区的两段页脚（`settings.mcp.enabled.footer`、`settings.mcp.status`）、配对分区页脚（`settings.mcp.computers.footer`） | dynamicType | 未报；与被报的访问记录页脚同一构造 |
+     | 同上 4 页 | 「权限」「已配对的电脑」分区标题（`settings.mcp.permission.header` / `computers.header`） | dynamicType | 「已配对的电脑」报过 |
+     | 同上 4 页 | 内联选择器标题「请求内容」（`settings.mcp.content`，与三个选项行共用标识，故同时匹配全文）和三个选项文字 | dynamicType | 标题报过；选项是同一选择器里的行文字 |
+     | 同上 4 页 | 行按钮里的「扫码配对」（`settings.mcp.pair`）和「访问记录」（`settings.mcp.log`） | dynamicType | 未报；同一表单里的行文字 |
+     | external tools off（含 end of page） | 空状态「尚未配对电脑」（`settings.mcp.computers.empty`） | dynamicType | off end of page 报 |
+     | external tools paired（含 end of page） | 两台电脑行的名称与指纹（`settings.mcp.computer.<id>.name` / `.fingerprint`） | dynamicType | 未报；同一表单里的行文字 |
      | external tools log、external tools empty log | 页脚「仅保存在此手机，最多 200 条。」（`settings.mcp.log.kept`） | dynamicType | log 报；empty log 是同一元素 |
-     | external tools clear log / removal alert | 系统弹窗标题 | dynamicType | 两页各报一次 |
-     | external tools pairing dialog | 配对框标题（`pairing.confirm.question`） | dynamicType | 改用应用内对话框前的系统弹窗标题报过一次 |
-     | external tools pairing dialog | 配对框说明（`pairing.confirm.message`） | dynamicType | 未报；与标题同为对话框文字 |
-     | computer action confirmation | 操作文字（`computer.confirm.action`） | dynamicType、textClipped | textClipped 报；dynamicType 按 `mesh-path-add-label` 的先例一并登记 |
-     | computer action confirmation | 问题标题（`computer.confirm.question`） | dynamicType、textClipped | 未报；卡片里同样换行、含电脑名称的文字 |
+     | external tools empty log | 「暂无访问记录」（`settings.mcp.log.empty`） | dynamicType | 未报；与页脚同一构造 |
+     | external tools clear log / removal dialog | 确认对话框标题（`phonelink.clear-log.question`、`phonelink.removal.question`） | dynamicType、textClipped | 与配对框标题同一构造 |
+     | external tools pairing dialog | 配对框标题与说明（`pairing.confirm.question` / `.message`） | dynamicType、textClipped | 标题报 textClipped；说明同一构造 |
+     | computer action confirmation | 问题标题与操作文字（`computer.confirm.question` / `.action`） | dynamicType、textClipped | 操作文字报过 textClipped |
 
-     与组网页登记的两处不同：（1）系统弹窗的文字没有地方挂无障碍标识，按（页面、弹窗里的 `StaticText`、全文、类型）匹配，元素须没有标识且路径里有 `Alert`；这是唯一按文字匹配的登记，证明同样在 AX3 下量弹窗里的同一段文字。（2）确认框的换行证明里，参照的单行文字是外部工具访问页的「读取状态」（`settings.mcp.read.title`，纯文字框的正文字号，单独启动两次量），因为卡片里没有单行文字。
-     尚未登记、可能在下一次夜间运行被报的：开关标题「读取状态」「执行操作」「允许已配对的电脑访问」、选择器选项、分区页脚、电脑行的名称与指纹、「扫码配对」「访问记录」行、访问记录的日期行与记录行、弹窗按钮、确认框的开关与 60 秒说明。报出后按同一规则处理（先查界面能否修）。
+     与组网页登记的两处不同：（1）开关和行按钮里没有自己标识的文字，按（页面、所在控件的标识、全文、类型）匹配：问题元素是该控件本身，或没有标识的 `StaticText`；证明量控件里的同一段文字。只在一行一个元素时占整个单元格的「尚未配对电脑」，用 `HStack` 加 `.accessibilityElement(children: .contain)` 让文字保留自己的框。（2）对话框的换行证明里，参照的单行文字是外部工具访问页的「读取状态」（`settings.mcp.read.title`），因为卡片里没有单行文字。
+     清除记录和移除电脑的确认原是系统提示框，审计对它们报没有元素的问题（清除记录：UILabel 动态字体；移除：Potentially inaccessible text），没有元素的问题不能登记，改为应用内对话框（run 52675477398）。
+     审计函数在每页报出全部问题后才结束（审计期间 `continueAfterFailure = true`），不在第一个问题处停止。
+     尚未登记、可能在下一次夜间运行被报的：访问记录的日期行与记录行、对话框按钮、确认框的开关与 60 秒说明、「访问记录」行右侧的条数。报出后按同一规则处理（先查界面能否修）。
 4. **App 自己拥有的元素不过滤，改根因**（登记表里列出的元素除外）：列表行、面板内的按钮等内容区元素的动态字体、截断、点击区域等问题，修改代码，不加豁免。
 
 ## 自动检查

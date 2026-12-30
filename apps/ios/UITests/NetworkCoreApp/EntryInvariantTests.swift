@@ -261,6 +261,11 @@ final class EntryInvariantTests: XCTestCase {
     /// deleted.
     /// Also used by `PhoneLinkAuditTests.swift`.
     func audit(_ app: XCUIApplication, named name: String, proofs: [DynamicTypeProof] = []) throws {
+        // Every issue of the page is reported, not only the first: with `continueAfterFailure` off, the first issue
+        // that is not filtered ends the test inside the audit, and each further one costs another nightly run.
+        let stopsAtFailure = !continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = !stopsAtFailure }
         var navigationBarButtons: [XCUIElement] = []
         var provenIssues: [String: Int] = [:]
         try XCTContext.runActivity(named: "Audit: \(name)") { activity in
@@ -475,12 +480,14 @@ final class EntryInvariantTests: XCTestCase {
         var bottom: CGFloat
         /// Set when the identifier is shared with other elements (a picker's rows): the label must match too.
         var matchLabel: String? = nil
-        /// A text of a system alert, which has no identifier: matched by its full label inside an Alert. `identifier`
-        /// then only names the registration.
-        var inAlert = false
+        /// The identifier of the control (switch, row button) the text is a child of, for a text without an identifier
+        /// of its own: matched by its full label, as that child text or as the control. `identifier` then only names
+        /// the registration.
+        var inControl: String? = nil
         func isProof(of element: XCUIElement) -> Bool {
-            if inAlert {
-                return element.identifier.isEmpty && element.label == fullLabel && EntryInvariantTests.isAlertText(element)
+            if let inControl {
+                return element.label == fullLabel
+                    && (element.identifier == inControl || element.identifier.isEmpty && element.elementType == .staticText)
             }
             return !element.identifier.isEmpty && element.identifier == identifier
                 && (matchLabel == nil || element.label == matchLabel)
@@ -608,12 +615,6 @@ final class EntryInvariantTests: XCTestCase {
             return false
         }
         return types.dropLast().contains("NavigationBar")
-    }
-
-    /// Whether the element is a text inside a system alert, from the same path.
-    private static func isAlertText(_ element: XCUIElement) -> Bool {
-        let types = pathTypes(of: element)
-        return types.last == "StaticText" && types.dropLast().contains("Alert")
     }
 
     /// The element types from the application down to the element, from its `debugDescription`; empty without a path.
