@@ -280,7 +280,9 @@ Windows 服务（`DpapiKeys`）和 Android 应用
 命令（含 `sync_status`）：只接受系统和已提升的管理员，其他回 `sync.not_authorized`
 （`apps/windows-service` 的 `guard`）。判断依据是管道客户端的令牌：服务模拟客户端（`ImpersonateNamedPipeClient`），
 检查该令牌里 Administrators 组是否启用（`client_ipc::transport::Stream::client_is_administrator`）。UAC 过滤后的管理员
-令牌、以匿名级别连接的客户端和判断失败都按非管理员处理。Windows 窗口不以管理员运行，界面接入时需要另定提权方式。
+令牌、以匿名级别连接的客户端和判断失败都按非管理员处理（关闭 UAC 时，管理员的普通程序持完整令牌，按管理员处理）。
+Windows 窗口默认不提权运行，界面接入时需要另定提权方式。限制的只是 `sync_*` 命令：配置由本机所有用户共用，管理员开启
+同步后，任何已登录用户改动的节点和订阅也会上传到该账户的其他设备，同步下来的内容同样对他们可见。
 
 **LocalSystem 与 DPAPI**：数据密钥和 WebDAV 密码用 DPAPI 当前用户范围加密，服务的当前用户即 LocalSystem，所以只有
 以 LocalSystem 运行的程序能解开（能以 SYSTEM 运行代码的管理员也能）。以 `--console` 方式用别的账户运行时读不出服务保存的

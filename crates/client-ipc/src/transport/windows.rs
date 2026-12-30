@@ -154,34 +154,38 @@ impl Stream {
     }
 
     /// Whether the program at the other end of a pipe this process serves runs as an administrator: the system, or
-    /// an administrator's elevated program. An administrator's ordinary program is not one (its token holds the
-    /// group only to deny), nor is a program that does not let itself be identified. Answers once something was
+    /// an administrator's elevated program. Under UAC an administrator's ordinary program is not one (its token holds
+    /// the group only to deny), nor is a program that does not let itself be identified. Answers once something was
     /// read from the pipe; on the connecting end it is an error.
     pub fn client_is_administrator(&self) -> io::Result<bool> {
         // SAFETY: the pipe is open. Only this thread takes the caller's token, and gives it back below.
         if unsafe { ImpersonateNamedPipeClient(self.pipe.0) } == 0 {
             return Err(os_error(last_error()));
         }
-        let member = thread_token_is_administrator();
+        let token = thread_token();
         // SAFETY: ends the impersonation started above.
         if unsafe { RevertToSelf() } == 0 {
             // A thread left with a caller's token must not go on.
             std::process::abort();
         }
-        member
+        token_is_administrator(&token?)
     }
 }
 
-/// Whether the token this thread impersonates has the administrators group enabled. The token is opened here and
-/// passed on: given none, `CheckTokenMembership` would fall back to this process's own, the system's.
-fn thread_token_is_administrator() -> io::Result<bool> {
+/// The token this thread impersonates, kept after the impersonation ends.
+fn thread_token() -> io::Result<Owned> {
     let mut token: HANDLE = null_mut();
     // SAFETY: the pseudo handle of this thread needs no closing; `token` is valid for the handle written. The
     // access check is made as this process (`OpenAsSelf`), which the caller's token may not pass.
     if unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) } == 0 {
         return Err(os_error(last_error()));
     }
-    let token = Owned(token);
+    Ok(Owned(token))
+}
+
+/// Whether `token` has the administrators group enabled. It is passed on: given none, `CheckTokenMembership`
+/// would fall back to this process's own, the system's.
+fn token_is_administrator(token: &Owned) -> io::Result<bool> {
     // `SECURITY_MAX_SID_SIZE` is 68 bytes; a SID is aligned to four.
     let mut sid = [0_u32; 17];
     let mut size = std::mem::size_of_val(&sid) as u32;
@@ -659,7 +663,7 @@ mod tests {
 
     fn impersonating() -> bool {
         let mut token: HANDLE = null_mut();
-        // SAFETY: as in `thread_token_is_administrator`.
+        // SAFETY: as in `thread_token`.
         let opened = unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) };
         if opened != 0 {
             drop(Owned(token));
