@@ -397,7 +397,7 @@ mod tests {
             .iter()
             .chain(client_mcp::agent::CALLS.iter());
         for call in calls {
-            assert!(!call.starts_with("sync"), "{call}");
+            assert!(!call.contains("sync"), "{call}");
         }
     }
 }

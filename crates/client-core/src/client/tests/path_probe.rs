@@ -42,10 +42,13 @@ fn a_probe_in_flight_does_not_hold_the_backend_lock() {
     let (client, dir, server) = probing_client("probe-lock");
     let probe = probe_in_flight(&client, &server);
     // The network watch takes the backend for a moment at every sample, so one try can lose to it; the probe
-    // itself runs for seconds.
+    // itself runs for about a second, so the wait stays well under that.
     let waited = Instant::now();
     while client.backend.try_lock().is_err() {
-        assert!(waited.elapsed() < Duration::from_secs(1), "backend held");
+        assert!(
+            waited.elapsed() < Duration::from_millis(300),
+            "backend held"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!probe.is_finished(), "the probe had ended");
