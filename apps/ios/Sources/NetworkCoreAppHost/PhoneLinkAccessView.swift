@@ -69,16 +69,22 @@ struct PhoneLinkAccessView: View {
         }
         // Not a system alert: its filled button is white on the dark theme's light accent (2.4:1).
         .background(PhoneLinkPairingPresenter(link: link) { confirm($0) })
-        .alert(
-            Text("移除电脑“\(removing?.name ?? "")”？"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            presenting: removing
-        ) { computer in
-            Button("移除", role: .destructive) {
+        // Not a system alert: the audit reports an issue of it without an element, which nothing can register
+        // (docs/ui-ux.md, iOS 无障碍审计门禁).
+        .background(PhoneLinkDestructivePresenter(question: removalQuestion) { removing = nil })
+    }
+
+    private var removalQuestion: PhoneLinkDestructiveQuestion? {
+        removing.map { computer in
+            PhoneLinkDestructiveQuestion(
+                identifier: "phonelink.removal",
+                title: Text("移除电脑“\(computer.name)”？"),
+                action: "移除"
+            ) {
+                removing = nil
                 link.remove(computer.id)
                 removed = computer.name
             }
-            Button("取消", role: .cancel) {}
         }
     }
 
@@ -91,8 +97,11 @@ struct PhoneLinkAccessView: View {
             .accessibilityIdentifier("settings.mcp.enabled")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
+                // The identifiers serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
                 Text("仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。")
+                    .accessibilityIdentifier("settings.mcp.enabled.footer")
                 status
+                    .accessibilityIdentifier("settings.mcp.status")
             }
             .foregroundStyle(brand.text2)
         }
@@ -132,7 +141,8 @@ struct PhoneLinkAccessView: View {
             .switchRowInset()
             .accessibilityIdentifier("settings.mcp.read")
             Toggle(isOn: access(\.act)) {
-                Text("执行操作").uiGeometry(role: .text, name: "key", style: .body)
+                Text("执行操作").accessibilityIdentifier("settings.mcp.act.title")
+                    .uiGeometry(role: .text, name: "key", style: .body)
                 Text("每次操作均需在本机确认。须先打开读取状态。")
                     .accessibilityIdentifier("settings.mcp.act.hint")
                     .foregroundStyle(brand.text2)
@@ -181,8 +191,15 @@ struct PhoneLinkAccessView: View {
                     .foregroundStyle(brand.text2)
             }
             if link.computers.isEmpty {
-                Text("尚未配对电脑")
-                    .foregroundStyle(brand.text2)
+                // A row of one text takes the whole cell's frame; as a container's child the text keeps its own,
+                // which is what grows with the text size.
+                HStack {
+                    Text("尚未配对电脑")
+                        .accessibilityIdentifier("settings.mcp.computers.empty")
+                        .foregroundStyle(brand.text2)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .contain)
             }
             ForEach(showsAll ? link.computers : Array(link.computers.prefix(Self.folded))) { computer in
                 computerRow(computer)
@@ -220,6 +237,7 @@ struct PhoneLinkAccessView: View {
                     Text("正在连接电脑…")
                 } else {
                     Text("在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。")
+                        .accessibilityIdentifier("settings.mcp.computers.footer")
                 }
                 if let failure {
                     Text(failure)
@@ -235,7 +253,9 @@ struct PhoneLinkAccessView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: computer.name)
+                    .accessibilityIdentifier("settings.mcp.computer.\(computer.id).name")
                 Text("指纹 \(Self.fingerprint(computer.id))")
+                    .accessibilityIdentifier("settings.mcp.computer.\(computer.id).fingerprint")
                     .font(.footnote.monospaced())
                     .foregroundStyle(brand.text2)
             }
@@ -390,6 +410,7 @@ struct PhoneLinkLogView: View {
                 }
                 if link.log.entries.isEmpty {
                     Text("暂无访问记录")
+                        .accessibilityIdentifier("settings.mcp.log.empty")
                         .foregroundStyle(brand.text2)
                         .padding(.vertical, 8)
                 }
@@ -425,18 +446,26 @@ struct PhoneLinkLogView: View {
                 .disabled(link.log.entries.isEmpty)
             }
         }
-        .alert("清除 \(link.log.entries.count) 条访问记录？", isPresented: $clearing) {
-            Button("清除记录", role: .destructive) {
-                let count = link.log.entries.count
-                link.clearLog()
-                cleared = count
-            }
-            Button("取消", role: .cancel) {}
-        }
+        // Not a system alert, as the removal of a computer.
+        .background(PhoneLinkDestructivePresenter(question: clearingQuestion) { clearing = false })
         .task(id: cleared) {
             if cleared != nil, (try? await Task.sleep(for: .seconds(8))) != nil {
                 cleared = nil
             }
+        }
+    }
+
+    private var clearingQuestion: PhoneLinkDestructiveQuestion? {
+        guard clearing else { return nil }
+        let count = link.log.entries.count
+        return PhoneLinkDestructiveQuestion(
+            identifier: "phonelink.clear-log",
+            title: Text("清除 \(count) 条访问记录？"),
+            action: "清除记录"
+        ) {
+            clearing = false
+            link.clearLog()
+            cleared = count
         }
     }
 

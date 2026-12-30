@@ -141,8 +141,10 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
   VoiceOver 退出手势。不用系统提示框：其主按钮在深色样式里是浅色强调色上的白字（2.36:1）。
 - 演示与截图模式用另一份偏好设置和不打开任何端口的假库（`PhoneLinkDemo.swift`），不接入应用状态、不打开相机，因此不监听、不弹系统权限框。
   仅调试构建的启动参数 `-AnixOpsDemoPhoneLink paired|pairing|confirm|log` 摆出已配对、待确认配对、电脑请求确认和访问记录四种状态，供 UI 测试和截图用。
+- 清除访问记录和移除电脑的确认也是应用内对话框：标题写明对象（条数、电脑名称），红色按钮重复动词，「取消」响应 Esc 和 VoiceOver
+  退出手势，红色按钮没有快捷键。不用系统提示框：审计会对它报没有元素的问题，无法按元素登记。
 - 访问记录按日期分组，分组头写日期和条数、固定在顶部并可折叠；折叠时写未允许的条数。
 - 无障碍审计（`UITests/NetworkCoreApp/PhoneLinkAuditTests.swift`，iOS UI 测试的 `phone-link-audit` 分组，只在夜间运行和发版验证里跑）
-  覆盖页面（关闭、已配对，各看首屏和页尾）、访问记录（有记录、无记录）、清除记录 / 移除两个提示框、配对对话框和确认框。
+  覆盖页面（关闭、已配对，各看首屏和页尾）、访问记录（有记录、无记录）、清除记录 / 移除两个确认对话框、配对对话框和确认框。
 - 回答的 JSON 与 `client_mcp::backend` 的类型一致，样例 `crates/client-mcp/tests/fixtures/phone_answers.json` 两端测试共用。
   执行操作与 Mac 端共用 `TunnelController+AgentActions.swift`。

@@ -77,6 +77,48 @@ struct PhoneLinkPairingPresenter: UIViewRepresentable {
     }
 }
 
+/// A destructive action of the external tools pages that waits for its answer: the title names what goes, the
+/// button repeats the verb.
+struct PhoneLinkDestructiveQuestion {
+    /// `<identifier>.question`, `.confirm` and `.cancel` name the dialog's elements.
+    let identifier: String
+    let title: Text
+    let action: LocalizedStringKey
+    let confirm: @MainActor () -> Void
+}
+
+/// Shows `question` while it is not nil. Only its two buttons and VoiceOver's escape gesture, which cancels, close
+/// it. 取消 is the cancel action (Esc); the destructive button has no key of its own.
+struct PhoneLinkDestructivePresenter: UIViewRepresentable {
+    let question: PhoneLinkDestructiveQuestion?
+    let cancel: @MainActor () -> Void
+
+    func makeUIView(context: Context) -> PhoneLinkDialogProbe {
+        PhoneLinkDialogProbe(level: .alert, dialog: dialog)
+    }
+
+    func updateUIView(_ uiView: PhoneLinkDialogProbe, context: Context) {
+        uiView.update(dialog: dialog)
+    }
+
+    static func dismantleUIView(_ uiView: PhoneLinkDialogProbe, coordinator: ()) {
+        uiView.stop()
+    }
+
+    private var dialog: @MainActor () -> AnyView? {
+        let question = question
+        let cancel = cancel
+        return {
+            guard let question else {
+                return nil
+            }
+            return AnyView(PhoneLinkDialogScreen(dismiss: cancel) {
+                PhoneLinkDestructiveCard(question: question, cancel: cancel)
+            })
+        }
+    }
+}
+
 /// Shows a dialog of the phone link in a window of its own above the app's, so that no sheet, cover or alert of the
 /// app can hide it. A cover over the view this probe is behind takes the probe off the screen without removing it, so
 /// what `dialog` reads is observed here and not through SwiftUI updates.
@@ -86,7 +128,7 @@ final class PhoneLinkDialogProbe: UIView {
     var detach: @MainActor () -> Void = {}
 
     private let level: UIWindow.Level
-    private let dialog: @MainActor () -> AnyView?
+    private var dialog: @MainActor () -> AnyView?
     private weak var scene: UIWindowScene?
     private weak var previousKey: UIWindow?
     private var overlay: UIWindow?
@@ -113,6 +155,15 @@ final class PhoneLinkDialogProbe: UIView {
         attached = true
         attach()
         observe()
+    }
+
+    /// For a dialog whose state is a view's own, which observation does not see: the view hands over a new one.
+    func update(dialog: @escaping @MainActor () -> AnyView?) {
+        self.dialog = dialog
+        // A window is not made key in the middle of a SwiftUI update.
+        Task { @MainActor [weak self] in
+            self?.observe()
+        }
     }
 
     func stop() {
@@ -255,6 +306,40 @@ struct PhoneLinkPairingCard: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("pairing.confirm.cancel")
                 .uiGeometry(role: .button, name: "pairing-cancel")
+            }
+        }
+        .phoneLinkCard(brand)
+    }
+}
+
+private struct PhoneLinkDestructiveCard: View {
+    let question: PhoneLinkDestructiveQuestion
+    let cancel: @MainActor () -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            question.title
+                .accessibilityIdentifier("\(question.identifier).question")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 8) {
+                Button(role: .destructive) {
+                    question.confirm()
+                } label: {
+                    Text(question.action).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.brandDestructive)
+                .accessibilityIdentifier("\(question.identifier).confirm")
+                Button(role: .cancel) {
+                    cancel()
+                } label: {
+                    Text("取消").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.brandSecondary)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("\(question.identifier).cancel")
             }
         }
         .phoneLinkCard(brand)

@@ -7,38 +7,72 @@ private struct PhoneLinkElement {
     var identifier: String
     var label: String
     var issues: [EntryInvariantTests.RegisteredIssue] = [.dynamicType]
-    /// A system alert's own text (`DynamicTypeProof.inAlert`).
-    var inAlert = false
-    /// The identifier is the picker's, shared by all its rows (`DynamicTypeProof.matchLabel`).
+    /// A dialog's text: it lies above the app's bars.
+    var inDialog = false
+    /// The identifier is the picker's, shared by its rows (`DynamicTypeProof.matchLabel`).
     var sharedIdentifier = false
+    /// The text has no identifier of its own: it is a child of this switch or row button
+    /// (`DynamicTypeProof.inControl`).
+    var inControl: String?
 
-    /// The external tools page's texts, from top to bottom.
-    static let page = [
-        PhoneLinkElement(identifier: "settings.mcp.permission.header", label: "权限"),
-        PhoneLinkElement(identifier: "settings.mcp.read.hint", label: "连接状态、节点、规则、日志和请求摘要，内容已脱敏。"),
-        PhoneLinkElement(identifier: "settings.mcp.act.hint", label: "每次操作均需在本机确认。须先打开读取状态。"),
-        PhoneLinkElement(identifier: "settings.mcp.content", label: "请求内容", sharedIdentifier: true),
-        PhoneLinkElement(identifier: "settings.mcp.computers.header", label: "已配对的电脑"),
-    ]
+    /// The external tools page's texts, from top to bottom, with everything off or with the two computers paired.
+    static func page(paired: Bool) -> [PhoneLinkElement] {
+        var elements: [PhoneLinkElement] = [
+            control("enabled.title", "允许已配对的电脑访问", of: "settings.mcp.enabled"),
+            PhoneLinkElement(identifier: "settings.mcp.enabled.footer",
+                             label: "仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。"),
+            PhoneLinkElement(identifier: "settings.mcp.status", label: paired ? "当前不接受请求。" : "已关闭，电脑无法访问本机。"),
+            PhoneLinkElement(identifier: "settings.mcp.permission.header", label: "权限"),
+            PhoneLinkElement(identifier: "settings.mcp.read.title", label: "读取状态"),
+            PhoneLinkElement(identifier: "settings.mcp.read.hint", label: "连接状态、节点、规则、日志和请求摘要，内容已脱敏。"),
+            PhoneLinkElement(identifier: "settings.mcp.act.title", label: "执行操作"),
+            PhoneLinkElement(identifier: "settings.mcp.act.hint", label: "每次操作均需在本机确认。须先打开读取状态。"),
+            PhoneLinkElement(identifier: "settings.mcp.content", label: "请求内容", sharedIdentifier: true),
+            control("content.summary", "仅摘要", of: "settings.mcp.content"),
+            control("content.headers", "摘要和请求头", of: "settings.mcp.content"),
+            control("content.bodies", "摘要、请求头和正文", of: "settings.mcp.content"),
+            PhoneLinkElement(identifier: "settings.mcp.computers.header", label: "已配对的电脑"),
+        ]
+        if paired {
+            for (id, name, fingerprint) in [("q3Zt8mV1aXcD5nRb7kLp", "MacBook Pro", "指纹 q3Zt8mV1aXcD"),
+                                            ("Hf9sW2eJ6uYg4TqNc0Ma", "Studio PC", "指纹 Hf9sW2eJ6uYg")] {
+                elements.append(PhoneLinkElement(identifier: "settings.mcp.computer.\(id).name", label: name))
+                elements.append(PhoneLinkElement(identifier: "settings.mcp.computer.\(id).fingerprint", label: fingerprint))
+            }
+        } else {
+            elements.append(PhoneLinkElement(identifier: "settings.mcp.computers.empty", label: "尚未配对电脑"))
+        }
+        elements += [
+            control("pair.title", "扫码配对", of: "settings.mcp.pair"),
+            PhoneLinkElement(identifier: "settings.mcp.computers.footer",
+                             label: "在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。"),
+            control("log.title", "访问记录", of: "settings.mcp.log"),
+        ]
+        return elements
+    }
+
+    private static func control(_ name: String, _ label: String, of identifier: String) -> PhoneLinkElement {
+        PhoneLinkElement(identifier: "settings.mcp.\(name)", label: label, inControl: identifier)
+    }
+
+    /// A dialog's wrapped text, registered for both issues.
+    private static func dialog(_ identifier: String, _ label: String) -> PhoneLinkElement {
+        PhoneLinkElement(identifier: identifier, label: label, issues: [.dynamicType, .textClipped], inDialog: true)
+    }
+
     static let logFootnote = [PhoneLinkElement(identifier: "settings.mcp.log.kept", label: "仅保存在此手机，最多 200 条。")]
-    static let clearLogAlert = [
-        PhoneLinkElement(identifier: "alert.clear-log.title", label: "清除 5 条访问记录？", inAlert: true),
-    ]
+    static let emptyLog = [PhoneLinkElement(identifier: "settings.mcp.log.empty", label: "暂无访问记录")] + logFootnote
+    static let clearLogDialog = [dialog("phonelink.clear-log.question", "清除 5 条访问记录？")]
     static let pairingDialog = [
-        PhoneLinkElement(identifier: "pairing.confirm.question", label: "与电脑“ThinkPad”配对？"),
-        PhoneLinkElement(identifier: "pairing.confirm.message",
-                         label: "指纹 B7xKd1oP5vSi。该电脑可按权限设置读取和操作，电脑上也须确认保存。"),
+        dialog("pairing.confirm.question", "与电脑“ThinkPad”配对？"),
+        dialog("pairing.confirm.message", "指纹 B7xKd1oP5vSi。该电脑可按权限设置读取和操作，电脑上也须确认保存。"),
     ]
-    static let removalAlert = [
-        PhoneLinkElement(identifier: "alert.removal.title", label: "移除电脑“MacBook Pro”？", inAlert: true),
-    ]
+    static let removalDialog = [dialog("phonelink.removal.question", "移除电脑“MacBook Pro”？")]
     static let confirmation = [
-        PhoneLinkElement(identifier: "computer.confirm.question", label: "允许电脑“MacBook Pro”执行此操作？",
-                         issues: [.dynamicType, .textClipped]),
-        PhoneLinkElement(identifier: "computer.confirm.action", label: "切换到订阅“AnixOps”的节点“Tokyo 01”",
-                         issues: [.dynamicType, .textClipped]),
+        dialog("computer.confirm.question", "允许电脑“MacBook Pro”执行此操作？"),
+        dialog("computer.confirm.action", "切换到订阅“AnixOps”的节点“Tokyo 01”"),
     ]
-    /// The single-line body text the wrapped texts of the confirmation are compared with (the card has none of its own).
+    /// The single-line body text the wrapped texts of the dialogs are compared with (a card has none of its own).
     static let reference = PhoneLinkElement(identifier: "settings.mcp.read.title", label: "读取状态")
 }
 
@@ -62,14 +96,15 @@ private struct PhoneLinkSample {
 /// with `!` in the `entry` part (.github/workflows/ci.yml).
 extension EntryInvariantTests {
     func testPhoneLinkOffPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools off", PhoneLinkElement.page, state: nil)
+        let proofs = try phoneLinkProofs(forPage: "external tools off", PhoneLinkElement.page(paired: false), state: nil)
         let app = try launchPhoneLink(state: nil)
         defer { app.terminate() }
         try audit(app, named: "external tools off", proofs: proofs)
     }
 
     func testPhoneLinkOffEndOfPagePassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools off, end of page", PhoneLinkElement.page, state: nil)
+        let proofs = try phoneLinkProofs(forPage: "external tools off, end of page",
+                                         PhoneLinkElement.page(paired: false), state: nil)
         let app = try launchPhoneLink(state: nil)
         defer { app.terminate() }
         scrollToTheEnd(of: app)
@@ -77,7 +112,8 @@ extension EntryInvariantTests {
     }
 
     func testPhoneLinkPairedPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools paired", PhoneLinkElement.page, state: "paired")
+        let proofs = try phoneLinkProofs(forPage: "external tools paired", PhoneLinkElement.page(paired: true),
+                                         state: "paired")
         let app = try launchPhoneLink(state: "paired")
         defer { app.terminate() }
         waitForPairedComputers(in: app)
@@ -85,7 +121,8 @@ extension EntryInvariantTests {
     }
 
     func testPhoneLinkPairedEndOfPagePassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools paired, end of page", PhoneLinkElement.page, state: "paired")
+        let proofs = try phoneLinkProofs(forPage: "external tools paired, end of page",
+                                         PhoneLinkElement.page(paired: true), state: "paired")
         let app = try launchPhoneLink(state: "paired")
         defer { app.terminate() }
         waitForPairedComputers(in: app)
@@ -105,7 +142,7 @@ extension EntryInvariantTests {
     }
 
     func testPhoneLinkEmptyLogPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools empty log", PhoneLinkElement.logFootnote, state: nil,
+        let proofs = try phoneLinkProofs(forPage: "external tools empty log", PhoneLinkElement.emptyLog, state: nil,
                                          open: openLogForProof)
         let app = try launchPhoneLink(state: nil)
         defer { app.terminate() }
@@ -115,24 +152,22 @@ extension EntryInvariantTests {
     }
 
     func testPhoneLinkClearLogAlertPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools clear log alert", PhoneLinkElement.clearLogAlert,
-                                         state: "paired") { app in
+        let proofs = try phoneLinkProofs(forPage: "external tools clear log dialog", PhoneLinkElement.clearLogDialog,
+                                         state: "paired", reference: PhoneLinkElement.reference) { app in
             self.openLogForProof(app)
-            app.buttons["清除记录"].firstMatch.tap()
-            XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "Clearing must ask first")
+            self.askToClear(app)
         }
         let app = try launchPhoneLink(state: "paired")
         defer { app.terminate() }
         waitForPairedComputers(in: app)
         openLog(in: app)
-        app.buttons["清除记录"].firstMatch.tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "Clearing must ask first")
-        try audit(app, named: "external tools clear log alert", proofs: proofs)
+        askToClear(app)
+        try audit(app, named: "external tools clear log dialog", proofs: proofs)
     }
 
     func testPhoneLinkPairingDialogPassesAccessibilityAudit() throws {
         let proofs = try phoneLinkProofs(forPage: "external tools pairing dialog", PhoneLinkElement.pairingDialog,
-                                         state: "pairing") { app in
+                                         state: "pairing", reference: PhoneLinkElement.reference) { app in
             XCTAssertTrue(app.buttons["pairing.confirm.pair"].waitForExistence(timeout: 30), "No pairing to confirm")
         }
         let app = try launchPhoneLink(state: "pairing")
@@ -143,8 +178,8 @@ extension EntryInvariantTests {
     }
 
     func testPhoneLinkRemovalAlertPassesAccessibilityAudit() throws {
-        let proofs = try phoneLinkProofs(forPage: "external tools removal alert", PhoneLinkElement.removalAlert,
-                                         state: "paired") { app in
+        let proofs = try phoneLinkProofs(forPage: "external tools removal dialog", PhoneLinkElement.removalDialog,
+                                         state: "paired", reference: PhoneLinkElement.reference) { app in
             self.waitForPairedComputersForProof(app)
             let more = app.buttons["电脑“MacBook Pro”的更多操作"]
             self.revealForProof(more, in: app)
@@ -156,7 +191,7 @@ extension EntryInvariantTests {
         let more = app.buttons["电脑“MacBook Pro”的更多操作"]
         for _ in 0..<5 where !more.isHittable { app.swipeUp() }
         askToRemove(more, in: app)
-        try audit(app, named: "external tools removal alert", proofs: proofs)
+        try audit(app, named: "external tools removal dialog", proofs: proofs)
     }
 
     func testPhoneLinkConfirmationPassesAccessibilityAudit() throws {
@@ -174,7 +209,7 @@ extension EntryInvariantTests {
         try audit(app, named: "computer action confirmation", proofs: proofs)
     }
 
-    /// The page, opened at launch. A confirmation or an alert may cover it, so the launch waits for the app's window
+    /// The page, opened at launch. A confirmation or a dialog may cover it, so the launch waits for the app's window
     /// content rather than the tab bar.
     private func launchPhoneLink(state: String?, extraArguments: [String] = []) throws -> XCUIApplication {
         let app = try AppLaunch.make(mode: "proxy", page: "settings")
@@ -186,7 +221,7 @@ extension EntryInvariantTests {
         let enabled = app.descendants(matching: .any).matching(identifier: "settings.mcp.enabled").firstMatch
         let question = app.buttons["computer.confirm.allow"]
         let pairing = app.buttons["pairing.confirm.pair"]
-        let shown = { enabled.exists || question.exists || pairing.exists || app.alerts.firstMatch.exists }
+        let shown = { enabled.exists || question.exists || pairing.exists }
         // As `launch(mode:page:)`: a cold simulator's first launch may come up without its arguments.
         if !enabled.waitForExistence(timeout: 30), !shown() {
             app.terminate()
@@ -225,20 +260,42 @@ extension EntryInvariantTests {
         let remove = app.buttons["移除电脑"]
         XCTAssertTrue(remove.waitForExistence(timeout: 10), "No removal action")
         remove.tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "Removal must ask first")
+        XCTAssertTrue(app.buttons["phonelink.removal.confirm"].waitForExistence(timeout: 10), "Removal must ask first")
+        XCTAssertTrue(app.buttons["phonelink.removal.cancel"].exists, "The removal cannot be declined")
+    }
+
+    private func askToClear(_ app: XCUIApplication) {
+        app.buttons["清除记录"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["phonelink.clear-log.confirm"].waitForExistence(timeout: 10), "Clearing must ask first")
+        XCTAssertTrue(app.buttons["phonelink.clear-log.cancel"].exists, "The clearing cannot be declined")
     }
 }
 
 /// The same-run proofs of the registered elements (`PhoneLinkElement`).
 extension EntryInvariantTests {
+    /// What the two launches of a set of page elements measured, shared by the tests of this run that audit the same
+    /// state (the top and the end of a page; the reference of the dialogs).
+    private static var measured: [String: [[PhoneLinkSample]]] = [:]
+
+    private func measureOnce(_ elements: [PhoneLinkElement], state: String?) throws -> [[PhoneLinkSample]] {
+        let key = ([state ?? "off"] + elements.map(\.identifier)).joined(separator: "|")
+        if let samples = Self.measured[key] {
+            return samples
+        }
+        let samples = try measure(elements, state: state, open: nil)
+        Self.measured[key] = samples
+        return samples
+    }
+
     /// Measures `elements` (top to bottom) by default and at AX3, in the audit's demo state. `open` brings the app
     /// to a sheet, an alert or a sub-page; without it the elements are scrolled to on the external tools page.
     /// `reference` is measured on that page, with everything off, in two launches of its own.
     private func phoneLinkProofs(forPage page: String, _ elements: [PhoneLinkElement], state: String?,
                                  reference: PhoneLinkElement? = nil,
                                  open: ((XCUIApplication) -> Void)? = nil) throws -> [DynamicTypeProof] {
-        let referenceSamples = try reference.map { try measure([$0], state: nil, open: nil) }
-        let samples = try measure(elements, state: state, open: open)
+        let referenceSamples = try reference.map { try measureOnce([$0], state: nil) }
+        let samples = try open.map { try measure(elements, state: state, open: $0) }
+            ?? measureOnce(elements, state: state)
         return elements.enumerated().map { index, element -> DynamicTypeProof in
             let normal = samples[0][index]
             let large = samples[1][index]
@@ -253,7 +310,7 @@ extension EntryInvariantTests {
                 issues: element.issues, mayBeAbsent: element.issues, fullLabel: element.label,
                 ax3Label: large.label, ax3Frame: large.frame, window: large.window, top: large.top,
                 bottom: large.bottom, matchLabel: element.sharedIdentifier ? element.label : nil,
-                inAlert: element.inAlert
+                inControl: element.inControl
             )
             print("DT-PROOF page=\(page) id=\(element.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
                 + "ratio=\(proof.ratio) widthRatio=\(proof.widthRatio) referenceRatio=\(proof.referenceRatio) "
@@ -275,12 +332,14 @@ extension EntryInvariantTests {
                 open(app)
             } else if state != nil {
                 waitForPairedComputersForProof(app)
+                // Back to the top: the rows scrolled past are no longer built, and the reveal below only goes down
+                // to a row it cannot see.
+                for _ in 0..<6 { app.swipeDown() }
             }
             return elements.map { element -> PhoneLinkSample in
-                let query = element.inAlert
-                    ? app.alerts.firstMatch.staticTexts
-                    : app.descendants(matching: .any).matching(identifier: element.identifier)
-                let node = query.matching(NSPredicate(format: "label == %@", element.label)).firstMatch
+                let query = app.descendants(matching: .any).matching(identifier: element.inControl ?? element.identifier)
+                let texts = element.inControl == nil ? query : query.staticTexts
+                let node = texts.matching(NSPredicate(format: "label == %@", element.label)).firstMatch
                 if open == nil {
                     revealForProof(node, in: app)
                 } else {
@@ -295,8 +354,7 @@ extension EntryInvariantTests {
                 sample.frame = node.frame
                 sample.window = app.windows.firstMatch.frame
                 // A dialog lies above the app's bars; a page lies between them.
-                let dialog = element.inAlert || (state == "confirm" || state == "pairing") && open != nil
-                let bars = dialog ? (top: sample.window.minY, bottom: sample.window.maxY) : freeArea(of: app)
+                let bars = element.inDialog ? (top: sample.window.minY, bottom: sample.window.maxY) : freeArea(of: app)
                 sample.top = bars.top
                 sample.bottom = bars.bottom
                 return sample

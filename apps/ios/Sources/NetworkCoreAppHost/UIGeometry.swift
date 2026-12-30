@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// The role of an element in the screenshot geometry check (`.github/scripts/ui_geometry.py`, docs/ui-ux.md, "截图几何检查").
@@ -57,9 +58,6 @@ final class GeometryBox: @unchecked Sendable {
     var name = ""
     var label = ""
     var style: Font.TextStyle?
-    /// The baselines in points from the top of the element, as the alignment guides of a text report them.
-    var first: CGFloat?
-    var last: CGFloat?
     weak var view: GeometryPlatformView?
 
     func configure(role: UIGeometryRole, name: String, label: String, style: Font.TextStyle?) {
@@ -67,6 +65,34 @@ final class GeometryBox: @unchecked Sendable {
         self.name = name
         self.label = label
         self.style = style
+    }
+
+    /// The baselines in points from the top of the element, as the alignment guides of a text report them, by the
+    /// height the text had when it was asked. SwiftUI asks for the guides at every size it tries, not only the one it
+    /// draws: a toggle's subtitle is also measured on one line, and keeping the last answer gave that line's baseline
+    /// for a sentence drawn on two (G6, G9 on 外部工具访问).
+    private var measured: [Int: (height: CGFloat, first: CGFloat?, last: CGFloat?)] = [:]
+    private let lock = NSLock()
+
+    func record(height: CGFloat, first: CGFloat? = nil, last: CGFloat? = nil) {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = Int((height * 6).rounded())
+        var entry = measured[key] ?? (height: height, first: nil, last: nil)
+        entry.first = first ?? entry.first
+        entry.last = last ?? entry.last
+        measured[key] = entry
+    }
+
+    /// The first and last baselines measured at the height nearest to `height`, the one the element is drawn with.
+    func baselines(height: CGFloat) -> (first: CGFloat, last: CGFloat)? {
+        lock.lock()
+        defer { lock.unlock() }
+        let complete = measured.values.compactMap { entry -> (off: CGFloat, first: CGFloat, last: CGFloat)? in
+            guard let first = entry.first, let last = entry.last else { return nil }
+            return (abs(entry.height - height), first, last)
+        }
+        return complete.min { $0.off < $1.off }.map { ($0.first, $0.last) }
     }
 }
 
@@ -143,11 +169,11 @@ private struct GeometryModifier: ViewModifier {
             // aligns on it, so a zero-sized background and overlay align on the first and the last baseline.
             content
                 .alignmentGuide(.firstTextBaseline) { dimensions in
-                    box.first = dimensions[.firstTextBaseline]
+                    box.record(height: dimensions.height, first: dimensions[.firstTextBaseline])
                     return dimensions[.firstTextBaseline]
                 }
                 .alignmentGuide(.lastTextBaseline) { dimensions in
-                    box.last = dimensions[.lastTextBaseline]
+                    box.record(height: dimensions.height, last: dimensions[.lastTextBaseline])
                     return dimensions[.lastTextBaseline]
                 }
                 .background(alignment: .leadingFirstTextBaseline) { Color.clear.frame(width: 0, height: 0) }
