@@ -21,7 +21,8 @@ use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows_sys::Win32::Security::{
-    GetKernelObjectSecurity, GetSecurityDescriptorOwner, GetTokenInformation, TokenUser,
+    CheckTokenMembership, CreateWellKnownSid, GetKernelObjectSecurity, GetSecurityDescriptorOwner,
+    GetTokenInformation, RevertToSelf, TokenUser, WinBuiltinAdministratorsSid,
     OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -29,10 +30,13 @@ use windows_sys::Win32::Storage::FileSystem::{
     OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
 };
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, ImpersonateNamedPipeClient,
+    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    PIPE_WAIT,
 };
-use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcess, OpenProcessToken};
+use windows_sys::Win32::System::Threading::{
+    CreateEventW, GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken,
+};
 use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
 
 /// Where the service listens.
@@ -148,6 +152,57 @@ impl Stream {
     pub fn try_clone(&self) -> io::Result<Self> {
         Self::new(Arc::clone(&self.pipe))
     }
+
+    /// Whether the program at the other end of a pipe this process serves runs as an administrator: the system, or
+    /// an administrator's elevated program. An administrator's ordinary program is not one (its token holds the
+    /// group only to deny), nor is a program that does not let itself be identified. Answers once something was
+    /// read from the pipe; on the connecting end it is an error.
+    pub fn client_is_administrator(&self) -> io::Result<bool> {
+        // SAFETY: the pipe is open. Only this thread takes the caller's token, and gives it back below.
+        if unsafe { ImpersonateNamedPipeClient(self.pipe.0) } == 0 {
+            return Err(os_error(last_error()));
+        }
+        let member = thread_token_is_administrator();
+        // SAFETY: ends the impersonation started above.
+        if unsafe { RevertToSelf() } == 0 {
+            // A thread left with a caller's token must not go on.
+            std::process::abort();
+        }
+        member
+    }
+}
+
+/// Whether the token this thread impersonates has the administrators group enabled. The token is opened here and
+/// passed on: given none, `CheckTokenMembership` would fall back to this process's own, the system's.
+fn thread_token_is_administrator() -> io::Result<bool> {
+    let mut token: HANDLE = null_mut();
+    // SAFETY: the pseudo handle of this thread needs no closing; `token` is valid for the handle written. The
+    // access check is made as this process (`OpenAsSelf`), which the caller's token may not pass.
+    if unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) } == 0 {
+        return Err(os_error(last_error()));
+    }
+    let token = Owned(token);
+    // `SECURITY_MAX_SID_SIZE` is 68 bytes; a SID is aligned to four.
+    let mut sid = [0_u32; 17];
+    let mut size = std::mem::size_of_val(&sid) as u32;
+    // SAFETY: `sid` is valid for writes of `size` bytes; this SID needs no domain.
+    let made = unsafe {
+        CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            null_mut(),
+            sid.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if made == 0 {
+        return Err(os_error(last_error()));
+    }
+    let mut member = 0;
+    // SAFETY: `token` is an open impersonation token, `sid` was filled above and `member` is valid for writes.
+    if unsafe { CheckTokenMembership(token.0, sid.as_mut_ptr().cast(), &mut member) } == 0 {
+        return Err(os_error(last_error()));
+    }
+    Ok(member != 0)
 }
 
 impl Read for Stream {
@@ -510,6 +565,7 @@ fn open(endpoint: &str) -> io::Result<Stream> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::Storage::FileSystem::SECURITY_ANONYMOUS;
 
     /// No one but the system, administrators and the pipe's owner may serve an instance of the core's pipe
     /// (client-core-ipc-03).
@@ -575,6 +631,95 @@ mod tests {
         // The built-in Administrator (RID 500) stays a full SID, so it can match the window's own SID.
         assert_eq!(owner_name("S-1-5-21-1-2-3-500"), "S-1-5-21-1-2-3-500");
         assert_eq!(owner_name("S-1-5-21-1-2-3-1001"), "S-1-5-21-1-2-3-1001");
+    }
+
+    /// Whether this process's own token has the administrators group enabled, asked without impersonating anyone.
+    fn this_process_is_administrator() -> bool {
+        let mut sid = [0_u32; 17];
+        let mut size = std::mem::size_of_val(&sid) as u32;
+        let mut member = 0;
+        // SAFETY: the buffers are valid for the sizes passed; a null token means this thread's own.
+        unsafe {
+            assert_ne!(
+                CreateWellKnownSid(
+                    WinBuiltinAdministratorsSid,
+                    null_mut(),
+                    sid.as_mut_ptr().cast(),
+                    &mut size,
+                ),
+                0
+            );
+            assert_ne!(
+                CheckTokenMembership(null_mut(), sid.as_mut_ptr().cast(), &mut member),
+                0
+            );
+        }
+        member != 0
+    }
+
+    fn impersonating() -> bool {
+        let mut token: HANDLE = null_mut();
+        // SAFETY: as in `thread_token_is_administrator`.
+        let opened = unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) };
+        if opened != 0 {
+            drop(Owned(token));
+        }
+        opened != 0
+    }
+
+    /// The caller is judged while another thread waits to read from the same end, as the service does it, and the
+    /// judging thread is itself again afterwards.
+    #[test]
+    fn the_pipe_client_is_judged_by_its_own_token() {
+        let endpoint = format!(r"\\.\pipe\anixops-net-caller-test-{}", std::process::id());
+        let listener = Listener::bind(&endpoint).unwrap();
+        let mut client = connect(&endpoint).unwrap();
+        let mut server = listener.accept().unwrap();
+        client.write_all(b"x").unwrap();
+        server.read_exact(&mut [0]).unwrap();
+        let mut reader = server.try_clone().unwrap();
+        let reading = thread::spawn(move || reader.read(&mut [0]).unwrap());
+        thread::sleep(BUSY_WAIT);
+        assert_eq!(
+            server.client_is_administrator().unwrap(),
+            this_process_is_administrator()
+        );
+        assert!(!impersonating());
+        // Only the end that serves the pipe can ask.
+        assert!(client.client_is_administrator().is_err());
+        drop(client);
+        assert_eq!(reading.join().unwrap(), 0);
+    }
+
+    /// A client that opens the pipe without saying who it is, is nobody, also where this process (and so the
+    /// client) is an administrator's.
+    #[test]
+    fn an_anonymous_pipe_client_is_no_administrator() {
+        let endpoint = format!(
+            r"\\.\pipe\anixops-net-anonymous-test-{}",
+            std::process::id()
+        );
+        let listener = Listener::bind(&endpoint).unwrap();
+        let name = wide(&endpoint);
+        // SAFETY: `name` is NUL-terminated; no security attributes and no template file.
+        let handle = unsafe {
+            CreateFileW(
+                name.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                null(),
+                OPEN_EXISTING,
+                FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS,
+                null_mut(),
+            )
+        };
+        assert_ne!(handle, INVALID_HANDLE_VALUE);
+        let mut client = Stream::new(Arc::new(Owned(handle))).unwrap();
+        let mut server = listener.accept().unwrap();
+        client.write_all(b"x").unwrap();
+        server.read_exact(&mut [0]).unwrap();
+        assert!(!matches!(server.client_is_administrator(), Ok(true)));
+        assert!(!impersonating());
     }
 
     /// The pipe this process serves is accepted: its owner is this process's (elevated: the administrators;

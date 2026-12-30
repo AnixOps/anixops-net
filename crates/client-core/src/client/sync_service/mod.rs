@@ -2,9 +2,10 @@
 //! the background rounds, and answers the `sync_*` commands (`commands`).
 //!
 //! Nothing here exists until a platform calls [`Client::start_sync`]: without it the commands are unknown, no thread
-//! runs, and the linker drops the engine, its transport and its cryptography. No platform calls it yet: in the Linux
-//! daemon it would exceed the size budget. The daemon already lets only root send the commands
-//! (`apps/linux-daemon`, `polkit::Guarded`). While sync is off the service sends nothing.
+//! runs, and the linker drops the engine, its transport and its cryptography. The Windows service and the Android
+//! app call it; the Linux daemon does not yet, as it would exceed the size budget. The service and the daemon let only
+//! an administrator, or root, send the commands (`apps/windows-service`, `guard`; `apps/linux-daemon`,
+//! `polkit::Guarded`). No window shows sync. While sync is off the service sends nothing.
 
 mod commands;
 mod status;
