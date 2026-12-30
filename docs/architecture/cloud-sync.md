@@ -250,7 +250,7 @@
 
 `client-core` 的 `client/sync_service` 持有 `Engine`、WebDAV 账户和后台轮次。平台调用 `Client::start_sync(SyncSetup)`
 后它才存在：不调用时 `sync_*` 命令是未知命令，没有线程，链接器也不会把同步引擎、传输和加密代码链接进程序。
-**目前没有任何平台调用它。** 同步关闭时服务不读配置、不联网、不写文件。
+**目前没有任何平台调用它。**同步关闭时服务不读配置、不联网、不写文件。
 
 - 账户：地址和用户名存 `sync/account.json`；WebDAV 密码由 `SyncKeys` 按数据密钥同样的方式保存（DPAPI 文件、
   Linux 守护进程的仅 root 可读文件 `sync/webdav-password.key`、Secret Service、AndroidKeyStore）。读不到密码
@@ -259,13 +259,24 @@
 - 命令：`sync_status`、`sync_enable`、`sync_now`、`sync_answer_deletions`、`sync_keep_lost`、`sync_rechoose`、
   `sync_change_passphrase`、`sync_reset`、`sync_disable`。每个命令回答状态；失败回答固定代码 `sync.<代码>`，
   状态和错误里没有密码、同步密码和同步内容。AI 工具没有对应的工具。
-- 重置前先同步一轮；有读不出的设备文件时拒绝（`sync.unreadable_files`），只有 `leaveUnreadable` 才继续。
+- 重置前先同步一轮，它失败则返回该错误；有读不出的设备文件时拒绝（`sync.unreadable_files`），`leaveUnreadable` 只跳过这一项检查。
+- 只做了一部分的轮次不算成功（不更新 `lastSuccessMs`），包括本机自己的设备文件被拒绝、没有写出（`own_file_refused`）。
+- 回答过删除确认后轮次失败时，按本机现状重新判断还要不要问，已记下的回答不会再问一次。
+- `sync/state.json` 损坏时开启报 `already_enabled`，关闭会删掉状态、基线和副本。状态里的 vault 标识读不出，它的数据密钥
+  留在密钥存储里不再使用；弃用过的 vault 列表丢失（这种情况下 `abandon` 记不下来）。
 - 后台：开启后每 5 秒比较本机配置，变化时立即记录（`note_local_change`，不联网），安静 10 秒（最迟 60 秒）后同步；
   没有变化时每 15 分钟一轮；失败后等 1、2、4 分钟……最长 1 小时，本机改动不提前。
 - 状态里的 `revision` 在同步改了本机配置时增加，首轮失败（应用数报 0）时也一样，窗口据此重新读取。
 
-接入平台时还要做：调用 `start_sync`；`anixops-netd` 要先解决体积预算；Linux 守护进程决定 `sync_*` 是否经 polkit
-授权；改 WebDAV 密码目前只能关闭后重新开启。
+**Linux 守护进程的授权**：套接字对本机所有已登录用户开放（含远程登录和 linger 用户），而 `sync_enable` 会把守护进程
+以 root 保存的配置发到调用者指定的服务器，并应用那台服务器上的内容。因此所有 `sync_*` 命令（含 `sync_status`，它带
+服务器地址和用户名）只接受 root（套接字对端 uid 0），其他用户回 `sync.not_authorized`。要让管理员从界面操作，需在界面
+接入时新增专用的 polkit 动作（`auth_admin`，对话框文案是用户可见文字）；不复用网关的动作。AI 工具和命令行工具的
+请求清单里没有同步。
+
+接入平台时还要做：调用 `start_sync`。`anixops-netd` 启动同步后实测 49,831,976 字节，超出体积预算 48,516,096
+字节 1,315,880 字节（CI `linux-native`，2026-12-29），解决体积之前不接入。Windows 服务以 LocalSystem 运行、管道对所有已登录用户开放，
+接入前须同样限制 `sync_*`。改 WebDAV 密码目前只能关闭后重新开启。
 
 ## 分步
 

@@ -225,11 +225,12 @@ impl SyncService {
         .deletions();
         let leaving = self.leaving(request.leave_refused);
         // A wrong passphrase here says nothing about the background rounds, so a failure is only answered.
-        let outcome: Outcome = self.tracking(client, || {
+        let outcome: Result<Outcome, Failure> = self.tracking(client, || {
             self.online(client, leaving, |engine| {
                 Ok(engine.rechoose(&request.passphrase, &answers, now_ms())?)
             })
-        })?;
+        });
+        let outcome = outcome.inspect_err(|_| self.recheck_pending(client))?;
         let mut shared = self.shared();
         shared.status.refused.clear();
         shared.finish(Ok(outcome), Instant::now())
@@ -253,11 +254,9 @@ impl SyncService {
             if shared.status.pending.is_some() {
                 return Err(Failure("needs_confirmation"));
             }
-            if !request.leave_unreadable {
-                synced?;
-                if unread(&shared.status) {
-                    return Err(Failure("unreadable_files"));
-                }
+            synced?;
+            if !request.leave_unreadable && unread(&shared.status) {
+                return Err(Failure("unreadable_files"));
             }
         }
         self.online(client, Vec::new(), |engine| {
@@ -268,13 +267,22 @@ impl SyncService {
         Ok(())
     }
 
+    /// Removes a saved state that cannot be read, which no other command gets past; whether there was one.
+    fn discard_damaged(&self, client: &Client) -> Result<bool, Failure> {
+        let mut keys = lock(&self.keys);
+        let discarded = client.sync_host(&mut **keys).discard_damaged_state()?;
+        Ok(discarded)
+    }
+
     /// Also finishes a turning off that could not remove the account.
     fn disable(&self, client: &Client, args: Value) -> Result<(), Failure> {
         let Disable { abandon } = arguments(args)?;
         if self.shared().status.enabled {
-            match self.offline(client, |engine| Ok(engine.disable(abandon)?)) {
-                Err(failure) if failure.0 != "not_enabled" => return Err(failure),
-                _ => {}
+            if !self.discard_damaged(client)? {
+                match self.offline(client, |engine| Ok(engine.disable(abandon)?)) {
+                    Err(failure) if failure.0 != "not_enabled" => return Err(failure),
+                    _ => {}
+                }
             }
             let mut shared = self.shared();
             shared.status = Status {

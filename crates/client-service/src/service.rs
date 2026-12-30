@@ -386,3 +386,18 @@ impl Platform for WindowPlatform {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Sync sends the configuration to a server the caller names: neither an AI tool nor the command-line tool has a
+    /// request for it, and each is answered from its list alone ([`super::AgentEnd`], [`super::CliEnd`]).
+    #[test]
+    fn neither_ai_tools_nor_the_command_line_can_ask_for_sync() {
+        let calls = client_cli::wire::CALLS
+            .iter()
+            .chain(client_mcp::agent::CALLS.iter());
+        for call in calls {
+            assert!(!call.contains("sync"), "{call}");
+        }
+    }
+}

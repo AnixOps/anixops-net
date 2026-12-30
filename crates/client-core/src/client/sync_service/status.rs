@@ -153,6 +153,8 @@ impl Shared {
                     Warning::UploadFailed(error) | Warning::FirstRoundFailed(error) => {
                         Some(Failure::from(*error).0)
                     }
+                    // This device's file was not written.
+                    Warning::OwnFileRefused(error) => Some(Failure::from(*error).0),
                     _ => None,
                 });
                 self.status.pending = None;
