@@ -1,6 +1,6 @@
 # 多端配置云同步
 
-状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；Windows、Linux 和 Android 的系统钥匙串也已实现（见「数据密钥的保存」）；`client-core` 里的同步服务和命令已实现（见「客户端里的同步服务」）；Windows 服务和 Android 已启动同步服务；Linux 守护进程、Apple 和界面尚未接入。
+状态：设计。存储位置已定为**用户自备的 WebDAV**。已有共享层核心（`crates/client-sync`）、WebDAV 传输与同步流程（`crates/client-sync-webdav`）和 `client-core` 的本机配置映射（Windows、Linux、Android 共用，见「`client-core` 的映射」）；Windows、Linux 和 Android 的系统钥匙串也已实现（见「数据密钥的保存」）；`client-core` 里的同步服务和命令已实现（见「客户端里的同步服务」）；Windows 服务、Android 和 Linux 守护进程已启动同步服务；Apple 和界面尚未接入。
 
 ## 目标
 
@@ -289,8 +289,9 @@ Windows 窗口默认不提权运行，界面接入时需要另定提权方式。
 内容，反之亦然；重装系统后这些文件无法解开，需要重新开启同步。证书信任按 LocalSystem 读到的系统根，单个用户自己安装的
 根证书不在其中。
 
-接入平台时还要做：Linux 守护进程调用 `start_sync`。`anixops-netd` 启动同步后实测 49,831,976 字节，超出体积预算 48,516,096
-字节 1,315,880 字节（CI `linux-native`，2026-12-29），解决体积之前不接入。改 WebDAV 密码目前只能关闭后重新开启。
+`anixops-netd`、Windows 服务和 Android 都已启动同步服务（默认关闭，没有界面）。`anixops-netd` 启动同步后为
+49,831,976 字节（此前 48,393,608），体积预算相应提高到 50,016,256 字节（2026-12-31 用户决定）。改 WebDAV 密码目前只能
+关闭后重新开启。
 
 ## 分步
 

@@ -3,7 +3,7 @@
 //!
 //! Nothing here exists until a platform calls [`Client::start_sync`]: without it the commands are unknown, no thread
 //! runs, and the linker drops the engine, its transport and its cryptography. The Windows service and the Android
-//! app call it; the Linux daemon does not yet, as it would exceed the size budget. The service and the daemon let only
+//! app call it, and so does the Linux daemon. The service and the daemon let only
 //! an administrator, or root, send the commands (`apps/windows-service`, `guard`; `apps/linux-daemon`,
 //! `polkit::Guarded`). No window shows sync. While sync is off the service sends nothing.
 
