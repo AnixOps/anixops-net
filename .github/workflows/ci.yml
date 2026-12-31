@@ -2715,6 +2715,43 @@ jobs:
           set -euo pipefail
           python3 -I .github/scripts/check-artifact-budget.py \
             target/release/anixops-net target/release/anixops-netd target/release/anixops-mcp target/release/anixops
+      # TODO(kalijerry, never merge: draft measurement pull request): what starting sync adds to the daemon.
+      - name: Measure what sync adds to the daemon (temporary)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          measure() {
+            nm --print-size --radix=d --demangle=rust target/release/anixops-netd > "${RUNNER_TEMP}/$1.nm"
+            awk 'NF >= 4 { name = $4; for (i = 5; i <= NF; i++) name = name " " $i; sub(/^[<&*]+(mut |dyn |const )?/, "", name); split(name, p, "::"); total[p[1]] += $2 }
+              END { for (k in total) printf "%s\t%d\n", k, total[k] }' "${RUNNER_TEMP}/$1.nm" > "${RUNNER_TEMP}/$1.crates"
+            size -A target/release/anixops-netd > "${RUNNER_TEMP}/$1.sections"
+            stat -c '%s' target/release/anixops-netd
+            cp target/release/anixops-netd "${RUNNER_TEMP}/netd-$1"
+          }
+          echo "bytes without sync: $(measure without)"
+          python3 - <<'PY'
+          p = "apps/linux-daemon/src/lib.rs"
+          s = open(p).read()
+          a = "use client_core::client::{Client, Config};"
+          b = "        client.start_background();\n"
+          assert s.count(a) == 1 and s.count(b) == 1
+          s = s.replace(a, "use client_core::backend::sync::FileKeys;\nuse client_core::client::{Client, Config, SyncSetup};")
+          s = s.replace(b, b + "        client.start_sync(SyncSetup::new(Box::new(FileKeys::new(options.dir.clone()))));\n")
+          open(p, "w").write(s)
+          PY
+          cargo build --locked -p anixops-netd --release
+          echo "bytes with sync: $(measure with)"
+          for f in without with; do echo "== sections ${f}"; cat "${RUNNER_TEMP}/${f}.sections"; strip -o "${RUNNER_TEMP}/stripped-${f}" "${RUNNER_TEMP}/netd-${f}"; echo "stripped bytes ${f}: $(stat -c %s "${RUNNER_TEMP}/stripped-${f}")"; done
+          echo "== symbol bytes added by crate"
+          awk -F'\t' 'NR==FNR { a[$1] = $2; next } { d = $2 - a[$1]; delete a[$1]; if (d > 2000 || d < -2000) printf "%d\t%s\n", d, $1 } END { for (k in a) if (a[k] > 2000) printf "%d\t%s\n", -a[k], k }' \
+            "${RUNNER_TEMP}/without.crates" "${RUNNER_TEMP}/with.crates" | sort -rn
+          echo "== largest symbols added"
+          for f in without with; do awk 'NF >= 4 { name = $4; for (i = 5; i <= NF; i++) name = name " " $i; t[name] += $2 } END { for (k in t) printf "%s\t%d\n", k, t[k] }' "${RUNNER_TEMP}/${f}.nm" > "${RUNNER_TEMP}/${f}.symbols"; done
+          awk -F'\t' 'NR==FNR { a[$1] = 1; next } !($1 in a) { printf "%d\t%s\n", $2, $1 }' "${RUNNER_TEMP}/without.symbols" "${RUNNER_TEMP}/with.symbols" | sort -rn | head -80 | cut -c1-220
+          git checkout apps/linux-daemon/src/lib.rs
+          cp "${RUNNER_TEMP}/netd-without" target/release/anixops-netd
+
 
       # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
       # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
