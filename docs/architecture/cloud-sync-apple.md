@@ -143,9 +143,9 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 - 只进两个 App。Argon2id 默认要 64 MiB（文件里的参数最高接受 128 MiB），不能进扩展。
   `check-extension-isolation.sh` 增加 `NetworkCoreSync`、`AnixOpsSync`、`anixops_sync_`。
 - 新框架自带 Rust 标准库、`reqwest`、TLS 和加密代码，预计数 MB，很可能超过 `AnixOpsView` 用的 3 MB 门槛。
-  打包 PR 里实测，见待定问题 2。
+  打包 PR 里实测，见待定问题 1。
 - iOS 没有读取用户或 MDM 根证书的接口，`with_roots` 在这里帮不上；`rustls-native-certs` 在 iOS 上读不到系统库。
-  建议只在本 crate 的 HTTP 客户端上用系统校验（SecTrust，评估 `rustls-platform-verifier`，须登记依赖），见待定问题 3。
+  建议只在本 crate 的 HTTP 客户端上用系统校验（SecTrust，评估 `rustls-platform-verifier`，须登记依赖），见待定问题 2。
   macOS 现有做法可用。
 - iOS 只在前台和系统给的后台刷新时间里同步，不承诺及时。
 
