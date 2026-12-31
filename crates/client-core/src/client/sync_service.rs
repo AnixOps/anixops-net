@@ -65,7 +65,8 @@ impl Host for Client {
     }
 
     fn write_file(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        self.backend().store().write_file(name, bytes)
+        let store = self.backend().store();
+        store.write_file(name, bytes)
     }
 
     fn remove_file(&self, name: &str) -> io::Result<()> {

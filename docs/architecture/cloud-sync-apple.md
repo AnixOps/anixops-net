@@ -34,7 +34,7 @@ client-sync-webdav（Engine） ── client-sync
 
 - 不链接 `client-core`：它依赖 `engine-embedded`，会给应用带进第二个引擎。不扩展 `AnixOpsView`：它按无状态纯函数设计。
 - `sync_service`（命令、状态、调度）和记录映射里与平台无关的部分（字段表、设置名、规则键与合并排序、订阅值的校验）在
-  `client-sync-host`，`client-core` 依赖它；**不得**在 Apple 一侧再写一份。`anixops-netd` 离体积上限只剩约 180 KB。
+  `client-sync-host`，`client-core` 依赖它；**不得**在 Apple 一侧再写一份。`anixops-netd` 离体积上限只剩约 120 KB。
 - 还留在 `client-core`：节点编辑记录的校验与应用（依赖 `node-edits`，它引用内核的 `control-domain`），设置记录的解析与
   自定义 DNS 的应用（与写配置、引擎检查写在一起）。用到它们的 PR（第 9、10 步）把纯逻辑移出。
 - `LocalStore` 由 `client-sync-ffi` 用 Rust 实现：状态、账户、副本、基线和时钟的文件由 Rust 读写；只有配置读写和

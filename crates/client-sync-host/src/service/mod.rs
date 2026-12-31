@@ -88,6 +88,7 @@ impl SyncSetup {
     }
 
     /// Sync over another transport, as tests do.
+    #[doc(hidden)]
     pub fn with_connect(keys: Box<dyn SyncKeys + Send>, connect: Box<Connect>) -> Self {
         SyncSetup { keys, connect }
     }
@@ -249,6 +250,7 @@ impl SyncService {
     }
 
     /// Records what the user changed, without using the network.
+    #[doc(hidden)]
     pub fn note(&self, host: &dyn Host) {
         let noted = self.offline(host, |engine| {
             Ok(engine.note_local_change(&Deletions::default(), now_ms())?)
@@ -265,6 +267,7 @@ impl SyncService {
     }
 
     /// One look of the worker: a change of the configuration is recorded and a round scheduled; a due round runs.
+    #[doc(hidden)]
     pub fn tick(&self, host: &dyn Host, now: Instant) {
         if !self.shared().status.enabled {
             return;
