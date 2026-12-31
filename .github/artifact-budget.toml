@@ -61,9 +61,10 @@ source = "bin/anixops-net of the release v1.2.1 linux-x64.tar.gz (same `cargo bu
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
 match = ["anixops-netd"]
-max_bytes = 48516096
-baseline = 44104656
-source = "bin/anixops-netd of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p anixops-netd` as the linux-native job; CI does not print program sizes)"
+max_bytes = 50016256
+baseline = 49831976
+source = "linux-native job of pull request #844 (run 52950363259), `cargo build --release -p anixops-netd` with sync started"
+raise_reason = "configuration sync (engine, WebDAV transport, record serialization, local mapping) is now started by the daemon: 48393608 -> 49831976 bytes, measured by crate in #844; max raised by 1500160 bytes, as the user chose on 2026-12-31, not to baseline + 10%"
 
 [[artifact]]
 name = "Linux MCP server (anixops-mcp)"

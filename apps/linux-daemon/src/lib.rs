@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use client_core::client::{Client, Config};
+use client_core::backend::sync::FileKeys;
+use client_core::client::{Client, Config, SyncSetup};
 use client_ipc::transport::{peer_credentials, Listener, Stream, DEFAULT_ENDPOINT};
 use client_ipc::{Connection, Handler, Peer, Role};
 use client_service::{Commands, Windows};
@@ -261,6 +262,9 @@ impl Daemon {
             windows.session(),
         );
         client.start_background();
+        // Reads and sends nothing until sync is turned on, which only root may do (`polkit::Guarded`).
+        let keys = FileKeys::new(options.dir.clone());
+        client.start_sync(SyncSetup::new(Box::new(keys)));
         Ok(Arc::new(Self {
             client,
             windows,
@@ -482,6 +486,22 @@ mod tests {
         assert!(parse(&["--dir"]).is_err());
         assert!(parse(&["--socket", ""]).is_err());
         assert!(parse(&["/tmp/data"]).is_err());
+    }
+
+    #[test]
+    fn sync_is_started_off_and_writes_nothing() {
+        let root = std::env::temp_dir().join(format!("anixops-netd-sync-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let options = Options {
+            dir: root.join("data"),
+            endpoint: root.join("core.sock").to_string_lossy().into_owned(),
+        };
+        let daemon = Daemon::start(&options, Arc::new(SignedIn::default())).unwrap();
+        let status = daemon.client.invoke("sync_status", Value::Null).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert!(!options.dir.join("sync").exists());
+        daemon.shutdown();
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
