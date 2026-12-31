@@ -7,6 +7,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use client_sync::{Base, Record, Timestamp};
+use client_sync_host::mapping::Snapshot;
 use desktop_mitm::sessions::CaptureCarry;
 
 use super::super::{Backend, DnsPreset, LogLevel};
@@ -124,7 +125,7 @@ impl Backend {
     }
 
     /// The configuration as sync sees it, for telling whether it changed.
-    pub(crate) fn sync_view(&self) -> snapshot::Snapshot {
+    pub(crate) fn sync_view(&self) -> Snapshot {
         self.sync_snapshot(None)
     }
 }

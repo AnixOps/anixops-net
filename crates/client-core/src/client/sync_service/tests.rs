@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use client_sync::DataKey;
+use client_sync_host::service::{SyncService, SyncSetup, ACCOUNT_FILE};
 use client_sync_webdav::{
     Condition, Entry, Fetched, HostError, MemoryStorage, RemotePath, Storage, StorageError,
 };
 use serde_json::{json, Value};
 
-use super::{SyncService, SyncSetup, ACCOUNT_FILE};
 use crate::backend::sync::SyncKeys;
 use crate::client::{Client, Config, Platform};
 
@@ -113,13 +113,13 @@ fn device(name: &str) -> Device {
     let kept = Arc::new(Mutex::new(Kept::default()));
     let connects = Arc::new(AtomicUsize::new(0));
     let (storage, asked) = (server.clone(), connects.clone());
-    let setup = SyncSetup {
-        keys: Box::new(Keys(kept.clone())),
-        connect: Box::new(move |_, _, _| {
+    let setup = SyncSetup::with_connect(
+        Box::new(Keys(kept.clone())),
+        Box::new(move |_, _, _| {
             asked.fetch_add(1, Ordering::Relaxed);
             Ok(Box::new(Server(storage.clone())))
         }),
-    };
+    );
     let service = client.install_sync(setup).unwrap();
     Device {
         client,
@@ -186,7 +186,7 @@ fn while_off_nothing_is_connected_or_written() {
     assert_eq!(status["enabled"], false);
     device
         .service
-        .tick(&device.client, Instant::now() + Duration::from_secs(3600));
+        .tick(&*device.client, Instant::now() + Duration::from_secs(3600));
     assert_eq!(
         device.invoke("sync_now", Value::Null),
         Err("sync.not_enabled".to_string())
@@ -249,13 +249,13 @@ fn a_local_change_is_synced_after_a_quiet_moment() {
     let device = device("change");
     device.enable().unwrap();
     let start = Instant::now();
-    device.service.tick(&device.client, start);
+    device.service.tick(&*device.client, start);
     device.client.backend().set_block_quic(true).unwrap();
-    device.service.tick(&device.client, start);
+    device.service.tick(&*device.client, start);
     let before = device.connects.load(Ordering::Relaxed);
     device
         .service
-        .tick(&device.client, start + Duration::from_secs(11));
+        .tick(&*device.client, start + Duration::from_secs(11));
     assert_eq!(device.connects.load(Ordering::Relaxed), before + 1);
     let _ = fs::remove_dir_all(&device.dir);
 }
@@ -338,7 +338,7 @@ fn a_damaged_state_can_be_turned_off_and_sync_turned_on_again() {
 fn a_round_that_could_not_write_this_devices_file_is_no_success() {
     let device = device("own-refused");
     device.enable().unwrap();
-    device.service.shared().status.last_success_ms = None;
+    device.service.forget_last_success();
     device
         .server
         .refuse(&own_file(&device), Some(StorageError::Forbidden));
@@ -354,7 +354,7 @@ fn a_look_that_ends_after_sync_was_turned_off_leaves_no_error() {
     device.enable().unwrap();
     device.invoke("sync_disable", Value::Null).unwrap();
     // As the worker does when its tick began before the disable.
-    device.service.note(&device.client);
+    device.service.note(&*device.client);
     let status = device.invoke("sync_status", Value::Null).unwrap();
     assert_eq!(status["error"], Value::Null);
     let _ = fs::remove_dir_all(&device.dir);

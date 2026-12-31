@@ -12,7 +12,6 @@
 mod apply;
 mod keys;
 mod recover;
-mod rules;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -23,6 +22,8 @@ use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use client_sync::{Base, Clock, DataKey, Document, LocalSet, Managed, Record};
+use client_sync_host::mapping;
+use client_sync_host::service::DeviceStore;
 use client_sync_webdav::{HostError, LocalStore, SyncState};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -30,12 +31,13 @@ use serde::{Deserialize, Serialize};
 use super::state::Store;
 use super::Backend;
 
+/// The key store a platform gives sync.
+pub use client_sync_host::SyncKeys;
 #[cfg(windows)]
 pub use keys::DpapiKeys;
 #[cfg(target_os = "linux")]
 pub use keys::{FileKeys, SecretServiceKeys};
 pub(in crate::backend) use recover::ApplyMemory;
-pub(crate) use snapshot::Snapshot;
 
 const STATE_FILE: &str = "sync/state.json";
 /// The replica and the clock together.
@@ -45,27 +47,6 @@ const BASE_FILE: &str = "sync/base.json";
 const UNREADABLE: HostError = HostError("the sync data on this device cannot be read");
 const UNSAVED: HostError = HostError("the sync data on this device cannot be saved");
 const BLOCKED: HostError = HostError("the settings of this device cannot be saved");
-
-/// The data keys and the WebDAV password in the platform's key store (DPAPI, Secret Service, AndroidKeyStore, or the
-/// Linux daemon's root-only file).
-/// The key methods are those of [`LocalStore`].
-pub trait SyncKeys {
-    fn load(&mut self, vault_id: &str) -> Result<Option<DataKey>, HostError>;
-
-    fn store(&mut self, vault_id: &str, key: &DataKey) -> Result<(), HostError>;
-
-    /// Removing what is not there succeeds.
-    fn delete(&mut self, vault_id: &str) -> Result<(), HostError>;
-
-    /// The WebDAV password, kept as the data keys are. `None` can also mean that an unlock prompt was dismissed,
-    /// so a caller that expects a password treats it as a failure and never replaces or removes anything.
-    fn load_password(&mut self) -> Result<Option<String>, HostError>;
-
-    fn store_password(&mut self, password: &str) -> Result<(), HostError>;
-
-    /// Removing what is not there succeeds.
-    fn delete_password(&mut self) -> Result<(), HostError>;
-}
 
 #[derive(Serialize)]
 struct ReplicaRef<'a> {
@@ -110,22 +91,6 @@ impl<'a> SyncHost<'a> {
             keys,
             _round: round,
         }
-    }
-
-    /// For turning sync off when the saved state cannot be parsed: removes it with the replica and the base, and
-    /// answers whether it did. The state named the vault, so its data key cannot be named any more and stays
-    /// unused in the key store; which vaults were abandoned is forgotten, and turning sync on again makes a new
-    /// device identity. The state goes last, so that an interrupted call can be repeated.
-    pub(crate) fn discard_damaged_state(&mut self) -> Result<bool, HostError> {
-        let damaged = self
-            .read_bytes(STATE_FILE)?
-            .is_some_and(|bytes| serde_json::from_slice::<SyncState>(&bytes).is_err());
-        if damaged {
-            self.remove(BASE_FILE)?;
-            self.remove(REPLICA_FILE)?;
-            self.remove(STATE_FILE)?;
-        }
-        Ok(damaged)
     }
 
     fn with_backend<R>(&mut self, f: impl FnOnce(&mut Backend) -> R) -> R {
@@ -198,9 +163,31 @@ pub(super) fn drop_orphaned_base(store: &Store) -> io::Result<()> {
     }
 }
 
+impl DeviceStore for SyncHost<'_> {
+    fn local(&mut self) -> &mut dyn LocalStore {
+        self
+    }
+
+    /// For turning sync off when the saved state cannot be parsed: removes it with the replica and the base, and
+    /// answers whether it did. The state named the vault, so its data key cannot be named any more and stays
+    /// unused in the key store; which vaults were abandoned is forgotten, and turning sync on again makes a new
+    /// device identity. The state goes last, so that an interrupted call can be repeated.
+    fn discard_damaged_state(&mut self) -> Result<bool, HostError> {
+        let damaged = self
+            .read_bytes(STATE_FILE)?
+            .is_some_and(|bytes| serde_json::from_slice::<SyncState>(&bytes).is_err());
+        if damaged {
+            self.remove(BASE_FILE)?;
+            self.remove(REPLICA_FILE)?;
+            self.remove(STATE_FILE)?;
+        }
+        Ok(damaged)
+    }
+}
+
 impl LocalStore for SyncHost<'_> {
     fn managed(&self) -> Managed {
-        snapshot::managed()
+        mapping::managed()
     }
 
     fn freeze(&mut self) -> Result<(), HostError> {

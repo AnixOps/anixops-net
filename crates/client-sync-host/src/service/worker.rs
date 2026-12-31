@@ -1,10 +1,10 @@
 //! The background rounds: soon after the configuration changed, periodically otherwise, and ever more rarely while
 //! they fail. While sync is off the thread waits and does nothing.
 
-use std::sync::{Arc, PoisonError, Weak};
+use std::sync::{PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use super::{Client, SyncService};
+use super::{Host, SyncService};
 
 /// How often the worker looks at the configuration while sync is on.
 const POLL: Duration = Duration::from_secs(5);
@@ -71,14 +71,15 @@ impl SyncService {
             .unwrap_or_else(PoisonError::into_inner);
         !shared.stop
     }
-}
 
-pub(super) fn run(service: &Arc<SyncService>, client: &Weak<Client>) {
-    while service.wait() {
-        let Some(client) = client.upgrade() else {
-            return;
-        };
-        service.tick(&client, Instant::now());
+    /// Looks at `host` and runs the due rounds until the service is stopped or the host is gone. Blocks.
+    pub fn run(&self, host: &Weak<dyn Host>) {
+        while self.wait() {
+            let Some(host) = host.upgrade() else {
+                return;
+            };
+            self.tick(&*host, Instant::now());
+        }
     }
 }
 

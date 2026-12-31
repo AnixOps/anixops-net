@@ -1,0 +1,15 @@
+[package]
+name = "client-sync-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The host side of configuration sync, the same on every platform: the record mapping, the sync_* commands, their status and the background rounds. No engine or kernel crates (docs/architecture/cloud-sync.md)."
+
+[dependencies]
+client-sync = { path = "../client-sync" }
+client-sync-webdav = { path = "../client-sync-webdav" }
+desktop-dns = { path = "../desktop-dns" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subscription-meta = { path = "../subscription-meta" }

@@ -550,6 +550,7 @@ dependencies = [
  "client-mcp",
  "client-session",
  "client-sync",
+ "client-sync-host",
  "client-sync-webdav",
  "client-view",
  "config-core",
@@ -649,6 +650,18 @@ dependencies = [
  "sha2",
  "unicode-normalization",
  "zeroize",
+]
+
+[[package]]
+name = "client-sync-host"
+version = "1.4.1"
+dependencies = [
+ "client-sync",
+ "client-sync-webdav",
+ "desktop-dns",
+ "serde",
+ "serde_json",
+ "subscription-meta",
 ]
 
 [[package]]

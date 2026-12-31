@@ -5,44 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 
-use client_sync::{kind, record_id, Base, Record, ORDER_FIELD};
+use client_sync::{kind, record_id, Base, Record};
+use client_sync_host::mapping::{
+    kept_fields, key_field, source_key, text, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC, DNS_CUSTOM,
+    DNS_PRESET,
+};
 use desktop_dns::custom::DnsText;
 use node_edits::{Change, NodeEdits};
 use serde_json::Value;
 
 use super::super::state::SavedSource;
 use super::super::{engine, mesh, Backend, DnsPreset, LogLevel, PASTED_LOCATION};
-use super::snapshot::{
-    self, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC, DNS_CUSTOM, DNS_FILE, DNS_PRESET,
-};
+use super::snapshot::{self, DNS_FILE};
 use super::BASE_FILE;
-
-/// The name and update interval of a source record, only when this device would keep them as they are: an altered
-/// value would be written back to every device as the user's change.
-fn kept_fields(record: &Record) -> Option<(Option<String>, Option<u32>)> {
-    let name = match record.payload.get("name") {
-        None => None,
-        Some(value) => {
-            let value = value.as_str()?;
-            let cleaned = subscription_meta::clean_name(value)?;
-            if cleaned != value {
-                return None;
-            }
-            Some(cleaned)
-        }
-    };
-    let hours = match record.payload.get("intervalHours") {
-        None => None,
-        Some(value) => {
-            let hours = u32::try_from(value.as_u64()?).ok()?;
-            if hours > subscription_meta::MAX_UPDATE_INTERVAL_HOURS {
-                return None;
-            }
-            Some(hours)
-        }
-    };
-    Some((name, hours))
-}
 
 fn of_kind<'a>(records: &[&'a Record], wanted: &str) -> Vec<&'a Record> {
     records
@@ -50,24 +25,6 @@ fn of_kind<'a>(records: &[&'a Record], wanted: &str) -> Vec<&'a Record> {
         .copied()
         .filter(|record| record.kind == wanted)
         .collect()
-}
-
-fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
-    record.payload.get(field).and_then(Value::as_str)
-}
-
-/// The payload field holding the natural key of a source record of `wanted` kind.
-fn key_field(wanted: &str) -> &'static str {
-    if wanted == kind::SOURCE {
-        "url"
-    } else {
-        "content"
-    }
-}
-
-/// The natural key a live source record names, only when it is the record's.
-fn source_key(record: &Record) -> Option<&str> {
-    text(record, key_field(&record.kind)).filter(|key| record_id(&record.kind, &[key]) == record.id)
 }
 
 impl Backend {
@@ -99,7 +56,7 @@ impl Backend {
                 self.restore_engine_settings(earlier);
             }
         }
-        let mut applied = self.reflected(&records);
+        let mut applied = self.sync_snapshot(None).reflected(&records);
         // Their order is not compared one by one: rules that could not be written count as none applied, or the
         // old order would be taken for the user's.
         if !rules_held {
@@ -108,26 +65,6 @@ impl Backend {
             }
         }
         applied
-    }
-
-    fn reflected(&self, records: &[&Record]) -> BTreeSet<String> {
-        let now = self.sync_snapshot(None);
-        let holds = |record: &&&Record| {
-            if now.not_loaded.contains(record.kind.as_str()) {
-                return false;
-            }
-            match now.items.get(&record.id) {
-                None => record.deleted,
-                Some(item) => {
-                    !record.deleted
-                        && snapshot::fields(item.kind)
-                            .iter()
-                            .filter(|field| **field != ORDER_FIELD)
-                            .all(|field| item.payload.get(field) == record.payload.get(field))
-                }
-            }
-        };
-        records.iter().filter(holds).map(|r| r.id.clone()).collect()
     }
 
     /// Writes the rules with `records` applied; false when the file does not hold that afterwards.

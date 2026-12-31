@@ -1,23 +1,21 @@
 //! The `sync_*` commands. Each answers the status (`sync_status`), or `sync.<code>`; no answer and no error quotes
 //! an argument.
 
-use std::fs;
 use std::io;
 use std::time::Instant;
 
 use client_sync_webdav::{Deletions, Outcome, RefusedFile, Warning};
-use desktop_mitm::sessions::now_ms;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::status::{Failure, Status};
-use super::{lock, Account, Client, SyncCommands, SyncService, ACCOUNT_FILE};
+use super::{lock, now_ms, Account, Commands, Host, SyncService, ACCOUNT_FILE};
 
-type Command = fn(&SyncService, &Client, Value) -> Result<(), Failure>;
+type Command = fn(&SyncService, &dyn Host, Value) -> Result<(), Failure>;
 
-impl SyncCommands for SyncService {
-    fn invoke(&self, client: &Client, command: &str, args: Value) -> Option<Result<Value, String>> {
+impl Commands for SyncService {
+    fn invoke(&self, host: &dyn Host, command: &str, args: Value) -> Option<Result<Value, String>> {
         let run: Command = match command {
             "sync_status" => return Some(Ok(self.shared().status.json())),
             "sync_enable" => Self::enable,
@@ -31,7 +29,7 @@ impl SyncCommands for SyncService {
             _ => return None,
         };
         let _one = lock(&self.commands);
-        let result = run(self, client, args);
+        let result = run(self, host, args);
         // The worker waits while sync is off.
         self.wake.notify_all();
         Some(match result {
@@ -137,30 +135,27 @@ impl SyncService {
 
     fn save_account(
         &self,
-        client: &Client,
+        host: &dyn Host,
         account: &Account,
         password: &str,
     ) -> Result<(), Failure> {
         // An address that is not accepted is refused before anything is saved.
-        self.storage(client, account, password)?;
+        self.storage(host, account, password)?;
         lock(&self.keys).store_password(password)?;
-        let store = client.backend().store();
         let bytes = serde_json::to_vec(account).map_err(|_| Failure("host"))?;
-        store
-            .write_file(ACCOUNT_FILE, &bytes)
+        host.write_file(ACCOUNT_FILE, &bytes)
             .map_err(|_| Failure("host"))
     }
 
-    fn forget_account(&self, client: &Client) -> Result<(), Failure> {
+    fn forget_account(&self, host: &dyn Host) -> Result<(), Failure> {
         lock(&self.keys).delete_password()?;
-        let store = client.backend().store();
-        match fs::remove_file(store.dir().join(ACCOUNT_FILE)) {
+        match host.remove_file(ACCOUNT_FILE) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(Failure("host")),
             _ => Ok(()),
         }
     }
 
-    fn enable(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn enable(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let request: Enable = arguments(args)?;
         if self.shared().status.enabled {
             return Err(Failure("already_enabled"));
@@ -171,10 +166,10 @@ impl SyncService {
         };
         let leaving = self.leaving(request.leave_refused);
         let outcome = self
-            .save_account(client, &account, &request.password)
+            .save_account(host, &account, &request.password)
             .and_then(|()| {
-                self.tracking(client, || {
-                    self.online(client, leaving, |engine| {
+                self.tracking(host, || {
+                    self.online(host, leaving, |engine| {
                         Ok(engine.enable(&request.passphrase, now_ms())?)
                     })
                 })
@@ -191,31 +186,31 @@ impl SyncService {
             }
             // An error means sync is still off.
             Err(failure) => {
-                let _ = self.forget_account(client);
+                let _ = self.forget_account(host);
                 Err(failure)
             }
         }
     }
 
-    fn sync_now(&self, client: &Client, _: Value) -> Result<(), Failure> {
+    fn sync_now(&self, host: &dyn Host, _: Value) -> Result<(), Failure> {
         self.require_enabled()?;
-        self.round(client, &Deletions::default())
+        self.round(host, &Deletions::default())
     }
 
-    fn answer_deletions(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn answer_deletions(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let answers: Answers = arguments(args)?;
         self.require_enabled()?;
-        self.round(client, &answers.deletions())
+        self.round(host, &answers.deletions())
     }
 
-    fn keep_lost(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn keep_lost(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let KeepLost { ids } = arguments(args)?;
         self.require_enabled()?;
-        self.offline(client, |engine| Ok(engine.keep_lost(&ids)?))?;
-        self.round(client, &Deletions::default())
+        self.offline(host, |engine| Ok(engine.keep_lost(&ids)?))?;
+        self.round(host, &Deletions::default())
     }
 
-    fn rechoose(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn rechoose(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let request: Rechoose = arguments(args)?;
         self.require_enabled()?;
         let answers = Answers {
@@ -225,30 +220,30 @@ impl SyncService {
         .deletions();
         let leaving = self.leaving(request.leave_refused);
         // A wrong passphrase here says nothing about the background rounds, so a failure is only answered.
-        let outcome: Result<Outcome, Failure> = self.tracking(client, || {
-            self.online(client, leaving, |engine| {
+        let outcome: Result<Outcome, Failure> = self.tracking(host, || {
+            self.online(host, leaving, |engine| {
                 Ok(engine.rechoose(&request.passphrase, &answers, now_ms())?)
             })
         });
-        let outcome = outcome.inspect_err(|_| self.recheck_pending(client))?;
+        let outcome = outcome.inspect_err(|_| self.recheck_pending(host))?;
         let mut shared = self.shared();
         shared.status.refused.clear();
         shared.finish(Ok(outcome), Instant::now())
     }
 
-    fn change_passphrase(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn change_passphrase(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let Passphrases { old, new } = arguments(args)?;
         self.require_enabled()?;
-        self.online(client, Vec::new(), |engine| {
+        self.online(host, Vec::new(), |engine| {
             Ok(engine.change_passphrase(&old, &new)?)
         })
     }
 
     /// Syncs first, so that what only the old vault holds is here before it is abandoned.
-    fn reset(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn reset(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let request: Reset = arguments(args)?;
         self.require_enabled()?;
-        let synced = self.round(client, &Deletions::default());
+        let synced = self.round(host, &Deletions::default());
         {
             let shared = self.shared();
             if shared.status.pending.is_some() {
@@ -259,27 +254,27 @@ impl SyncService {
                 return Err(Failure("unreadable_files"));
             }
         }
-        self.online(client, Vec::new(), |engine| {
+        self.online(host, Vec::new(), |engine| {
             Ok(engine.reset(&request.passphrase)?)
         })?;
         // The new vault is filled; a failure shows in the status and is tried again.
-        let _ = self.round(client, &Deletions::default());
+        let _ = self.round(host, &Deletions::default());
         Ok(())
     }
 
     /// Removes a saved state that cannot be read, which no other command gets past; whether there was one.
-    fn discard_damaged(&self, client: &Client) -> Result<bool, Failure> {
+    fn discard_damaged(&self, host: &dyn Host) -> Result<bool, Failure> {
         let mut keys = lock(&self.keys);
-        let discarded = client.sync_host(&mut **keys).discard_damaged_state()?;
+        let discarded = host.device(&mut **keys).discard_damaged_state()?;
         Ok(discarded)
     }
 
     /// Also finishes a turning off that could not remove the account.
-    fn disable(&self, client: &Client, args: Value) -> Result<(), Failure> {
+    fn disable(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
         let Disable { abandon } = arguments(args)?;
         if self.shared().status.enabled {
-            if !self.discard_damaged(client)? {
-                match self.offline(client, |engine| Ok(engine.disable(abandon)?)) {
+            if !self.discard_damaged(host)? {
+                match self.offline(host, |engine| Ok(engine.disable(abandon)?)) {
                     Err(failure) if failure.0 != "not_enabled" => return Err(failure),
                     _ => {}
                 }
@@ -292,7 +287,7 @@ impl SyncService {
             shared.schedule = Default::default();
         }
         *lock(&self.seen) = None;
-        self.forget_account(client)
+        self.forget_account(host)
     }
 }
 
