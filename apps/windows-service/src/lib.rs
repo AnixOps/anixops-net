@@ -7,12 +7,13 @@
 //! service asks of that user's window (`client-service`).
 //!
 //! Who may connect is the pipe's access list (`client_ipc::transport`): the system, administrators and
-//! users signed in at the machine.
+//! users signed in at the machine. Configuration sync is for administrators only (`guard`).
 
 #![cfg(windows)]
 
 pub mod cleanup;
 pub mod data_dir;
+mod guard;
 pub mod scm;
 
 use std::io;
@@ -22,8 +23,9 @@ use std::thread;
 
 use client_core::backend::legacy_windows;
 use client_core::backend::state::Store;
-use client_core::client::{Client, Config};
-use client_ipc::transport::{Listener, DEFAULT_ENDPOINT};
+use client_core::backend::sync::DpapiKeys;
+use client_core::client::{Client, Config, SyncSetup};
+use client_ipc::transport::{Listener, Stream, DEFAULT_ENDPOINT};
 use client_service::Windows;
 
 /// The service's name in the service manager.
@@ -135,6 +137,10 @@ impl Service {
             windows.session(),
         );
         client.start_background();
+        // Its data key and password are sealed with DPAPI for LocalSystem, whom the service runs as.
+        client.start_sync(SyncSetup::new(Box::new(DpapiKeys::new(
+            options.dir.clone(),
+        ))));
         // A WinHTTP proxy an earlier client left on a port nobody listens on cuts every service and game off.
         client.settle_winhttp(options.legacy_dir.clone(), Some(options.dir.clone()));
         Ok(Arc::new(Self {
@@ -171,13 +177,20 @@ impl Service {
                 .name("window".to_string())
                 .spawn(move || {
                     // A window that breaks the channel only loses its own connection.
-                    let _ = stream.try_clone().and_then(|reader| {
-                        service
-                            .windows
-                            .serve(service.client.clone(), reader, stream, VERSION)
-                    });
+                    let _ = service.serve(stream);
                 });
         }
+    }
+
+    /// Talks to the program at the other end of one connection until it leaves. What only an administrator may
+    /// ask is judged by that connection's own token.
+    fn serve(&self, stream: Stream) -> io::Result<()> {
+        let reader = stream.try_clone()?;
+        let commands = Arc::new(guard::Guarded::of_pipe(
+            self.client.clone(),
+            stream.try_clone()?,
+        ));
+        self.windows.serve(commands, reader, stream, VERSION)
     }
 
     /// Stops the engine and puts the user's proxy settings back while a window is there to do it. Call

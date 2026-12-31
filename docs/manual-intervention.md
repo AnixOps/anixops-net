@@ -1258,3 +1258,5 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
   `raise_reason`）还是先缩小守护进程。
 - [ ] Android 接入后在真机上核对：用户安装的 CA 签发证书的 WebDAV 能连通（`caRoots` 读 `AndroidCAStore`），密码和
   数据密钥在 AndroidKeyStore 中读写正常。
+- [ ] Windows 服务已启动同步：在真机上用标准用户和未提升的管理员账户向命名管道发 `sync_status`，应回
+  `sync.not_authorized`；提升的管理员应得到状态（CI 只能覆盖提升账户和匿名级别客户端）。

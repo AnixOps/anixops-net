@@ -16,7 +16,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use app_notifications::Notice;
-use client_core::client::{Client, Config, Network, Platform, TunnelInterface};
+use client_core::client::{
+    Client, Config, Network, Platform, PlatformKeys, SyncSetup, TunnelInterface,
+};
 use client_mcp::agent::{Confirmation, CONFIRMATION_TIMEOUT};
 use client_mcp::Action;
 use serde_json::{json, Value};
@@ -260,19 +262,24 @@ pub fn read_answer(text: &str) -> Result<Value, String> {
 
 /// Opens the process's client once; a later call keeps the first one.
 pub fn init(data_dir: PathBuf, platform: Arc<dyn Platform>) {
-    CLIENT.get_or_init(|| {
-        let executable = std::env::current_exe().unwrap_or_else(|_| data_dir.clone());
-        let client = Client::open(
-            Config {
-                dir: data_dir,
-                executable,
-                shared_service: false,
-            },
-            platform,
-        );
-        client.start_background();
-        client
-    });
+    CLIENT.get_or_init(|| open(data_dir, platform));
+}
+
+/// The client [`init`] keeps, with its background work and the sync service started. The sync data key and the
+/// WebDAV password are kept by the platform ([`PlatformKeys`]).
+fn open(data_dir: PathBuf, platform: Arc<dyn Platform>) -> Arc<Client> {
+    let executable = std::env::current_exe().unwrap_or_else(|_| data_dir.clone());
+    let client = Client::open(
+        Config {
+            dir: data_dir,
+            executable,
+            shared_service: false,
+        },
+        platform.clone(),
+    );
+    client.start_background();
+    client.start_sync(SyncSetup::new(Box::new(PlatformKeys(platform))));
+    client
 }
 
 /// Answers one command in the envelope; a panic becomes an error instead of unwinding into the JVM.
@@ -646,6 +653,29 @@ mod tests {
             let confirmed = platform.confirm_computer_action("id", "laptop", &Action::Connect);
             assert_eq!(confirmed.ok().map(|confirmed| confirmed.answer), expected);
         }
+    }
+
+    #[test]
+    fn sync_is_wired_and_while_off_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("anixops-net-sync-off-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (fake, platform) = platform(vec![]);
+        let client = open(dir.clone(), Arc::new(platform));
+        let status = client.invoke("sync_status", Value::Null).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert_eq!(
+            client.invoke("sync_now", Value::Null),
+            Err("sync.not_enabled".to_string())
+        );
+        client.shutdown();
+        assert!(!dir.join("sync").exists());
+        for (method, _) in fake.calls.lock().unwrap().iter() {
+            assert!(
+                !method.starts_with("syncKey") && method != "caRoots",
+                "{method}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -67,6 +67,19 @@ fn the_service_answers_a_window_and_keeps_its_data_closed() {
     assert!(core
         .ask("session.apply_proxy", json!({ "port": 1 }), SOON)
         .is_err());
+    // Sync is wired and off. Only an administrator is told so: whether this test is one decides which answer it
+    // gets, and either way nothing of sync is written.
+    match core.ask("sync_status", json!({}), SOON) {
+        Ok(status) => {
+            assert_eq!(status["enabled"], false, "{status}");
+            assert_eq!(
+                core.ask("sync_now", json!({}), SOON),
+                Err("sync.not_enabled".to_string())
+            );
+        }
+        Err(refused) => assert_eq!(refused, "sync.not_authorized"),
+    }
+    assert!(!options.dir.join("sync").exists());
     // The folder the core saves in is closed to ordinary users.
     let described = data_dir::describe(&options.dir).unwrap();
     assert!(data_dir::closed(&described), "{described}");
