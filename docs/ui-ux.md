@@ -376,7 +376,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
      | external tools pairing dialog | 配对框标题与说明（`pairing.confirm.question` / `.message`） | dynamicType、textClipped | 标题报 textClipped；说明同一构造 |
      | computer action confirmation | 问题标题与操作文字（`computer.confirm.question` / `.action`） | dynamicType、textClipped | 操作文字报过 textClipped |
 
-     与组网页登记的两处不同：（1）开关和行按钮里没有自己标识的文字，按（页面、所在控件的标识、全文、类型）匹配：问题元素是该控件本身，或没有标识的 `StaticText`；证明量控件里的同一段文字。只在一行一个元素时占整个单元格的「尚未配对电脑」，用 `HStack` 加 `.accessibilityElement(children: .contain)` 让文字保留自己的框。（2）对话框的换行证明里，参照的单行文字是外部工具访问页的「读取状态」（`settings.mcp.read.title`），因为卡片里没有单行文字。
+     与组网页登记的两处不同：（1）开关和行按钮里没有自己标识的文字，按（页面、所在控件的标识、全文、类型）匹配：问题元素是该控件本身，或没有标识的 `StaticText`；证明量控件里的同一段文字。单元格、分区标题和页脚里只有一段文字时，无障碍元素的框是整个单元格，不随字号同比放大（空状态「尚未配对电脑」原是单独一行：52.3 → 78，比值 1.49；`HStack` 加 `.accessibilityElement(children: .contain)` 无效，run 52897984333）。它因此放在配对分区页脚里、说明文字上方，两段文字各有自己的框。（2）对话框的换行证明里，参照的单行文字是外部工具访问页的「读取状态」（`settings.mcp.read.title`），因为卡片里没有单行文字。
      清除记录和移除电脑的确认原是系统提示框，审计对它们报没有元素的问题（清除记录：UILabel 动态字体；移除：Potentially inaccessible text），没有元素的问题不能登记，改为应用内对话框（run 52675477398）。
      审计函数在每页报出全部问题后才结束（审计期间 `continueAfterFailure = true`），不在第一个问题处停止。
      尚未登记、可能在下一次夜间运行被报的：访问记录的日期行与记录行、对话框按钮、确认框的开关与 60 秒说明、「访问记录」行右侧的条数。报出后按同一规则处理（先查界面能否修）。

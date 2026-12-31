@@ -190,17 +190,6 @@ struct PhoneLinkAccessView: View {
                 Text("已移除电脑“\(removed)”。")
                     .foregroundStyle(brand.text2)
             }
-            if link.computers.isEmpty {
-                // A row of one text takes the whole cell's frame; as a container's child the text keeps its own,
-                // which is what grows with the text size.
-                HStack {
-                    Text("尚未配对电脑")
-                        .accessibilityIdentifier("settings.mcp.computers.empty")
-                        .foregroundStyle(brand.text2)
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .contain)
-            }
             ForEach(showsAll ? link.computers : Array(link.computers.prefix(Self.folded))) { computer in
                 computerRow(computer)
             }
@@ -233,6 +222,13 @@ struct PhoneLinkAccessView: View {
                 .foregroundStyle(brand.text2)
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
+                // Here and not a row of its own: the only text of a row has the whole cell as its accessibility frame,
+                // which hardly grows with the text size. Beside the instruction below it keeps its own frame
+                // (PhoneLinkAuditTests).
+                if link.computers.isEmpty {
+                    Text("尚未配对电脑")
+                        .accessibilityIdentifier("settings.mcp.computers.empty")
+                }
                 if showsBusy {
                     Text("正在连接电脑…")
                 } else {

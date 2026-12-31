@@ -39,11 +39,13 @@ private struct PhoneLinkElement {
                 elements.append(PhoneLinkElement(identifier: "settings.mcp.computer.\(id).name", label: name))
                 elements.append(PhoneLinkElement(identifier: "settings.mcp.computer.\(id).fingerprint", label: fingerprint))
             }
-        } else {
+        }
+        elements.append(control("pair.title", "扫码配对", of: "settings.mcp.pair"))
+        if !paired {
+            // In the footer of the computers' section, above the instruction.
             elements.append(PhoneLinkElement(identifier: "settings.mcp.computers.empty", label: "尚未配对电脑"))
         }
         elements += [
-            control("pair.title", "扫码配对", of: "settings.mcp.pair"),
             PhoneLinkElement(identifier: "settings.mcp.computers.footer",
                              label: "在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。"),
             control("log.title", "访问记录", of: "settings.mcp.log"),
