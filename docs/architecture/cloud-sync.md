@@ -203,7 +203,8 @@
   `client-core` 使用，Apple 经 `client-view-ffi` 一类的 C ABI 使用。
 - `crates/client-sync-webdav`：WebDAV 传输和开启、同步一轮、改密码、重置、关闭的流程，不依赖 `client-core`，桌面、Android 与 Apple
   （经 C ABI）共用。宿主实现 `LocalStore`：本机配置的读写、状态的持久化和系统钥匙串。
-- 本机配置到记录的映射放在 `client-core`；Apple 侧的映射在接入时用 Swift 写。
+- 本机配置到记录的映射放在 `client-core`；Apple 接入时与平台无关的部分移到 `client-sync-host` 由两边共用，Swift 只读快照、
+  应用改动和存取钥匙串（设计见 [cloud-sync-apple.md](cloud-sync-apple.md)）。
 - 上线的同一版本更新 `PRIVACY.md`、`docs/network-behavior.md` 和功能对等清单。
 
 ## `client-core` 的映射
@@ -251,7 +252,7 @@
 `client-core` 的 `client/sync_service` 持有 `Engine`、WebDAV 账户和后台轮次。平台调用 `Client::start_sync(SyncSetup)`
 后它才存在：不调用时 `sync_*` 命令是未知命令，没有线程，链接器也不会把同步引擎、传输和加密代码链接进程序。
 Windows 服务（`DpapiKeys`）和 Android 应用
-（`client::PlatformKeys`，经 `Platform` 到 Kotlin）在打开客户端时调用它；Linux 守护进程还没有。任何平台的界面都没有同步入口。
+（`client::PlatformKeys`，经 `Platform` 到 Kotlin）和 Linux 守护进程（`FileKeys`）在打开客户端时调用它。任何平台的界面都没有同步入口。
 同步关闭时服务不读配置、不联网、不写文件。
 
 - 账户：地址和用户名存 `sync/account.json`；WebDAV 密码由 `SyncKeys` 按数据密钥同样的方式保存（DPAPI 文件、
