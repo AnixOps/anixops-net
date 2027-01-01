@@ -1,6 +1,6 @@
 # 苹果端接入配置同步的设计
 
-状态：设计（代码只完成了第 9 节的第 2 步 `client-sync-host`；体积和链接均未实测）。记录、合并、加密、WebDAV 流程与各项约定以
+状态：设计（代码完成了第 9 节的第 2 步 `client-sync-host` 和第 3 步 `client-sync-ffi`；后者目前只映射三个开关，尚无应用链接；体积和链接均未实测）。记录、合并、加密、WebDAV 流程与各项约定以
 [cloud-sync.md](cloud-sync.md) 为准，本页只回答 iOS 与原生 macOS 应用怎样接上。C ABI 的打包方式沿用
 [apple-client-view.md](apple-client-view.md)。
 
@@ -157,15 +157,17 @@ panic 转成错误信封，不得设 `panic = "abort"`。
   记录 → 操作，含与桌面映射的往返；规则和 DNS 原样往返；同一订阅内容在桌面解析与 `node-import` 下节点标识一致。
 - macOS（夜间与发版，PR 不跑）：Swift 读同一批样例、应用到临时目录和假钥匙串；链接、扩展隔离、体积打印。
   建议每晚只合一个涉及 Apple 的 PR，夜间失败好定位。
-- `classify-changes.sh`：`client-sync`、`client-sync-webdav`、`client-sync-host`、`client-sync-ffi`、`desktop-dns` 的改动
-  要触发 Apple 作业（现在 `crates/*` 默认不触发），`classify-changes.test.sh` 加用例。
+- `classify-changes.sh`：`client-sync`、`client-sync-webdav`、`client-sync-host`、`client-sync-ffi`、`desktop-dns`、
+  `subscription-meta` 的改动要触发 Apple 作业（现在 `crates/*` 默认不触发），`classify-changes.test.sh` 加用例。
 - 新 crate 在 `docs/MAINTAINERS.md` 登记行与允许依赖。
 
 ## 9. PR 顺序
 
 1. 本文档。
 2. 抽出 `client-sync-host`（纯移动，`client-core` 行为与测试不变）。
-3. `client-sync-ffi` 与 Linux 测试。
+3. `client-sync-ffi` 与 Linux 测试。副本与基线的加密文件（§6 的文件部分）已在这里实现；快照和应用只有开关
+   `block-quic`、`auto-update-subscriptions`、`auto-select-fastest`（不需要新的 Apple 数据模型），其余记录不在
+   `managed` 里，原样带着走；第 9、10 步逐类加入。请求与回复的 JSON 见 `crates/client-sync-ffi/include/anixops_sync.h`。
 4. `AnixOpsSync` 打包、隔离检查、体积实测。
 5. 系统证书校验。
 6. 钥匙串与加密文件。
@@ -173,7 +175,9 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 8. 订阅的用户名称与间隔、尚未下载、粘贴原文。
 9. 订阅与节点编辑的快照和应用（先有节点标识一致性样例）。
 10. 规则（桌面与 Android 的停用状态已完成）、DNS 预设与原文、开关。
-11. 两个应用启动服务（默认关，没有入口）。
+11. 两个应用启动服务（默认关，没有入口）。应用须在开关所在的偏好存储里保存“配置已初始化”标记（同步关闭时随配置写入，
+    `sync_status` 为已开启时缺失了也不补写）；标记缺失时快照把 `setting` 记入 `notLoaded`，偏好被重置后不会把默认值
+    当作用户的选择推送出去。某部分从读不出变为可读时调用 `local_changed`。
 12. 界面、隐私说明、`network-behavior.md`、功能对等清单，与其他平台一起上。
 
 ## 10. 待定问题

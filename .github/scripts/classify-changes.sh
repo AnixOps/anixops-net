@@ -63,11 +63,14 @@ while IFS= read -r path; do
     crates/client-ipc/fixtures/* | crates/client-service/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true ;;
     # Shared files read by Swift package tests, the mesh connection decision linked by the Apple apps, and the C
-    # interfaces built for them (client-view-ffi, phone-link-ffi).
+    # interfaces built for them (client-view-ffi, phone-link-ffi), and configuration sync with its C interface for
+    # the Apple apps (docs/architecture/cloud-sync-apple.md).
     crates/client-view/fixtures/* | crates/client-health/src/* | crates/client-mcp/policy.json \
       | crates/client-view/src/mesh_connection.rs | crates/client-view/include/mesh_connection.h | crates/client-view-ffi/* \
       | crates/subnet-scan/* \
       | crates/phone-link-ffi/* \
+      | crates/client-sync/* | crates/client-sync-webdav/* | crates/client-sync-host/* | crates/client-sync-ffi/* \
+      | crates/desktop-dns/* | crates/subscription-meta/* \
       | crates/client-mcp/src/control_channel.rs | crates/client-mcp/tests/fixtures/*)
       rust=true; windows=true; android_native=true; windows_native=true
       linux_native=true; apple=true ;;
