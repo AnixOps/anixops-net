@@ -178,8 +178,11 @@ impl Client {
         F: FnOnce(&Path) -> Result<OperationResult, String>,
     {
         let directory = self.backend().plugins_dir();
+        let redirects = self.backend().plugin_redirects();
         let changed = change(&directory)?;
-        let applied = self.backend().plugins_changed()?;
+        // Redirects need no HTTPS decryption: a running engine takes a changed list either way.
+        let redirected = redirects != self.backend().plugin_redirects();
+        let applied = self.backend().plugins_changed(redirected)?;
         Ok(OperationResult {
             message: format!("{}; {}", changed.message, applied.message),
             follow: applied.code,

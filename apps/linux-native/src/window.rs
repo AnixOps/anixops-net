@@ -402,7 +402,10 @@ impl SimpleComponent for Shell {
         let mut mesh_dot = None;
         for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
-            let (row, dot) = row(section, model.text(section.title));
+            let (row, dot) = row(
+                section,
+                model.text(app_mode::title(model.mode.get(), section)),
+            );
             mesh_dot = mesh_dot.or(dot);
             list.append(&row);
         }
@@ -606,7 +609,13 @@ impl SimpleComponent for Shell {
         menu_button.set_tooltip_text(Some(model.text("menu.main")));
         menu_button.update_property(&[gtk::accessible::Property::Label(model.text("menu.main"))]);
         // Title bar and toolbar in one: the page's name with a line under it.
-        let title = adw::WindowTitle::new(model.text(sections::ALL[model.current].title), "");
+        let title = adw::WindowTitle::new(
+            model.text(app_mode::title(
+                model.mode.get(),
+                &sections::ALL[model.current],
+            )),
+            "",
+        );
         let content_bar = adw::HeaderBar::new();
         content_bar.set_title_widget(Some(&title));
         content_bar.pack_end(&menu_button);
@@ -1288,8 +1297,9 @@ impl SimpleComponent for Shell {
         }
         widgets.paging.set(false);
 
-        widgets.content.set_title(self.text(section.title));
-        widgets.title.set_title(self.text(section.title));
+        let name = self.text(app_mode::title(self.mode.get(), section));
+        widgets.content.set_title(name);
+        widgets.title.set_title(name);
         widgets.overview.show(
             &self.overview_shown(),
             &self.network_shown(),
@@ -1334,6 +1344,7 @@ impl SimpleComponent for Shell {
                 &widgets.pages
             };
             if let Some(row) = list.row_at_index(at) {
+                retitle(&row, self.text(app_mode::title(self.mode.get(), candidate)));
                 row.set_visible(
                     sections::is_visible(
                         candidate,

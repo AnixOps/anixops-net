@@ -27,7 +27,7 @@ public sealed partial class ExtensionsPage : Page
     /// <param name="Strings">The interface language's wording.</param>
     /// <param name="Core">The window's link to the core.</param>
     /// <param name="Handle">The window's handle, for the file picker.</param>
-    public sealed record Model(Strings Strings, CoreLink Core, Func<IntPtr> Handle);
+    public sealed record Model(Strings Strings, CoreLink Core, Func<IntPtr> Handle, string Title);
 
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ChangePatience = TimeSpan.FromSeconds(120);
@@ -86,7 +86,7 @@ public sealed partial class ExtensionsPage : Page
         core = model.Core;
         handle = model.Handle;
         active = true;
-        Heading.Text = strings["nav.extensions"];
+        Heading.Text = strings[model.Title];
         core.Changed += OnCoreChanged;
         BuildCards();
         timer.Start();
@@ -218,6 +218,7 @@ public sealed partial class ExtensionsPage : Page
             var resultList = await AskAsync(Extensions.ResultsCommand);
             var mappingList = await AskAsync(Extensions.MappingsCommand);
             var redirectList = await AskAsync(Extensions.RedirectsCommand);
+            var pluginRedirectList = await AskAsync(Extensions.PluginRedirectsCommand);
             var credentials = await AskAsync(Extensions.AuthCommand);
             var shareAnswer = await AskAsync(Extensions.ShareCommand);
             var capture = await AskAsync(Extensions.ControlCommand, Extensions.CaptureStatus());
@@ -259,6 +260,7 @@ public sealed partial class ExtensionsPage : Page
             results = resultList is { } rl ? Extensions.ReadResults(rl) : results;
             mappings = mappingList is { } ml ? Extensions.ReadMappings(ml) : mappings;
             redirects = redirectList is { } rd ? Extensions.ReadRedirects(rd) : redirects;
+            pluginRedirects = pluginRedirectList is { } pr ? Extensions.ReadPluginRedirects(pr) : pluginRedirects;
             auth = credentials is { } c ? Extensions.ReadAuth(c) : auth;
             capturing = capture is { } k && Extensions.CaptureOn(k);
             shareUrl = ReadShareUrl(shareAnswer);
@@ -274,7 +276,7 @@ public sealed partial class ExtensionsPage : Page
             // The share's counters change every poll; only what the page shows decides a redraw.
             var shareKey = string.Join('|', share.Enabled, share.Running, share.Port, string.Join(',', share.Addresses), shareUrl);
             DrawAll(snapshot?.GetRawText(), status?.GetRawText(), print?.GetRawText(), pluginList?.GetRawText(), domainList?.GetRawText(),
-                resultList?.GetRawText(), mappingList?.GetRawText(), redirectList?.GetRawText(), credentials?.GetRawText(), shareKey, capture?.GetRawText());
+                resultList?.GetRawText(), mappingList?.GetRawText(), redirectList?.GetRawText() + pluginRedirectList?.GetRawText(), credentials?.GetRawText(), shareKey, capture?.GetRawText());
         }
         finally
         {
@@ -578,7 +580,7 @@ public sealed partial class ExtensionsPage : Page
                 Label(Extensions.DomainsText(strings, plugin.Hostnames), true),
                 level,
                 Switch(strings.Format("extensions.toggle", plugin.Name), "Extensions.Plugin.Enabled." + plugin.Id, plugin.Enabled,
-                    on => _ = ActAsync(Extensions.PluginEnabledCommand, Extensions.PluginEnabled(plugin.Id, on))),
+                    on => _ = SwitchPluginAsync(plugin, on)),
                 More(plugin.Name, "Extensions.Plugin.More." + plugin.Id,
                     (strings["extensions.menu.view"], () => _ = ShowPluginAsync(plugin), false),
                     (strings["extensions.menu.delete"], () => _ = RemovePluginAsync(plugin), true)));
@@ -712,7 +714,7 @@ public sealed partial class ExtensionsPage : Page
                 Switch(strings.Format("extensions.toggle", title), "Extensions.Redirect.Enabled." + redirect.Id, redirect.Enabled,
                     on => _ = ActAsync(Extensions.SaveRedirectsCommand, Extensions.SaveRedirects(redirects.Select(entry => entry.Id == redirect.Id ? entry with { Enabled = on } : entry)))),
                 More(title, "Extensions.Redirect.More." + redirect.Id, menu.ToArray()));
-        }).ToList();
+        }).Concat(PluginRedirectRows()).ToList();
         Fill("redirects", strings["extensions.redirects"], [ListOf("redirects", "Extensions.Redirects", strings["extensions.redirects"], items, strings["extensions.redirect.empty"])],
             TextButton(strings["extensions.redirect_add"], "Extensions.RedirectAdd", () => _ = EditRedirectAsync(null), Connected));
     }

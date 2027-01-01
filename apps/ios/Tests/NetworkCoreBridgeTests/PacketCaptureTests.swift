@@ -10,6 +10,10 @@ final class PacketCaptureTests: XCTestCase {
     func testRequestsAreTheEngineCommands() {
         XCTAssertEqual(request(.captureStatus), #"{"cmd":"capture"}"#)
         XCTAssertEqual(request(.setCapture(true)), #"{"cmd":"set_capture","enabled":true}"#)
+        XCTAssertEqual(
+            request(.setCapture(true, maxConnectionBytes: 262_144)),
+            #"{"cmd":"set_capture","enabled":true,"max_connection_bytes":262144}"#
+        )
         XCTAssertEqual(request(.clearCapture), #"{"cmd":"clear_capture"}"#)
         XCTAssertEqual(request(.captureConnection(9)), #"{"cmd":"capture_connection","id":9}"#)
         XCTAssertEqual(request(.exportCapture(.har, id: nil)), #"{"cmd":"export_capture","format":"har"}"#)

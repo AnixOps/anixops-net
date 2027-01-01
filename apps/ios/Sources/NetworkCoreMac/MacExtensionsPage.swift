@@ -62,6 +62,7 @@ private struct MacPluginsPage: View {
             statusBar
         }
         .macFeedback($feedback)
+        .pluginRedirectReview(plugins, tunnel: tunnel)
         .toolbar {
             ToolbarItemGroup {
                 Menu {
@@ -236,7 +237,7 @@ private struct MacMappingsPage: View {
                 Button {
                     showingRedirects = true
                 } label: {
-                    Label("重定向…", systemImage: "arrow.triangle.turn.up.right.diamond")
+                    Label("流量重定向…", systemImage: "arrow.triangle.turn.up.right.diamond")
                 }
                 .help("把对某个地址的连接改发到另一个地址")
                 .accessibilityIdentifier("extensions.redirects_open")

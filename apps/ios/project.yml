@@ -276,6 +276,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/NodeEditSheet.swift
       - path: Sources/NetworkCoreAppHost/OnDemandSettingsView.swift
       - path: Sources/NetworkCoreAppHost/RedirectsView.swift
+      - path: Sources/NetworkCoreAppHost/PluginRedirectViews.swift
       - path: Sources/NetworkCoreAppHost/AutomationSettings.swift
       - path: Sources/NetworkCoreAppHost/AutomationSections.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+Automation.swift

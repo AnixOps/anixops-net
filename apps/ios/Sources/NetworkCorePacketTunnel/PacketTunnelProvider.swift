@@ -56,6 +56,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let mode: ProxyMode
         let dns: DnsSettings?
         let redirects: [String]
+        let pluginRedirects: [PluginRedirectEntry]
         let blockQuic: Bool
         /// The license fields of each ANX outbound by its node's origin (`OutboundLicenses`), or nil without a
         /// license state.
@@ -458,6 +459,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if redirects.count < savedRedirects.count {
             events.record("redirects: \(savedRedirects.count - redirects.count) skipped (invalid)")
         }
+        // The allowed rules of enabled plugins; an engine before feature set 10 refuses the field.
+        let pluginRedirects = EmbeddedRuntimeSession.reportedHandshake().featureSetVersion >= 10
+            ? PluginRedirectEntry.entries(
+                fromProfileValue: tunnelProtocol.providerConfiguration?[TunnelProfileKeys.pluginRedirects] as? Data
+            )
+            : []
         let localRules = LocalRules.fromProfileValue(
             tunnelProtocol.providerConfiguration?[TunnelProfileKeys.localRules] as? Data
         )
@@ -478,7 +485,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             saved: tunnelProtocol.providerConfiguration?[TunnelProfileKeys.meshSavedNames] as? Data
         )
         let base = ReloadBase(
-            config: config, mode: mode, dns: dns, redirects: redirects, blockQuic: blockQuic,
+            config: config, mode: mode, dns: dns, redirects: redirects,
+            pluginRedirects: pluginRedirects, blockQuic: blockQuic,
             anxLicense: anxLicenseFields(library: nodeLibrary), nodeLibrary: nodeLibrary
         )
         config = Self.assemble(
@@ -487,6 +495,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         events.record("mode \(mode.rawValue)")
         if !redirects.isEmpty {
             events.record("redirects \(redirects.count)")
+        }
+        if !pluginRedirects.isEmpty {
+            events.record("plugin redirects \(pluginRedirects.reduce(0) { $0 + $1.lines.count })")
         }
         if blockQuic {
             events.record("block quic")

@@ -193,7 +193,7 @@ struct MacHomePage: View {
         case 1: return AnyView(column("节点", index: index) { nodeValue })
         case 2:
             return AnyView(column("模式", index: index, combined: !modeIsPicker, id: "overview.routing_mode") { modeValue })
-        case 3: return AnyView(column("吞吐", index: index, combined: false) { throughputValue })
+        case 3: return AnyView(column("实时流量", index: index, combined: false) { throughputValue })
         case 4: return AnyView(column("网络", index: index) { Text(DashboardModel.name(of: dashboard.network.interface)) })
         case 5: return AnyView(column("DNS", index: index) { dnsValue })
         case 6: return AnyView(column("出口 IP", index: index, id: "overview.egress_ip") { exitValue })

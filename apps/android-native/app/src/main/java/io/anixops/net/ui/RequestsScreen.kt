@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -35,6 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.CaptureLimit
 import io.anixops.net.core.CaptureSession
 import io.anixops.net.core.CaptureStatus
 import io.anixops.net.core.ConnectionSnapshot
@@ -58,6 +66,8 @@ import java.util.Locale
 /** What the requests page asks of its view models. */
 data class RequestsActions(
     val setCapture: (Boolean) -> Unit = {},
+    /** The bytes kept of each direction of a connection. */
+    val setCaptureLimit: (Long) -> Unit = {},
     val clear: () -> Unit = {},
     val toggleQuick: (String) -> Unit = {},
     val setTyped: (String) -> Unit = {},
@@ -145,7 +155,7 @@ fun RequestsScreen(state: UiState, requests: RequestsState, actions: RequestsAct
                     )
                     if (capture != null) RequestsMenu(requests, saved, actions)
                 }
-                if (capture != null && connected) CaptureSection(capture, requests.busy, actions)
+                if (capture != null && connected) CaptureSection(capture, requests.captureLimit, requests.busy, actions)
                 if (saved) {
                     Text(
                         stringResource(R.string.requests_saved_hint),
@@ -268,7 +278,7 @@ private fun Hint(text: String, tag: String? = null) {
  * ([DebugConnectionBar]), so it is also there on 改写, 出口, 设置 and the pages opened from this one.
  */
 @Composable
-private fun CaptureSection(capture: CaptureStatus, busy: Boolean, actions: RequestsActions) {
+private fun CaptureSection(capture: CaptureStatus, limit: CaptureLimit?, busy: Boolean, actions: RequestsActions) {
     Section(title = null) {
         SwitchRow(
             stringResource(R.string.requests_capture),
@@ -284,8 +294,46 @@ private fun CaptureSection(capture: CaptureStatus, busy: Boolean, actions: Reque
             onChange = actions.setCapture,
             tag = "activity.capture",
         )
+        if (limit != null) CaptureLimitRow(limit, actions.setCaptureLimit)
     }
 }
+
+/** The per-connection limit, chosen from a menu; it applies to connections made from then on. */
+@Composable
+private fun CaptureLimitRow(limit: CaptureLimit, choose: (Long) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    Box {
+        InfoRow(
+            stringResource(R.string.requests_capture_limit),
+            captureLimitLabel(limit.bytes),
+            divider = true,
+            onClick = { choosing = true },
+            tag = "activity.capture_limit",
+        )
+        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            limit.options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(captureLimitLabel(option)) },
+                    onClick = {
+                        choosing = false
+                        choose(option)
+                    },
+                    trailingIcon = if (option == limit.bytes) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
+
+internal fun captureLimitLabel(bytes: Long): String =
+    if (bytes >= MIB) "${bytes / MIB} MiB" else "${bytes / KIB} KiB"
+
+private const val KIB = 1024L
+private const val MIB = 1024L * KIB
 
 /**
  * What is left before HTTPS requests show (docs/debug-mode.md), in the order it has to happen, each saying where it
