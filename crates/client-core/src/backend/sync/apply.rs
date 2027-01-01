@@ -29,13 +29,15 @@ fn of_kind<'a>(records: &[&'a Record], wanted: &str) -> Vec<&'a Record> {
 
 impl Backend {
     /// Applies `records` and returns the identifiers the configuration now reflects. Ones that stopped the engine
-    /// from starting are left out for a while.
+    /// from starting are left out for a while. Rules the engine refuses are left out and noted as rejected.
     pub(super) fn apply_synced(
         &mut self,
         records: &[&Record],
         base: Option<&Base>,
     ) -> BTreeSet<String> {
-        let records = self.sync_apply.not_held_back(records);
+        let offered = records;
+        let records = self.sync_apply.not_held_back(offered);
+        self.sync_apply.reject_rules_missing_from(offered, &records);
         self.sync_apply.interrupted = None;
         let rules_held = self.apply_rules_keeping_engine(&of_kind(&records, kind::RULE), base);
         let running = self.envelope().ok();
@@ -65,29 +67,6 @@ impl Backend {
             }
         }
         applied
-    }
-
-    /// Writes the rules with `records` applied; false when the file does not hold that afterwards.
-    pub(super) fn apply_rules(&mut self, records: &[&Record], base: Option<&Base>) -> bool {
-        if records.is_empty() {
-            return true;
-        }
-        // A damaged file is left as it is.
-        let Some(held) = self.saved_rules() else {
-            return false;
-        };
-        let before = held.text();
-        let after = held.merged(records, base).text();
-        if before == after {
-            return true;
-        }
-        // The engine's refusal can quote a rule or a rule list's address, so it is not logged. A failure after
-        // the file was written (the restart) still leaves the rules in place.
-        if self.save_my_rules(&after).is_err() {
-            self.log(LogLevel::Error, "the synced rules could not be applied");
-        }
-        snapshot::read_optional(&self.my_rules_path())
-            .is_ok_and(|text| text.as_deref() == Some(after.as_str()))
     }
 
     /// Subscriptions and settings, saved together: when the save fails nothing of them changes. Returns the

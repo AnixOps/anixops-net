@@ -770,19 +770,7 @@ impl Backend {
         let lines = desktop_dns::rules::parse(text).map_err(|error| error.message())?;
         // Without a profile there is nothing to check the lines against yet; they are kept for later.
         let envelope = match self.envelope_with_rules(&[]) {
-            Ok(_) => {
-                let envelope = self.envelope_with_rules(&lines)?;
-                let envelope = desktop_dns::apply(&envelope, self.state.dns_preset)?;
-                let envelope = desktop_dns::apply_block_quic(&envelope, self.state.block_quic)?;
-                let envelope = desktop_dns::redirects::apply(&envelope)?;
-                mesh::check_envelope(&envelope, |error| {
-                    refusal::coded(
-                        "error.rules_rejected",
-                        format!("the engine rejected the rules: {error}"),
-                    )
-                })?;
-                Some(envelope)
-            }
+            Ok(_) => Some(self.checked_rules_envelope(&self.envelope_with_rules(&lines)?)?),
             Err(_) => None,
         };
         desktop_dns::rules::save(&self.my_rules_path(), text)?;
@@ -821,6 +809,20 @@ impl Backend {
             ),
         )
         .with("count", lines.len()))
+    }
+
+    /// `envelope`, which holds the user's rule lines, with the settings that shape it, once the engine takes it.
+    fn checked_rules_envelope(&self, envelope: &str) -> Result<String, String> {
+        let envelope = desktop_dns::apply(envelope, self.state.dns_preset)?;
+        let envelope = desktop_dns::apply_block_quic(&envelope, self.state.block_quic)?;
+        let envelope = desktop_dns::redirects::apply(&envelope)?;
+        mesh::check_envelope(&envelope, |error| {
+            refusal::coded(
+                "error.rules_rejected",
+                format!("the engine rejected the rules: {error}"),
+            )
+        })?;
+        Ok(envelope)
     }
 
     /// The profile (routed, or the chosen node) in the routing mode.

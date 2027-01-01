@@ -129,6 +129,7 @@ fn warning(warning: &Warning) -> Value {
         Warning::OtherVaults => code("other_vaults"),
         Warning::UploadFailed(error) => failed("upload_failed", (*error).into()),
         Warning::FirstRoundFailed(error) => failed("first_round_failed", (*error).into()),
+        Warning::RejectedRules { ids } => json!({ "code": "rejected_rules", "ids": ids }),
         Warning::Clock(clock) => {
             json!({ "code": "clock", "device": clock.device, "aheadMs": clock.ahead_ms })
         }

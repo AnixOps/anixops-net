@@ -12,6 +12,7 @@
 mod apply;
 mod keys;
 mod recover;
+mod rules;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -217,6 +218,12 @@ impl LocalStore for SyncHost<'_> {
             return BTreeSet::new();
         };
         self.with_backend(|backend| backend.apply_synced(records, base.as_ref()))
+    }
+
+    fn rejected(&mut self) -> Vec<String> {
+        let rejected =
+            self.with_backend(|backend| std::mem::take(&mut backend.sync_apply.rejected));
+        rejected.into_iter().collect()
     }
 
     fn load_state(&mut self) -> Result<Option<SyncState>, HostError> {

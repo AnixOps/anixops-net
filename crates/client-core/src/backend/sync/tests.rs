@@ -4,7 +4,9 @@ use std::sync::Mutex;
 
 use client_sync::{diff, kind, record_id, Base, Clock, DataKey, DiffOutcome, Document, Record};
 use client_sync_host::mapping::{managed, Snapshot};
-use client_sync_webdav::{Deletions, Engine, HostError, LocalStore, MemoryStorage, Outcome};
+use client_sync_webdav::{
+    Deletions, Engine, HostError, LocalStore, MemoryStorage, Outcome, Warning,
+};
 
 use super::{SyncHost, SyncKeys};
 use crate::backend::state::Store;
@@ -572,4 +574,175 @@ fn settings_the_engine_does_not_start_with_are_put_back() {
         .any(|line| line.ends_with("the synced settings could not be started")));
     let _ = fs::remove_dir_all(dir);
     let _ = fs::remove_dir_all(other_dir);
+}
+
+/// One of two devices sharing a storage.
+struct Device {
+    backend: Mutex<Backend>,
+    round: Mutex<()>,
+    keys: Keys,
+    dir: std::path::PathBuf,
+}
+
+impl Device {
+    /// Without a subscription a device saves its own rules unchecked, as one whose engine takes more would.
+    fn new(name: &str, rules: &str) -> Self {
+        let (mut client, dir) = backend(name);
+        client.save_my_rules(rules).unwrap();
+        Device {
+            backend: Mutex::new(client),
+            round: Mutex::new(()),
+            keys: Keys::default(),
+            dir,
+        }
+    }
+
+    /// Turns sync on or runs a round; answers the rules the round reported as rejected.
+    fn sync(&mut self, storage: &MemoryStorage, enable: bool, now: u64) -> Vec<String> {
+        let mut host = SyncHost::new(&self.backend, &self.round, &mut self.keys);
+        let mut engine = Engine::new(storage, &mut host);
+        let outcome = if enable {
+            engine.enable(PASS, now)
+        } else {
+            engine.sync(&Deletions::default(), now)
+        };
+        let report = match outcome {
+            Ok(Outcome::Done(report)) => report,
+            other => panic!("the round did not finish: {other:?}"),
+        };
+        let rejected = report
+            .warnings
+            .into_iter()
+            .find_map(|warning| match warning {
+                Warning::RejectedRules { ids } => Some(ids),
+                _ => None,
+            });
+        rejected.unwrap_or_default()
+    }
+
+    fn rules(&self) -> String {
+        self.backend.lock().unwrap().my_rules().text
+    }
+
+    fn save(&self, rules: &str) {
+        self.backend.lock().unwrap().save_my_rules(rules).unwrap();
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The record identifier of a rule by its key.
+fn rule_id(key: &str) -> String {
+    record_id(kind::RULE, &[key])
+}
+
+#[test]
+fn a_rule_the_engine_refuses_does_not_keep_the_others_away() {
+    const ALL: &str = "DOMAIN,a.test,DIRECT\nDST-PORT,abc,REJECT\nDOMAIN,b.test,DIRECT\n\
+                       IP-CIDR,nowhere,DIRECT\nDOMAIN,c.test,DIRECT\n";
+    // A list address longer than the engine takes.
+    let long = format!("https://lists.test/{}.list", "a".repeat(2048));
+    let all = format!("{ALL}RULE-SET,{long},REJECT\n");
+    const TAKEN: &str = "DOMAIN,a.test,DIRECT\nDOMAIN,b.test,DIRECT\nDOMAIN,c.test,DIRECT\n";
+    let storage = MemoryStorage::new();
+    let mut first = Device::new("sync-reject-first", &all);
+    let mut second = Device::new("sync-reject-second", "");
+    first.sync(&storage, true, 1_000);
+    let refused = BTreeSet::from([
+        rule_id("DST-PORT,abc,REJECT"),
+        rule_id("IP-CIDR,nowhere,DIRECT"),
+        rule_id(&long),
+    ]);
+    let found: BTreeSet<String> = second.sync(&storage, true, 2_000).into_iter().collect();
+    assert_eq!(found, refused);
+    assert_eq!(second.rules(), TAKEN);
+    // Offered again every round, and never written as deleted.
+    assert_eq!(second.sync(&storage, false, 3_000).len(), 3);
+    assert_eq!(first.sync(&storage, false, 4_000), Vec::<String>::new());
+    assert_eq!(first.rules(), all);
+    // A rule of the second device's own reaches the first; the refused ones stay there.
+    let added = format!("{TAKEN}DOMAIN,d.test,DIRECT\n");
+    second.save(&added);
+    second.sync(&storage, false, 5_000);
+    first.sync(&storage, false, 6_000);
+    assert_eq!(first.rules(), format!("{all}DOMAIN,d.test,DIRECT\n"));
+    assert_eq!(second.rules(), added);
+}
+
+#[test]
+fn a_refused_switch_on_leaves_the_rule_off_here_and_on_there() {
+    const OFF: &str = "#~ DST-PORT,abc,REJECT\n";
+    const ON: &str = "DST-PORT,abc,REJECT\n";
+    let storage = MemoryStorage::new();
+    let mut first = Device::new("sync-switch-first", OFF);
+    let mut second = Device::new("sync-switch-second", "");
+    first.sync(&storage, true, 1_000);
+    assert!(second.sync(&storage, true, 2_000).is_empty());
+    assert_eq!(second.rules(), OFF);
+
+    first.save(ON);
+    first.sync(&storage, false, 3_000);
+    for now in [4_000, 5_000] {
+        assert_eq!(
+            second.sync(&storage, false, now),
+            [rule_id("DST-PORT,abc,REJECT")]
+        );
+        assert_eq!(second.rules(), OFF);
+    }
+    first.sync(&storage, false, 6_000);
+    assert_eq!(first.rules(), ON);
+}
+
+#[test]
+fn a_rejected_rule_is_applied_once_the_device_can_take_it() {
+    let lists = |count: usize| -> String {
+        (0..count)
+            .map(|n| format!("RULE-SET,https://lists.test/{n}.list,REJECT\n"))
+            .collect()
+    };
+    let storage = MemoryStorage::new();
+    let extra = "RULE-SET,https://lists.test/extra.list,REJECT\n";
+    let mut first = Device::new("sync-retry-first", extra);
+    let mut second = Device::new(
+        "sync-retry-second",
+        &lists(desktop_dns::rules::MAX_RULE_SETS),
+    );
+    first.sync(&storage, true, 1_000);
+    let refused = [rule_id("https://lists.test/extra.list")];
+    assert_eq!(second.sync(&storage, true, 2_000), refused);
+    assert!(!second.rules().contains("extra"));
+
+    // Room for it again.
+    second.save(&lists(desktop_dns::rules::MAX_RULE_SETS - 1));
+    assert!(second.sync(&storage, false, 3_000).is_empty());
+    assert!(second.rules().contains("extra"));
+}
+
+#[test]
+fn only_as_many_synced_rules_as_the_limits_leave_room_for_are_added() {
+    let list = |name: &str| format!("RULE-SET,https://lists.test/{name}.list,REJECT\n");
+    let held: String = (1..desktop_dns::rules::MAX_RULE_SETS)
+        .map(|n| list(&n.to_string()))
+        .chain(
+            (0..desktop_dns::rules::MAX_RULES - 21).map(|n| format!("DOMAIN,h{n}.test,DIRECT\n")),
+        )
+        .collect();
+    // Room for one more list and two more rules.
+    let theirs = [list("x"), list("y")].concat() + "DOMAIN,a.test,DIRECT\nDOMAIN,b.test,DIRECT\n";
+    let storage = MemoryStorage::new();
+    let mut first = Device::new("sync-limits-first", &theirs);
+    let mut second = Device::new("sync-limits-second", &held);
+    first.sync(&storage, true, 1_000);
+    let refused: BTreeSet<String> = second.sync(&storage, true, 2_000).into_iter().collect();
+    let expected = [
+        rule_id("https://lists.test/y.list"),
+        rule_id("DOMAIN,b.test,DIRECT"),
+    ];
+    assert_eq!(refused, BTreeSet::from(expected));
+    let rules = second.rules();
+    assert!(rules.contains("/x.list") && rules.contains("DOMAIN,a.test,"));
 }
