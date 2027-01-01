@@ -63,6 +63,8 @@ struct Open {
 
 pub struct ConnectionList {
     language: Language,
+    /// For the form that sends a connection to a test server.
+    link: Arc<client_window::CoreLink>,
     wished: Rc<dyn Fn(Wish)>,
     /// The list as it is known now, whether or not the dialog is shown.
     shown: RefCell<Option<Shown>>,
@@ -73,9 +75,14 @@ pub struct ConnectionList {
 
 impl ConnectionList {
     /// `wished` is called with what the user asks for in the dialog.
-    pub fn new(language: Language, wished: impl Fn(Wish) + 'static) -> Self {
+    pub fn new(
+        language: Language,
+        link: Arc<client_window::CoreLink>,
+        wished: impl Fn(Wish) + 'static,
+    ) -> Self {
         Self {
             language,
+            link,
             wished: Rc::new(wished),
             shown: RefCell::new(None),
             open: Rc::new(RefCell::new(None)),
@@ -308,6 +315,7 @@ impl ConnectionList {
 
         let toggle = self.toggle(&detail);
         header.append(&toggle);
+        header.append(&self.more_button(row));
         let close = self.close_button(row.id);
         header.append(&close);
         let widget = text_row(&header, &named);
@@ -353,6 +361,43 @@ impl ConnectionList {
             }
         });
         toggle
+    }
+
+    /// The menu of a connection. Its target and network do not change while it is listed.
+    fn more_button(&self, row: &Row) -> gtk::MenuButton {
+        let says =
+            client_strings::format(self.language, "extensions.row_more", &[row.title.as_str()]);
+        let more = gtk::MenuButton::new();
+        more.set_widget_name("connections.more");
+        more.set_icon_name("view-more-symbolic");
+        more.set_valign(gtk::Align::Center);
+        more.add_css_class("flat");
+        more.set_tooltip_text(Some(&says));
+        more.update_property(&[gtk::accessible::Property::Label(&says)]);
+        let popover = gtk::Popover::new();
+        let item = gtk::Button::with_label(client_strings::text(self.language, "environment.go"));
+        item.add_css_class("flat");
+        item.connect_clicked({
+            let popover = popover.clone();
+            let more = more.downgrade();
+            let (language, link) = (self.language, Arc::clone(&self.link));
+            let (target, network) = (row.title.clone(), row.network.clone());
+            move |_| {
+                popover.popdown();
+                if let Some(more) = more.upgrade() {
+                    crate::environment_dialog::open(
+                        &more,
+                        language,
+                        Arc::clone(&link),
+                        target.clone(),
+                        network.clone(),
+                    );
+                }
+            }
+        });
+        popover.set_child(Some(&item));
+        more.set_popover(Some(&popover));
+        more
     }
 
     fn close_button(&self, id: u64) -> gtk::Button {

@@ -20,6 +20,7 @@ use crate::Language;
 
 mod draw;
 mod edit;
+mod environments;
 
 /// The widest the page's column gets, in logical pixels.
 const COLUMN: i32 = 720;
@@ -42,6 +43,10 @@ struct State {
     results: Vec<ext::HostResult>,
     mappings: Vec<ext::Mapping>,
     redirects: Vec<ext::Redirect>,
+    environments: crate::environments::Environments,
+    environment_status: crate::environments::Status,
+    /// What the latest connection test of an entry said, by entry id.
+    probes: HashMap<String, String>,
     auth: Option<ext::LanAuth>,
     share: Option<String>,
     lan: ext::LanShare,
@@ -61,6 +66,8 @@ struct Fetched {
     results: Option<Value>,
     mappings: Option<Value>,
     redirects: Option<Value>,
+    environments: Option<Value>,
+    environment_status: Option<Value>,
     auth: Option<Value>,
     share: Option<Value>,
     capture: Option<Value>,
@@ -81,6 +88,8 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
             results: None,
             mappings: None,
             redirects: None,
+            environments: None,
+            environment_status: None,
             auth: None,
             share: None,
             capture: None,
@@ -125,6 +134,8 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
         results: ask(ext::RESULTS, json!({})),
         mappings: ask(ext::MAPPINGS, json!({})),
         redirects: ask(ext::REDIRECTS, json!({})),
+        environments: ask(crate::environments::LIST, json!({})),
+        environment_status: ask(crate::environments::STATUS, json!({})),
         auth: ask(ext::AUTH, json!({})),
         capture,
         share,
@@ -184,6 +195,7 @@ struct Inner {
     clear_results: gtk::Button,
     mapping_add: gtk::MenuButton,
     redirect_add: gtk::Button,
+    environment_widgets: environments::Widgets,
 }
 
 pub struct ExtensionsPage {
@@ -535,6 +547,7 @@ impl ExtensionsPage {
         let mappings = section(t("extensions.mappings"), t("extensions.mappings"));
         let redirects = section(t("extensions.redirects"), t("extensions.redirects"));
         let phone = section(t("extensions.phone"), t("extensions.phone"));
+        let environment_widgets = environments::Widgets::new(language);
 
         let summary = gtk::Label::new(None);
         summary.set_xalign(0.0);
@@ -696,9 +709,11 @@ impl ExtensionsPage {
         column.set_margin_end(16);
         column.append(&summary);
         column.append(&error);
-        for part in [
-            &plugins, &https, &setup, &domains, &results, &mappings, &redirects, &phone,
-        ] {
+        for part in [&plugins, &https, &setup, &domains, &results, &mappings] {
+            column.append(&part.root);
+        }
+        column.append(&environment_widgets.root);
+        for part in [&redirects, &phone] {
             column.append(&part.root);
         }
         let clamp = adw::Clamp::new();
@@ -752,6 +767,7 @@ impl ExtensionsPage {
             clear_results,
             mapping_add,
             redirect_add,
+            environment_widgets,
         });
         Inner::wire(&inner);
         inner.draw();
@@ -933,6 +949,7 @@ impl Inner {
                 }
             }
         });
+        Self::wire_environments(me);
         me.import_root.connect_clicked({
             let me = Rc::downgrade(me);
             move |button| {
@@ -1072,6 +1089,17 @@ impl Inner {
         }
         if let Some(redirects) = &fetched.redirects {
             state.redirects = ext::read_redirects(redirects);
+        }
+        if let Some(environments) = &fetched.environments {
+            let environments = crate::environments::read(environments);
+            // A test belongs to the entry as it was: another environment or a changed entry starts over.
+            if environments != state.environments {
+                state.probes.clear();
+            }
+            state.environments = environments;
+        }
+        if let Some(status) = &fetched.environment_status {
+            state.environment_status = crate::environments::read_status(status);
         }
         if let Some(auth) = &fetched.auth {
             state.auth = Some(ext::read_auth(auth));

@@ -105,6 +105,7 @@ impl Inner {
         self.plugin_import.set_sensitive(connected_now);
         self.domain_add.set_sensitive(connected_now);
         self.redirect_add.set_sensitive(connected_now);
+        self.draw_environments(connected_now);
         self.mapping_add.set_sensitive(connected_now);
         self.clear_results
             .set_sensitive(connected_now && !results.is_empty());

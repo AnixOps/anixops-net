@@ -446,7 +446,11 @@ impl OverviewPage {
         let download = KeyValue::new(text("overview.download"), false);
         let upload = KeyValue::new(text("overview.upload"), true);
         let connection_row = KeyValue::new(text("overview.connections"), true);
-        let list = std::rc::Rc::new(ConnectionList::new(language, wished));
+        let list = std::rc::Rc::new(ConnectionList::new(
+            language,
+            std::sync::Arc::clone(&link),
+            wished,
+        ));
         // The row opens the list of the connections it counts. To a screen reader the button is called by
         // the row's title; what it does is in its tooltip.
         let open = gtk::Button::from_icon_name("go-next-symbolic");

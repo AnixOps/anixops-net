@@ -5,7 +5,7 @@ use super::*;
 impl Inner {
     // ---- confirmations and forms
 
-    fn confirm_delete(
+    pub(super) fn confirm_delete(
         self: &Rc<Self>,
         parent: &impl IsA<gtk::Widget>,
         heading: String,
@@ -424,6 +424,16 @@ impl Inner {
         parent: &impl IsA<gtk::Widget>,
         redirect: Option<ext::Redirect>,
     ) {
+        self.edit_redirect_in(parent, redirect, None);
+    }
+
+    /// The form of one redirect: a standalone one, or with `environment` one of that environment.
+    pub(super) fn edit_redirect_in(
+        self: &Rc<Self>,
+        parent: &impl IsA<gtk::Widget>,
+        redirect: Option<ext::Redirect>,
+        environment: Option<String>,
+    ) {
         let draft = redirect
             .as_ref()
             .and_then(|redirect| redirect.draft.clone());
@@ -480,16 +490,25 @@ impl Inner {
             } else if to.is_empty() {
                 me.say(Some(me.t("extensions.redirect.target")));
             } else {
-                me.act(
-                    ext::ADD_REDIRECT,
-                    ext::add_redirect(
-                        &from,
-                        ports.text().trim(),
-                        kinds[(network.selected() as usize).min(2)],
-                        &to,
-                        redirect.as_ref().map(|redirect| redirect.id.as_str()),
+                let network = kinds[(network.selected() as usize).min(2)];
+                let replacing = redirect.as_ref().map(|redirect| redirect.id.as_str());
+                match &environment {
+                    Some(id) => me.act(
+                        crate::environments::ADD_ENTRY,
+                        crate::environments::add_entry(
+                            id,
+                            &from,
+                            ports.text().trim(),
+                            network,
+                            &to,
+                            replacing,
+                        ),
                     ),
-                );
+                    None => me.act(
+                        ext::ADD_REDIRECT,
+                        ext::add_redirect(&from, ports.text().trim(), network, &to, replacing),
+                    ),
+                }
             }
         });
     }
