@@ -7,6 +7,7 @@
 pub mod agent;
 pub mod cli;
 
+mod environments;
 mod handlers;
 mod impl_background;
 mod impl_capture;

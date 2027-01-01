@@ -327,7 +327,7 @@ impl Backend {
         replacing: Option<&str>,
     ) -> Result<OperationResult, String> {
         let next = desktop_dns::redirects::current().adding(draft, replacing)?;
-        self.replace_redirects(&next)
+        self.replace_redirects(true, |check| desktop_dns::redirects::replace(&next, check))
     }
 
     /// Saves the list as the window changed it: switches, order and deletions.
@@ -336,20 +336,29 @@ impl Backend {
         entries: Vec<RedirectEntry>,
     ) -> Result<OperationResult, String> {
         let next = Redirects { entries }.checked()?;
-        self.replace_redirects(&next)
+        self.replace_redirects(true, |check| desktop_dns::redirects::replace(&next, check))
     }
 
-    /// Saves `next` once the engine accepts it: checked against the profile when there is one, and a running
-    /// engine restarts with it. A refused list leaves the saved one as it was.
-    fn replace_redirects(&mut self, next: &Redirects) -> Result<OperationResult, String> {
-        let restarted = desktop_dns::redirects::replace(next, || {
+    /// Runs `save` (which keeps the redirects or the environments only when the check it is given passes) with
+    /// that check: the engine's, against the profile when there is one, then, with `restart`, a restart of a
+    /// running engine with the new lines. A refused change leaves the saved file as it was.
+    pub(super) fn replace_redirects(
+        &mut self,
+        restart: bool,
+        save: impl FnOnce(&mut dyn FnMut() -> Result<bool, String>) -> Result<bool, String>,
+    ) -> Result<OperationResult, String> {
+        let restarted = save(&mut || {
             if self.envelope_with_rules(&[]).is_ok() {
                 let envelope = self.envelope()?;
                 mesh::check_envelope(&envelope, |error| {
                     format!("the engine rejected the redirects: {error}")
                 })?;
             }
-            self.restart_if_running()
+            if restart {
+                self.restart_if_running()
+            } else {
+                Ok(false)
+            }
         })?;
         if restarted {
             done("redirects.applied", "Redirects saved and applied")

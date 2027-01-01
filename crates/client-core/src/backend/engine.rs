@@ -665,7 +665,13 @@ impl EngineHandle {
     /// (WireGuard mode) answers `{"error":"unsupported"}`, so it does not read as stopped. Blocks for the probe:
     /// call it with the backend unlocked.
     pub(crate) fn path_latency(&self) -> Option<Value> {
-        const REQUEST: &[u8] = br#"{"cmd":"path_latency"}"#;
+        let answer = self.ask(br#"{"cmd":"path_latency"}"#)?;
+        Some(answer.unwrap_or_else(|| serde_json::json!({ "error": "unsupported" })))
+    }
+
+    /// One request that waits for the network (`path_latency`, `probe_target`): `None` once the engine stopped,
+    /// `Some(None)` when it refuses the request. Blocks: call it with the backend unlocked.
+    pub(crate) fn ask(&self, request: &[u8]) -> Option<Option<Value>> {
         let answer = match self {
             #[cfg(not(target_os = "android"))]
             Self::Proxy(proxy) => {
@@ -673,7 +679,7 @@ impl EngineHandle {
                 if !proxy.is_running() {
                     return None;
                 }
-                proxy.control_json(REQUEST)
+                proxy.control_json(request)
             }
             #[cfg(any(target_os = "android", target_os = "linux", windows))]
             Self::Tunnel(runtime) => {
@@ -681,13 +687,14 @@ impl EngineHandle {
                 if !matches!(runtime.status().state, RuntimeState::Running) {
                     return None;
                 }
-                runtime.control_json(REQUEST)
+                runtime.control_json(request)
             }
         };
-        let answer = answer
-            .ok()
-            .and_then(|answer| serde_json::from_slice(&answer).ok());
-        Some(answer.unwrap_or_else(|| serde_json::json!({ "error": "unsupported" })))
+        Some(
+            answer
+                .ok()
+                .and_then(|answer| serde_json::from_slice(&answer).ok()),
+        )
     }
 }
 

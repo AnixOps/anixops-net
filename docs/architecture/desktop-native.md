@@ -479,6 +479,12 @@ Linux 窗口接上守护进程（PR 5b）：
   `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
   假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在桌面平台接受 `fake_ip`（#542），开关旁的说明写明只在 TUN 模式下生效；核心拒绝时原因原样显示并退回。
   核心是否真的把系统 DNS 指向引擎（`tun_helper::fake_ip_in_effect`）目前没有命令或快照可读，所以界面不显示“未生效”提示，见 `docs/manual-intervention.md`。
+- 测试环境（重定向的命名分组，最多启用一个）：`redirect_environments`、`create_redirect_environment`、
+  `rename_redirect_environment`、`delete_redirect_environment`、`set_redirect_environment_direct`、
+  `add_redirect_environment_entry`、`save_redirect_environment_entries`、`activate_redirect_environment`（`id` 为
+  `null` 时停用）、`redirect_draft_from_connection`、`redirect_environment_status`、`probe_redirect_target`。启用环境
+  的行排在单独的重定向之前，两者合计最多 256 行；`direct`（默认开）、状态与探测需要内核支持，旧内核回答
+  `supported: false`，并拒绝启用带 `direct` 的环境。
 - 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：

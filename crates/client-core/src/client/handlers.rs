@@ -692,7 +692,7 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             json(client.import_mitm_root(&certificate_pem, &private_key_pem)?)
         },
         "mitm_root_fingerprint" => |client, _| json(client.backend().mitm_root_fingerprint()),
-        _ => return super::phone::handler(name),
+        _ => return super::environments::handler(name).or_else(|| super::phone::handler(name)),
     };
     Some(handler)
 }

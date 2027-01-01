@@ -56,6 +56,7 @@ pub mod winhttp_leftover;
 
 mod impl_control;
 mod impl_diagnostics;
+mod impl_environments;
 mod impl_mesh;
 mod impl_mitm;
 mod impl_nodes;
@@ -549,6 +550,7 @@ impl Backend {
         pin_shared_test_files();
         desktop_dns::custom::use_file(store.dir().join("dns-settings.json"));
         desktop_dns::redirects::use_file(store.dir().join("redirects.json"));
+        desktop_dns::environments::use_file(store.dir().join("redirect-environments.json"));
         desktop_dns::data_sources::use_file(store.dir().join("data-sources.json"));
         desktop_dns::devices::use_file(store.dir().join("devices.json"));
         // ANX device keys and licenses live with the rest of this client's data, wherever the client runs.
@@ -1443,6 +1445,7 @@ fn pin_shared_test_files() {
     let _ = std::fs::create_dir_all(&dir);
     desktop_dns::custom::use_file(dir.join("dns-settings.json"));
     desktop_dns::redirects::use_file(dir.join("redirects.json"));
+    desktop_dns::environments::use_file(dir.join("redirect-environments.json"));
     desktop_dns::data_sources::use_file(dir.join("data-sources.json"));
     desktop_dns::devices::use_file(dir.join("devices.json"));
 }

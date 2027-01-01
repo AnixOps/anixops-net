@@ -4,7 +4,8 @@
 //! address the app asked for. They act on what reaches the engine: on Windows the TUN mode and on Android the VPN
 //! carry every app; through the system proxy only proxied connections are rewritten.
 //!
-//! The app keeps them in one file ([`use_file`]); [`apply`] writes the enabled lines into an envelope.
+//! The app keeps them in one file ([`use_file`]); [`apply`] writes the enabled lines into an envelope, after those
+//! of the active test environment ([`crate::environments`], kept in a file of its own).
 
 use std::fs;
 use std::net::IpAddr;
@@ -335,7 +336,7 @@ fn is_port_range(text: &str) -> bool {
     }
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -372,9 +373,9 @@ pub fn current() -> Redirects {
     FILE.get().map(|path| load(path)).unwrap_or_default()
 }
 
-/// [`apply_lines`] with the saved rewrites.
+/// [`apply_lines`] with the active environment's rewrites, then the saved ones.
 pub fn apply(envelope: &str) -> Result<String, String> {
-    apply_lines(envelope, &current().lines())
+    apply_lines(envelope, &crate::environments::current().lines(&current()))
 }
 
 fn load(path: &Path) -> Redirects {
@@ -385,16 +386,26 @@ fn load(path: &Path) -> Redirects {
 }
 
 /// Saves `redirects` once `check` (which builds envelopes with them, or restarts the engine) succeeds; when it
-/// fails, the previous file is put back.
+/// fails, the previous file is put back. Refused when they and the active environment exceed [`MAX_ENTRIES`].
 pub fn replace<T>(
     redirects: &Redirects,
     check: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     let path = FILE.get().ok_or("the redirects have no file yet")?;
+    crate::environments::current().room(redirects)?;
+    replace_file(path, redirects, check)
+}
+
+/// Writes `value` to `path` and keeps it only when `check` succeeds.
+pub(crate) fn replace_file<T>(
+    path: &Path,
+    value: &impl Serialize,
+    check: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
     let previous = fs::read(path).ok();
     write(
         path,
-        &serde_json::to_vec_pretty(redirects).map_err(|error| error.to_string())?,
+        &serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?,
     )?;
     match check() {
         Ok(value) => Ok(value),
@@ -411,7 +422,7 @@ pub fn replace<T>(
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let dir = path.parent().ok_or("the redirects file has no folder")?;
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let temporary = dir.join(".redirects.tmp");
+    let temporary = path.with_extension("tmp");
     fs::write(&temporary, bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
     fs::rename(&temporary, path).map_err(|error| format!("{}: {error}", path.display()))
 }
