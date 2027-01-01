@@ -669,7 +669,11 @@ fn a_rule_the_engine_refuses_does_not_keep_the_others_away() {
     second.save(&added);
     second.sync(&storage, false, 5_000);
     first.sync(&storage, false, 6_000);
-    assert_eq!(first.rules(), format!("{all}DOMAIN,d.test,DIRECT\n"));
+    // It follows the rule it was added after; the second device does not hold the list that came later here.
+    assert_eq!(
+        first.rules(),
+        format!("{ALL}DOMAIN,d.test,DIRECT\nRULE-SET,{long},REJECT\n")
+    );
     assert_eq!(second.rules(), added);
 }
 
