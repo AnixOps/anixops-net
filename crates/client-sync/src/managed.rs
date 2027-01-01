@@ -109,6 +109,7 @@ pub(crate) fn in_scope(scope: &Scope, kind: &str, id: &str) -> bool {
 struct ManagedKind {
     fields: BTreeSet<String>,
     ids: Option<BTreeSet<String>>,
+    defaults: BTreeMap<String, Value>,
 }
 
 /// What this version can represent: kinds, the payload fields it reads and writes, and for kinds with a fixed
@@ -129,6 +130,15 @@ impl Managed {
     pub fn kind(mut self, kind: &str, fields: &[&str]) -> Self {
         let entry = self.kinds.entry(kind.to_string()).or_default();
         entry.fields = fields.iter().map(|field| (*field).to_string()).collect();
+        self
+    }
+
+    /// A field whose absence in a synced record is this value, chosen like any other: a device never fills it
+    /// from its local value, and the value written out is the same as leaving it out.
+    #[must_use]
+    pub fn defaulted(mut self, kind: &str, field: &str, value: Value) -> Self {
+        let entry = self.kinds.entry(kind.to_string()).or_default();
+        entry.defaults.insert(field.to_string(), value);
         self
     }
 
@@ -160,6 +170,13 @@ impl Managed {
             .filter(|(kind, _)| local.is_loaded(kind))
             .map(|(kind, managed)| (kind.clone(), managed.ids.clone()))
             .collect()
+    }
+
+    pub(crate) fn defaults(&self, kind: &str) -> BTreeMap<String, Value> {
+        self.kinds
+            .get(kind)
+            .map(|managed| managed.defaults.clone())
+            .unwrap_or_default()
     }
 
     pub(crate) fn fields(&self, kind: &str) -> BTreeSet<String> {

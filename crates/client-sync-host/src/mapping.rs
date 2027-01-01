@@ -48,6 +48,8 @@ pub fn managed() -> Managed {
             managed.kind(kind, fields(kind))
         })
         .limit_to(kind::SETTING, settings)
+        // A rule record without the field is on, whatever a joining device has.
+        .defaulted(kind::RULE, ENABLED_FIELD, Value::Bool(true))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -157,7 +159,12 @@ impl Snapshot {
                         && fields(item.kind)
                             .iter()
                             .filter(|field| **field != ORDER_FIELD)
-                            .all(|field| item.payload.get(field) == record.payload.get(field))
+                            .all(|field| {
+                                let synced = record.payload.get(field).filter(|value| {
+                                    *field != ENABLED_FIELD || **value != Value::Bool(true)
+                                });
+                                item.payload.get(field) == synced
+                            })
                 }
             }
         };

@@ -13,7 +13,8 @@ use crate::mapping::Item;
 /// never applied; any other comment stays this device's own.
 pub const DISABLED_MARKER: &str = "#~";
 
-/// The payload field of a rule record: `false` when the rule is switched off, else left out.
+/// The payload field of a rule record: `false` when the rule is switched off, else left out (`true` means the
+/// same).
 pub(crate) const ENABLED_FIELD: &str = "enabled";
 
 struct Line {
@@ -85,7 +86,7 @@ fn position(record: &Record) -> Option<u64> {
 /// The line of a record and whether it is switched off, only when it is the rule the record says it is.
 fn line_of(record: &Record) -> Option<(String, String, bool)> {
     let disabled = match record.payload.get(ENABLED_FIELD) {
-        None => false,
+        None | Some(Value::Bool(true)) => false,
         Some(Value::Bool(false)) => true,
         Some(_) => return None,
     };
@@ -202,13 +203,14 @@ impl RulesText {
         merged
     }
 
-    /// Second copies kept among the comments would bring a removed rule back, or apply a switched-off one: those
-    /// of a removed rule go, those of a switched-off rule are marked too.
+    /// Second copies kept among the comments would bring a removed rule back, apply a switched-off one, or be read
+    /// in its place: those of a removed rule go, those of a switched-off rule become plain comments, so that the
+    /// record's own line is the only marked one.
     fn settle_copies(&mut self, removed: &BTreeSet<String>, switched_off: &BTreeSet<String>) {
         let settle = |raw: &mut String| match read_line(raw) {
             Some((key, ..)) if removed.contains(&key) => false,
-            Some((key, text, false)) if switched_off.contains(&key) => {
-                *raw = marked(text);
+            Some((key, text, _)) if switched_off.contains(&key) => {
+                *raw = format!("# {text}");
                 true
             }
             _ => true,
