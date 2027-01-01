@@ -230,7 +230,9 @@ impl Comparison<'_> {
         let held = replica.get(item.id()).or(applied.map(|a| &a.record));
         let fields = self.managed.fields(item.kind());
         let live = held.filter(|h| !h.deleted);
-        let Owned { edited, mut fills } = Owned::of(item.payload(), applied, live, &fields);
+        let defaults = self.managed.defaults(item.kind());
+        let Owned { edited, mut fills } =
+            Owned::of(item.payload(), applied, live, &fields, &defaults);
         let by_user = edited.is_some();
         let unasked = applied.is_none_or(|a| a.unconfirmed && !by_user);
         if unasked && held.is_some_and(|h| h.deleted) {
@@ -376,6 +378,7 @@ impl Owned {
         applied: Option<&Applied>,
         live: Option<&Record>,
         fields: &BTreeSet<String>,
+        defaults: &BTreeMap<String, Value>,
     ) -> Owned {
         let all = |edited: bool| Owned {
             edited: edited.then(|| fields.clone()),
@@ -383,6 +386,7 @@ impl Owned {
         };
         let unsynced = |name: &str| {
             local.get(name).is_some()
+                && !defaults.contains_key(name)
                 && live.is_some_and(|h| h.payload.get(name).is_none() && !h.known.contains(name))
         };
         let Some(applied) = applied else {
@@ -406,7 +410,11 @@ impl Owned {
         let compared = |f: &String| applied.fields.contains(f.as_str());
         let edited: BTreeSet<String> = fields
             .iter()
-            .filter(|f| compared(f) && local.get(f.as_str()) != old.get(f.as_str()))
+            .filter(|f| {
+                let default = defaults.get(f.as_str());
+                let value = |of: &Value| of.get(f.as_str()).or(default).cloned();
+                compared(f) && value(local) != value(old)
+            })
             .cloned()
             .collect();
         // Also a compared value that the winning version, from a device that never synced the field, lacks.

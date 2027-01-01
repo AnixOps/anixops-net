@@ -8,6 +8,8 @@ use desktop_dns::custom::DnsText;
 use desktop_dns::DnsPreset;
 use serde_json::{json, Map, Value};
 
+use crate::rules::ENABLED_FIELD;
+
 pub const DNS_PRESET: &str = "dns-preset";
 /// The custom servers, per-domain servers and hosts as one setting, since they name each other. Fake-IP stays
 /// this device's own.
@@ -23,7 +25,7 @@ pub fn fields(wanted: &str) -> &'static [&'static str] {
         kind::SOURCE => &["url", "name", "intervalHours"],
         kind::PASTED_SOURCE => &["content", "name"],
         kind::NODE_EDIT => &["source", "node", "name", "server", "port", "removed"],
-        kind::RULE => &["line", ORDER_FIELD],
+        kind::RULE => &["line", ORDER_FIELD, ENABLED_FIELD],
         kind::SETTING => &["name", "value"],
         _ => &[],
     }
@@ -46,6 +48,8 @@ pub fn managed() -> Managed {
             managed.kind(kind, fields(kind))
         })
         .limit_to(kind::SETTING, settings)
+        // A rule record without the field is on, whatever a joining device has.
+        .defaulted(kind::RULE, ENABLED_FIELD, Value::Bool(true))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,8 +112,12 @@ impl Item {
         Item::new(kind::NODE_EDIT, &[source, node], payload)
     }
 
-    pub(crate) fn rule(key: &str, line: &str, position: u64) -> Self {
-        let payload = json!({ "line": line, ORDER_FIELD: position });
+    pub(crate) fn rule(key: &str, line: &str, position: u64, disabled: bool) -> Self {
+        let payload = object([
+            ("line", Some(json!(line))),
+            (ORDER_FIELD, Some(json!(position))),
+            (ENABLED_FIELD, disabled.then_some(Value::Bool(false))),
+        ]);
         Item::new(kind::RULE, &[key], payload)
     }
 }
@@ -151,7 +159,12 @@ impl Snapshot {
                         && fields(item.kind)
                             .iter()
                             .filter(|field| **field != ORDER_FIELD)
-                            .all(|field| item.payload.get(field) == record.payload.get(field))
+                            .all(|field| {
+                                let synced = record.payload.get(field).filter(|value| {
+                                    *field != ENABLED_FIELD || **value != Value::Bool(true)
+                                });
+                                item.payload.get(field) == synced
+                            })
                 }
             }
         };

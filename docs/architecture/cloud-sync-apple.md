@@ -11,7 +11,7 @@
 | 订阅 | 钥匙串 `subscription-groups`（`SubscriptionGroups`），当前组另写一份 `node-library` 给扩展 | `name` 与 `updateIntervalHours` 总有值（默认域名、24），分不出用户设的和默认或服务器给的；没有“尚未下载”的概念 |
 | 粘贴的节点 | 只存解析出的节点，**原文不保存**；单个 `ss://`、`vless://`、WireGuard 节点只在隧道配置里，不进订阅组 | `pasted-source` 以原文为标识，现有数据生成不出记录 |
 | 节点编辑 | 直接改、删组里的节点（删除时连同经它 `via` 的节点） | 没有覆盖层：生成不出 `node-edit`，更新订阅即丢失 |
-| 我的规则 | `local-rules.json`（`LocalRules`）：`rules` 与 `subscriptions` 两个数组，逐项有 `enabled` | 桌面是一段有序文本，规则列表可以排在任意两条规则之间，没有停用 |
+| 我的规则 | `local-rules.json`（`LocalRules`）：`rules` 与 `subscriptions` 两个数组，逐项有 `enabled` | 桌面是一段有序文本，规则列表可以排在任意两条规则之间，停用的规则是 `#~` 开头的注释行 |
 | DNS | `dns-settings.json`（`DnsSettings`），结构化；非空即生效 | 桌面是三段文本加单独的预设（`system`、`encrypted`、`custom`） |
 | 开关 | `UserDefaults`：`networkcore.block-quic`、`settings.autoUpdateSubscriptions`、`proxies.autoFastest` | 含义与默认值一致 |
 
@@ -114,8 +114,8 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 - 匹配键由 `desktop_dns::rules::parse` 得出。Apple 的录入会改写大小写等，应用来的规则必须保存记录的原文 `text`，
   生成时语义没变就发回原文，否则会被看成删一条加一条。
 - 本机引擎不接受的类型不应用；不在基线里，因此也不会生成删除。`bypassLAN`、数据列表、设备名不同步。
-- 停用：停用状态随规则同步（记录加 `enabled: false`）。桌面和 Android 先支持停用状态并把 `enabled` 列入受管字段（例如写成
-  带标记的注释行），之后 Apple 端才写出这类数据；否则它们会忽略该字段、把停用的规则当启用应用（拒绝类规则尤其有害）。
+- 停用：停用状态随规则同步（记录加 `enabled: false`，启用时不写该字段）。桌面和 Android 已支持：`enabled` 是受管字段，
+  停用的规则写成 `#~` 开头的注释行（见 [cloud-sync.md](cloud-sync.md)「`client-core` 的映射」）。
   停用的规则**不得**从快照里去掉，那等于在所有设备上删除它。
 
 **DNS 与设置**：
@@ -172,7 +172,7 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 7. Apple 数据模型：节点编辑覆盖层与停放。
 8. 订阅的用户名称与间隔、尚未下载、粘贴原文。
 9. 订阅与节点编辑的快照和应用（先有节点标识一致性样例）。
-10. 规则（先做桌面与 Android 的停用状态）、DNS 预设与原文、开关。
+10. 规则（桌面与 Android 的停用状态已完成）、DNS 预设与原文、开关。
 11. 两个应用启动服务（默认关，没有入口）。
 12. 界面、隐私说明、`network-behavior.md`、功能对等清单，与其他平台一起上。
 

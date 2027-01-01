@@ -347,6 +347,40 @@ fn rules_that_could_not_be_written_count_as_none_applied() {
 }
 
 #[test]
+fn a_switched_off_rule_is_synced_but_never_applied() {
+    let text = "DOMAIN,a.example,DIRECT\n#~ DOMAIN,ads.example,REJECT\n";
+    let (mut first, first_dir) = backend("sync-rule-off-first");
+    first.save_my_rules(text).unwrap();
+    assert_eq!(first.my_rules().count, 1);
+    let mut replica = records(first.sync_snapshot(None));
+    let (mut second, second_dir) = backend("sync-rule-off-second");
+    second.save_my_rules("DOMAIN,ads.example,REJECT\n").unwrap();
+    let applied = apply(&mut second, &replica);
+    assert!(replica
+        .records()
+        .filter(|r| r.kind == kind::RULE)
+        .all(|r| applied.contains(&r.id)));
+    assert_eq!(second.my_rules().text, text);
+    assert_eq!(
+        desktop_dns::rules::load_lines(&second.my_rules_path()),
+        ["DOMAIN,a.example,DIRECT"]
+    );
+
+    // Switched on elsewhere.
+    let off = replica
+        .records()
+        .find(|r| r.payload.get("enabled").is_some());
+    let mut on = off.unwrap().clone();
+    on.clock.ms += 1;
+    on.payload.as_object_mut().unwrap().remove("enabled");
+    replica.insert(on.clone());
+    assert!(apply(&mut second, &replica).contains(&on.id));
+    assert_eq!(second.my_rules().text, text.replace("#~ ", ""));
+    let _ = fs::remove_dir_all(first_dir);
+    let _ = fs::remove_dir_all(second_dir);
+}
+
+#[test]
 fn a_damaged_edits_file_is_not_written_over_by_an_edit() {
     let (mut first, dir) = backend("sync-damaged-edit");
     first.import(URL, LINK).unwrap();

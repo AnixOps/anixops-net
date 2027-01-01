@@ -1,5 +1,6 @@
 //! "我的规则" as records: one per rule line, a rule list by its address. Comments and blank lines are this device's
-//! own and stay where they are.
+//! own and stay where they are, except a comment that is a switched-off rule ([`DISABLED_MARKER`]): that is a
+//! record with `enabled: false`, synced like any rule.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,11 +9,20 @@ use serde_json::Value;
 
 use crate::mapping::Item;
 
+/// Starts a line holding a switched-off rule. It is a comment to the engine and to the editors, so the rule is
+/// never applied; any other comment stays this device's own.
+pub const DISABLED_MARKER: &str = "#~";
+
+/// The payload field of a rule record: `false` when the rule is switched off, else left out (`true` means the
+/// same).
+pub(crate) const ENABLED_FIELD: &str = "enabled";
+
 struct Line {
     /// The natural key: a rule list's address, else the engine's line.
     key: String,
-    /// The line as written, without surrounding space.
+    /// The rule as written, without surrounding space and the marker.
     text: String,
+    disabled: bool,
     /// The comments and blank lines above it.
     before: Vec<String>,
 }
@@ -21,6 +31,28 @@ impl Line {
     fn id(&self) -> String {
         record_id(kind::RULE, &[&self.key])
     }
+
+    fn written(&self) -> String {
+        if self.disabled {
+            marked(&self.text)
+        } else {
+            self.text.clone()
+        }
+    }
+}
+
+fn marked(text: &str) -> String {
+    format!("{DISABLED_MARKER} {text}")
+}
+
+/// The rule a line of the text holds, switched off or not: its key, its text and whether it is off.
+fn read_line(raw: &str) -> Option<(String, &str, bool)> {
+    let raw = raw.trim();
+    let (text, disabled) = match raw.strip_prefix(DISABLED_MARKER) {
+        Some(rest) => (rest.trim(), true),
+        None => (raw, false),
+    };
+    Some((key_of(text)?, text, disabled))
 }
 
 pub struct RulesText {
@@ -51,14 +83,19 @@ fn position(record: &Record) -> Option<u64> {
     record.payload.get(ORDER_FIELD).and_then(Value::as_u64)
 }
 
-/// The line of a record, only when it is the rule the record says it is.
-fn line_of(record: &Record) -> Option<(String, String)> {
+/// The line of a record and whether it is switched off, only when it is the rule the record says it is.
+fn line_of(record: &Record) -> Option<(String, String, bool)> {
+    let disabled = match record.payload.get(ENABLED_FIELD) {
+        None | Some(Value::Bool(true)) => false,
+        Some(Value::Bool(false)) => true,
+        Some(_) => return None,
+    };
     let text = record.payload.get("line")?.as_str()?.trim();
     if text.lines().count() != 1 {
         return None;
     }
     let key = key_of(text)?;
-    (record_id(kind::RULE, &[&key]) == record.id).then(|| (key, text.to_string()))
+    (record_id(kind::RULE, &[&key]) == record.id).then(|| (key, text.to_string(), disabled))
 }
 
 /// A line to write and where it sorts: (position, identifier, unplaced).
@@ -71,14 +108,20 @@ impl RulesText {
     /// `None` when the text is not a valid rule list.
     pub fn parse(text: &str) -> Option<Self> {
         desktop_dns::rules::parse(text).ok()?;
+        // A rule that is on anywhere in the text is on: a switched-off copy of it is then only a comment.
+        let on: BTreeSet<String> = text.lines().filter_map(|raw| key_of(raw.trim())).collect();
         let mut seen = BTreeSet::new();
         let mut lines = Vec::new();
         let mut before = Vec::new();
         for raw in text.lines() {
-            match key_of(raw.trim()).filter(|key| seen.insert(key.clone())) {
-                Some(key) => lines.push(Line {
+            let rule = read_line(raw)
+                .filter(|(key, _, disabled)| !(*disabled && on.contains(key)))
+                .filter(|(key, ..)| seen.insert(key.clone()));
+            match rule {
+                Some((key, text, disabled)) => lines.push(Line {
                     key,
-                    text: raw.trim().to_string(),
+                    text: text.to_string(),
+                    disabled,
                     before: std::mem::take(&mut before),
                 }),
                 None => before.push(raw.to_string()),
@@ -90,12 +133,13 @@ impl RulesText {
         })
     }
 
-    /// The list with these rule records applied: added, replaced, removed and put in order. A record that is not a
-    /// rule this version reads changes nothing.
+    /// The list with these rule records applied: added, replaced, switched off or on, removed and put in order. A
+    /// record that is not a rule this version reads changes nothing.
     pub fn merged(self, records: &[&Record], base: Option<&Base>) -> RulesText {
         let mut incoming: BTreeMap<&str, &Record> =
             records.iter().map(|r| (r.id.as_str(), *r)).collect();
         let mut removed = BTreeSet::new();
+        let mut switched_off = BTreeSet::new();
         let mut placed = Vec::new();
         let mut comments = Vec::new();
         let mut previous = (0, String::new());
@@ -108,8 +152,12 @@ impl RulesText {
                 continue;
             }
             let mut held = held_position(base, &id);
-            if let Some((_, text)) = record.and_then(line_of) {
+            if let Some((_, text, disabled)) = record.and_then(line_of) {
                 line.text = text;
+                line.disabled = disabled;
+                if disabled {
+                    switched_off.insert(line.key.clone());
+                }
                 held = record.and_then(position).or(held);
             }
             if let Some(position) = held {
@@ -123,9 +171,12 @@ impl RulesText {
             });
         }
         for record in incoming.into_values().filter(|r| !r.deleted) {
-            let Some((key, text)) = line_of(record) else {
+            let Some((key, text, disabled)) = line_of(record) else {
                 continue;
             };
+            if disabled {
+                switched_off.insert(key.clone());
+            }
             placed.push(Placed {
                 at: (
                     position(record).unwrap_or(u64::MAX),
@@ -135,6 +186,7 @@ impl RulesText {
                 line: Line {
                     key,
                     text,
+                    disabled,
                     before: Vec::new(),
                 },
             });
@@ -147,17 +199,26 @@ impl RulesText {
             lines: placed.into_iter().map(|placed| placed.line).collect(),
             after,
         };
-        merged.drop_copies(&removed);
+        merged.settle_copies(&removed, &switched_off);
         merged
     }
 
-    /// A second copy of a removed rule, kept among the comments, would bring it back.
-    fn drop_copies(&mut self, removed: &BTreeSet<String>) {
-        let kept = |raw: &String| !key_of(raw.trim()).is_some_and(|key| removed.contains(&key));
+    /// Second copies kept among the comments would bring a removed rule back, apply a switched-off one, or be read
+    /// in its place: those of a removed rule go, those of a switched-off rule become plain comments, so that the
+    /// record's own line is the only marked one.
+    fn settle_copies(&mut self, removed: &BTreeSet<String>, switched_off: &BTreeSet<String>) {
+        let settle = |raw: &mut String| match read_line(raw) {
+            Some((key, ..)) if removed.contains(&key) => false,
+            Some((key, text, _)) if switched_off.contains(&key) => {
+                *raw = format!("# {text}");
+                true
+            }
+            _ => true,
+        };
         for line in &mut self.lines {
-            line.before.retain(kept);
+            line.before.retain_mut(settle);
         }
-        self.after.retain(kept);
+        self.after.retain_mut(settle);
     }
 
     /// The rules as items. `base` gives the positions they held, so that only moved rules get new ones.
@@ -170,20 +231,24 @@ impl RulesText {
         self.lines
             .iter()
             .zip(assign_order(&held))
-            .map(|(line, position)| Item::rule(&line.key, &line.text, position))
+            .map(|(line, position)| Item::rule(&line.key, &line.text, position, line.disabled))
             .collect()
     }
 
     pub fn text(&self) -> String {
-        let lines = self
-            .lines
-            .iter()
-            .flat_map(|line| line.before.iter().chain([&line.text]));
         let mut out = String::new();
-        for line in lines.chain(&self.after) {
+        let mut push = |line: &str| {
             out.push_str(line);
             out.push('\n');
+        };
+        for line in &self.lines {
+            line.before.iter().for_each(|comment| push(comment));
+            push(&line.written());
         }
+        self.after.iter().for_each(|comment| push(comment));
         out
     }
 }
+
+#[cfg(test)]
+mod tests;
