@@ -283,12 +283,12 @@ layout_wait_secs() {
 }
 
 # One launch and one settled picture of shoot's page; uses shoot's locals (file, name, form, layout, appearance, mode,
-# section, subpage, mesh, variant, session) by dynamic scope. Returns 1 with `reason` set when the app did not prove it
+# section, subpage, mesh, variant, session, dashboard) by dynamic scope. Returns 1 with `reason` set when the app did not prove it
 # rendered the page; every other failure ends the run with `die` (explicitly: `set -e` does not act inside the caller's `if`).
 shoot_attempt() {
     rm -f "${layout}" "${file}"
     TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
-        -AnixOpsSettingsPage "${subpage}" -AnixOpsDemoPhoneLink "${phone_link:-}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AnixOpsDemoSession "${session}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
+        -AnixOpsSettingsPage "${subpage}" -AnixOpsDemoPhoneLink "${phone_link:-}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AnixOpsDemoSession "${session}" -home-dashboard-layout "${dashboard}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
         || die "simctl launch of the app failed"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -365,8 +365,13 @@ sys.exit(not any(node["role"] == "button" and node["name"] in names for node in 
 shots_taken=0
 shoot() {
     # A fourth argument opens a settings sub-page (`advanced`, `privacy`) and names the picture after it; a fifth
-    # pushes the 组网 page from the overview on one of its views (`members`, `subnets`, `paths`).
+    # opens the 组网 tab on one of its views (`members`, `subnets`, `paths`).
     local section="$1" appearance="$2" mode="${3:-proxy}" subpage="${4:-}" mesh="${5:-}" variant="${6:-}" session="${7:-}"
+    # The saved overview layout: empty is the default. 上次连接 also has the 流量去向 card, which the user adds.
+    local dashboard=""
+    if [ -n "${session}" ]; then
+        dashboard="speed,usage,top_hosts,connections,latency,recent,-rules,-events,-exit_ip,-network,-dns,-groups"
+    fi
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
@@ -460,24 +465,24 @@ if [ "${part}" = all ] || [ "${part}" = 1 ]; then
     shoot exit light debug
 fi
 if [ "${part}" = all ] || [ "${part}" = 2 ]; then
-    # 组网, pushed from the overview: members · subnets · paths (docs/mesh-ui.md).
-    shoot home light proxy "" members
-    shoot home light proxy "" subnets
-    shoot home light proxy "" paths
+    # The 组网 tab: members · subnets · paths (docs/mesh-ui.md).
+    shoot mesh light proxy "" members
+    shoot mesh light proxy "" subnets
+    shoot mesh light proxy "" paths
     # The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
-    shoot home light proxy "" region
-    shoot home light proxy "" region pending
-    shoot home light proxy "" members rejected
-    shoot home light proxy "" members unmanaged
-    shoot home light proxy "" members acquiring
+    shoot mesh light proxy "" region
+    shoot mesh light proxy "" region pending
+    shoot mesh light proxy "" members rejected
+    shoot mesh light proxy "" members unmanaged
+    shoot mesh light proxy "" members acquiring
 fi
 if [ "${part}" = all ] || [ "${part}" = 3 ]; then
-    shoot home light proxy "" edit
-    language_suffix=-en language=en shoot home light proxy "" edit
+    shoot mesh light proxy "" edit
+    language_suffix=-en language=en shoot mesh light proxy "" edit
 fi
 if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home dark
-    shoot home dark proxy "" members
+    shoot mesh dark proxy "" members
     shoot requests dark debug
     shoot settings dark proxy computers
     phone_link=paired shoot settings dark proxy computers
@@ -486,7 +491,7 @@ if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     phone_link=log shoot settings dark proxy computers
 fi
 if [ "${part}" = all ] || [ "${part}" = 3 ]; then
-    shoot home dark proxy "" edit
+    shoot mesh dark proxy "" edit
 fi
 
 # The last action, and only when every shot above was taken (the ERR trap and set -e stop the script before here

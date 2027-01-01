@@ -93,6 +93,8 @@ struct DashboardGrid: View {
     let showProxies: () -> Void
     /// Opens the rules page; nil where the grid has no page to go to (the dashboard window).
     var showRules: (() -> Void)?
+    /// Opens the policy groups where they are a segment of their own (iPhone, iPad); nil opens `showProxies`.
+    var showGroups: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The request list a value was opened into (L3).
     @State private var requests: RequestQuery?
@@ -148,7 +150,7 @@ struct DashboardGrid: View {
         case .network:
             NetworkTile(model: model)
         case .groups:
-            GroupsTile(tunnel: tunnel, model: model, showProxies: showProxies)
+            GroupsTile(tunnel: tunnel, model: model, showProxies: showGroups ?? showProxies)
         case .topHosts:
             TopHostsTile(tunnel: tunnel, model: model, open: open)
         case .dns:

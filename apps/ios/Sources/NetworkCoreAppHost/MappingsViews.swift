@@ -47,6 +47,16 @@ struct MappingsView: View {
         tunnel.debugMappings
     }
 
+    /// Where the certificate page is: on iOS in proxy mode 扩展 is a segment of the 规则 tab.
+    private var certificateHint: LocalizedStringKey {
+        #if os(iOS)
+        if tunnel.appMode != .debug {
+            return "从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 中安装并信任根证书。"
+        }
+        #endif
+        return "从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。"
+    }
+
     var body: some View {
         GroupedForm {
             Section {
@@ -89,7 +99,7 @@ struct MappingsView: View {
                         Text(TunnelController.decryptionExceedsConfigWarning)
                             .foregroundStyle(brand.warning)
                     }
-                    Text("从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。")
+                    Text(certificateHint)
                         .brandChromeText()
                 }
             }

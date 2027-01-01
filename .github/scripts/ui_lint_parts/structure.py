@@ -63,11 +63,15 @@ SETTINGS_PAGES = (
 )
 
 # Views a settings Form may use as a whole section, as (sections, rows) in their worst case on the first screen,
-# read from the views themselves. OnDemandSections says "Sections" but draws a single Section. A view ending in
-# Section / Sections that is not here fails U4: read it, add it, so new sections are never left uncounted.
+# read from the views themselves. A view of rows only (`...Rows`) has no section of its own. OnDemandSections says "Sections" but draws a single Section. A view ending in
+# Section / Sections / Rows that is not here fails U4: read it, add it, so new sections are never left uncounted.
 SETTINGS_COMPOSITES = {
     "AppModeSection": (1, 1),     # AppModeViews.swift: the mode picker
-    "OnDemandSections": (1, 2),   # OnDemandSettingsView.swift: auto reconnect switch, Wi-Fi rules link
+    "AppModeRows": (0, 1),        # AppModeViews.swift: the mode picker as a row of a section
+    "OnDemandSections": (1, 2),   # OnDemandSettingsView.swift (Mac): auto reconnect switch, Wi-Fi rules
+    "OnDemandRows": (0, 2),       # OnDemandSettingsView.swift (iOS): auto reconnect switch, Wi-Fi rules link
+    "ConnectOnLaunchRows": (0, 1),  # AutomationSections.swift: connect on launch
+    "BlockQuicRows": (0, 1),      # BlockQuicSection.swift: the switch
     "AutomationSections": (1, 2), # AutomationSections.swift: connect on launch, update subscriptions (the Mac adds auto recover on its own tab)
     "AboutSection": (1, 4),       # DeveloperView.swift: version, 用户协议, 隐私政策, 开发者模式 once unlocked
     "MacUpdateSection": (1, 3),   # MacPages.swift: auto-check switch, check row, download / install button
@@ -219,7 +223,7 @@ def settings_budget(masked: str, name: str) -> tuple[int, int, list[str]] | None
     start = form.end() - 1
     end = close_of(masked, start)
     token = re.compile(
-        r"(?<![\w.])(?:(Section)(?=\s*[({])|(\w*Sections?)\b|(" + "|".join(SETTINGS_ROW_VIEWS) + r")(?=\s*[({]))"
+        r"(?<![\w.])(?:(Section)(?=\s*[({])|(\w*(?:Sections?|Rows))\b|(" + "|".join(SETTINGS_ROW_VIEWS) + r")(?=\s*[({]))"
     )
     sections = rows = 0
     unknown: list[str] = []

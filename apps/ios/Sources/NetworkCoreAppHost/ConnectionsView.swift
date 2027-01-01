@@ -179,6 +179,9 @@ struct ConnectionsView: View {
 
     var body: some View {
         List {
+            #if os(iOS)
+            recordsSection
+            #endif
             Section {
                 if page == .hosts {
                     if hosts.isEmpty {
@@ -204,6 +207,7 @@ struct ConnectionsView: View {
                         } label: {
                             ConnectionRow(connection: connection)
                         }
+                        .accessibilityIdentifier("connections.row")
                         .listRowBackground(brand.surface)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
                         #if os(iOS)
@@ -323,6 +327,19 @@ struct ConnectionsView: View {
             }
         }
     }
+
+    #if os(iOS)
+    /// Proxy mode reaches the capture records from here; debug mode has them on its request list.
+    @ViewBuilder
+    private var recordsSection: some View {
+        if tunnel.appMode != .debug {
+            Section {
+                CaptureRecordsLink(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
+            }
+        }
+    }
+    #endif
 
     private var controlBar: some View {
         VStack(spacing: 10) {
@@ -508,6 +525,14 @@ private struct ConnectionRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
+                #if os(iOS)
+                if connection.captured {
+                    Image(systemName: "record.circle")
+                        .font(.caption)
+                        .foregroundStyle(brand.primary)
+                        .accessibilityLabel("有抓包内容")
+                }
+                #endif
                 Text(verbatim: LiveText.duration(connection.duration(now: LiveClock.now)))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(brand.text2)
