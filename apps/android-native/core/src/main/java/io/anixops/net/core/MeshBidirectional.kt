@@ -49,7 +49,7 @@ data class MeshBidirectionalRow(
     val destinations: List<MeshDestination> = emptyList(),
     /** The key of 「尚未确认目的」 (scoped or mixed without tracked destinations). */
     val untracked: String? = null,
-    /** The key of 「当前内核不支持双向路径」: the engine cannot edit the path; it is kept and shown. */
+    /** The key of 「当前版本不支持双向路径」: the engine cannot edit the path; it is kept and shown. */
     val locked: String? = null,
     /** The keys of the explanations of the path's detail: source, bridge, reply, MTU. */
     val notes: List<String> = emptyList(),

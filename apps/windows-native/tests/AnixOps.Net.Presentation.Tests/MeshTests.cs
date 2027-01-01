@@ -702,7 +702,7 @@ public sealed class MeshTests
         Assert.Equal(English["core.connecting"], MeshShown.Show(English, MeshLink.Connecting, false, answers, false, query, null).Message);
         var none = MeshShown.Show(Chinese, MeshLink.Connected, false, null, unavailable: true, query, null);
         Assert.Equal(MeshPageKind.Message, none.Kind);
-        Assert.Equal("当前内核不支持此操作。", none.Message);
+        Assert.Equal("当前版本不支持此操作。", none.Message);
         Assert.Equal(MeshPageKind.Waiting, MeshShown.Show(Chinese, MeshLink.Connected, false, null, unavailable: false, query, null).Kind);
 
         var empty = new MeshAnswers(MeshStatus.Read(JsonDocument.Parse("""{"available": true}""").RootElement), MeshEntry.Read(JsonDocument.Parse("""{"available": true}""").RootElement), MeshMembers.Read(JsonDocument.Parse("{}").RootElement), []);
@@ -796,7 +796,7 @@ public sealed class MeshTests
     public void AFailedJoinIsWrittenFromTheCodeTheCoreGave()
     {
         var shown = MeshShown.Show(English, MeshLink.Connected, false, Regions(), false, new MeshQuery(), refusal: "unsupported");
-        Assert.Equal("The current engine does not support this operation.", shown.Refusal);
+        Assert.Equal("This version does not support this operation.", shown.Refusal);
         Assert.Equal("操作未完成：没有可撤回的申请。", MeshText.Failure(Chinese, "region_request_not_found"));
         Assert.Equal("操作未完成。", MeshText.Failure(Chinese, null));
         Assert.Equal("Operation not completed.", MeshText.Failure(English, "no_such_code"));

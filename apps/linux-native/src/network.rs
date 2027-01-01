@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(page.tun_title, "TUN 模式");
         assert_eq!(
             page.tun_note,
-            "TUN 模式接管所有应用的流量；关闭时只设置系统代理。"
+            "TUN 模式接管所有应用的流量，关闭时仅设置系统代理。"
         );
 
         let english = shown(

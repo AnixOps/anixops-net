@@ -7,8 +7,8 @@
 //! - [`startup`]: the cold start probe CI runs.
 //! - [`settings`]: the health settings file (`health.json`) beside the client's other state.
 //!
-//! Nothing here sends data anywhere unless the build names a crash report address
-//! (`ANIXOPS_CRASH_REPORT_URL` at compile time) and the user leaves crash reports on.
+//! Nothing here sends data anywhere: reports stay on the device. [`crash`] has an upload function for a build that
+//! names `ANIXOPS_CRASH_REPORT_URL`, but no client calls it.
 
 pub mod crash;
 pub mod integrity;
