@@ -19,10 +19,10 @@ public sealed class RulesTests
         const string english = "servers line 2 (b) names its upstream by host name";
         var refusal = "error.dns_fake_ip_hostname: " + english + "\u001f2\u001fb";
         Assert.Equal(
-            "第 2 行服务器“b”使用域名。Fake-IP 下须改为 IP，并用 server-name= 填证书域名。",
+            "第 2 行的服务器“b”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。",
             RuleCommands.DnsFailureText(Strings.For(Strings.Chinese), refusal));
         Assert.Equal(
-            "第 2 行伺服器「b」使用網域。Fake-IP 下須改用 IP，並以 server-name= 填憑證網域。",
+            "第 2 行的伺服器「b」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。",
             RuleCommands.DnsFailureText(Strings.For(Strings.TraditionalChinese), refusal));
         Assert.Equal(
             "Server \"b\" on line 2 uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name.",

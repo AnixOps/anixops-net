@@ -125,12 +125,12 @@ U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPl
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
 (Windows and Linux native). Placeholders (%@, %1$s, {name}) are removed before the words are matched.
 
-  U25 copy-length     a string over 60 Chinese or 150 English characters, placeholders not counted.
+  U25 copy-length     a string over 80 Chinese or 200 English characters, placeholders not counted.
   U26 internal-term   a string names an implementation part (引擎 / engine, 隧道扩展, 回环, 内存, daemon ...).
+  U27 clause-count    a string with more than 3 clauses, split at sentence ends and semicolons.
   U28 unused-string   an Android string that no code or resource refers to.
-U25, U26 and the semicolon count of U8 (a semicolon ends a sentence) read the Android and catalogue tables only for
-now; see ui_lint_parts/copy_limits.py, which also holds the words, the limits and the per-key exceptions of U25 and of
-U8's sentence limit. U27 is not used.
+U25, U26 and U27 read the Android and catalogue tables only for now; see ui_lint_parts/copy_limits.py, which also
+holds the words, the limits and the per-key exceptions of U25 and U27.
 
 Except for that table there is no allow list and no inline marker: a string that needs an exception is rewritten; a colour the tokens do not have is added to AnixOps Design and
 apps/ios/Design/tokens.json first, then used by name.
@@ -325,8 +325,7 @@ def run(root: Path) -> int:
     findings.extend(check_tight_wrap(root, files))
     entries = copy_entries(root, files)
     findings.extend(check_copy(entries))
-    findings.extend(check_length_and_terms(entries, strip_placeholders, lambda t: sentences(t, semicolons=True),
-                                           max_sentences()))
+    findings.extend(check_length_and_terms(entries, strip_placeholders, count_clauses))
     findings.extend(check_unused(root, files))
     for finding in findings:
         print(finding)
@@ -341,8 +340,12 @@ def strip_placeholders(text: str) -> str:
     return PLACEHOLDER.sub(" ", text)
 
 
+def count_clauses(text: str) -> int:
+    return sentences(text, semicolons=True)
+
+
 def self_test_copy_limits() -> tuple[int, int]:
-    """(cases, failures) of U25-U28 and of the semicolon count."""
+    """(cases, failures) of U25-U28."""
     android = "apps/android-native/app/src/main/res/values/strings.xml"
     catalogue = "crates/client-strings/catalogue.json"
     apple = "apps/ios/Sources/NetworkCoreAppHost/Localizable.xcstrings"
@@ -352,16 +355,24 @@ def self_test_copy_limits() -> tuple[int, int]:
 
     excused = {("android", "k"): (("U25",), "legal")}
     cases = [
-        ([entry("字" * 60)], {}, None),
-        ([entry("字" * 61)], {}, "U25"),
-        ([entry("字" * 60 + " %1$s {name}")], {}, None),
-        ([entry("a" * 150, "en")], {}, None),
-        ([entry("a" * 151, "en", catalogue)], {}, "U25"),
-        ([entry("字" * 61, path=apple)], {}, None),
-        ([entry("字" * 61)], excused, None),
+        ([entry("字" * 80)], {}, None),
+        ([entry("字" * 81)], {}, "U25"),
+        ([entry("字" * 80 + " %1$s {name}")], {}, None),
+        ([entry("a" * 200, "en")], {}, None),
+        ([entry("a" * 201, "en", catalogue)], {}, "U25"),
+        ([entry("字" * 81, path=apple)], {}, None),
+        ([entry("字" * 81)], excused, None),
         ([entry("短")], excused, "U25"),  # the exception is stale: within the limit
-        ([entry("字" * 61, key="other")], {("android", "gone"): (("U25",), "x")}, "U25"),
-        ([entry("一。二。")], {("android", "k"): (("U8",), "x")}, "U8"),  # stale: two sentences
+        ([entry("字" * 81, key="other")], {("android", "gone"): (("U25",), "x")}, "U25"),
+        ([entry("一；二；三。")], {}, None),
+        ([entry("一；二；三；四。")], {}, "U27"),
+        ([entry("一; 二; 三; 四", path=catalogue)], {}, "U27"),
+        ([entry("One; two; three. Four.", "en")], {}, "U27"),
+        ([entry("以 #、; 或 // 开头；第二句。第三句。")], {}, None),
+        ([entry("1.1.1.1, example.com; two. Three.", "en")], {}, None),
+        ([entry("一；二；三；四。", path=apple)], {}, None),
+        ([entry("一；二；三；四。")], {("android", "k"): (("U27",), "x")}, None),
+        ([entry("一；二；三。")], {("android", "k"): (("U27",), "x")}, "U27"),  # stale: three clauses
         ([entry("内核引擎意外停止")], {}, "U26"),
         ([entry("The engine stopped", "en")], {}, "U26"),
         ([entry("隧道扩展未运行")], {}, "U26"),
@@ -374,26 +385,11 @@ def self_test_copy_limits() -> tuple[int, int]:
     ]
     failed = 0
     for entries, exceptions, expected in cases:
-        got = check_length_and_terms(entries, strip_placeholders, lambda t: sentences(t, semicolons=True), 2,
-                                     exceptions)
+        got = check_length_and_terms(entries, strip_placeholders, count_clauses, exceptions)
         rules = {f.split(": ", 2)[1].split(" ")[0] for f in got}
         if rules != ({expected} if expected else set()):
             failed += 1
             print(f"self-test: copy limits {entries[0].text[:40]!r} gave {rules or None}, expected {expected}")
-    semicolons = [
-        (entry("一；二；三。"), "U8"),
-        (entry("一; 二; 三", path=catalogue), "U8"),
-        (entry("One; two; three.", "en"), "U8"),
-        (entry("One; two.", "en"), None),
-        (entry("以 #、; 或 // 开头。第二句。"), None),
-        (entry("一；二；三。", path=apple), None),
-    ]
-    for item, expected in semicolons:
-        got = check_copy([item])
-        rule = got[0].split(": ", 2)[1].split(" ")[0] if got else None
-        if rule != expected:
-            failed += 1
-            print(f"self-test: semicolons {item.text!r} gave {rule}, expected {expected}")
     trees = [
         ({"java/A.kt": "text(R.string.a)"}, False),
         ({"java/A.kt": "text(R.plurals.a)"}, False),
@@ -413,7 +409,7 @@ def self_test_copy_limits() -> tuple[int, int]:
             if bool(check_unused(base, list(tree))) != expect:
                 failed += 1
                 print(f"self-test: U28 {sources} expected {'a finding' if expect else 'none'}")
-    return len(cases) + len(semicolons) + len(trees), failed
+    return len(cases) + len(trees), failed
 
 
 def settings_form(sections: int = 1, rows: int = 1, extra: str = "") -> str:

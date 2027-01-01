@@ -1,8 +1,7 @@
-"""U25-U28: length, internal terms and unreferenced keys of the string tables (docs/ui-ux.md, "界面文案").
+"""U25-U28: length, clauses, internal terms and unreferenced keys of the string tables (docs/ui-ux.md, "界面文案").
 
-U25 and U26 read the tables `table_of` names: the Android strings and the shared catalogue. U8's sentence count also
-reads those with semicolons as sentence ends. The Apple string tables are not in scope yet: adding them is the one
-line in `table_of`.
+U25, U26 and U27 read the tables `table_of` names: the Android strings and the shared catalogue. The Apple string
+tables are not in scope yet: adding them is the one line in `table_of`.
 """
 
 from __future__ import annotations
@@ -10,48 +9,48 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-# Longest string, in characters after placeholders are removed. About the 98th (Chinese) and 96th (English)
-# percentile of the tables when the rule was added; English runs about 2.5 times the length of Chinese. Two lines
-# of a phone footnote, or three at most. A longer string is cut; only what cannot be cut is an exception below.
-LENGTH_LIMITS = {"zh": 60, "en": 150}
+# Longest string, in characters after placeholders are removed, and the most clauses, semicolons counted. Both are
+# there to stop strings piling up without bound, not to press ordinary sentences shorter: a string that reads worse
+# when cut is registered below instead.
+LENGTH_LIMITS = {"zh": 80, "en": 200}
+MAX_CLAUSES = 3
 
 ANDROID_TABLE = re.compile(r"apps/android-native/app/src/main/res/values(?:-zh(?:-r\w+)?)?/strings\.xml")
 CATALOGUE_TABLE = "crates/client-strings/catalogue.json"
 
 
 def table_of(path: str) -> str | None:
-    """The name of the table an entry's path belongs to, None when U25, U26 and the semicolon count skip it."""
+    """The name of the table an entry's path belongs to, None when U25, U26 and U27 skip it."""
     if ANDROID_TABLE.fullmatch(path):
         return "android"
     if path == CATALOGUE_TABLE:
         return "catalogue"
     # TODO(kalijerry, remove after the Apple string-table reorganisation is merged): return "apple" for
-    # apps/ios/Sources/*.xcstrings, then shorten or register what U25, U26 and U8 report.
+    # apps/ios/Sources/*.xcstrings, then rewrite or register what U25, U26 and U27 report.
     return None
 
 
-# (table, key) -> (rules the key is excused from, why it cannot be shorter). "U25" is the length limit, "U8" only the
-# two-sentence limit of U8. An entry fails the check once the key is gone or no longer over that limit.
+# (table, key) -> (rules the key is excused from, why it cannot be shorter). "U25" is the length limit, "U27" the
+# clause limit. An entry fails the check once the key is gone or no longer over that limit.
 LEGAL = "terms the user accepts: every fact and obligation stays"
 EXCEPTIONS: dict[tuple[str, str], tuple[tuple[str, ...], str]] = {
     ("android", "background_location_disclosure"): (
-        ("U25", "U8"), "store-required prominent disclosure of background location: data, use, when and how to revoke"),
-    ("android", "terms_consent_summary"): (("U25", "U8"), LEGAL),
-    ("android", "terms_consent_data"): (("U25", "U8"), LEGAL + " (data handling)"),
-    ("catalogue", "first_run.terms.summary"): (("U25", "U8"), LEGAL),
-    ("catalogue", "first_run.terms.data"): (("U25", "U8"), LEGAL + " (data handling)"),
+        ("U25",), "store-required prominent disclosure of background location: data, use, when and how to revoke"),
+    ("android", "terms_consent_data"): (("U25", "U27"), LEGAL + " (data handling)"),
+    ("catalogue", "first_run.terms.data"): (("U25", "U27"), LEGAL + " (data handling)"),
     ("android", "plugin_review_warning"): (
         ("U25",), "consent before a plugin: what is decrypted, what scripts can read, change and send"),
-    ("android", "rules_mine_note"): (("U25", "U8"), "syntax reference: every rule type and policy accepted"),
+    ("android", "rules_mine_note"): (("U25", "U27"), "syntax reference: every rule type and policy accepted"),
     ("android", "dns_servers_hint"): (("U25",), "syntax reference: every address scheme and option accepted"),
-    ("android", "dns_rules_hint"): (("U25",), "syntax reference: field order, match order and rule types"),
     ("catalogue", "rules.custom_dns.note"): (("U25",), "syntax reference: server, rule and hosts line formats"),
     ("android", "rules_data_note"): (
         ("U25",), "data disclosure: what is built in, its sources, and what is downloaded, how often and by which route"),
     ("android", "wifi_rules_note"): (
-        ("U25", "U8"), "permission notice: background behaviour, the location permission and what lacking it changes"),
+        ("U25", "U27"), "permission notice: background behaviour, the location permission and what lacking it changes"),
+    ("catalogue", "settings.mode.note"): (
+        ("U25", "U27"), "both modes and everything a switch keeps; shorter English drops one or needs a third sentence"),
     ("catalogue", "settings.remove_vpn_configuration.message"): (
-        ("U25", "U8"), "destructive confirmation: everything disconnected, kept and lost"),
+        ("U25",), "destructive confirmation: everything disconnected, kept and lost"),
 }
 
 # Implementation words a user has no use for, in any language (matched after placeholders are removed). "内核" / "Core"
@@ -71,9 +70,9 @@ INTERNAL_TERMS = tuple((re.compile(pattern, re.IGNORECASE), use) for pattern, us
 ))
 
 
-def check_length_and_terms(entries, strip, sentence_count, max_count: int, exceptions=None) -> list[str]:
-    """U25 and U26 over `entries` (CopyEntry), and the exceptions that no longer apply. `strip` removes placeholders
-    and `sentence_count` counts sentences with semicolons."""
+def check_length_and_terms(entries, strip, clause_count, exceptions=None) -> list[str]:
+    """U25, U26 and U27 over `entries` (CopyEntry), and the exceptions that no longer apply. `strip` removes
+    placeholders and `clause_count` counts clauses, semicolons included."""
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     findings: list[str] = []
     over: set[tuple[str, str, str]] = set()
@@ -83,8 +82,9 @@ def check_length_and_terms(entries, strip, sentence_count, max_count: int, excep
         if table is None:
             continue
         text = strip(entry.text)
-        if sentence_count(text) > max_count:
-            over.add((table, entry.key, "U8"))
+        clauses = clause_count(text)
+        if clauses > MAX_CLAUSES:
+            over.add((table, entry.key, "U27"))
         length = len(text.replace("\n", "").strip())
         limit = LENGTH_LIMITS[entry.lang]
         if length > limit:
@@ -94,7 +94,10 @@ def check_length_and_terms(entries, strip, sentence_count, max_count: int, excep
         seen.add((entry.path, entry.lang, text))
         if length > limit and "U25" not in exceptions.get((table, entry.key), ((), ""))[0]:
             findings.append(f"{entry.path}: U25 copy-length [{entry.key[:60]}] {length} characters, over {limit}; "
-                            f"shorten it without dropping a fact\n    {entry.text[:160]}")
+                            f"rewrite it if it still reads well, else register it\n    {entry.text[:160]}")
+        if clauses > MAX_CLAUSES and "U27" not in exceptions.get((table, entry.key), ((), ""))[0]:
+            findings.append(f"{entry.path}: U27 clause-count [{entry.key[:60]}] {clauses} clauses, over {MAX_CLAUSES}; "
+                            f"keep what the control does and changes\n    {entry.text[:160]}")
         for pattern, use in INTERNAL_TERMS:
             match = pattern.search(text)
             if match:

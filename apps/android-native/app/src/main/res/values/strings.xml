@@ -191,11 +191,11 @@
     <string name="dns_encrypted_hint">Resolves every name through the node with Cloudflare DNS over HTTPS; the local network cannot see the queries.</string>
     <string name="dns_custom_hint">Uses the servers, per-domain servers and hosts below.</string>
     <string name="dns_fake_ip_hint">Answers lookups with placeholder addresses in 198.18.0.0/15 (fc00::/18 for IPv6). LAN, time, STUN and push names keep real addresses.</string>
-    <string name="dns_custom_note">One per line, with # starting a comment. Without servers, the default server is queried over TCP through the node.</string>
+    <string name="dns_custom_note">One per line; # starts a comment. Without servers, the default server is queried over TCP through the node.</string>
     <string name="dns_servers">Servers</string>
-    <string name="dns_servers_hint">name = address (IP, tcp://, udp://, tls://, https://, quic:// or system), options: direct, default (up to 4), fallback.</string>
+    <string name="dns_servers_hint">name = address; address: IP, tcp://, udp://, tls://, https://, quic:// or system; options: direct, default (up to 4), fallback.</string>
     <string name="dns_rules">Per-domain servers</string>
-    <string name="dns_rules_hint">type,domain,server name, matched top to bottom. Types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, RULE-SET.</string>
+    <string name="dns_rules_hint">type,domain,server name; matched top to bottom. Types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, RULE-SET.</string>
     <string name="dns_hosts_hint">domain = address, up to 8 addresses; *.domain matches its subdomains.</string>
     <string name="block_quic">Block QUIC</string>
     <string name="block_quic_hint">Refuses QUIC (HTTP/3) on UDP port 443; traffic falls back to TCP.</string>
@@ -284,7 +284,7 @@
     <string name="core_exited">Exited</string>
     <string name="diagnostics">Diagnostics and privacy</string>
     <string name="crash_reports">Crash reports</string>
-    <string name="crash_reports_hint_local">Saves redacted crash records (no URLs, accounts or node addresses) on this device only, for diagnostics reports. Turning this off deletes them.</string>
+    <string name="crash_reports_hint_local">Keeps a redacted record when the app crashes (no URLs, accounts or node addresses) on this device only and adds it to diagnostics reports. Turning this off deletes saved reports.</string>
     <string name="diagnostics_report">Diagnostics report</string>
     <string name="diagnostics_report_action">Save to Downloads</string>
     <string name="cold_start">Startup time</string>
@@ -305,7 +305,7 @@
     <string name="action_clear">Clear</string>
     <string name="action_back">Back</string>
     <string name="logs">Logs</string>
-    <string name="logs_note">Records connections, disconnections, subscription updates and failure reasons, with links reduced to the host. The core keeps no separate log.</string>
+    <string name="logs_note">Records connections, disconnections, subscription updates and failure reasons; links are reduced to the host. The core keeps no separate log.</string>
     <string name="logs_more">More log actions</string>
     <string name="logs_refresh">Refresh logs</string>
     <string name="logs_copy">Copy filtered logs</string>
@@ -352,14 +352,14 @@
     <string name="decryption_switch">Decrypt HTTPS traffic</string>
     <string name="decryption_switch_hint">Plugins and scripts need it to rewrite web requests</string>
     <string name="decryption_root">Root certificate</string>
-    <string name="decryption_root_hint">Saved to Downloads with decryption on. Install in system settings: Security › Encryption &amp; credentials › Install a certificate › CA certificate.</string>
+    <string name="decryption_root_hint">Saved to Downloads when decryption is turned on. Install under Security › Encryption &amp; credentials › Install a certificate › CA certificate in the system settings.</string>
     <string name="decryption_root_open">Security settings</string>
-    <string name="decryption_note">Only listed, plugin and mapping domains are decrypted. The root certificate is generated on device, installed manually, never trusted automatically.</string>
+    <string name="decryption_note">Only the domains under Decrypted domains, in plugins and in mappings are decrypted. The root certificate is generated on this device and installed manually; the app never trusts it automatically.</string>
     <string name="decrypt_hosts">Decrypted domains</string>
     <string name="decrypt_host_field">Domain to decrypt</string>
     <string name="decrypt_host_example">api.example.com or *.example.com</string>
     <string name="decrypt_host_remove">Delete %1$s</string>
-    <string name="decrypt_hosts_note">Only domains listed here, in plugins and in mappings are decrypted. * and ? are wildcards (*.example.com excludes example.com), - excludes a domain.</string>
+    <string name="decrypt_hosts_note">Only the listed domains and the domains of plugins and mappings are decrypted. Wildcards: * and ? (*.example.com excludes example.com); the prefix - excludes a domain.</string>
     <string name="decrypt_kind_decrypt">Decrypt</string>
     <string name="decrypt_kind_exclude">Exclude</string>
     <string name="decrypt_exclude">Exclude</string>
@@ -374,7 +374,7 @@
     <string name="decrypt_failed_none">Nothing has failed</string>
     <string name="decrypt_failed_counts">Failed: %1$d · Decrypted: %2$d</string>
     <string name="decrypt_failed_note">Marked automatically from the decryption results of this connection. Only domains, counts and reasons are kept, and cleared on disconnect.</string>
-    <string name="decrypt_what_works">Only port 443 HTTPS is decrypted, and listed domains\' HTTP/3 (QUIC) is refused. Apps that pin or ignore user certificates, and bare IPs, are excluded.</string>
+    <string name="decrypt_what_works">Only HTTPS on port 443 is decrypted, and HTTP/3 (QUIC) to listed domains is refused. Apps that pin certificates or ignore user certificates, and connections to a bare IP address, cannot be decrypted.</string>
     <string name="decrypt_reason_rejected">The app refused the certificate: it may pin its certificate, or ignore user certificates</string>
     <string name="decrypt_reason_closed">The app closed the connection during the handshake, which is common with certificate pinning</string>
     <string name="decrypt_reason_handshake">The TLS handshake with the app failed</string>
@@ -457,7 +457,7 @@
     <!-- 扩展 / 改写 › 映射与重定向 -->
     <string name="action_edit">Edit</string>
     <string name="mappings">Mappings</string>
-    <string name="mappings_note">Map Local answers requests with local content, Map Remote sends them to another URL. Requires HTTPS decryption.</string>
+    <string name="mappings_note">Map Local answers requests with local content; Map Remote sends them to another URL. Requires HTTPS decryption.</string>
     <string name="mapping_new">New mapping</string>
     <string name="mapping_edit">Edit mapping</string>
     <string name="mappings_empty">No mappings</string>
@@ -504,7 +504,7 @@
     <string name="inspector_tab_request">Request</string>
     <string name="inspector_tab_response">Response</string>
     <string name="egress_direct_note">Captured traffic leaves directly from this device without a node.</string>
-    <string name="egress_no_nodes_note">No nodes: traffic leaves directly. After a subscription or nodes are imported, the nodes and rules below apply.</string>
+    <string name="egress_no_nodes_note">No nodes; traffic leaves directly. After a subscription or nodes are imported, the nodes and rules below apply.</string>
     <string name="egress_node_note">Traffic leaves by the selected node and the subscription rules.</string>
     <string name="egress_rules">Rules and DNS</string>
     <string name="requests_capture">Capture</string>
@@ -589,14 +589,14 @@
     <string name="replay_clear_body">Clear</string>
     <string name="replay_send">Send</string>
     <string name="replay_sending">Sending…</string>
-    <string name="replay_note">Sent through the local proxy and current exit, also shown in the capture. Redirects are not followed and cookies are not kept.</string>
+    <string name="replay_note">Sent through the local proxy and the current exit; also shown in the capture. Redirects are not followed and cookies are not kept.</string>
     <string name="replay_answer">Response %1$d</string>
     <string name="export_request">Export this request</string>
     <string name="export_format">Format</string>
     <string name="export_redact">Mask cookies, tokens and passwords</string>
     <string name="export_redact_hint">The exported file shows these values as &lt;redacted&gt;</string>
     <string name="export_save">Export</string>
-    <string name="export_note">Saved to the Downloads folder. Share exports, which can contain account details, only with trusted recipients.</string>
+    <string name="export_note">Saved to the Downloads folder. Exports can contain account details; share only with trusted recipients.</string>
     <string name="requests_export_har">Export All as HAR</string>
     <string name="requests_export_pcapng">Export All as pcapng</string>
     <string name="requests_export_zip">Export as zip (passwords and cookies masked)</string>
@@ -664,13 +664,13 @@
     <string name="connection_nothing">No data</string>
     <string name="connection_decrypt_host">Decrypt This Domain</string>
     <string name="connection_tls_address">Encrypted TLS data. The destination is an IP address without a domain and cannot be decrypted by domain.</string>
-    <string name="connection_tls_covered">The domain is on the decryption list, for new connections only. Without plain text, check HTTPS decryption and root certificate trust.</string>
+    <string name="connection_tls_covered">The domain is on the decryption list and applies to new connections only. If plain text is still missing, check HTTPS decryption and root certificate trust.</string>
     <string name="connection_tls_excluded">Encrypted TLS data. The domain is excluded in the decryption list and is not decrypted.</string>
-    <string name="connection_tls_add">Encrypted TLS data. Tap Decrypt This Domain to decrypt new connections to it, with HTTPS decryption on and the root certificate trusted.</string>
+    <string name="connection_tls_add">Encrypted TLS data. Tap Decrypt This Domain to decrypt new connections to it; HTTPS decryption must be on and the root certificate trusted.</string>
     <string name="connection_export">Export This Connection</string>
     <string name="connection_export_pcapng">Export pcapng</string>
     <string name="connection_export_har">Export HAR</string>
-    <string name="connection_export_note">Saved to the Downloads folder. Share exports, which can contain account details and cookies, only with trusted recipients.</string>
+    <string name="connection_export_note">Saved to the Downloads folder. Exports can contain account details and cookies; share only with trusted recipients.</string>
     <string name="bytes_text">Show as Text</string>
     <string name="bytes_hex">Show as Hex</string>
     <string name="link_refused">Cannot open the link: %1$s</string>
@@ -700,7 +700,7 @@
     <string name="rules_test_run">Test</string>
     <string name="rules_test_rule">Matching rule</string>
     <string name="rules_test_exit">Exit</string>
-    <string name="rules_test_needs_address">This rule needs the destination IP. Enter the resolved IP and test again (a failed lookup rejects the connection).</string>
+    <string name="rules_test_needs_address">This rule needs the destination IP. Enter the resolved IP and test again; if the lookup fails, the connection is rejected.</string>
     <string name="rules_test_global">Global mode is on, so connections do not follow the rules.</string>
     <string name="rules_test_direct">Direct mode is on, so connections do not follow the rules.</string>
     <string name="rules_test_note">Shows the matching rule and exit for such a connection. No connection is opened and no hit is counted.</string>
@@ -765,7 +765,7 @@
     <string name="wifi_background_location_off">Named networks are recognised only while the app is open. Allow location all the time to apply them in the background.</string>
     <string name="background_location_title">Location in the background</string>
     <string name="background_location_disclosure">AnixOps Net reads the connected Wi-Fi network name, also while the app is closed or not in use, to connect or disconnect by the Wi-Fi rules. Android treats the name as location data; it is compared with the rules on this device only and never sent, and location access, set to allow all the time on the next screen, can be turned off at any time in the system settings.</string>
-    <string name="decryption_root_saved">HTTPS decryption is on. Install the root certificate %1$s under Settings › Security › Encryption &amp; credentials › Install a certificate › CA certificate.</string>
+    <string name="decryption_root_saved">HTTPS decryption is on. The root certificate is saved as %1$s; install it under Settings › Security › Encryption &amp; credentials › Install a certificate › CA certificate.</string>
     <string name="decryption_root_fingerprint">SHA-256: %1$s</string>
     <string name="decryption_root_not_saved">HTTPS decryption is on, but the root certificate could not be saved to Downloads: %1$s</string>
     <string name="diagnostics_saved">Diagnostics report saved to %1$s</string>
@@ -1050,7 +1050,7 @@
     <string name="mesh_failure_secret">Join failed: the network name or network secret differs from the peer\'s.</string>
     <string name="mesh_failure_security">Join failed: the encryption mode differs from the network.</string>
     <string name="mesh_failure_handshake">Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer\'s.</string>
-    <string name="mesh_failure_handshake_secrecy">Join failed: the handshake did not complete. If the peer network uses standard mode, remove this network and add it again with Standard encryption.</string>
+    <string name="mesh_failure_handshake_secrecy">Join failed: the handshake did not complete. If the peer network uses standard mode, remove this network and add it again with the Standard encryption mode.</string>
     <string name="mesh_failure_address_missing">Cannot join: no virtual address is set. Remove this network, then add it again with a virtual address.</string>
     <string name="mesh_failure_config_rejected">Mesh cannot start: the network configuration was rejected. Check the virtual address and other settings, or remove the network and add it again.</string>
     <string name="mesh_failure_port">Mesh cannot start: the listening port is in use.</string>
@@ -1275,7 +1275,7 @@
     <string name="mesh_path_bidirectional_active">Bidirectional active</string>
     <string name="mesh_path_bidirectional_fallback">Bidirectional unavailable</string>
     <string name="mesh_path_bidirectional_locked">This version does not support bidirectional paths</string>
-    <string name="mesh_path_bidirectional_source">The peer sees the last waypoint\'s virtual address as the source in logs and access rules. Its logs alone cannot separate members sharing a waypoint.</string>
+    <string name="mesh_path_bidirectional_source">The peer sees the virtual address of the last waypoint as the source, and its logs and access rules use that address. Its logs alone cannot tell apart members that share a waypoint.</string>
     <string name="mesh_path_bidirectional_bridge">For a destination behind an external bridge, the external host sees the bridge\'s exit address.</string>
     <string name="mesh_path_bidirectional_reply">Replies return to this device from that waypoint by default mesh routing.</string>
     <string name="mesh_path_bidirectional_mtu">Packets larger than the path MTU are dropped, including IPv4 packets that allow fragmentation. Reduce the packet size to the MTU reported.</string>
@@ -1293,7 +1293,7 @@
     <string name="mesh_path_destination_summary">%1$s: %2$s destinations active, %3$s fallen back</string>
     <string name="mesh_path_gateway_unknown">Unknown gateway</string>
     <string name="mesh_waypoint_title">Serve as a bidirectional waypoint</string>
-    <string name="mesh_waypoint_note">Authorized members can reach a peer through this device and get replies. Only in-range traffic from verified members of this network is translated.</string>
+    <string name="mesh_waypoint_note">Authorized members can reach a peer through this device and receive the replies. Only traffic from verified members of this network within the granted range is translated.</string>
     <string name="mesh_waypoint_blocker_forward_off">Turn on waypoint relaying in the network configuration first.</string>
     <string name="mesh_waypoint_blocker_not_full">Only a full node can serve as a bidirectional waypoint.</string>
     <string name="mesh_waypoint_blocker_not_secure">The network must be in secure mode.</string>

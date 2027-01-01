@@ -176,7 +176,7 @@
     <string name="dns_system_hint">IP 规则使用系统 DNS 解析域名；经节点的连接由节点服务器解析。</string>
     <string name="dns_encrypted_hint">所有域名经节点使用 Cloudflare DNS over HTTPS 解析，本地网络不可见查询内容。</string>
     <string name="dns_custom_hint">用下面填写的服务器、分域规则和 Hosts。</string>
-    <string name="dns_fake_ip_hint">返回 198.18.0.0/15（IPv6 为 fc00::/18）虚拟地址；局域网、对时、STUN 和推送域名除外。</string>
+    <string name="dns_fake_ip_hint">返回 198.18.0.0/15（IPv6 为 fc00::/18）内的虚拟地址；局域网、对时、STUN 和推送域名除外。</string>
     <string name="dns_custom_note">每行一条，# 开头为注释。未填写服务器时，经节点以 TCP 查询默认服务器。</string>
     <string name="dns_servers">服务器</string>
     <string name="dns_servers_hint">名称 = 地址，地址：IP、tcp://、udp://、tls://、https://、quic:// 或 system；选项：direct、default（最多 4 个）、fallback。</string>
@@ -336,7 +336,7 @@
     <string name="decrypt_host_field">要解密的域名</string>
     <string name="decrypt_host_example">api.example.com 或 *.example.com</string>
     <string name="decrypt_host_remove">删除 %1$s</string>
-    <string name="decrypt_hosts_note">仅解密此处及插件、映射的域名。* ? 为通配符（*.example.com 不含 example.com），- 排除。</string>
+    <string name="decrypt_hosts_note">仅解密此处、插件和映射中列出的域名。支持通配符 * 和 ?（*.example.com 不含 example.com），前缀 - 表示排除。</string>
     <string name="decrypt_kind_decrypt">解密</string>
     <string name="decrypt_kind_exclude">排除</string>
     <string name="decrypt_exclude">排除</string>
@@ -351,7 +351,7 @@
     <string name="decrypt_failed_none">没有失败记录</string>
     <string name="decrypt_failed_counts">失败 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根据本次连接的解密结果自动标出，仅记录域名、次数和原因，断开后清空。</string>
-    <string name="decrypt_what_works">仅解密 443 端口 HTTPS，拒绝所列域名 HTTP/3。固定证书、不信任用户证书的应用及纯 IP 连接除外。</string>
+    <string name="decrypt_what_works">仅解密 443 端口的 HTTPS；列表中域名的 HTTP/3（QUIC）连接会被拒绝。固定证书或不信任用户证书的应用，以及仅有 IP 地址的连接无法解密。</string>
     <string name="decrypt_reason_rejected">应用拒绝了证书：可能固定了证书，或不信任用户证书</string>
     <string name="decrypt_reason_closed">应用在握手时断开：常见于证书固定</string>
     <string name="decrypt_reason_handshake">与应用的 TLS 握手失败</string>
@@ -375,7 +375,7 @@
     <string name="plugin_partial">部分支持</string>
     <string name="plugin_unsupported">不支持</string>
     <string name="plugin_view">查看内容</string>
-    <string name="plugin_review_warning">开启后将解密下列域名、按规则改写请求和响应并运行脚本，脚本可查看、改写解密后的流量并自行联网。仅开启来自可信来源的插件。</string>
+    <string name="plugin_review_warning">开启后将解密下列域名、按规则改写请求和响应并运行脚本；脚本可查看、改写解密后的流量并自行联网。仅开启来自可信来源的插件。</string>
     <string name="plugin_review_broad">此插件解密所有网站（通配符 *）的流量，包括银行、邮箱等敏感网站。</string>
     <string name="plugin_review_enable">打开插件</string>
     <string name="plugin_review_later">暂不打开</string>
@@ -630,7 +630,7 @@
     <string name="connection_tls_address">加密的 TLS 数据。目标仅有 IP 地址，无域名，无法按域名解密。</string>
     <string name="connection_tls_covered">该域名已在解密列表中，仅对新连接生效。仍无明文时，检查 HTTPS 解密与根证书信任状态。</string>
     <string name="connection_tls_excluded">加密的 TLS 数据。该域名已在解密列表中排除，不会解密。</string>
-    <string name="connection_tls_add">加密的 TLS 数据。点击“解密此域名”解密该域名的新连接，需开启 HTTPS 解密并信任根证书。</string>
+    <string name="connection_tls_add">加密的 TLS 数据。点击“解密此域名”后，该域名的新连接将被解密；需开启 HTTPS 解密并信任根证书。</string>
     <string name="connection_export">导出这个连接</string>
     <string name="connection_export_pcapng">导出 pcapng</string>
     <string name="connection_export_har">导出 HAR</string>
@@ -664,7 +664,7 @@
     <string name="rules_test_run">测试</string>
     <string name="rules_test_rule">匹配的规则</string>
     <string name="rules_test_exit">出口</string>
-    <string name="rules_test_needs_address">该规则需要目标 IP。请填入域名解析出的 IP 后再测试（解析失败时连接被拒绝）。</string>
+    <string name="rules_test_needs_address">该规则需要目标 IP。请填入域名解析出的 IP 后再测试；解析失败时连接被拒绝。</string>
     <string name="rules_test_global">当前是全局模式，实际连接不按规则分流。</string>
     <string name="rules_test_direct">当前是直连模式，实际连接不按规则分流。</string>
     <string name="rules_test_note">查看此类连接匹配的规则和出口，不发起连接，不计入命中次数。</string>
@@ -688,7 +688,7 @@
     <string name="checkup_failure_not_http">不是 HTTP 应答</string>
     <string name="checkup_failure_timeout">超时</string>
     <string name="checkup_failure_tls_failed">TLS 握手失败</string>
-    <string name="checkup_note">经该节点访问 1.1.1.1 和 www.gstatic.com 各 5 次，测握手、延迟、抖动和丢包。仅在开始后运行。</string>
+    <string name="checkup_note">经该节点向 1.1.1.1 和 www.gstatic.com 各发起 5 次请求，测量握手、请求延迟、抖动和丢包；仅在点击开始时运行。</string>
     <string name="checkup_note_throughput">另从 speed.cloudflare.com 下载约 8 秒测速，最多 200 MB，消耗节点流量。</string>
     <string name="checkup_row_bloat">延迟增加</string>
     <string name="checkup_row_bytes">下载量</string>
@@ -729,7 +729,7 @@
     <string name="wifi_background_location_off">指定网络仅在应用打开时识别。将位置权限设为“始终允许”后，后台同样生效。</string>
     <string name="background_location_title">在后台使用位置信息</string>
     <string name="background_location_disclosure">AnixOps Net 读取当前 Wi-Fi 名称（应用关闭或未使用时同样读取），用于按 Wi-Fi 规则自动连接或断开。系统将 Wi-Fi 名称视为位置信息；名称仅在本机与规则比对，不会发送，下一步请选择“始终允许”，可随时在系统设置中关闭。</string>
-    <string name="decryption_root_saved">已开启 HTTPS 解密。根证书已存为 %1$s，请在 设置 › 安全 › 加密与凭据 › 安装证书 › CA 证书 中安装。</string>
+    <string name="decryption_root_saved">已开启 HTTPS 解密。根证书已保存为 %1$s，请在 设置 › 安全 › 加密与凭据 › 安装证书 › CA 证书 中安装。</string>
     <string name="decryption_root_fingerprint">SHA-256：%1$s</string>
     <string name="decryption_root_not_saved">已打开 HTTPS 解密，但根证书未能保存到“下载”：%1$s</string>
     <string name="diagnostics_saved">诊断报告已保存到 %1$s</string>
@@ -846,7 +846,7 @@
     <string name="code_error_tun_on_failed">TUN 模式开启失败，连接保持原状</string>
     <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
     <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
-    <string name="code_error_dns_fake_ip_hostname">第 {line} 行服务器“{server}”使用域名。Fake-IP 下须改为 IP 地址，并用 server-name= 填证书域名。</string>
+    <string name="code_error_dns_fake_ip_hostname">第 {line} 行的服务器“{server}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。</string>
     <string name="code_error_gateway_failed">网关模式开启失败</string>
     <string name="code_error_gateway_needs_tun">网关模式需要开启 TUN 模式</string>
     <string name="code_error_gateway_no_lan">没有可用的局域网接口</string>

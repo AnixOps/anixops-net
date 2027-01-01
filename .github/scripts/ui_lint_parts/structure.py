@@ -7,7 +7,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .copy_limits import EXCEPTIONS, table_of
 from .rules import DISABLED_SELECTOR, FADE
 
 
@@ -365,7 +364,7 @@ def check_lists(path: str, text: str, pages: set[str]) -> list[str]:
 COPY_RULES_FILE = Path(__file__).resolve().parents[1] / "formal-copy.json"
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:ll|l|h)?[@dusfxXc%]|\{[A-Za-z_][\w.]*\}|\\[nt'\"@?]")
 SENTENCE_END = re.compile(r"[。！？]+|(?<=[\w)\]'\"’”%])[.!?]+(?=\s|$)")
-# The same with semicolons, for the tables `table_of` names: clauses strung together are sentences too.
+# The same with semicolons: the clauses U27 counts.
 CLAUSE_END = re.compile(r"[。！？；]+|(?<=[\w)\]'\"’”%])[.!?;]+(?=\s|$)")
 
 
@@ -474,9 +473,7 @@ def check_copy(entries: list[CopyEntry]) -> list[str]:
         problems = [message for lint, lang, pattern, message in rules
                     if lang in (entry.lang, "any") and pattern.search(text)]
         lints = ["U8" if message.startswith(("W4", "W5", "W6")) else "U7" for message in problems]
-        table = table_of(entry.path)
-        excused = "U8" in EXCEPTIONS.get((table, entry.key), ((), ""))[0]
-        if sentences(text, semicolons=table is not None) > limit and not excused:
+        if sentences(text) > limit:
             problems.append(f"W6 more than {limit} sentences; keep what the control does and cut the explanation (W4)")
             lints.append("U8")
         if problems:
