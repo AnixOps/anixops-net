@@ -266,7 +266,7 @@
   "extensions.confirm.regenerate": { "zh": "重新生成", "zh-Hant": "重新產生", "en": "Regenerate" },
   "extensions.confirm.save": { "zh": "保存", "zh-Hant": "儲存", "en": "Save" },
   "extensions.consent.accept": { "zh": "开启解密", "zh-Hant": "開啟解密", "en": "Turn on decryption" },
-  "extensions.consent.body": { "zh": "使用本机根证书解密所列域名的 HTTPS 连接，内容可在请求页查看。", "zh-Hant": "使用本機根憑證解密所列網域的 HTTPS 連線，內容可在請求頁檢視。", "en": "HTTPS connections of the listed domains are decrypted with this computer's root certificate. The content shows on the requests page." },
+  "extensions.consent.body": { "zh": "开启后，使用本机根证书解密所列域名的 HTTPS 连接，内容可在请求页查看。", "zh-Hant": "開啟後，使用本機根憑證解密所列網域的 HTTPS 連線，內容可在請求頁檢視。", "en": "When on, HTTPS connections of the listed domains are decrypted with this computer's root certificate. The content shows on the requests page." },
   "extensions.consent.title": { "zh": "开启 HTTPS 解密？", "zh-Hant": "開啟 HTTPS 解密？", "en": "Turn on HTTPS decryption?" },
   "extensions.custom_root_fingerprint": { "zh": "根证书指纹", "zh-Hant": "根憑證指紋", "en": "Root certificate fingerprint" },
   "extensions.custom_root_import": { "zh": "导入自定义根证书…", "zh-Hant": "匯入自訂根憑證…", "en": "Import custom root certificate…" },
