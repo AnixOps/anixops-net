@@ -7,7 +7,7 @@
 界面文字、文档、代码和测试数据的用词遵守 [`guidelines/terminology.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/terminology.md)
 （中性用语，T1–T8），CI 的 “Neutral terminology” 步骤检查。
 界面文案的语体遵守 [`guidelines/voice-and-tone.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/voice-and-tone.md)
-的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8）检查。
+的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8、U25、U26、U28）检查。
 
 ## 一句话原则
 
@@ -127,6 +127,10 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - 检查读的是各平台的文案表：`Localizable.xcstrings`、`InfoPlist.xcstrings`（Apple），`i18n-en.ts`、`i18n-zh-hant.ts` 及其中文键（桌面），
   `values*/strings.xml`（Android），`crates/client-strings/catalogue.json`（Windows、Linux 原生）。词表是 `.github/scripts/formal-copy.json`，
   与 AnixOps Design 的 `guidelines/formal-copy.json` 逐字节相同，改词表先改设计仓库再复制过来。
+- 长度（U25）：中文最多 60 字、英文最多 150 个字符，占位符不计（约为两到三行脚注）。分号分开的分句按句计（安卓、catalogue）。
+- 改不短的文案逐键登记在 `.github/scripts/ui_lint_parts/copy_limits.py` 的 `EXCEPTIONS`，写明超哪一项和理由；只用于法律与同意文本、
+  数据与权限披露、破坏性操作确认和语法说明。键被删除或已不超限时检查失败，须删掉该条。阈值不因单条文案调高。
+- 口语词表和术语表只查界面文案表，不查 README 与发布说明（其中第二人称是常规写法）；这两处的用语由 `neutral_terms.py` 检查。
 
 ## 提交前自查
 
@@ -384,7 +388,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
 ## 自动检查
 
-UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
+UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。唯一的例外表是 U25 和 U8 句数上限的逐键登记（见「界面文案」）。
 
 ### 第一层：代码检查（`ui_lint.py`，所有平台）
 
@@ -400,7 +404,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U5 用户列表不折叠（Apple） | 表单或列表里对插件、脚本、Wi‑Fi、规则、主机、映射、重定向的 `ForEach` 直接列出全部（N26） | 只列前 5 条（`.prefix(` 或 `shown` / `visible` 这类变量）加「显示全部 N 个 / 收起」，或放到专门的列表页 |
 | U6 总开关混在条目里（Apple） | 和用户列表 `ForEach` 同一个 `Section` 里的 `Toggle`（N27） | 总开关单独一个分区，放在列表上方 |
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
-| U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6） | 删掉原因和原理，只留做什么、改变什么（W4） |
+| U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6）。安卓和 catalogue 文案表里分号也分句 | 删掉原因和原理，只留做什么、改变什么（W4） |
 | U9 原生开关 | macOS 编译的 Swift 里不在 Form / List / Section / GroupedForm 内、自身和祖先都没有 `.toggleStyle(.switch)` 的 `Toggle`；文件名不含 Dialog / Confirmation / Sheet 的文件里的 checkbox（`.toggleStyle(.checkbox)`、Compose `Checkbox`、XAML `<CheckBox>`、GTK 非单选的 `CheckButton`）（G1） | 即时生效的设置一律用平台开关：Swift 加 `.toggleStyle(.switch)`，Compose `Switch`，WinUI `ToggleSwitch`，GTK `SwitchRow`；只有按按钮提交的对话框、确认框、sheet 才用 checkbox |
 | U10 系统控件 | 自定义 `ToggleStyle`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框；在主题之下设置强调色，容器上的也算，它会传给里面所有的开关和按钮：SwiftUI 任意视图上的 `.tint(`、`.accentColor(`，UIKit 的 `tintColor =`，Compose 在 `ui/theme/Theme.kt` 之外的 `MaterialTheme(`、`colorScheme.copy(`、`lightColorScheme(`、`darkColorScheme(`，以及 Button / IconButton / Checkbox / RadioButton / Slider / SegmentedButton 的 `*Defaults.*Colors(`，XAML 在 `Theme/BrandTokens.xaml` 之外的 `SystemAccentColor*`、`AccentFill*`、`ToggleSwitch*`、`AccentButton*` 资源（含 C# 里给 `Resources[...]` 赋值），GTK 在 `brand-light.css`、`brand-dark.css` 之外的 `@define-color accent_*`、`accent_color`、`accent-color`、`.accent` 规则和 Rust 里的 `add_css_class("accent")`（G2） | 删掉样式，用系统控件和系统强调色；强调色只在各平台唯一的主题定义里设一次：Apple 是每个 App 目标（App、Mac、小组件）资源目录里的 `AccentColor` 颜色集（App、小组件的亮、暗两色等于 `brand.primary`；Mac 在默认按钮、侧栏选中、开关上是白字下的填充色，等于 `brand.primaryFill`，白字对比度不低于 4.5:1；`project.yml` 用 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` 指定），iOS 在 `NetworkCoreAppMain.swift` 根文件给窗口设一次 `tintColor`（`BrandWindowTint`），开关保持系统绿色；Mac 跟随用户在系统设置里选的强调色，选“多色”时显示资源里的品牌色；其余文件的 `tintColor =`、该文件里的第二处，以及任何位置的 `.tint(` 都不允许 Windows：`Theme/MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 是系统控件取得模板和颜色的唯一位置，U10 不读这三个文件（用户 2026-12-06 的决定，见「Windows / Linux 的 macOS 风格」），它们和其余 Windows 代码由 U19–U22 管；U10 在 Apple、Android、Linux 照旧 |
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
@@ -417,6 +421,12 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
 | U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
 | U24 iOS 次要文字（`ui-ux#ios-secondary-text`） | iOS 目标能编译到的 Swift（不含 Mac 应用、隧道、命令行工具，只在 macOS 生效的 `#if` 分支不读）里：`.secondary` 或 `secondaryLabel`；带标题或 header 参数的 `Section`；`Section` 页眉页脚（及 `SettingsSection` 页脚）、`LabeledContent` / `GeoLabeledContent` 的值、`ContentUnavailableView` 说明里的 `Text` / `Label` 没有 `.brandChromeText()`、`.brandSecondaryText()` 或 `brand.` 前景色；`LabeledContent(value:)`；`Toggle` / `Picker` 标签未标注的第二行。应用自定义的视图和辅助函数不跟踪 | 用 `.brandSecondaryText()`、`.brandChromeText()` 或 `brand.text2`；`Section("…")` 改成 `header:` 闭包；值写成 `{ Text(verbatim: value).brandChromeText() }` |
+
+| U25 文案过长（安卓、catalogue） | 去掉占位符后中文超过 60 字、英文超过 150 个字符 | 在不丢事实的前提下改短，三种语言一起改；法律、同意、数据披露、语法说明等改不短的逐键登记在例外表 |
+| U26 内部实现术语（安卓、catalogue） | 引擎 / engine、隧道扩展、回环 / loopback、内存 / memory、守护进程 / daemon、套接字 / socket、协议栈、线程、沙盒、命名管道 / IPC 等 | 写界面既有的名称（内核 / Core、核心服务、连接、本机）或删去 |
+| U28 无人引用的字符串（安卓） | `values/strings.xml` 里没有任何 `R.string.x` / `@string/x` 引用的键；应用代码里的 `getIdentifier(` | 三种语言一起删除；按静态资源名引用 |
+
+U25、U26 和分号分句目前只读安卓字符串表和 `crates/client-strings/catalogue.json`；Apple 的 `.xcstrings` 重组合入后在 `ui_lint_parts/copy_limits.py` 的 `table_of` 里开启。U27 未使用。
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 

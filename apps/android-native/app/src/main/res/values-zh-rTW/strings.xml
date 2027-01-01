@@ -173,7 +173,7 @@
     <string name="dns_system_hint">IP 規則使用系統 DNS 解析網域；經節點的連線由節點伺服器解析。</string>
     <string name="dns_encrypted_hint">所有網域經節點使用 Cloudflare DNS over HTTPS 解析，本地網路無法看到查詢內容。</string>
     <string name="dns_custom_hint">使用下方填寫的伺服器、分域規則和 Hosts。</string>
-    <string name="dns_fake_ip_hint">回傳 198.18.0.0/15（IPv6 為 fc00::/18）內的虛擬位址；區域網路、對時、STUN 和推播網域除外。</string>
+    <string name="dns_fake_ip_hint">回傳 198.18.0.0/15（IPv6 為 fc00::/18）虛擬位址；區域網路、對時、STUN 和推播網域除外。</string>
     <string name="dns_custom_note">每行一條，# 開頭為註解。未填寫伺服器時，經節點以 TCP 查詢預設伺服器。</string>
     <string name="dns_servers">伺服器</string>
     <string name="dns_servers_hint">名稱 = 位址，位址：IP、tcp://、udp://、tls://、https://、quic:// 或 system；選項：direct、default（最多 4 個）、fallback。</string>
@@ -333,7 +333,7 @@
     <string name="decrypt_host_field">要解密的網域</string>
     <string name="decrypt_host_example">api.example.com 或 *.example.com</string>
     <string name="decrypt_host_remove">刪除 %1$s</string>
-    <string name="decrypt_hosts_note">僅解密此處、外掛和對應中列出的網域。支援萬用字元 * 和 ?（*.example.com 不含 example.com），前綴 - 表示排除。</string>
+    <string name="decrypt_hosts_note">僅解密此處及外掛、對應的網域。* ? 為萬用字元（*.example.com 不含 example.com），- 排除。</string>
     <string name="decrypt_kind_decrypt">解密</string>
     <string name="decrypt_kind_exclude">排除</string>
     <string name="decrypt_exclude">排除</string>
@@ -348,7 +348,7 @@
     <string name="decrypt_failed_none">沒有失敗記錄</string>
     <string name="decrypt_failed_counts">失敗 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根據本次連線的解密結果自動標出，僅記錄網域、次數和原因，中斷後清空。</string>
-    <string name="decrypt_what_works">僅解密 443 埠的 HTTPS；清單中網域的 HTTP/3（QUIC）連線會被拒絕。固定憑證或不信任使用者憑證的應用程式，以及僅有 IP 位址的連線無法解密。</string>
+    <string name="decrypt_what_works">僅解密 443 埠 HTTPS，拒絕所列網域 HTTP/3。固定憑證、不信任使用者憑證的 App 及純 IP 連線除外。</string>
     <string name="decrypt_reason_rejected">應用程式拒絕了憑證：可能固定了憑證，或不信任使用者憑證</string>
     <string name="decrypt_reason_closed">應用程式在交握時中斷：常見於憑證固定</string>
     <string name="decrypt_reason_handshake">與應用程式的 TLS 交握失敗</string>
@@ -372,7 +372,7 @@
     <string name="plugin_partial">部分支援</string>
     <string name="plugin_unsupported">不支援</string>
     <string name="plugin_view">檢視內容</string>
-    <string name="plugin_review_warning">開啟後將解密下列網域、依規則改寫請求和回應並執行腳本；腳本可檢視、改寫解密後的流量並自行連網。僅開啟來自可信來源的外掛。</string>
+    <string name="plugin_review_warning">開啟後將解密下列網域、依規則改寫請求和回應並執行腳本，腳本可檢視、改寫解密後的流量並自行連網。僅開啟來自可信來源的外掛。</string>
     <string name="plugin_review_broad">此外掛解密所有網站（萬用字元 *）的流量，包括銀行、郵件等敏感網站。</string>
     <string name="plugin_review_enable">開啟外掛</string>
     <string name="plugin_review_later">暫不開啟</string>
@@ -627,7 +627,7 @@
     <string name="connection_tls_address">加密的 TLS 資料。目標僅有 IP 位址，無網域，無法依網域解密。</string>
     <string name="connection_tls_covered">該網域已在解密清單中，僅對新連線生效。仍無明文時，檢查 HTTPS 解密與根憑證信任狀態。</string>
     <string name="connection_tls_excluded">加密的 TLS 資料。該網域已在解密清單中排除，不會解密。</string>
-    <string name="connection_tls_add">加密的 TLS 資料。點選「解密此網域」後，該網域的新連線將被解密；需開啟 HTTPS 解密並信任根憑證。</string>
+    <string name="connection_tls_add">加密的 TLS 資料。點選「解密此網域」解密該網域的新連線，需開啟 HTTPS 解密並信任根憑證。</string>
     <string name="connection_export">匯出這個連線</string>
     <string name="connection_export_pcapng">匯出 pcapng</string>
     <string name="connection_export_har">匯出 HAR</string>
@@ -661,7 +661,7 @@
     <string name="rules_test_run">測試</string>
     <string name="rules_test_rule">比對到的規則</string>
     <string name="rules_test_exit">出口</string>
-    <string name="rules_test_needs_address">該規則需要目標 IP。請填入網域解析出的 IP 後再測試；解析失敗時連線被拒絕。</string>
+    <string name="rules_test_needs_address">該規則需要目標 IP。請填入網域解析出的 IP 後再測試（解析失敗時連線被拒絕）。</string>
     <string name="rules_test_global">目前是全域模式，實際連線不按規則分流。</string>
     <string name="rules_test_direct">目前是直連模式，實際連線不按規則分流。</string>
     <string name="rules_test_note">查看此類連線匹配的規則和出口，不發起連線，不計入命中次數。</string>
@@ -685,7 +685,7 @@
     <string name="checkup_failure_not_http">不是 HTTP 回應</string>
     <string name="checkup_failure_timeout">逾時</string>
     <string name="checkup_failure_tls_failed">TLS 交握失敗</string>
-    <string name="checkup_note">經該節點向 1.1.1.1 和 www.gstatic.com 各發出 5 次請求，測量交握、請求延遲、抖動和丟包；僅在按下開始時執行。</string>
+    <string name="checkup_note">經該節點連到 1.1.1.1 和 www.gstatic.com 各 5 次，測交握、延遲、抖動和丟包。僅在開始後執行。</string>
     <string name="checkup_note_throughput">另從 speed.cloudflare.com 下載約 8 秒測速，最多 200 MB，消耗節點流量。</string>
     <string name="checkup_row_bloat">延遲增加</string>
     <string name="checkup_row_bytes">下載量</string>
@@ -726,7 +726,7 @@
     <string name="wifi_background_location_off">指定網路僅在 App 開啟時辨識。將位置權限設為「一律允許」後，背景同樣生效。</string>
     <string name="background_location_title">在背景使用位置資訊</string>
     <string name="background_location_disclosure">AnixOps Net 讀取目前 Wi-Fi 名稱（App 關閉或未使用時同樣讀取），用於依 Wi-Fi 規則自動連線或中斷。系統將 Wi-Fi 名稱視為位置資訊；名稱僅在本機與規則比對，不會傳送，下一步請選擇「一律允許」，可隨時在系統設定中關閉。</string>
-    <string name="decryption_root_saved">已開啟 HTTPS 解密。根憑證已儲存為 %1$s，請在 設定 › 安全性 › 加密與憑證 › 安裝憑證 › CA 憑證 中安裝。</string>
+    <string name="decryption_root_saved">已開啟 HTTPS 解密。根憑證已存為 %1$s，請在 設定 › 安全性 › 加密與憑證 › 安裝憑證 › CA 憑證 安裝。</string>
     <string name="decryption_root_fingerprint">SHA-256：%1$s</string>
     <string name="decryption_root_not_saved">已開啟 HTTPS 解密，但根憑證未能儲存到「下載」：%1$s</string>
     <string name="diagnostics_saved">診斷報告已儲存到 %1$s</string>
@@ -843,7 +843,7 @@
     <string name="code_error_tun_on_failed">TUN 模式開啟失敗，連線保持原狀</string>
     <string name="code_error_tun_off_failed">TUN 模式關閉失敗，連線保持原狀</string>
     <string name="code_error_tun_switch_lost">TUN 模式切換失敗，且連線未能恢復，請重新連線</string>
-    <string name="code_error_dns_fake_ip_hostname">第 {line} 行的伺服器「{server}」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。</string>
+    <string name="code_error_dns_fake_ip_hostname">第 {line} 行伺服器「{server}」使用網域。Fake-IP 下須改用 IP 位址，並以 server-name= 填憑證網域。</string>
     <string name="code_error_gateway_failed">網關模式開啟失敗</string>
     <string name="code_error_gateway_needs_tun">網關模式需要開啟 TUN 模式</string>
     <string name="code_error_gateway_no_lan">沒有可用的區域網路介面</string>

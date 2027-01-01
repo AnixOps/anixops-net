@@ -1315,11 +1315,11 @@ mod tests {
         let refusal = format!("error.dns_fake_ip_hostname: {english}\u{1f}2\u{1f}b");
         assert_eq!(
             dns_failure_text(Language::Chinese, &refusal),
-            "第 2 行的服务器“b”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。"
+            "第 2 行服务器“b”使用域名。Fake-IP 下须改为 IP，并用 server-name= 填证书域名。"
         );
         assert_eq!(
             dns_failure_text(Language::TraditionalChinese, &refusal),
-            "第 2 行的伺服器「b」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。"
+            "第 2 行伺服器「b」使用網域。Fake-IP 下須改用 IP，並以 server-name= 填憑證網域。"
         );
         assert_eq!(
             dns_failure_text(Language::English, &refusal),
