@@ -65,7 +65,48 @@ pub struct EnvironmentView {
     pub id: String,
     pub name: String,
     pub direct: bool,
-    pub entries: Vec<View>,
+    pub entries: Vec<EntryView>,
+}
+
+/// An entry as the window lists it, with what a connection test of it would use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EntryView {
+    #[serde(flatten)]
+    pub view: View,
+    /// The entry takes UDP only, which cannot be tested.
+    pub udp: bool,
+    /// The TCP destination to test; `None` for UDP only, or when no host and port can be told.
+    pub probe: Option<ProbeTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProbeTarget {
+    pub host: String,
+    pub port: u16,
+}
+
+/// The target's host and port; what it leaves open is taken from the matched address and single port.
+fn entry_view(view: View) -> EntryView {
+    let udp = view.draft.as_ref().map_or_else(
+        || view.entry.matching.contains("PROTOCOL,UDP"),
+        |draft| draft.network == Network::Udp,
+    );
+    let (host, port) = split_port(&view.entry.target);
+    let draft = view.draft.as_ref();
+    let host = Some(host)
+        .filter(|host| !host.is_empty())
+        .or_else(|| {
+            draft
+                .map(|draft| draft.source.as_str())
+                .filter(|source| !source.is_empty() && !source.contains([',', '/']))
+        })
+        .map(str::to_string);
+    let port = port.or_else(|| draft.and_then(|draft| draft.ports.parse().ok()));
+    let probe = match (host, port) {
+        (Some(host), Some(port)) if !udp && port > 0 => Some(ProbeTarget { host, port }),
+        _ => None,
+    };
+    EntryView { view, udp, probe }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -187,7 +228,10 @@ impl Environments {
                     id: one.id.clone(),
                     name: one.name.clone(),
                     direct: one.direct,
-                    entries: redirects::views(&one.redirects()),
+                    entries: redirects::views(&one.redirects())
+                        .into_iter()
+                        .map(entry_view)
+                        .collect(),
                 })
                 .collect(),
             active: self.active_environment().map(|one| one.id.clone()),
@@ -361,6 +405,48 @@ mod tests {
         Redirects::default()
             .adding(&draft("1.2.3.4", "5.6.7.8"), None)
             .unwrap()
+    }
+
+    #[test]
+    fn a_listed_entry_says_what_a_test_would_use() {
+        let (environments, id) = Environments::default().creating("a", true).unwrap();
+        let udp = Draft {
+            network: Network::Udp,
+            ..draft("203.0.113.10", "10.0.0.5:7001")
+        };
+        let ports = Draft {
+            ports: "443".to_string(),
+            ..draft("login.example.com", "10.0.0.6")
+        };
+        let environments = environments
+            .adding(&id, &draft("203.0.113.11", ":7001"), None)
+            .unwrap()
+            .adding(&id, &udp, None)
+            .unwrap()
+            .adding(&id, &ports, None)
+            .unwrap()
+            .adding(&id, &draft("203.0.113.12", "10.0.0.7"), None)
+            .unwrap();
+        let entries = environments.listing().environments.remove(0).entries;
+        let probes: Vec<_> = entries
+            .iter()
+            .map(|entry| {
+                entry
+                    .probe
+                    .as_ref()
+                    .map(|probe| (probe.host.as_str(), probe.port))
+            })
+            .collect();
+        assert_eq!(
+            probes,
+            vec![
+                Some(("203.0.113.11", 7001)),
+                None,
+                Some(("10.0.0.6", 443)),
+                None
+            ]
+        );
+        assert!(entries[1].udp);
     }
 
     #[test]
