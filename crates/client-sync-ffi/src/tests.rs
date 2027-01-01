@@ -514,9 +514,9 @@ fn a_panic_in_a_background_round_backs_off() {
     let status = ok(command(handle, "sync_status", &json!({})));
     assert_eq!(status["error"], "host");
     assert_eq!(status["running"], false);
-    session
-        .service
-        .tick(&*session.host, due + Duration::from_secs(5));
+    // The retry waits a minute from the real time of the failure, not from `due`: the next look runs nothing.
+    let soon = Instant::now() + Duration::from_secs(5);
+    session.service.tick(&*session.host, soon);
     assert_eq!(panics.load(Ordering::SeqCst), 1);
 
     ok(anixops_sync_stop(handle));
