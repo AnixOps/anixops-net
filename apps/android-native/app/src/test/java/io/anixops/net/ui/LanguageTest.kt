@@ -45,19 +45,19 @@ class LanguageTest {
 
     @Test
     @Config(qualifiers = "zh-rTW")
-    fun taiwanReadsTraditional() = assertEquals("首頁", home())
+    fun taiwanReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "zh-rHK")
-    fun hongKongReadsTraditional() = assertEquals("首頁", home())
+    fun hongKongReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "zh-rMO")
-    fun macauReadsTraditional() = assertEquals("首頁", home())
+    fun macauReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "b+zh+Hant")
-    fun traditionalScriptReadsTraditional() = assertEquals("首頁", home())
+    fun traditionalScriptReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     fun notificationsFollowTheSameLanguages() {
