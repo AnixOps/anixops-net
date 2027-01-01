@@ -2,6 +2,7 @@
 //! an argument.
 
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
 use client_sync_webdav::{Deletions, Outcome, RefusedFile, Warning};
@@ -179,12 +180,20 @@ impl SyncService {
             username: request.username,
         };
         let leaving = self.leaving(request.leave_refused);
+        let mut panicked = false;
         let outcome = self
             .save_account(host, &account, &request.password)
             .and_then(|()| {
                 self.tracking(host, || {
-                    self.online(host, leaving, |engine| {
-                        Ok(engine.enable(&request.passphrase, now_ms())?)
+                    let enabling = catch_unwind(AssertUnwindSafe(|| {
+                        self.online(host, leaving, |engine| {
+                            Ok(engine.enable(&request.passphrase, now_ms())?)
+                        })
+                    }));
+                    enabling.unwrap_or_else(|_| {
+                        panicked = true;
+                        self.shared().status.running = false;
+                        Err(Failure("host"))
                     })
                 })
             });
@@ -198,9 +207,19 @@ impl SyncService {
                 let _ = shared.finish(Ok(outcome), Instant::now());
                 Ok(())
             }
-            // An error means sync is still off.
             Err(failure) => {
-                let _ = self.forget_account(host);
+                // A panic can come after the engine saved that sync is on: the saved state says which it is.
+                if panicked {
+                    self.load(host);
+                    let mut shared = self.shared();
+                    if shared.status.enabled {
+                        return shared.finish(Err(failure), Instant::now());
+                    }
+                }
+                // Sync is off.
+                if self.forget_account(host).is_ok() {
+                    self.shared().status.account = None;
+                }
                 Err(failure)
             }
         }
@@ -301,7 +320,10 @@ impl SyncService {
             shared.schedule = Default::default();
         }
         *lock(&self.seen) = None;
-        self.forget_account(host)
+        self.forget_account(host)?;
+        // With sync already off, the status still named the account that was left behind.
+        self.shared().status.account = None;
+        Ok(())
     }
 }
 

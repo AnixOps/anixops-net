@@ -56,7 +56,8 @@ check_source() {
     fi
   done
   # NetworkCoreBridge is linked by every extension: it must not depend on the library, in the package manifest either.
-  if awk '/name: "NetworkCoreBridge",/{f=1} f{print} f&&/\),/{exit}' "${root}/apps/ios/Package.swift" | grep -Eq "${pattern}"; then
+  block="$(awk '/name: "NetworkCoreBridge",/{f=1} f{print} f&&/\),/{exit}' "${root}/apps/ios/Package.swift")"
+  if grep -Eq "${pattern}" <<< "${block}"; then
     fail "NetworkCoreBridge depends on an app-only library (apps/ios/Package.swift)"
   fi
   echo "extension isolation (source): ${extension_targets[*]} and ${shared_dirs[*]} do not use the app-only libraries"
@@ -75,26 +76,26 @@ size_of() {
 check_extension() {
   local bundle="$1" executables="$2" name="$3"
   [[ -d "${bundle}" ]] || fail "missing built extension ${bundle}"
-  if find "${bundle}" \( -iname 'AnixOpsView*' -o -iname 'libanixops_view*' \) | grep -q .; then
+  # Output captured or read to the end, never piped to `grep -q`: a match would end the pipe early and pipefail could
+  # hide it.
+  if [[ -n "$(find "${bundle}" \( -iname 'AnixOpsView*' -o -iname 'libanixops_view*' \) -print)" ]]; then
     fail "${bundle} contains the shared-layer library"
   fi
-  if find "${bundle}" \( -iname 'AnixOpsPhone*' -o -iname 'libanixops_phone*' \) | grep -q .; then
+  if [[ -n "$(find "${bundle}" \( -iname 'AnixOpsPhone*' -o -iname 'libanixops_phone*' \) -print)" ]]; then
     fail "${bundle} contains the phone link library"
   fi
-  # Captured or read to the end, not `grep -q`: a match would end the pipe early and pipefail could hide it.
   if [[ -n "$(find "${bundle}" \( -iname 'AnixOpsSync*' -o -iname 'libanixops_sync*' \) -print)" ]]; then
     fail "${bundle} contains the configuration sync library"
   fi
   local file total=0
   while IFS= read -r file; do
-    if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsView'; then
+    if otool -L "${file}" 2>/dev/null | awk '/AnixOpsView/ { found = 1 } END { exit !found }'; then
       fail "${file} links AnixOpsView"
     fi
-    # awk reads all of nm's output: `grep -q` would end the pipe at a match, and pipefail would hide the match.
     if nm "${file}" 2>/dev/null | awk '/_anixops_view_/ { found = 1 } END { exit !found }'; then
       fail "${file} has shared-layer symbols"
     fi
-    if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsPhone'; then
+    if otool -L "${file}" 2>/dev/null | awk '/AnixOpsPhone/ { found = 1 } END { exit !found }'; then
       fail "${file} links AnixOpsPhoneLink"
     fi
     if nm "${file}" 2>/dev/null | awk '/_anixops_phone_/ { found = 1 } END { exit !found }'; then

@@ -243,7 +243,9 @@ frame() {
   echo "${slice}: undefined symbols that name a system API (privacy manifest review):"
   nm -u "${content}/${name}" | grep -w -E '_(stat|fstat|lstat|statfs|getattrlist|mach_absolute_time|clock_gettime|getrusage|sysctl|fcntl|open|read)' | sort -u || true
   # No dependency on another dylib of ours: the library must stand alone.
-  if otool -L "${content}/${name}" | tail -n +2 | grep -q -i -E 'networkcore|anixops_engine|engine_embedded'; then
+  # The first line is the file's own name. awk reads to the end: `grep -q` in a pipe could hide a match (pipefail).
+  if otool -L "${content}/${name}" \
+    | awk 'NR > 1 && tolower($0) ~ /networkcore|anixops_engine|engine_embedded/ { found = 1 } END { exit !found }'; then
     echo "::error::${slice}: ${name} links the engine runtime"
     exit 1
   fi
