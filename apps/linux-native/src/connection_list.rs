@@ -304,7 +304,10 @@ impl ConnectionList {
         heading.set_accessible_role(gtk::AccessibleRole::Presentation);
         decision.append(&heading);
         let centred = OpticalBox::new(&decision, &heading);
-        let opened = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        // The action sits beside the decision, centred on it, as the row's own buttons do: under it, the space
+        // above and below the words would differ (G6).
+        centred.set_hexpand(true);
+        let opened = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         opened.append(&centred);
         opened.append(&self.redirect_button(row));
         let detail = text_row(&opened, &centred);
@@ -363,11 +366,11 @@ impl ConnectionList {
         toggle
     }
 
-    /// The action under a connection's decision. Its target and network do not change while it is listed.
+    /// The action beside a connection's decision. Its target and network do not change while it is listed.
     fn redirect_button(&self, row: &Row) -> gtk::Button {
         let button = gtk::Button::with_label(client_strings::text(self.language, "environment.go"));
         button.set_widget_name("connections.redirect");
-        button.set_halign(gtk::Align::Start);
+        button.set_valign(gtk::Align::Center);
         button.add_css_class("flat");
         let (language, link) = (self.language, Arc::clone(&self.link));
         let (target, network) = (row.title.clone(), row.network.clone());
