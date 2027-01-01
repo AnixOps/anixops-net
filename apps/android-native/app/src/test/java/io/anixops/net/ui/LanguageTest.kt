@@ -21,43 +21,43 @@ class LanguageTest {
 
     @Test
     @Config(qualifiers = "ru")
-    fun russianReadsEnglish() = assertEquals("Home", home())
+    fun russianReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "ja")
-    fun japaneseReadsEnglish() = assertEquals("Home", home())
+    fun japaneseReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "fa")
-    fun persianReadsEnglish() = assertEquals("Home", home())
+    fun persianReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "en")
-    fun englishReadsEnglish() = assertEquals("Home", home())
+    fun englishReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "zh-rCN")
-    fun mainlandChineseReadsSimplified() = assertEquals("首页", home())
+    fun mainlandChineseReadsSimplified() = assertEquals("概览", home())
 
     @Test
     @Config(qualifiers = "zh-rSG")
-    fun singaporeChineseReadsSimplified() = assertEquals("首页", home())
+    fun singaporeChineseReadsSimplified() = assertEquals("概览", home())
 
     @Test
     @Config(qualifiers = "zh-rTW")
-    fun taiwanReadsTraditional() = assertEquals("首頁", home())
+    fun taiwanReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "zh-rHK")
-    fun hongKongReadsTraditional() = assertEquals("首頁", home())
+    fun hongKongReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "zh-rMO")
-    fun macauReadsTraditional() = assertEquals("首頁", home())
+    fun macauReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     @Config(qualifiers = "b+zh+Hant")
-    fun traditionalScriptReadsTraditional() = assertEquals("首頁", home())
+    fun traditionalScriptReadsTraditional() = assertEquals("概覽", home())
 
     @Test
     fun notificationsFollowTheSameLanguages() {

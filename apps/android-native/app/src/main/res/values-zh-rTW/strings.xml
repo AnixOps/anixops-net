@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nav_home">首頁</string>
+    <string name="nav_home">概覽</string>
     <string name="nav_proxies">代理</string>
     <string name="nav_rules">規則</string>
     <string name="nav_extensions">擴充功能</string>
@@ -247,7 +247,7 @@
     <string name="wifi_rules_saved">已儲存 Wi-Fi 規則</string>
     <string name="wifi_rule_removed">已刪除 Wi-Fi 規則</string>
     <string name="wifi_rule_remove">刪除 %1$s</string>
-    <string name="core">代理核心</string>
+    <string name="core">核心</string>
     <string name="core_note">核心內建於應用程式。</string>
     <string name="core_validate">驗證設定</string>
     <string name="core_validate_action">驗證</string>
@@ -280,7 +280,7 @@
     <string name="action_view">檢視</string>
     <string name="action_clear">清空</string>
     <string name="action_back">返回</string>
-    <string name="logs">日誌</string>
+    <string name="logs">應用程式日誌</string>
     <string name="logs_note">記錄連線、中斷、訂閱更新和錯誤原因，網址僅保留網域。核心不單獨記錄日誌。</string>
     <string name="logs_more">更多日誌操作</string>
     <string name="logs_refresh">重新整理日誌</string>

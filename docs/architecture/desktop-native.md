@@ -437,7 +437,7 @@ Linux 窗口接上守护进程（PR 5b）：
 
 概览页（PR 6a Linux，PR 6b Windows）：
 
-- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活动连接数；连不上时显示核心给的原因。
+- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活跃连接数；连不上时显示核心给的原因。
 - "核心状态对这一页意味着什么"只写一份，在 `crates/client-view` 的 `view.overview`：入参是核心的 `runtime_snapshot`、
   `list_nodes` 和引擎的流量计数，出参是状态（`connected`、`disconnected`、`failed`、`core_error`）、出口（节点或直连）、
   当前节点、能不能连接、原因和流量。样例在 `fixtures/cases.json`。
@@ -484,7 +484,7 @@ Linux 窗口接上守护进程（PR 5b）：
   `add_redirect_environment_entry`、`save_redirect_environment_entries`、`activate_redirect_environment`（`id` 为
   `null` 时停用）、`redirect_draft_from_connection`、`redirect_environment_status`、`probe_redirect_target`。启用环境
   的行排在单独的重定向之前，两者合计最多 256 行；引擎没在运行时，状态与探测回答 `supported: false`。
-- 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
+- 连接列表（概览页"活跃连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：
   `target` 有域名就是"域名:端口"，否则是目的地址；`route` 把节点 id 换成节点名；最新的在前；搜索词（不分大小写）

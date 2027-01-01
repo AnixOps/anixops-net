@@ -54,6 +54,10 @@ public sealed record AppPrefs(AppMode? Mode, int? Terms)
         || current
         || section is Sections.Requests or Sections.Extensions or Sections.Proxies or Sections.Rules or Sections.Mesh;
 
+    /// <summary>The wording id of a section's name in a mode: the extensions are "Rewrite" in debug mode.</summary>
+    public static string Title(AppMode mode, Section section) =>
+        mode == AppMode.Debug && section.Id == Sections.Extensions ? "nav.rewrite" : section.Title;
+
     /// <summary>The page the window opens on when the user did not ask for one.</summary>
     public static string Home(AppMode mode) => mode == AppMode.Debug ? Sections.Requests : Sections.Overview;
 
