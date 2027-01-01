@@ -83,6 +83,9 @@ public sealed class ConnectionLine : INotifyPropertyChanged
     public string DecisionName => strings["connections.trace.title"];
 
     public IReadOnlyList<DecisionLine> DecisionLines => decision.Lines;
+
+    /// <summary>The name of the button that opens the menu of this connection.</summary>
+    public string MoreSays => strings.Format("extensions.row_more", row.Title);
 }
 
 /// <summary>
@@ -97,17 +100,20 @@ public sealed partial class ConnectionsDialog : ContentDialog
     private readonly Action<string> search;
     private readonly Action<ulong> close;
     private readonly Action closeAll;
+    private readonly Action<ConnectionRow> goTest;
     private readonly ObservableCollection<ConnectionLine> lines = [];
 
     /// <param name="search">Called with what the search holds when it changes.</param>
     /// <param name="close">Called with the id of the connection the user closes.</param>
     /// <param name="closeAll">Called when the user closes every connection.</param>
-    public ConnectionsDialog(Strings strings, Action<string> search, Action<ulong> close, Action closeAll)
+    /// <param name="goTest">Called when the user sends what a connection goes to to a test server.</param>
+    public ConnectionsDialog(Strings strings, Action<string> search, Action<ulong> close, Action closeAll, Action<ConnectionRow> goTest)
     {
         this.strings = strings;
         this.search = search;
         this.close = close;
         this.closeAll = closeAll;
+        this.goTest = goTest;
         InitializeComponent();
         life = new DialogLife(this);
         Title = strings["overview.connections"];
@@ -204,6 +210,22 @@ public sealed partial class ConnectionsDialog : ContentDialog
     }
 
     private void OnCloseAll(object sender, RoutedEventArgs e) => closeAll();
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ConnectionLine line } button)
+        {
+            return;
+        }
+        var item = new MenuFlyoutItem { Text = strings["environment.go"] };
+        AutomationProperties.SetAutomationId(item, "Connections.Redirect");
+        var row = line.Row;
+        item.Click += (_, _) => goTest(row);
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+        UiLanguage.Apply(menu, strings.Language);
+        menu.ShowAt(button);
+    }
 
     /// <summary>Closes the dialog if it is open: what it lists belongs to a core that is gone, or a page that is.</summary>
     public void Close() => life.Hide();

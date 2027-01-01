@@ -218,6 +218,7 @@ public sealed partial class ExtensionsPage : Page
             var resultList = await AskAsync(Extensions.ResultsCommand);
             var mappingList = await AskAsync(Extensions.MappingsCommand);
             var redirectList = await AskAsync(Extensions.RedirectsCommand);
+            var environmentAnswers = await AskEnvironmentsAsync();
             var credentials = await AskAsync(Extensions.AuthCommand);
             var shareAnswer = await AskAsync(Extensions.ShareCommand);
             var capture = await AskAsync(Extensions.ControlCommand, Extensions.CaptureStatus());
@@ -259,6 +260,7 @@ public sealed partial class ExtensionsPage : Page
             results = resultList is { } rl ? Extensions.ReadResults(rl) : results;
             mappings = mappingList is { } ml ? Extensions.ReadMappings(ml) : mappings;
             redirects = redirectList is { } rd ? Extensions.ReadRedirects(rd) : redirects;
+            TakeEnvironments(environmentAnswers);
             auth = credentials is { } c ? Extensions.ReadAuth(c) : auth;
             capturing = capture is { } k && Extensions.CaptureOn(k);
             shareUrl = ReadShareUrl(shareAnswer);
@@ -309,7 +311,7 @@ public sealed partial class ExtensionsPage : Page
 
     private void BuildCards()
     {
-        foreach (var key in new[] { "plugins", "https", "setup", "domains", "results", "mappings", "redirects", "phone" })
+        foreach (var key in new[] { "plugins", "https", "setup", "domains", "results", "mappings", "environments", "environment-entries", "redirects", "phone" })
         {
             var inner = new StackPanel();
             var card = new Border { Child = inner, Style = (Style)Resources["ExtensionsCard"] };
@@ -379,6 +381,7 @@ public sealed partial class ExtensionsPage : Page
             if (Fresh("domains", domainList, expandedKey)) { DrawDomains(); }
             if (Fresh("results", resultList, expandedKey)) { DrawResults(); }
             if (Fresh("mappings", mappingList, expandedKey)) { DrawMappings(); }
+            DrawEnvironmentCards();
             if (Fresh("redirects", redirectList, expandedKey)) { DrawRedirects(); }
             if (Fresh("phone", credentials, share)) { _ = DrawPhoneAsync(); }
         }
