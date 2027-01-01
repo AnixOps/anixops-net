@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use client_sync::DataKey;
-use client_sync_host::service::{SyncService, SyncSetup, ACCOUNT_FILE};
+use client_sync_host::service::{Commands, SyncService, SyncSetup, ACCOUNT_FILE};
 use client_sync_webdav::{
     Condition, Entry, Fetched, HostError, MemoryStorage, RemotePath, Storage, StorageError,
 };
@@ -63,7 +63,8 @@ impl SyncKeys for Keys {
     }
 }
 
-struct Server(Arc<MemoryStorage>);
+/// The second field makes an upload of a device's file panic.
+struct Server(Arc<MemoryStorage>, Arc<AtomicBool>);
 
 impl Storage for Server {
     fn list(&self, dir: &RemotePath, max: usize) -> Result<Vec<Entry>, StorageError> {
@@ -80,6 +81,10 @@ impl Storage for Server {
         bytes: &[u8],
         condition: Condition<'_>,
     ) -> Result<(), StorageError> {
+        let device_file = file.segments().iter().any(|part| part == "devices");
+        if device_file && self.1.load(Ordering::Relaxed) {
+            panic!("upload");
+        }
         self.0.put(file, bytes, condition)
     }
 
@@ -95,6 +100,8 @@ struct Device {
     kept: Arc<Mutex<Kept>>,
     /// How often a storage was asked for.
     connects: Arc<AtomicUsize>,
+    /// While set, uploading this device's file panics.
+    panics: Arc<AtomicBool>,
     dir: PathBuf,
 }
 
@@ -112,12 +119,13 @@ fn device(name: &str) -> Device {
     let server = Arc::new(MemoryStorage::new());
     let kept = Arc::new(Mutex::new(Kept::default()));
     let connects = Arc::new(AtomicUsize::new(0));
-    let (storage, asked) = (server.clone(), connects.clone());
+    let panics = Arc::new(AtomicBool::new(false));
+    let (storage, asked, panicking) = (server.clone(), connects.clone(), panics.clone());
     let setup = SyncSetup::with_connect(
         Box::new(Keys(kept.clone())),
         Box::new(move |_, _, _| {
             asked.fetch_add(1, Ordering::Relaxed);
-            Ok(Box::new(Server(storage.clone())))
+            Ok(Box::new(Server(storage.clone(), panicking.clone())))
         }),
     );
     let service = client.install_sync(setup).unwrap();
@@ -127,6 +135,7 @@ fn device(name: &str) -> Device {
         server,
         kept,
         connects,
+        panics,
         dir,
     }
 }
@@ -224,6 +233,51 @@ fn an_enable_that_fails_leaves_nothing_behind() {
     assert!(!device.dir.join(ACCOUNT_FILE).exists());
     let status = device.invoke("sync_status", Value::Null).unwrap();
     assert_eq!(status["enabled"], false);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_panic_after_sync_was_saved_as_on_keeps_the_account_and_password() {
+    let device = device("enable-panics");
+    device.panics.store(true, Ordering::Relaxed);
+    assert_eq!(device.enable(), Err("sync.host".to_string()));
+    let status = device.invoke("sync_status", Value::Null).unwrap();
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["running"], false);
+    assert_eq!(status["error"], "host");
+    assert_eq!(status["username"], "me");
+
+    // A retry must not remove what the saved state needs.
+    assert_eq!(device.enable(), Err("sync.already_enabled".to_string()));
+    assert!(device.kept.lock().unwrap().password.is_some());
+    assert!(device.dir.join(ACCOUNT_FILE).exists());
+    device.panics.store(false, Ordering::Relaxed);
+    let status = device.invoke("sync_now", Value::Null).unwrap();
+    assert_eq!(status["error"], Value::Null);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn disabling_while_off_removes_a_left_account_from_the_status_too() {
+    let device = device("left-account");
+    device.enable().unwrap();
+    let account = fs::read(device.dir.join(ACCOUNT_FILE)).unwrap();
+    device.invoke("sync_disable", Value::Null).unwrap();
+    // As an interrupted turning off leaves it, read by a service that starts again.
+    fs::write(device.dir.join(ACCOUNT_FILE), account).unwrap();
+    let service = SyncService::new(
+        SyncSetup::new(Box::new(Keys(device.kept.clone()))),
+        &*device.client,
+    );
+    let invoke = |command| {
+        service
+            .invoke(&*device.client, command, serde_json::json!({}))
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(invoke("sync_status")["username"], "me");
+    assert_eq!(invoke("sync_disable")["username"], Value::Null);
+    assert!(!device.dir.join(ACCOUNT_FILE).exists());
     let _ = fs::remove_dir_all(&device.dir);
 }
 
