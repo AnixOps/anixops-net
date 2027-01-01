@@ -92,7 +92,8 @@ data class ExtensionsActions(
     val activateEnvironment: (String?) -> Unit = {},
     val createEnvironment: (String) -> Unit = {},
     val renameEnvironment: (id: String, name: String) -> Unit = { _, _ -> },
-    val removeEnvironment: (String) -> Unit = {},
+    val removeEnvironment: (id: String, name: String) -> Unit = { _, _ -> },
+    val removeEnvironmentEntry: (id: String, rest: List<EnvironmentEntry>, label: String) -> Unit = { _, _, _ -> },
     val setEnvironmentDirect: (id: String, direct: Boolean) -> Unit = { _, _ -> },
     /** Opens the rewrite editor on the environment in use; null starts a new rewrite. */
     val editEnvironmentEntry: (EnvironmentEntry?) -> Unit = {},

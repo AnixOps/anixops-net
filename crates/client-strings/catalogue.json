@@ -279,6 +279,7 @@
   "environment.probe_udp": { "zh": "仅 UDP，无法测试", "zh-Hant": "僅 UDP，無法測試", "en": "UDP only; cannot be tested" },
   "environment.probing": { "zh": "正在测试…", "zh-Hant": "正在測試…", "en": "Testing…" },
   "environment.remove_body": { "zh": "环境内的重定向一并删除。", "zh-Hant": "環境內的重新導向一併刪除。", "en": "The redirects in the environment are deleted with it." },
+  "environment.removed": { "zh": "已删除“{0}”", "zh-Hant": "已刪除「{0}」", "en": "Deleted \"{0}\"" },
   "environment.remove_title": { "zh": "删除环境“{0}”？", "zh-Hant": "刪除環境「{0}」？", "en": "Delete environment \"{0}\"?" },
   "environment.rename": { "zh": "重命名…", "zh-Hant": "重新命名…", "en": "Rename…" },
   "environment.rename_title": { "zh": "重命名环境", "zh-Hant": "重新命名環境", "en": "Rename environment" },

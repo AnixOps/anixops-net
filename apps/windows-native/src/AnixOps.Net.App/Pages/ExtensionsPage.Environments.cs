@@ -140,12 +140,20 @@ public sealed partial class ExtensionsPage
         var sentence = probes.TryGetValue(redirect.Id, out var probed) ? probed
             : counted is not null ? Environments.StatusSentence(strings, counted)
             : "";
+        // While a test runs its own button says so and takes no second press.
+        var busy = sentence == strings["environment.probing"];
+        if (busy)
+        {
+            sentence = counted is null ? "" : Environments.StatusSentence(strings, counted);
+        }
         if (entry.ProbeHost is { } host)
         {
-            var button = TextButton(strings["environment.probe"], "Environments.Probe." + redirect.Id,
-                () => _ = ProbeAsync(redirect.Id, Environments.Probe(host, entry.ProbePort, environment.Direct)), Connected);
+            var button = TextButton(strings[busy ? "environment.probing" : "environment.probe"], "Environments.Probe." + redirect.Id,
+                () => _ = ProbeAsync(redirect.Id, Environments.Probe(host, entry.ProbePort, environment.Direct)), Connected && !busy);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, strings.Format("environment.probe_named", title));
-            column.Children.Add(Row(Label(sentence, true), button));
+            var said = Label(sentence, true);
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(said, FontNumeralAlignment.Tabular);
+            column.Children.Add(Row(said, button));
         }
         else
         {
@@ -245,7 +253,7 @@ public sealed partial class ExtensionsPage
         if (await ExtensionsDialogs.ConfirmAsync(strings, XamlRoot, ActualTheme, strings.Format("environment.remove_title", environment.Name),
                 strings["environment.remove_body"], strings["extensions.confirm.delete"], true, "Environments.Remove.Dialog"))
         {
-            await ActAsync(Environments.DeleteCommand, Extensions.Id(environment.Id));
+            await RemoveAsync(environment.Name, Environments.DeleteCommand, Extensions.Id(environment.Id));
         }
     }
 
@@ -254,8 +262,25 @@ public sealed partial class ExtensionsPage
         if (await ExtensionsDialogs.ConfirmAsync(strings, XamlRoot, ActualTheme, strings.Format("extensions.redirect.remove_title", title), null,
                 strings["extensions.confirm.delete"], true, "Environments.EntryRemove.Dialog"))
         {
-            await ActAsync(Environments.SaveEntriesCommand,
+            await RemoveAsync(title, Environments.SaveEntriesCommand,
                 Environments.SaveEntries(environment.Id, environment.Entries.Where(one => one.Redirect.Id != redirect.Id)));
+        }
+    }
+
+    /// <summary>Deletes, and says by name what is gone (D8).</summary>
+    private async Task RemoveAsync(string name, string command, JsonElement args)
+    {
+        var problem = await ChangeAsync(command, args);
+        if (!active)
+        {
+            return;
+        }
+        Say(problem);
+        if (problem is null)
+        {
+            Problem.Severity = InfoBarSeverity.Success;
+            Problem.Message = strings.Format("environment.removed", name);
+            Problem.IsOpen = true;
         }
     }
 }

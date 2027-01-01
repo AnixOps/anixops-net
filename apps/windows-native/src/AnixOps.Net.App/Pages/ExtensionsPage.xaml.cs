@@ -189,6 +189,7 @@ public sealed partial class ExtensionsPage : Page
 
     private void Say(string? problem)
     {
+        Problem.Severity = InfoBarSeverity.Error;
         Problem.Message = problem is null ? "" : strings.Format("extensions.failed", problem);
         Problem.IsOpen = problem is not null;
     }

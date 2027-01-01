@@ -306,6 +306,7 @@ impl ConnectionList {
         let centred = OpticalBox::new(&decision, &heading);
         let opened = gtk::Box::new(gtk::Orientation::Vertical, 0);
         opened.append(&centred);
+        opened.append(&self.redirect_button(row));
         let detail = text_row(&opened, &centred);
         // No line between a connection and its decision.
         detail.add_css_class("anx-own-divider");
@@ -315,7 +316,6 @@ impl ConnectionList {
 
         let toggle = self.toggle(&detail);
         header.append(&toggle);
-        header.append(&self.more_button(row));
         let close = self.close_button(row.id);
         header.append(&close);
         let widget = text_row(&header, &named);
@@ -363,41 +363,24 @@ impl ConnectionList {
         toggle
     }
 
-    /// The menu of a connection. Its target and network do not change while it is listed.
-    fn more_button(&self, row: &Row) -> gtk::MenuButton {
-        let says =
-            client_strings::format(self.language, "extensions.row_more", &[row.title.as_str()]);
-        let more = gtk::MenuButton::new();
-        more.set_widget_name("connections.more");
-        more.set_icon_name("view-more-symbolic");
-        more.set_valign(gtk::Align::Center);
-        more.add_css_class("flat");
-        more.set_tooltip_text(Some(&says));
-        more.update_property(&[gtk::accessible::Property::Label(&says)]);
-        let popover = gtk::Popover::new();
-        let item = gtk::Button::with_label(client_strings::text(self.language, "environment.go"));
-        item.add_css_class("flat");
-        item.connect_clicked({
-            let popover = popover.clone();
-            let more = more.downgrade();
-            let (language, link) = (self.language, Arc::clone(&self.link));
-            let (target, network) = (row.title.clone(), row.network.clone());
-            move |_| {
-                popover.popdown();
-                if let Some(more) = more.upgrade() {
-                    crate::environment_dialog::open(
-                        &more,
-                        language,
-                        Arc::clone(&link),
-                        target.clone(),
-                        network.clone(),
-                    );
-                }
-            }
+    /// The action under a connection's decision. Its target and network do not change while it is listed.
+    fn redirect_button(&self, row: &Row) -> gtk::Button {
+        let button = gtk::Button::with_label(client_strings::text(self.language, "environment.go"));
+        button.set_widget_name("connections.redirect");
+        button.set_halign(gtk::Align::Start);
+        button.add_css_class("flat");
+        let (language, link) = (self.language, Arc::clone(&self.link));
+        let (target, network) = (row.title.clone(), row.network.clone());
+        button.connect_clicked(move |button| {
+            crate::environment_dialog::open(
+                button,
+                language,
+                Arc::clone(&link),
+                target.clone(),
+                network.clone(),
+            );
         });
-        popover.set_child(Some(&item));
-        more.set_popover(Some(&popover));
-        more
+        button
     }
 
     fn close_button(&self, id: u64) -> gtk::Button {

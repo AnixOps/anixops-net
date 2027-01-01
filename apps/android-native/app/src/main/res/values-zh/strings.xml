@@ -457,6 +457,8 @@
     <string name="environment_active">当前环境</string>
     <string name="environment_none">无</string>
     <string name="environment_new">新建环境</string>
+    <string name="environment_confirm_new">新建</string>
+    <string name="environment_removed">已删除“%1$s”</string>
     <string name="environment_name">环境名称</string>
     <string name="environment_rename">重命名</string>
     <string name="environment_rename_title">重命名环境</string>

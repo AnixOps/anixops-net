@@ -489,6 +489,8 @@
     <string name="environment_active">Active environment</string>
     <string name="environment_none">None</string>
     <string name="environment_new">New environment</string>
+    <string name="environment_confirm_new">Create</string>
+    <string name="environment_removed">Deleted \"%1$s\"</string>
     <string name="environment_name">Environment name</string>
     <string name="environment_rename">Rename</string>
     <string name="environment_rename_title">Rename environment</string>

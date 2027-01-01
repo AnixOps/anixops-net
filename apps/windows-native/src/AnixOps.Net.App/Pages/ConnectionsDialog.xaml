@@ -71,7 +71,6 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel
                                 Grid.Column="0"
@@ -104,20 +103,6 @@
                             </Button>
                             <Button
                                 Grid.Column="2"
-                                Width="36"
-                                Height="32"
-                                Padding="0"
-                                VerticalAlignment="Center"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                AutomationProperties.AutomationId="Connections.More"
-                                AutomationProperties.Name="{x:Bind MoreSays}"
-                                Click="OnMore"
-                                ToolTipService.ToolTip="{x:Bind MoreSays}">
-                                <FontIcon FontSize="{StaticResource BrandTypeCaptionSize}" Glyph="&#xE712;" />
-                            </Button>
-                            <Button
-                                Grid.Column="3"
                                 Width="36"
                                 Height="32"
                                 Padding="0"
@@ -202,6 +187,13 @@
                                 </ItemsControl>
                             </StackPanel>
                         </ScrollViewer>
+                        <Button
+                            HorizontalAlignment="Left"
+                            Margin="0,0,0,8"
+                            AutomationProperties.AutomationId="Connections.Redirect"
+                            Click="OnRedirect"
+                            Content="{x:Bind GoSays}"
+                            Visibility="{x:Bind IsOpen, Mode=OneWay}" />
                     </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>

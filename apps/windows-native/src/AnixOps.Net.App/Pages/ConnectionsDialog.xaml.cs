@@ -84,8 +84,8 @@ public sealed class ConnectionLine : INotifyPropertyChanged
 
     public IReadOnlyList<DecisionLine> DecisionLines => decision.Lines;
 
-    /// <summary>The name of the button that opens the menu of this connection.</summary>
-    public string MoreSays => strings.Format("extensions.row_more", row.Title);
+    /// <summary>The action under the route decision.</summary>
+    public string GoSays => strings["environment.go"];
 }
 
 /// <summary>
@@ -211,20 +211,12 @@ public sealed partial class ConnectionsDialog : ContentDialog
 
     private void OnCloseAll(object sender, RoutedEventArgs e) => closeAll();
 
-    private void OnMore(object sender, RoutedEventArgs e)
+    private void OnRedirect(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ConnectionLine line } button)
+        if (sender is FrameworkElement { DataContext: ConnectionLine line })
         {
-            return;
+            goTest(line.Row);
         }
-        var item = new MenuFlyoutItem { Text = strings["environment.go"] };
-        AutomationProperties.SetAutomationId(item, "Connections.Redirect");
-        var row = line.Row;
-        item.Click += (_, _) => goTest(row);
-        var menu = new MenuFlyout();
-        menu.Items.Add(item);
-        UiLanguage.Apply(menu, strings.Language);
-        menu.ShowAt(button);
     }
 
     /// <summary>Closes the dialog if it is open: what it lists belongs to a core that is gone, or a page that is.</summary>

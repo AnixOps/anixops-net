@@ -23,7 +23,6 @@ impl Widgets {
         let create = text_button(t("environment.new"));
         let add_entry = text_button(t("environment.add_entry"));
         top.actions.append(&create);
-        top.actions.append(&add_entry);
 
         let names = gtk::StringList::new(&[]);
         let picker = gtk::DropDown::new(Some(names.clone()), gtk::Expression::NONE);
@@ -57,6 +56,8 @@ impl Widgets {
         entries.add_css_class("boxed-list");
         entries.update_property(&[gtk::accessible::Property::Label(t("extensions.redirects"))]);
         top.root.append(&entries);
+        add_entry.set_halign(gtk::Align::Start);
+        top.root.append(&add_entry);
         top.root.append(&note(t("environment.note")));
 
         Self {
@@ -195,7 +196,10 @@ impl Inner {
         widgets.picker_more.set_visible(active.is_some());
         widgets.picker_more.set_sensitive(connected);
         widgets.entries.set_visible(active.is_some());
-        let signature = format!("{active:?}{status:?}{probes:?}");
+        let signature = format!(
+            "{active:?}{status:?}{probes:?}{}",
+            self.folded("environment")
+        );
         if self.fresh("environments", signature) {
             clear(&widgets.entries);
             if let Some(active) = active {
@@ -215,7 +219,14 @@ impl Inner {
             let (row, _) = list_row(self.t("environment.entries_empty"));
             list.append(&row);
         }
-        for entry in &environment.entries {
+        // Five entries at first, as every list the person adds to (N26).
+        let total = environment.entries.len();
+        let shown = if self.folded("environment") {
+            ext::LIST_LIMIT
+        } else {
+            total
+        };
+        for entry in environment.entries.iter().take(shown) {
             list.append(&self.environment_entry_row(environment, entry));
             if !status.supported {
                 continue;
@@ -224,7 +235,12 @@ impl Inner {
                 .entries
                 .iter()
                 .find(|one| one.id == entry.redirect.id);
-            let sentence = match probes.get(&entry.redirect.id) {
+            // While a test runs its own button says so and takes no second press.
+            let testing = self.t("environment.probing");
+            let busy = probes
+                .get(&entry.redirect.id)
+                .is_some_and(|one| one == testing);
+            let sentence = match probes.get(&entry.redirect.id).filter(|_| !busy) {
                 Some(probe) => probe.clone(),
                 None => match counted {
                     Some(counted) => env::status_sentence(self.language, counted),
@@ -239,8 +255,14 @@ impl Inner {
                 continue;
             }
             let (row, line) = list_row(&sentence);
+            row.add_css_class("numeric");
             if let Some((host, port)) = entry.probe.clone() {
-                let button = text_button(self.t("environment.probe"));
+                let button = text_button(if busy {
+                    testing
+                } else {
+                    self.t("environment.probe")
+                });
+                button.set_sensitive(!busy);
                 button.update_property(&[gtk::accessible::Property::Label(&format(
                     self.language,
                     "environment.probe_named",
@@ -258,6 +280,29 @@ impl Inner {
             } else if entry.udp && counted.is_some() {
                 line.append(&quiet(self.t("environment.probe_udp")));
             }
+            list.append(&row);
+        }
+        if total > ext::LIST_LIMIT {
+            let label = if self.folded("environment") {
+                format(
+                    self.language,
+                    "extensions.more",
+                    &[&(total - ext::LIST_LIMIT).to_string()],
+                )
+            } else {
+                self.t("extensions.showing_all").to_owned()
+            };
+            let more = text_button(&label);
+            more.add_css_class("flat");
+            let me = Rc::downgrade(self);
+            more.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.toggle_fold("environment");
+                }
+            });
+            let row = gtk::ListBoxRow::new();
+            row.set_activatable(false);
+            row.set_child(Some(&more));
             list.append(&row);
         }
         tidy(list);
@@ -318,7 +363,7 @@ impl Inner {
                     if let Some(me) = me.upgrade() {
                         let mut rest = environment.entries.clone();
                         rest.retain(|entry| entry.redirect.id != redirect.id);
-                        me.confirm_delete(
+                        me.confirm_removal(
                             &line,
                             format(
                                 me.language,
@@ -326,6 +371,7 @@ impl Inner {
                                 &[&redirect.title()],
                             ),
                             None,
+                            redirect.title(),
                             env::SAVE_ENTRIES,
                             env::save_entries(&environment.id, &rest),
                         );
@@ -442,7 +488,7 @@ impl Inner {
         let Some(environment) = self.active_environment() else {
             return;
         };
-        self.confirm_delete(
+        self.confirm_removal(
             &self.environment_widgets.picker_more,
             format(
                 self.language,
@@ -450,8 +496,37 @@ impl Inner {
                 &[&environment.name],
             ),
             Some(self.t("environment.remove_body")),
+            environment.name.clone(),
             env::DELETE,
             ext::id(&environment.id),
+        );
+    }
+
+    /// Asks before deleting `name`, and says so once it is gone.
+    #[allow(clippy::too_many_arguments)]
+    fn confirm_removal(
+        self: &Rc<Self>,
+        parent: &impl IsA<gtk::Widget>,
+        heading: String,
+        body: Option<&str>,
+        name: String,
+        command: &'static str,
+        args: Value,
+    ) {
+        let me = Rc::clone(self);
+        let done = format(self.language, "environment.removed", &[&name]);
+        ask(
+            parent,
+            &heading,
+            body,
+            self.t("extensions.confirm.delete"),
+            self.t("extensions.confirm.cancel"),
+            true,
+            move |yes| {
+                if yes {
+                    me.act_saying(command, args.clone(), Some(done.clone()));
+                }
+            },
         );
     }
 

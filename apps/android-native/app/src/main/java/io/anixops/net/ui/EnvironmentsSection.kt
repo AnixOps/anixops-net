@@ -101,10 +101,14 @@ fun EnvironmentsSection(state: ExtensionsState, actions: ExtensionsActions) {
                         stringResource(R.string.environment_entries_empty_body),
                     )
                 }
-                active.entries.forEach { entry ->
-                    RowDivider()
-                    EnvironmentEntryRows(active, entry, state.environmentStatus, state.probes, enabled, actions) {
-                        removingEntry = entry.id
+                // Five rows at first, as every list the person adds to (N26).
+                if (active.entries.isNotEmpty()) {
+                    FoldedList(active.entries, leadingDivider = true) { entry ->
+                        Column {
+                            EnvironmentEntryRows(active, entry, state.environmentStatus, state.probes, enabled, actions) {
+                                removingEntry = entry.id
+                            }
+                        }
                     }
                 }
                 RowDivider()
@@ -134,18 +138,19 @@ fun EnvironmentsSection(state: ExtensionsState, actions: ExtensionsActions) {
             stringResource(R.string.environment_remove_title, environment.name),
             onConfirm = {
                 removing = null
-                actions.removeEnvironment(environment.id)
+                actions.removeEnvironment(environment.id, environment.name)
             },
             onDismiss = { removing = null },
         )
     }
     val entry = active?.entries?.firstOrNull { it.id == removingEntry }
     if (active != null && entry != null) {
+        val label = redirectLabel(entry.redirect)
         ConfirmDialog(
-            stringResource(R.string.plugin_confirm_remove, redirectLabel(entry.redirect)),
+            stringResource(R.string.plugin_confirm_remove, label),
             onConfirm = {
                 removingEntry = null
-                actions.saveEnvironmentEntries(active.id, active.entries.filter { it.id != entry.id })
+                actions.removeEnvironmentEntry(active.id, active.entries.filter { it.id != entry.id }, label)
             },
             onDismiss = { removingEntry = null },
         )
@@ -188,10 +193,10 @@ private fun EnvironmentEntryRows(
             else -> stringResource(R.string.environment_last_failed, counted.lastError.orEmpty())
         }
     }
-    if (entry.id in probes) {
-        val answer = probes[entry.id]
+    // While a test runs its own button says so and takes no second press.
+    val testing = entry.id in probes && probes[entry.id] == null
+    probes[entry.id]?.let { answer ->
         lines += when {
-            answer == null -> stringResource(R.string.environment_probing)
             answer.ok -> stringResource(R.string.environment_probe_ok, answer.elapsedMs ?: 0L)
             else -> stringResource(R.string.environment_probe_failed, answer.error.orEmpty())
         }
@@ -207,13 +212,13 @@ private fun EnvironmentEntryRows(
     ) {
         Text(
             lines.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = LocalBrandPalette.current.text2,
             modifier = Modifier.weight(1f),
         )
         if (entry.probe != null) {
-            TextButton(onClick = { actions.probeEntry(entry, environment.direct) }, enabled = enabled) {
-                Text(stringResource(R.string.environment_probe))
+            TextButton(onClick = { actions.probeEntry(entry, environment.direct) }, enabled = enabled && !testing) {
+                Text(stringResource(if (testing) R.string.environment_probing else R.string.environment_probe))
             }
         }
     }
@@ -261,7 +266,7 @@ private fun EnvironmentNameDialog(
         text = { Field(stringResource(R.string.environment_name), name) { name = it } },
         confirmButton = {
             TextButton(onClick = { onSave(name.trim()) }, enabled = !busy && name.isNotBlank()) {
-                Text(stringResource(if (renaming) R.string.action_save else R.string.action_add))
+                Text(stringResource(if (renaming) R.string.action_save else R.string.environment_confirm_new))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },

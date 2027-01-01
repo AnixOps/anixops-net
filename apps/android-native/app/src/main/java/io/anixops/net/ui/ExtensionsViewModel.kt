@@ -84,6 +84,9 @@ data class ExtensionsState(
 sealed interface ExtensionsMessage {
     data class Text(val text: String) : ExtensionsMessage
 
+    /** [name] was deleted (D8). */
+    data class Removed(val name: String) : ExtensionsMessage
+
     /** Decryption is on and the root certificate is in Downloads at [location]. */
     data class RootSaved(val location: String, val fingerprint: String?) : ExtensionsMessage
 
@@ -272,7 +275,13 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
 
     fun renameEnvironment(id: String, name: String) = perform { core.renameRedirectEnvironment(id, name) }
 
-    fun removeEnvironment(id: String) = perform { core.deleteRedirectEnvironment(id) }
+    fun removeEnvironment(id: String, name: String) =
+        perform(onSuccess = { _messages.trySend(ExtensionsMessage.Removed(name)) }) { core.deleteRedirectEnvironment(id) }
+
+    fun removeEnvironmentEntry(id: String, rest: List<EnvironmentEntry>, label: String) =
+        perform(onSuccess = { _messages.trySend(ExtensionsMessage.Removed(label)) }) {
+            core.saveRedirectEnvironmentEntries(id, rest)
+        }
 
     fun setEnvironmentDirect(id: String, direct: Boolean) = perform { core.setRedirectEnvironmentDirect(id, direct) }
 

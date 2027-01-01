@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,11 +63,6 @@ internal fun ConnectionRow(
         ) {
             ConnectionSummary(connection, Modifier.weight(1f))
             if (entry != null) DecisionToggle(connection.name, open, tags.detail) { open = !open }
-            if (onRedirect != null) {
-                OverflowMenu(stringResource(R.string.proxies_more, connection.name), enabled = true) { close ->
-                    MenuItem(R.string.environment_go, close, onRedirect)
-                }
-            }
             IconButton(onClick = onClose, modifier = tags.close?.let { Modifier.testTag(it) } ?: Modifier) {
                 Icon(
                     Icons.Filled.Close,
@@ -75,7 +71,15 @@ internal fun ConnectionRow(
                 )
             }
         }
-        if (entry != null && open) RouteDecisionView(entry)
+        if (entry != null && open) {
+            RouteDecisionView(entry)
+            if (onRedirect != null) {
+                TextButton(
+                    onClick = onRedirect,
+                    modifier = Modifier.padding(horizontal = BrandSpacing.xs).testTag("connections.redirect"),
+                ) { Text(stringResource(R.string.environment_go)) }
+            }
+        }
     }
 }
 

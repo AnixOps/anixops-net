@@ -164,6 +164,8 @@ struct Inner {
     root: gtk::ScrolledWindow,
     summary: gtk::Label,
     error: gtk::Label,
+    /// What the latest deletion removed, by name (D8).
+    done: gtk::Label,
     plugins: Section,
     domains: Section,
     results: Section,
@@ -709,6 +711,12 @@ impl ExtensionsPage {
         column.set_margin_end(16);
         column.append(&summary);
         column.append(&error);
+        let done = gtk::Label::new(None);
+        done.set_widget_name("extensions-done");
+        done.set_xalign(0.0);
+        done.set_wrap(true);
+        done.set_visible(false);
+        column.append(&done);
         for part in [&plugins, &https, &setup, &domains, &results, &mappings] {
             column.append(&part.root);
         }
@@ -737,6 +745,7 @@ impl ExtensionsPage {
             root,
             summary,
             error,
+            done,
             plugins,
             domains,
             results,
@@ -999,6 +1008,7 @@ impl Inner {
     }
 
     fn say(&self, problem: Option<&str>) {
+        self.done.set_visible(false);
         match problem {
             Some(problem) => {
                 self.error
@@ -1011,6 +1021,11 @@ impl Inner {
 
     /// Sends a change; the page then reads the daemon again. A refusal is said at the top of the page.
     fn act(self: &Rc<Self>, command: &'static str, args: Value) {
+        self.act_saying(command, args, None);
+    }
+
+    /// As [`Self::act`], then says `done` once the daemon has taken the change.
+    fn act_saying(self: &Rc<Self>, command: &'static str, args: Value, done: Option<String>) {
         self.changing.set(self.changing.get() + 1);
         self.say(None);
         let link = Arc::clone(&self.link);
@@ -1021,8 +1036,14 @@ impl Inner {
                 .await
                 .unwrap_or_else(|_| Err("the question did not finish".to_owned()));
             me.changing.set(me.changing.get().saturating_sub(1));
-            if let Err(problem) = answer {
-                me.say(Some(&problem));
+            match answer {
+                Err(problem) => me.say(Some(&problem)),
+                Ok(_) => {
+                    if let Some(done) = done {
+                        me.done.set_label(&done);
+                        me.done.set_visible(true);
+                    }
+                }
             }
             me.refresh();
         });
