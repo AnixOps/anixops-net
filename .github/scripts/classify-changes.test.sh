@@ -90,6 +90,13 @@ expect crates/client-view-ffi/include/anixops_view.h all
 expect crates/subnet-scan/src/probe.rs all
 expect crates/phone-link-ffi/src/lib.rs all
 expect crates/phone-link-ffi/include/anixops_phone.h all
+# Configuration sync, which the Apple apps are to link.
+expect crates/client-sync/src/lib.rs all
+expect crates/client-sync-webdav/src/lib.rs all
+expect crates/client-sync-host/src/mapping.rs all
+expect crates/client-sync-ffi/include/anixops_sync.h all
+expect crates/desktop-dns/src/rules.rs all
+expect crates/subscription-meta/src/lib.rs all
 expect apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift apple
 expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native

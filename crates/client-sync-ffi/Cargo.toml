@@ -1,0 +1,25 @@
+[package]
+name = "client-sync-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "C interface to configuration sync (client-sync-host) for the Apple apps: Rust runs the engine on its own threads, the app pulls requests and replies, Rust never calls into it (docs/architecture/cloud-sync-apple.md). No app links it yet."
+publish = false
+
+[lib]
+# The apps are to embed the dynamic library as a framework (AnixOpsSync); `rlib` lets the workspace test it.
+name = "anixops_sync"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+client-sync = { path = "../client-sync" }
+client-sync-host = { path = "../client-sync-host" }
+client-sync-webdav = { path = "../client-sync-webdav" }
+desktop-dns = { path = "../desktop-dns" }
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"

@@ -10,6 +10,7 @@ mod status;
 mod worker;
 
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -229,8 +230,15 @@ impl SyncService {
     /// One sync round, its result kept for `sync_status` and the schedule.
     fn round(&self, host: &dyn Host, answers: &Deletions) -> Result<(), Failure> {
         let outcome = self.tracking(host, || {
-            self.online(host, Vec::new(), |engine| {
-                Ok(engine.sync(answers, now_ms())?)
+            // A panic is a failed round: unwound further, the round would stay due and run again at every look.
+            let round = catch_unwind(AssertUnwindSafe(|| {
+                self.online(host, Vec::new(), |engine| {
+                    Ok(engine.sync(answers, now_ms())?)
+                })
+            }));
+            round.unwrap_or_else(|_| {
+                self.shared().status.running = false;
+                Err(Failure("host"))
             })
         });
         let result = self.shared().finish(outcome, Instant::now());

@@ -141,10 +141,11 @@ impl SyncService {
     ) -> Result<(), Failure> {
         // An address that is not accepted is refused before anything is saved.
         self.storage(host, account, password)?;
-        lock(&self.keys).store_password(password)?;
+        // The account first: a password is never saved without the file that says to remove it.
         let bytes = serde_json::to_vec(account).map_err(|_| Failure("host"))?;
         host.write_file(ACCOUNT_FILE, &bytes)
-            .map_err(|_| Failure("host"))
+            .map_err(|_| Failure("host"))?;
+        Ok(lock(&self.keys).store_password(password)?)
     }
 
     fn forget_account(&self, host: &dyn Host) -> Result<(), Failure> {
@@ -152,6 +153,19 @@ impl SyncService {
         match host.remove_file(ACCOUNT_FILE) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(Failure("host")),
             _ => Ok(()),
+        }
+    }
+
+    /// Finishes what an interrupted turning on or off left behind: an account, and its password, while sync is off.
+    /// When the password cannot be removed now, as with a locked key store, the account stays for the next time.
+    pub fn finish_turning_off(&self, host: &dyn Host) {
+        let _one = lock(&self.commands);
+        let left = {
+            let shared = self.shared();
+            !shared.status.enabled && shared.status.account.is_some()
+        };
+        if left && self.forget_account(host).is_ok() {
+            self.shared().status.account = None;
         }
     }
 
