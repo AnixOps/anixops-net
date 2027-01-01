@@ -323,6 +323,7 @@ checks=(
     "crates/client-core/src/backend/impl_routing.rs|replace_devices|mesh::check_envelope(|1"
     "crates/client-core/src/backend/impl_routing.rs|replace_redirects|mesh::check_envelope(|1"
     "crates/client-core/src/backend/sync/apply.rs|dns_accepted|mesh::check_envelope(|1"
+    "crates/client-core/src/backend/sync/rules.rs|engine_takes|mesh::check_envelope(|1"
     "crates/client-core/src/backend/mesh.rs|check_envelope|with_allow_mesh_text(envelope)|1"
     "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift|beginTunnel|EmbeddedRuntimeConfig.meshGateFailure(of: |1"
     "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift|beginMeshOnly|EmbeddedRuntimeConfig.meshGateFailure(of: |1"

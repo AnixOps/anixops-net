@@ -11,7 +11,7 @@ use config_core::routing::parse_rule_line;
 use desktop_dns::rules::{MAX_RULES, MAX_RULE_SETS};
 use serde_json::Value;
 
-use super::super::{engine, Backend, LogLevel};
+use super::super::{engine, mesh, Backend, LogLevel};
 use super::snapshot;
 
 /// The longest rule list address the engine takes (its `RuleSetConfig::remote`).
@@ -183,7 +183,8 @@ impl Backend {
             desktop_dns::rules::apply(&engine::direct_envelope(), &lines)
         };
         envelope
-            .and_then(|envelope| self.checked_rules_envelope(&envelope))
+            .and_then(|envelope| self.shaped_rules_envelope(&envelope))
+            .and_then(|envelope| mesh::check_envelope(&envelope, |error| error))
             .is_ok()
     }
 }
