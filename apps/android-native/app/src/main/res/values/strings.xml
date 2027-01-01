@@ -284,7 +284,6 @@
     <string name="core_exited">Exited</string>
     <string name="diagnostics">Diagnostics and privacy</string>
     <string name="crash_reports">Crash reports</string>
-    <string name="crash_reports_hint_upload">Keeps a redacted record when the app crashes (no URLs, accounts or node addresses) and sends it at the next start. Turning this off deletes saved reports.</string>
     <string name="crash_reports_hint_local">Keeps a redacted record when the app crashes (no URLs, accounts or node addresses) on this device only and adds it to diagnostics reports. Turning this off deletes saved reports.</string>
     <string name="diagnostics_report">Diagnostics report</string>
     <string name="diagnostics_report_action">Save to Downloads</string>

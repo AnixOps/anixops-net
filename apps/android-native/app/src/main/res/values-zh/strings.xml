@@ -263,7 +263,6 @@
     <string name="core_exited">已退出</string>
     <string name="diagnostics">诊断与隐私</string>
     <string name="crash_reports">崩溃报告</string>
-    <string name="crash_reports_hint_upload">崩溃时记录脱敏后的信息（不含网址、账号和节点地址），下次启动时发送。关闭会删除已保存的报告。</string>
     <string name="crash_reports_hint_local">崩溃时记录脱敏后的信息（不含网址、账号和节点地址），只保存在本机，生成诊断报告时附上。关闭会删除已保存的报告。</string>
     <string name="diagnostics_report">诊断报告</string>
     <string name="diagnostics_report_action">生成并保存到“下载”</string>

@@ -260,7 +260,6 @@
     <string name="core_exited">已結束</string>
     <string name="diagnostics">診斷與隱私</string>
     <string name="crash_reports">當機報告</string>
-    <string name="crash_reports_hint_upload">當機時記錄去識別化後的資訊（不含網址、帳號和節點位址），下次啟動時傳送。關閉會刪除已儲存的報告。</string>
     <string name="crash_reports_hint_local">當機時記錄去識別化後的資訊（不含網址、帳號和節點位址），只儲存在本機，產生診斷報告時附上。關閉會刪除已儲存的報告。</string>
     <string name="diagnostics_report">診斷報告</string>
     <string name="diagnostics_report_action">產生並儲存到「下載」</string>
