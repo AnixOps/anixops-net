@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(page.count, "");
         assert_eq!(
             page.notice.as_deref(),
-            Some("The core service is not running, so there is nothing to connect.")
+            Some("Cannot connect: the core service is not running.")
         );
         assert!(!page.can_import && !page.can_test && !page.can_switch);
 

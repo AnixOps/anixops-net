@@ -78,7 +78,7 @@ public sealed class OverviewTests
     {
         var page = Overview.Show(English, coreAnswers: false, null, Pending.Nothing, null);
         Assert.Equal("Not connected", page.Headline);
-        Assert.Equal("The core service is not running, so there is nothing to connect.", page.Detail);
+        Assert.Equal("Cannot connect: the core service is not running.", page.Detail);
         Assert.False(page.Enabled);
         Assert.Equal(Press.Connect, page.Press);
         Assert.Equal(Overview.Unknown, page.Node);

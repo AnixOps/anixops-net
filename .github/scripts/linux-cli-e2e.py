@@ -109,7 +109,7 @@ def main() -> None:
     expect(cli(program, endpoint, "status", "-q"), 69, "status -q without the daemon")
     if expect(cli(program, endpoint, "status", "-q"), 69, "status -q is quiet")[2]:
         fail("status -q printed an error")
-    expect(cli(program, endpoint, "status", lang="zh"), 69, "status without the daemon, in Chinese", "没有运行", stream=2)
+    expect(cli(program, endpoint, "status", lang="zh"), 69, "status without the daemon, in Chinese", "未运行", stream=2)
 
     process = subprocess.Popen([daemon, "--dir", os.path.join(folder, "data"), "--socket", endpoint])
     try:

@@ -74,7 +74,7 @@ public sealed class MeshBidirectionalTests
         var read = MeshBidirectional.Read(answer);
         Assert.False(read.CanEdit);
         var path = Assert.Single(read.Apply(Chinese, Paths("active")).Custom);
-        Assert.Contains("当前内核不支持双向路径", path.Problem);
+        Assert.Contains("当前版本不支持双向路径", path.Problem);
     }
 
     [Fact]
