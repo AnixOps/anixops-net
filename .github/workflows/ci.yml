@@ -530,6 +530,12 @@ jobs:
         shell: bash
         run: cargo fmt --all -- --check
 
+      # The Apple apps link configuration sync next to their own engine library, so its crates must not pull one in
+      # (docs/architecture/cloud-sync-apple.md §2).
+      - name: Configuration sync has no engine or kernel crates
+        shell: bash
+        run: bash .github/scripts/check-sync-deps.sh
+
       - name: Lint
         shell: bash
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -1167,6 +1173,14 @@ jobs:
               SWIFT_COMPILATION_MODE=incremental \
               build
           done
+
+      # Configuration sync's C interface (crates/client-sync-ffi) as AnixOpsSync.xcframework: it compiles for every
+      # Apple target, exports what its header declares, and its size goes to the log and the run summary
+      # (docs/architecture/cloud-sync-apple.md §9 step 4). No app links it yet. Last, so the app compile checks report
+      # first; a failure fails the job, and with it the nightly run and release validation.
+      - name: Package configuration sync and record its size
+        shell: bash
+        run: bash .github/scripts/build-sync-xcframework.sh package all
 
   # The tests run as parallel shards (the split is .github/scripts/mac-ui-shards.txt; ui-rules fails when a test
   # is in no shard or in two). The job id stays the same: CI summary reads the matrix result, which is a failure when

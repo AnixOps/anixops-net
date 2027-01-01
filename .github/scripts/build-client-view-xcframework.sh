@@ -18,6 +18,10 @@
 # ANIXOPS_FRAMEWORK=phone-link (set by build-phone-link-xcframework.sh) builds crates/phone-link-ffi (the phone's side
 # of the MCP link, docs/mcp-mobile.md) the same way, as apps/ios/Generated/AnixOpsPhoneLink.xcframework (binary target
 # AnixOpsPhoneRust); its prebuilt directory is ANIXOPS_PHONE_PREBUILT_DIR and its library libanixops_phone_link.dylib.
+#
+# ANIXOPS_FRAMEWORK=sync (set by build-sync-xcframework.sh) builds crates/client-sync-ffi (configuration sync,
+# docs/architecture/cloud-sync-apple.md) as apps/ios/Generated/AnixOpsSync.xcframework and records its size; no app
+# links it yet. Its prebuilt directory is ANIXOPS_SYNC_PREBUILT_DIR and its library libanixops_sync.dylib.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -38,9 +42,19 @@ case "${framework}" in
     bundle_id=com.example.networkcore.phone-link
     header_name=anixops_phone.h
     prebuilt_var=ANIXOPS_PHONE_PREBUILT_DIR
+    symbol_prefix=anixops_phone_
+    ;;
+  sync)
+    lib=libanixops_sync.dylib
+    crate=client-sync-ffi
+    name=AnixOpsSync
+    bundle_id=com.example.networkcore.sync
+    header_name=anixops_sync.h
+    prebuilt_var=ANIXOPS_SYNC_PREBUILT_DIR
+    symbol_prefix=anixops_sync_
     ;;
   *)
-    echo "::error::ANIXOPS_FRAMEWORK must be view or phone-link"
+    echo "::error::ANIXOPS_FRAMEWORK must be view, phone-link or sync"
     exit 2
     ;;
 esac
@@ -179,7 +193,7 @@ check_exports() {
       | LC_ALL=C sort > "${expected}"
   else
     # Every function the header declares.
-    sed -nE 's/^[A-Za-z0-9_]+ \*?(anixops_phone_[a-z_]+)\(.*/_\1/p' "${header}" | LC_ALL=C sort > "${expected}"
+    sed -nE 's/^[A-Za-z0-9_]+ \*?('"${symbol_prefix}"'[a-z_]+)\(.*/_\1/p' "${header}" | LC_ALL=C sort > "${expected}"
     if [[ ! -s "${expected}" ]]; then
       echo "::error::no function declarations read from ${header}"
       exit 1
@@ -233,10 +247,23 @@ frame() {
     echo "::error::${slice}: ${name} links the engine runtime"
     exit 1
   fi
+  # docs/architecture/cloud-sync-apple.md §7: the size is an open question, so it is recorded, not limited. The library
+  # is not dead-stripped further when an app embeds it, so this is about what the app grows by.
+  if [[ "${framework}" == sync ]]; then
+    local line
+    line="${name}.framework ${slice} ($(lipo -archs "${content}/${name}")): $(wc -c < "${content}/${name}" | tr -d ' ') bytes"
+    echo "size: ${line}"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      echo "- ${line}" >> "${GITHUB_STEP_SUMMARY}"
+    fi
+  fi
   args+=(-framework "${fw}")
 }
 
 args=()
+if [[ "${framework}" == sync && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  echo "### AnixOpsSync framework size (Release, stripped; not linked by any app yet)" >> "${GITHUB_STEP_SUMMARY}"
+fi
 if [[ "${slices}" == all || "${slices}" == device ]]; then
   join device "${device_target}"
   frame device ios
