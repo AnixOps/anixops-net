@@ -318,7 +318,7 @@ fn https_decryption_adds_the_root_and_plugins_to_the_envelope() {
     backend.import(PASTED_LOCATION, LINK).unwrap();
     assert!(!backend.snapshot().https_decryption_enabled);
     assert!(!backend.envelope().unwrap().contains("\"mitm\""));
-    let changed = backend.plugins_changed().unwrap();
+    let changed = backend.plugins_changed(false).unwrap();
     assert_eq!(changed.code, Some("plugins.need_decryption"));
     assert_eq!(
         changed.message,
@@ -345,7 +345,7 @@ fn https_decryption_adds_the_root_and_plugins_to_the_envelope() {
     assert!(!imported.enabled);
     assert!(!backend.envelope().unwrap().contains("script_assets"));
     desktop_mitm::plugins::set_enabled(&backend.plugins_dir(), &imported.id, true).unwrap();
-    let changed = backend.plugins_changed().unwrap();
+    let changed = backend.plugins_changed(false).unwrap();
     assert_eq!(changed.code, Some("plugins.applied_next"));
     assert_eq!(changed.message, "it applies with the next connection");
     assert_eq!(changed.note, None);

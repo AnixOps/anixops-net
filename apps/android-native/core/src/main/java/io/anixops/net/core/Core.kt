@@ -646,11 +646,33 @@ class Core(
     suspend fun mitmPluginDetails(id: String): MitmPluginDetails =
         call("mitm_plugin_details", MitmPluginDetails.serializer(), args("id" to JsonPrimitive(id)))
 
-    suspend fun setMitmPluginEnabled(id: String, enabled: Boolean): OperationResult = call(
+    /**
+     * Turns a plugin on or off. [approvedRedirects] is the list of its `[Redirect]` rules the user has just been
+     * shown and allowed; an empty list withdraws the permission and null leaves it as it is.
+     */
+    suspend fun setMitmPluginEnabled(
+        id: String,
+        enabled: Boolean,
+        approvedRedirects: List<String>? = null,
+    ): OperationResult = call(
         "set_mitm_plugin_enabled",
         OperationResult.serializer(),
-        args("id" to JsonPrimitive(id), "enabled" to JsonPrimitive(enabled)),
+        buildJsonObject {
+            put("id", id)
+            put("enabled", enabled)
+            approvedRedirects?.let { put("approvedRedirects", JsonArray(it.map(::JsonPrimitive))) }
+        },
     )
+
+    /** The redirect rules the enabled plugins add, for the redirects list. */
+    suspend fun pluginRedirects(): List<PluginRedirect> =
+        call("plugin_redirects", ListSerializer(PluginRedirect.serializer()))
+
+    /** The per-connection capture limit the user chose, and the choices. */
+    suspend fun captureLimit(): CaptureLimit = call("capture_limit", CaptureLimit.serializer())
+
+    suspend fun setCaptureLimit(bytes: Long): OperationResult =
+        call("set_capture_limit", OperationResult.serializer(), args("bytes" to JsonPrimitive(bytes)))
 
     suspend fun removeMitmPlugin(id: String): OperationResult =
         call("remove_mitm_plugin", OperationResult.serializer(), args("id" to JsonPrimitive(id)))

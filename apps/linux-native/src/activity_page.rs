@@ -155,6 +155,9 @@ struct Inner {
     switch: gtk::Switch,
     syncing: Cell<bool>,
     toggling: Cell<u32>,
+    /// What capture keeps of each connection, and the choices as the daemon lists them.
+    limit: adw::ComboRow,
+    limits: RefCell<Vec<u64>>,
     capture_text: gtk::Label,
     clear: gtk::Button,
     export: gtk::MenuButton,
@@ -256,6 +259,15 @@ impl ActivityPage {
         capture_group.set_selection_mode(gtk::SelectionMode::None);
         capture_group.add_css_class("boxed-list");
         capture_group.append(&capture_row);
+        let limit = adw::ComboRow::new();
+        limit.set_title(text("activity.capture.limit"));
+        limit.set_model(Some(&gtk::StringList::new(&[capture::limit_label(
+            capture::LIMITS[0],
+        )
+        .as_str()])));
+        limit.add_css_class("mesh-combo");
+        limit.set_sensitive(false);
+        capture_group.append(&limit);
         let capture_text = caption();
         let clear = gtk::Button::with_label(text("activity.capture_clear"));
         let export_popover = gtk::Popover::new();
@@ -406,6 +418,8 @@ impl ActivityPage {
             switch,
             syncing: Cell::new(false),
             toggling: Cell::new(0),
+            limit,
+            limits: RefCell::new(Vec::new()),
             capture_text,
             clear,
             export,
@@ -524,8 +538,56 @@ impl Inner {
         self.notice.set_label(line);
     }
 
+    /// Puts the saved limit and the choices on the row; only a change is written.
+    fn draw_limit(&self, answer: &Value) {
+        let (bytes, options) = capture::read_limit(answer);
+        self.syncing.set(true);
+        if *self.limits.borrow() != options {
+            let labels: Vec<String> = options.iter().copied().map(capture::limit_label).collect();
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            self.limit.set_model(Some(&gtk::StringList::new(&labels)));
+            self.limits.replace(options);
+        }
+        let chosen = self.limits.borrow().iter().position(|&each| each == bytes);
+        if let Some(index) = chosen.and_then(|index| u32::try_from(index).ok()) {
+            if self.limit.selected() != index {
+                self.limit.set_selected(index);
+            }
+        }
+        self.syncing.set(false);
+        self.limit.set_sensitive(true);
+    }
+
+    fn set_limit(self: &Rc<Self>, bytes: u64) {
+        let inner = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            match ask(
+                &inner.link,
+                capture::SET_LIMIT,
+                json!({ "bytes": bytes }),
+                SLOW_PATIENCE,
+            )
+            .await
+            {
+                Ok(answer) => inner.draw_limit(&answer),
+                Err(error) => inner.say(&inner.format("activity.failed", &[&error])),
+            }
+        });
+    }
+
     /// Connects the controls to what they do.
     fn connect(self: &Rc<Self>) {
+        self.limit.connect_selected_notify({
+            let inner = Rc::downgrade(self);
+            move |row| {
+                if let Some(inner) = inner.upgrade() {
+                    let bytes = inner.limits.borrow().get(row.selected() as usize).copied();
+                    if let Some(bytes) = bytes.filter(|_| !inner.syncing.get()) {
+                        inner.set_limit(bytes);
+                    }
+                }
+            }
+        });
         self.switch.connect_active_notify({
             let inner = Rc::downgrade(self);
             move |switch| {
@@ -676,6 +738,9 @@ impl Inner {
                 // Capture belongs to the running engine: with none, the daemon refuses and the switch waits for a
                 // connection.
                 Err(_) => inner.capture_unavailable(),
+            }
+            if let Ok(answer) = ask(&inner.link, capture::LIMIT, json!({}), ASK_PATIENCE).await {
+                inner.draw_limit(&answer);
             }
             let tick = inner.ticks.get();
             inner.ticks.set(tick.wrapping_add(1));

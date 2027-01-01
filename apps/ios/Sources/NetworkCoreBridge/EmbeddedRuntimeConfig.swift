@@ -205,6 +205,10 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
     /// The engine's `redirects` lines (`TrafficRedirects.lines`); absent rewrites nothing. The profile stores them
     /// apart (`TunnelProfileKeys.redirects`) and the extension adds them with `withRedirects(_:)`.
     public private(set) var redirects: [String]?
+    /// The engine's `plugin_redirects`: the allowed `[Redirect]` rules of the enabled plugins, tried after
+    /// `redirects`. The profile stores them apart (`TunnelProfileKeys.pluginRedirects`) and the extension adds them
+    /// with `withPluginRedirects(_:)`, only for an engine of feature set 10 or later (older ones refuse the field).
+    public private(set) var pluginRedirects: [PluginRedirectEntry]?
     /// The engine's `block_quic`: refuse UDP to port 443 so apps fall back from QUIC to TCP. Written only when on,
     /// so profiles still suit engines without it. The profile stores it apart (`TunnelProfileKeys.blockQuic`) and the
     /// extension adds it with `withBlockQuic(_:)`; the app switches it later without a restart
@@ -230,6 +234,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         case mode
         case dns
         case redirects
+        case pluginRedirects = "plugin_redirects"
         case blockQuic = "block_quic"
         case allowMesh = "allow_mesh"
         case meshStateDir = "mesh_state_dir"
@@ -250,6 +255,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         try container.encodeIfPresent(mode, forKey: .mode)
         try container.encodeIfPresent(dns, forKey: .dns)
         try container.encodeIfPresent(redirects, forKey: .redirects)
+        try container.encodeIfPresent(pluginRedirects, forKey: .pluginRedirects)
         try container.encodeIfPresent(blockQuic, forKey: .blockQuic)
         try container.encodeIfPresent(allowMesh, forKey: .allowMesh)
         try container.encodeIfPresent(meshStateDir, forKey: .meshStateDir)
@@ -330,6 +336,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         copy.mode = nil
         copy.dns = nil
         copy.redirects = nil
+        copy.pluginRedirects = nil
         copy.blockQuic = nil
         copy.allowMesh = nil
         copy.meshStateDir = nil
@@ -387,6 +394,15 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
     public func withRedirects(_ lines: [String]) -> EmbeddedRuntimeConfig {
         var copy = self
         copy.redirects = lines.isEmpty ? nil : lines
+        return copy
+    }
+
+    /// The same config with plugins' allowed rules after the user's, cut to what the engine takes with them. Call it
+    /// after `withRedirects(_:)`.
+    public func withPluginRedirects(_ entries: [PluginRedirectEntry]) -> EmbeddedRuntimeConfig {
+        var copy = self
+        let fitted = PluginRedirectEntry.fitting(entries, used: redirects?.count ?? 0)
+        copy.pluginRedirects = fitted.isEmpty ? nil : fitted
         return copy
     }
 
@@ -975,6 +991,8 @@ public enum TunnelProfileKeys {
     /// `Data` holding a JSON array of the engine's `redirects` lines (`TrafficRedirects.profileValue`). Absent
     /// rewrites nothing.
     public static let redirects = "networkcore.redirects"
+    /// `Data` holding the allowed `[Redirect]` rules of the enabled plugins (`PluginRedirectEntry.profileValue`).
+    public static let pluginRedirects = "networkcore.plugin-redirects"
     /// `true` when the tunnel refuses UDP to port 443 so apps fall back from QUIC (HTTP/3) to TCP, where HTTPS
     /// decryption and domain rules see them. Absent is off.
     public static let blockQuic = "networkcore.block-quic"

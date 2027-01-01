@@ -15,7 +15,13 @@ data class CaptureStatus(
     @SerialName("max_total_bytes") val maxTotalBytes: Long = 0,
     @SerialName("used_bytes") val usedBytes: Long = 0,
     val connections: Int = 0,
+    /** What is kept of each direction of a new connection; 0 from an engine that does not say. */
+    @SerialName("max_connection_bytes") val maxConnectionBytes: Long = 0,
 )
+
+/** The per-connection capture limit the user chose (`capture_limit`). */
+@Serializable
+data class CaptureLimit(val bytes: Long = 0, val options: List<Long> = emptyList())
 
 /**
  * One decrypted request as `view.request_rows` lists it: the engine's row (`capture_requests`) with its [path] and

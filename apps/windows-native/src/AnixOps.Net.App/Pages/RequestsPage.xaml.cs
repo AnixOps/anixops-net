@@ -842,6 +842,10 @@ public sealed partial class RequestsPage : Page
                 return;
             }
             ConnectionTotals.Text = strings.Format("requests.connection.totals", Measures.Size(kept.UpSeen), Measures.Size(kept.DownSeen));
+            if (kept.Truncated)
+            {
+                ConnectionTotals.Text += "\n" + strings["requests.connection.truncated"];
+            }
             var text = new StringBuilder();
             foreach (var chunk in kept.Chunks)
             {

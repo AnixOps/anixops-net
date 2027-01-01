@@ -461,10 +461,15 @@ impl Inner {
             inner.fill(&inner.frames, lines, inner.text("requests.frames.empty"));
             match kept {
                 Some(kept) if !kept.chunks.is_empty() => {
-                    inner.totals.set_label(&inner.format(
+                    let mut totals = inner.format(
                         "requests.connection.totals",
                         &[&size(kept.up_seen), &size(kept.down_seen)],
-                    ));
+                    );
+                    if kept.truncated {
+                        totals.push('\n');
+                        totals.push_str(inner.text("requests.connection.truncated"));
+                    }
+                    inner.totals.set_label(&totals);
                     let mut text = String::new();
                     for chunk in &kept.chunks {
                         text.push_str(&format!(

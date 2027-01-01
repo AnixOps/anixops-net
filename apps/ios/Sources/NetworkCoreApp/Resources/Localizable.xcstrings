@@ -18691,22 +18691,6 @@
         }
       }
     },
-    "每个方向保留前 64 KiB。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The first 64 KiB in each direction is kept."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每個方向保留前 64 KiB。"
-          }
-        }
-      }
-    },
     "HTTP 请求": {
       "localizations": {
         "en": {
@@ -32496,6 +32480,230 @@
         "stringUnit": {
           "state": "translated",
           "value": "僅儲存於此手機，最多 200 筆。"
+        }
+      }
+    }
+  },
+  "单连接保留上限": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Limit per connection"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "單一連線保留上限"
+        }
+      }
+    }
+  },
+  "超出单连接保留上限的数据未保留。上限可在“抓包”菜单调整。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Data beyond the per-connection limit was not kept. The limit can be raised in the capture menu."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超出單一連線保留上限的資料未保留。上限可在「擷取封包」選單調整。"
+        }
+      }
+    }
+  },
+  "每个方向按单连接保留上限保留开头部分。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The first part of each direction is kept, up to the limit per connection."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "每個方向按單一連線保留上限保留開頭部分。"
+        }
+      }
+    }
+  },
+  "允许插件“%@”重定向流量？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow plugin \"%@\" to redirect traffic?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許外掛「%@」重新導向流量？"
+        }
+      }
+    }
+  },
+  "允许后，匹配以下条件的连接将改发至新目标。未获允许时，插件的其他部分仍然生效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Once allowed, matching connections are sent to the new destinations. Without permission, the rest of the plugin still works."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許後，符合以下條件的連線將改傳至新目標。未獲允許時，外掛的其他部分仍然生效。"
+        }
+      }
+    }
+  },
+  "允许重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許重新導向"
+        }
+      }
+    }
+  },
+  "启用但不重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on without redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "啟用但不重新導向"
+        }
+      }
+    }
+  },
+  "不重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Do not redirect"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不重新導向"
+        }
+      }
+    }
+  },
+  "重定向的流量": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirected traffic"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新導向的流量"
+        }
+      }
+    }
+  },
+  "应用此插件的重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Apply this plugin’s redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "套用此外掛的重新導向"
+        }
+      }
+    }
+  },
+  "插件提供": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "From plugins"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "外掛提供"
+        }
+      }
+    }
+  },
+  "插件“%@”": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Plugin \"%@\""
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "外掛「%@」"
+        }
+      }
+    }
+  },
+  "超出 256 条上限，未生效": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Over the limit of 256 lines; not applied"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超出 256 條上限，未生效"
+        }
+      }
+    }
+  },
+  "重定向来源": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirected by"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新導向來源"
         }
       }
     }

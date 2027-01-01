@@ -68,6 +68,7 @@ public sealed partial class ExtensionsPage
         {
             column.Children.Add(ExtensionsDialogs.Note(strings["extensions.plugin.scripts"] + ": " + string.Join(", ", details.Scripts)));
         }
+        AddRedirectDetails(column, plugin, details);
         var report = new TextBox { Text = details.Report, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 160 };
         AutomationProperties.SetName(report, plugin.Name);
         AutomationProperties.SetAutomationId(report, "Extensions.PluginDetails.Report");

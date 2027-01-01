@@ -120,7 +120,8 @@ impl Inner {
         if self.fresh("mappings", format!("{mappings:?}{folds}")) {
             self.draw_mappings(mappings);
         }
-        if self.fresh("redirects", format!("{redirects:?}{folds}")) {
+        let plugin_lines = format!("{:?}", self.state.borrow().plugin_redirects);
+        if self.fresh("redirects", format!("{redirects:?}{plugin_lines}{folds}")) {
             self.draw_redirects(redirects);
         }
     }
@@ -257,10 +258,11 @@ impl Inner {
                     plugin.enabled,
                     {
                         let me = Rc::downgrade(self);
-                        let id = plugin.id.clone();
+                        let plugin = plugin.clone();
+                        let line = line.clone();
                         move |on| {
                             if let Some(me) = me.upgrade() {
-                                me.act(ext::PLUGIN_ENABLED, ext::plugin_enabled(&id, on));
+                                me.switch_plugin(&line, plugin.clone(), on);
                             }
                         }
                     },
@@ -520,6 +522,7 @@ impl Inner {
                 ));
                 row
             })
+            .chain(self.plugin_redirect_rows())
             .collect();
         self.fill(
             "redirects",
