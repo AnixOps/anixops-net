@@ -798,7 +798,7 @@
     <string name="code_dns_settings_saved_restarted">DNS settings saved; the core restarted with them.</string>
     <string name="code_egress_direct">Traffic now leaves directly.</string>
     <string name="code_egress_node">Traffic now leaves through the selected node.</string>
-    <string name="code_egress_unchanged">Egress unchanged.</string>
+    <string name="code_egress_unchanged">Exit unchanged.</string>
     <string name="code_fastest_selected_delay">Fastest node selected: {node} ({delay}).</string>
     <string name="code_group_member_reconnected">Policy group {group} now uses {member}; reconnected.</string>
     <string name="code_group_member_set">Policy group {group} now uses {member}.</string>

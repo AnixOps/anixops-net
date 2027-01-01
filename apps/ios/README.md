@@ -80,7 +80,7 @@ their own gates pass.
   subscription updates and update checks run for the life of the app (`MacAppState.startApp`, `AppLifetimeTasks`),
   not of the main window, so they go on in the menu bar after the window is closed. Quitting removes the CLI socket.
 - UI: the app follows AnixOps Design (github.com/AnixOps/anixops-design), the brand and token system shared by every
-  AnixOps product (five tabs: 首页, 代理, 规则, 扩展, 设置). The design repository is vendored unmodified into
+  AnixOps product (five tabs: 概览, 代理, 规则, 扩展, 设置). The design repository is vendored unmodified into
   `third_party/anixops-design/` by `python3 .github/scripts/sync_design.py --source <clone> --ref <tag>`
   (add `--icons` to refresh the app icons from it); `apps/ios/Design/tokens.json` only maps it onto the client's names.
   `python3 .github/scripts/design_tokens.py` generates `Sources/NetworkCoreAppHost/BrandTokens.swift` and the desktop

@@ -10,7 +10,7 @@
 <table>
   <tr>
     <td><img src="apps/android-native/app/src/test/screenshots/requests-phone-dark-en.png" alt="请求列表（调试模式）" width="260"></td>
-    <td><img src="apps/android-native/app/src/test/screenshots/home-connected-phone-light-zh.png" alt="首页（代理模式）" width="260"></td>
+    <td><img src="apps/android-native/app/src/test/screenshots/home-connected-phone-light-zh.png" alt="概览（代理模式）" width="260"></td>
   </tr>
 </table>
 

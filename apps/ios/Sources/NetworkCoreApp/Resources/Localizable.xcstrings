@@ -19400,7 +19400,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear My Rules"
+            "value": "Clear My rules"
           }
         },
         "zh-Hant": {
@@ -20723,18 +20723,18 @@
         }
       }
     },
-    "按订阅规则和策略组分流；订阅无规则时按下方分流规则。切换立即生效，已有连接重新建立。": {
+    "按订阅规则和策略组分流；订阅无规则时按下方我的规则。切换立即生效，已有连接重新建立。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Routes by the subscription's rules and policy groups, or by the routing rules below when it has none. Switching takes effect at once and open connections reconnect."
+            "value": "Routes by the subscription's rules and policy groups, or by My rules below when it has none. Switching takes effect at once and open connections reconnect."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "按訂閱規則和策略組分流；訂閱無規則時按下方分流規則。切換立即生效，已有連線重新建立。"
+            "value": "按訂閱規則和策略組分流；訂閱無規則時按下方我的規則。切換立即生效，已有連線重新建立。"
           }
         }
       }

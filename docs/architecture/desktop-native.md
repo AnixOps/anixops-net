@@ -437,7 +437,7 @@ Linux 窗口接上守护进程（PR 5b）：
 
 概览页（PR 6a Linux，PR 6b Windows）：
 
-- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活动连接数；连不上时显示核心给的原因。
+- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活跃连接数；连不上时显示核心给的原因。
 - "核心状态对这一页意味着什么"只写一份，在 `crates/client-view` 的 `view.overview`：入参是核心的 `runtime_snapshot`、
   `list_nodes` 和引擎的流量计数，出参是状态（`connected`、`disconnected`、`failed`、`core_error`）、出口（节点或直连）、
   当前节点、能不能连接、原因和流量。样例在 `fixtures/cases.json`。
@@ -479,7 +479,7 @@ Linux 窗口接上守护进程（PR 5b）：
   `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
   假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在桌面平台接受 `fake_ip`（#542），开关旁的说明写明只在 TUN 模式下生效；核心拒绝时原因原样显示并退回。
   核心是否真的把系统 DNS 指向引擎（`tun_helper::fake_ip_in_effect`）目前没有命令或快照可读，所以界面不显示“未生效”提示，见 `docs/manual-intervention.md`。
-- 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
+- 连接列表（概览页"活跃连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：
   `target` 有域名就是"域名:端口"，否则是目的地址；`route` 把节点 id 换成节点名；最新的在前；搜索词（不分大小写）
