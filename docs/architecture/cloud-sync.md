@@ -217,9 +217,13 @@
 | `source` | `http(s)` 订阅：`url`、`name`（用户起的名称或服务器给的标题，本机不区分）、`intervalHours` |
 | `pasted-source` | 粘贴的链接：`content`、`name`。从文件导入的订阅没有可同步的地址，只留在本机 |
 | `node-edit` | `source`（订阅的记录标识）、`node`（节点标识），`name`、`server`、`port`，或删除节点时的 `removed` |
-| `rule` | “我的规则”每行一条：`line`、`order`；规则列表以地址为标识。注释和空行不同步 |
+| `rule` | “我的规则”每行一条：`line`、`order`，停用的加 `enabled: false`；规则列表以地址为标识。注释（停用标记行除外，见下）和空行不同步 |
 | `setting` | `dns-preset`、`dns-custom`（服务器、按域名的服务器、hosts 合为一项；Fake-IP 是本机设置）、`block-quic`、`auto-update-subscriptions`、`auto-select-fastest` |
 
+- **停用的规则**在规则文本里是一行以 `#~` 开头的注释（`#~ DOMAIN,ads.example.com,REJECT`）。引擎和各窗口把它当普通注释，
+  所以从不生效、随文本原样保存，手动编辑文本即可看到；规则表格和条数不列出它。标记后面恰好是一条本版本认识的规则时，它就是
+  `enabled: false` 的记录，位置照常保持；去掉标记即启用，整行删除（或改成普通注释）才是删除。同一条规则另有未停用的行时按启用算。
+  应用停用记录时把本机同一条规则的其他启用行也加上标记；应用删除时连停用行一起删掉。`enabled` 只写 `false`，其他值的记录不应用。
 - `plugin` 尚未映射：插件要下载脚本，而应用记录时不能联网；别的实现写的插件记录原样保留。
 - 读不出来的部分按类型标记为未加载：节点编辑文件损坏跳过 `node-edit`，规则文本不合法跳过 `rule`，DNS 设置文件损坏跳过
   `setting`，粘贴内容读不出跳过 `pasted-source` 和 `node-edit`。

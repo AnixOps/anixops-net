@@ -8,6 +8,8 @@ use desktop_dns::custom::DnsText;
 use desktop_dns::DnsPreset;
 use serde_json::{json, Map, Value};
 
+use crate::rules::ENABLED_FIELD;
+
 pub const DNS_PRESET: &str = "dns-preset";
 /// The custom servers, per-domain servers and hosts as one setting, since they name each other. Fake-IP stays
 /// this device's own.
@@ -23,7 +25,7 @@ pub fn fields(wanted: &str) -> &'static [&'static str] {
         kind::SOURCE => &["url", "name", "intervalHours"],
         kind::PASTED_SOURCE => &["content", "name"],
         kind::NODE_EDIT => &["source", "node", "name", "server", "port", "removed"],
-        kind::RULE => &["line", ORDER_FIELD],
+        kind::RULE => &["line", ORDER_FIELD, ENABLED_FIELD],
         kind::SETTING => &["name", "value"],
         _ => &[],
     }
@@ -108,8 +110,12 @@ impl Item {
         Item::new(kind::NODE_EDIT, &[source, node], payload)
     }
 
-    pub(crate) fn rule(key: &str, line: &str, position: u64) -> Self {
-        let payload = json!({ "line": line, ORDER_FIELD: position });
+    pub(crate) fn rule(key: &str, line: &str, position: u64, disabled: bool) -> Self {
+        let payload = object([
+            ("line", Some(json!(line))),
+            (ORDER_FIELD, Some(json!(position))),
+            (ENABLED_FIELD, disabled.then_some(Value::Bool(false))),
+        ]);
         Item::new(kind::RULE, &[key], payload)
     }
 }
