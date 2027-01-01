@@ -46,6 +46,7 @@ internal fun ConnectionRow(
     connection: ConnectionSnapshot,
     onClose: () -> Unit,
     entry: ConnectionEntry? = null,
+    onRedirect: (() -> Unit)? = null,
     tags: ConnectionRowTags = ConnectionRowTags(),
     initiallyOpen: Boolean = false,
 ) {
@@ -61,6 +62,11 @@ internal fun ConnectionRow(
         ) {
             ConnectionSummary(connection, Modifier.weight(1f))
             if (entry != null) DecisionToggle(connection.name, open, tags.detail) { open = !open }
+            if (onRedirect != null) {
+                OverflowMenu(stringResource(R.string.proxies_more, connection.name), enabled = true) { close ->
+                    MenuItem(R.string.environment_go, close, onRedirect)
+                }
+            }
             IconButton(onClick = onClose, modifier = tags.close?.let { Modifier.testTag(it) } ?: Modifier) {
                 Icon(
                     Icons.Filled.Close,

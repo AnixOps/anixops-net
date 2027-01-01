@@ -8,13 +8,29 @@ import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
 import io.anixops.net.core.DebugMapping
 import io.anixops.net.core.DecryptDomain
+import io.anixops.net.core.EnvironmentEntry
+import io.anixops.net.core.EnvironmentStatus
 import io.anixops.net.core.HeaderField
 import io.anixops.net.core.MitmHostOutcome
 import io.anixops.net.core.MitmPlugin
 import io.anixops.net.core.MitmPluginDetails
 import io.anixops.net.core.OperationResult
+import io.anixops.net.core.ProbeAnswer
 import io.anixops.net.core.RedirectDraft
+import io.anixops.net.core.RedirectEnvironments
 import io.anixops.net.core.TrafficRedirect
+import io.anixops.net.core.activateRedirectEnvironment
+import io.anixops.net.core.addRedirectEnvironmentEntry
+import io.anixops.net.core.createRedirectEnvironmentInUse
+import io.anixops.net.core.deleteRedirectEnvironment
+import io.anixops.net.core.probeRedirectTarget
+import io.anixops.net.core.redirectConnection
+import io.anixops.net.core.redirectDraftFromConnection
+import io.anixops.net.core.redirectEnvironmentStatus
+import io.anixops.net.core.redirectEnvironments
+import io.anixops.net.core.renameRedirectEnvironment
+import io.anixops.net.core.saveRedirectEnvironmentEntries
+import io.anixops.net.core.setRedirectEnvironmentDirect
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,8 +41,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The destination rewrite open in the editor: [id] null for a new one. */
-data class RedirectEditor(val id: String?, val draft: RedirectDraft)
+/** The destination rewrite open in the editor: [id] null for a new one; [environment] null for a standalone one. */
+data class RedirectEditor(val id: String?, val draft: RedirectDraft, val environment: String? = null)
 
 /**
  * What 扩展 (改写 in debug mode) reads beyond the snapshot: the plugins, the domains decrypted one by one, the
@@ -43,6 +59,12 @@ data class ExtensionsState(
     val outcomes: List<MitmHostOutcome> = emptyList(),
     val mappings: List<DebugMapping> = emptyList(),
     val redirects: List<TrafficRedirect> = emptyList(),
+    val environments: RedirectEnvironments = RedirectEnvironments(),
+    val environmentStatus: EnvironmentStatus = EnvironmentStatus(),
+    /** What the latest connection test of an entry answered, by entry id; null while it runs. */
+    val probes: Map<String, ProbeAnswer?> = emptyMap(),
+    /** The matching fields of the connection being sent to a test server. */
+    val connectionRedirect: RedirectDraft? = null,
     val loaded: Boolean = false,
     val busy: Boolean = false,
     val consented: Boolean = false,
@@ -225,8 +247,16 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
 
     fun closeRedirectEditor() = _state.update { it.copy(editingRedirect = null) }
 
-    fun saveRedirect(id: String?, draft: RedirectDraft) =
-        perform(onSuccess = { closeRedirectEditor() }) { core.addTrafficRedirect(draft, id) }
+    fun saveRedirect(id: String?, draft: RedirectDraft) {
+        val environment = _state.value.editingRedirect?.environment
+        perform(onSuccess = { closeRedirectEditor() }) {
+            if (environment == null) {
+                core.addTrafficRedirect(draft, id)
+            } else {
+                core.addRedirectEnvironmentEntry(environment, draft, id)
+            }
+        }
+    }
 
     fun setRedirectEnabled(id: String, enabled: Boolean) = perform {
         core.saveTrafficRedirects(_state.value.redirects.map { if (it.id == id) it.copy(enabled = enabled) else it })
@@ -234,8 +264,82 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
 
     fun removeRedirect(id: String) = perform { core.saveTrafficRedirects(_state.value.redirects.filter { it.id != id }) }
 
+    // The test environments.
+
+    fun activateEnvironment(id: String?) = perform { core.activateRedirectEnvironment(id) }
+
+    fun createEnvironment(name: String) = perform { core.createRedirectEnvironmentInUse(name) }
+
+    fun renameEnvironment(id: String, name: String) = perform { core.renameRedirectEnvironment(id, name) }
+
+    fun removeEnvironment(id: String) = perform { core.deleteRedirectEnvironment(id) }
+
+    fun setEnvironmentDirect(id: String, direct: Boolean) = perform { core.setRedirectEnvironmentDirect(id, direct) }
+
+    /** Opens the redirect editor on the environment in use. */
+    fun editEnvironmentEntry(entry: EnvironmentEntry?) = _state.update {
+        val active = it.environments.active ?: return@update it
+        it.copy(editingRedirect = RedirectEditor(entry?.id, entry?.draft ?: RedirectDraft(), active))
+    }
+
+    fun saveEnvironmentEntries(id: String, entries: List<EnvironmentEntry>) =
+        perform { core.saveRedirectEnvironmentEntries(id, entries) }
+
+    fun probeEntry(entry: EnvironmentEntry, direct: Boolean) {
+        val target = entry.probe ?: return
+        _state.update { it.copy(probes = it.probes + (entry.id to null)) }
+        viewModelScope.launch {
+            val answer = try {
+                core.probeRedirectTarget(target, direct)
+            } catch (error: CoreException) {
+                _messages.send(ExtensionsMessage.Text(error.message.orEmpty()))
+                null
+            }
+            _state.update {
+                // An engine that cannot test leaves nothing to say.
+                val probes = if (answer?.supported == true) it.probes + (entry.id to answer) else it.probes - entry.id
+                it.copy(probes = probes)
+            }
+        }
+    }
+
+    /** Asks what would match the connection to [target], then opens the form that sends it to a test server. */
+    fun redirectConnection(target: String, network: String) {
+        viewModelScope.launch {
+            try {
+                val draft = core.redirectDraftFromConnection(target, network)
+                val environments = core.redirectEnvironments()
+                _state.update { it.copy(environments = environments, connectionRedirect = draft) }
+            } catch (error: CoreException) {
+                _messages.send(ExtensionsMessage.Text(error.message.orEmpty()))
+            }
+        }
+    }
+
+    fun closeConnectionRedirect() = _state.update { it.copy(connectionRedirect = null) }
+
+    fun saveConnectionRedirect(environment: String?, name: String, draft: RedirectDraft) {
+        val active = _state.value.environments.active
+        perform(onSuccess = { closeConnectionRedirect() }) { core.redirectConnection(environment, name, active, draft) }
+    }
+
+    private suspend fun refreshEnvironments() {
+        try {
+            val environments = core.redirectEnvironments()
+            val status = core.redirectEnvironmentStatus()
+            _state.update {
+                // A test belongs to the entry as it was: another environment or a changed entry starts over.
+                val probes = if (it.environments == environments) it.probes else emptyMap()
+                it.copy(environments = environments, environmentStatus = status, probes = probes)
+            }
+        } catch (error: CoreException) {
+            // Kept as it was; the next poll asks again.
+        }
+    }
+
     /** Quiet: a poll that fails keeps what the page shows rather than repeating the refusal. */
     private suspend fun refresh() {
+        refreshEnvironments()
         try {
             val plugins = core.mitmPlugins()
             val domains = core.decryptDomains()

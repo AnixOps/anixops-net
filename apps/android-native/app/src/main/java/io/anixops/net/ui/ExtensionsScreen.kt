@@ -42,6 +42,7 @@ import io.anixops.net.core.DecryptDomain
 import io.anixops.net.core.MitmHostOutcome
 import io.anixops.net.core.MitmPlugin
 import io.anixops.net.core.MitmPluginDetails
+import io.anixops.net.core.EnvironmentEntry
 import io.anixops.net.core.RedirectDraft
 import io.anixops.net.core.RuntimeSnapshot
 import io.anixops.net.core.TrafficRedirect
@@ -87,6 +88,16 @@ data class ExtensionsActions(
     val saveRedirect: (id: String?, draft: RedirectDraft) -> Unit = { _, _ -> },
     val setRedirectEnabled: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
     val removeRedirect: (String) -> Unit = {},
+    // The test environments.
+    val activateEnvironment: (String?) -> Unit = {},
+    val createEnvironment: (String) -> Unit = {},
+    val renameEnvironment: (id: String, name: String) -> Unit = { _, _ -> },
+    val removeEnvironment: (String) -> Unit = {},
+    val setEnvironmentDirect: (id: String, direct: Boolean) -> Unit = { _, _ -> },
+    /** Opens the rewrite editor on the environment in use; null starts a new rewrite. */
+    val editEnvironmentEntry: (EnvironmentEntry?) -> Unit = {},
+    val saveEnvironmentEntries: (id: String, entries: List<EnvironmentEntry>) -> Unit = { _, _ -> },
+    val probeEntry: (entry: EnvironmentEntry, direct: Boolean) -> Unit = { _, _ -> },
 )
 
 /** A dialog the page has open. */
@@ -160,6 +171,7 @@ fun ExtensionsScreen(
             onToggle = actions.setMappingEnabled,
             onRemove = { dialog = ExtensionsDialog.RemoveMapping(it.id, mappingLabel(it)) },
         )
+        EnvironmentsSection(state, actions)
         val redirectLabels = state.redirects.associate { it.id to redirectLabel(it) }
         RedirectsSection(
             state.redirects,
