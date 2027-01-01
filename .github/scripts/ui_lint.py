@@ -125,7 +125,14 @@ U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPl
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
 (Windows and Linux native). Placeholders (%@, %1$s, {name}) are removed before the words are matched.
 
-There is no allow list and no inline marker: a string that needs an exception is rewritten; a colour the tokens do not have is added to AnixOps Design and
+  U25 copy-length     a string over 80 Chinese or 200 English characters, placeholders not counted.
+  U26 internal-term   a string names an implementation part (引擎 / engine, 隧道扩展, 回环, 内存, daemon ...).
+  U27 clause-count    a string with more than 3 clauses, split at sentence ends and semicolons.
+  U28 unused-string   an Android string that no code or resource refers to.
+U25, U26 and U27 read the Android and catalogue tables only for now; see ui_lint_parts/copy_limits.py, which also
+holds the words, the limits and the per-key exceptions of U25 and U27.
+
+Except for that table there is no allow list and no inline marker: a string that needs an exception is rewritten; a colour the tokens do not have is added to AnixOps Design and
 apps/ios/Design/tokens.json first, then used by name.
 
 Standard library only.
@@ -170,6 +177,7 @@ from ui_lint_parts.rules import (  # noqa: E402,F401
     XAML,
     r,
 )
+from ui_lint_parts.copy_limits import check_length_and_terms, check_unused  # noqa: E402
 from ui_lint_parts.ios_text import check_ios_secondary  # noqa: E402
 from ui_lint_parts.structure import (  # noqa: E402,F401
     COPY_RULES_FILE,
@@ -315,7 +323,10 @@ def run(root: Path) -> int:
     findings.extend(check_structure(root, files))
     findings.extend(check_mac_style(root, files))
     findings.extend(check_tight_wrap(root, files))
-    findings.extend(check_copy(copy_entries(root, files)))
+    entries = copy_entries(root, files)
+    findings.extend(check_copy(entries))
+    findings.extend(check_length_and_terms(entries, strip_placeholders, count_clauses))
+    findings.extend(check_unused(root, files))
     for finding in findings:
         print(finding)
     if findings:
@@ -323,6 +334,82 @@ def run(root: Path) -> int:
         return 1
     print("ui_lint: no findings")
     return 0
+
+
+def strip_placeholders(text: str) -> str:
+    return PLACEHOLDER.sub(" ", text)
+
+
+def count_clauses(text: str) -> int:
+    return sentences(text, semicolons=True)
+
+
+def self_test_copy_limits() -> tuple[int, int]:
+    """(cases, failures) of U25-U28."""
+    android = "apps/android-native/app/src/main/res/values/strings.xml"
+    catalogue = "crates/client-strings/catalogue.json"
+    apple = "apps/ios/Sources/NetworkCoreAppHost/Localizable.xcstrings"
+
+    def entry(text: str, lang: str = "zh", path: str = android, key: str = "k") -> CopyEntry:
+        return CopyEntry(path, key, lang, text)
+
+    excused = {("android", "k"): (("U25",), "legal")}
+    cases = [
+        ([entry("字" * 80)], {}, None),
+        ([entry("字" * 81)], {}, "U25"),
+        ([entry("字" * 80 + " %1$s {name}")], {}, None),
+        ([entry("a" * 200, "en")], {}, None),
+        ([entry("a" * 201, "en", catalogue)], {}, "U25"),
+        ([entry("字" * 81, path=apple)], {}, None),
+        ([entry("字" * 81)], excused, None),
+        ([entry("短")], excused, "U25"),  # the exception is stale: within the limit
+        ([entry("字" * 81, key="other")], {("android", "gone"): (("U25",), "x")}, "U25"),
+        ([entry("一；二；三。")], {}, None),
+        ([entry("一；二；三；四。")], {}, "U27"),
+        ([entry("一; 二; 三; 四", path=catalogue)], {}, "U27"),
+        ([entry("One; two; three. Four.", "en")], {}, "U27"),
+        ([entry("以 #、; 或 // 开头；第二句。第三句。")], {}, None),
+        ([entry("1.1.1.1, example.com; two. Three.", "en")], {}, None),
+        ([entry("一；二；三；四。", path=apple)], {}, None),
+        ([entry("一；二；三；四。")], {("android", "k"): (("U27",), "x")}, None),
+        ([entry("一；二；三。")], {("android", "k"): (("U27",), "x")}, "U27"),  # stale: three clauses
+        ([entry("内核引擎意外停止")], {}, "U26"),
+        ([entry("The engine stopped", "en")], {}, "U26"),
+        ([entry("隧道扩展未运行")], {}, "U26"),
+        ([entry("回环地址")], {}, "U26"),
+        ([entry("仅保存在内存中")], {}, "U26"),
+        ([entry("Held in memory", "en", catalogue)], {}, "U26"),
+        ([entry("重启内核")], {}, None),
+        ([entry("WebSocket messages, core service", "en")], {}, None),
+        ([entry("{engine}", "en")], {}, None),
+    ]
+    failed = 0
+    for entries, exceptions, expected in cases:
+        got = check_length_and_terms(entries, strip_placeholders, count_clauses, exceptions)
+        rules = {f.split(": ", 2)[1].split(" ")[0] for f in got}
+        if rules != ({expected} if expected else set()):
+            failed += 1
+            print(f"self-test: copy limits {entries[0].text[:40]!r} gave {rules or None}, expected {expected}")
+    trees = [
+        ({"java/A.kt": "text(R.string.a)"}, False),
+        ({"java/A.kt": "text(R.plurals.a)"}, False),
+        ({"AndroidManifest.xml": 'android:label="@string/a"'}, False),
+        ({"java/A.kt": "text(R.string.ab)"}, True),
+        ({}, True),
+        ({"java/A.kt": 'text(R.string.a); res.getIdentifier("x", "string", p)'}, True),
+    ]
+    for sources, expect in trees:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = {android: '<resources><string name="a">A</string></resources>',
+                    **{"apps/android-native/app/src/main/" + name: text for name, text in sources.items()}}
+            for path, text in tree.items():
+                (base / path).parent.mkdir(parents=True, exist_ok=True)
+                (base / path).write_text(text, encoding="utf-8")
+            if bool(check_unused(base, list(tree))) != expect:
+                failed += 1
+                print(f"self-test: U28 {sources} expected {'a finding' if expect else 'none'}")
+    return len(cases) + len(trees), failed
 
 
 def settings_form(sections: int = 1, rows: int = 1, extra: str = "") -> str:
@@ -917,6 +1004,9 @@ def self_test() -> int:
             print(f"self-test: linux source {path} {line!r} gave {got or 'no finding'}")
     total = (len(linux_cases) + len(source_cases) + len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
              + len(toggles) + len(accents) + len(conditions) + len(settings_cases) + len(mac_cases))
+    count, copy_failed = self_test_copy_limits()
+    total += count
+    failed += copy_failed
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 

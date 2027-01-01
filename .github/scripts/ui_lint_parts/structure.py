@@ -368,6 +368,8 @@ def check_lists(path: str, text: str, pages: set[str]) -> list[str]:
 COPY_RULES_FILE = Path(__file__).resolve().parents[1] / "formal-copy.json"
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:ll|l|h)?[@dusfxXc%]|\{[A-Za-z_][\w.]*\}|\\[nt'\"@?]")
 SENTENCE_END = re.compile(r"[。！？]+|(?<=[\w)\]'\"’”%])[.!?]+(?=\s|$)")
+# The same with semicolons: the clauses U27 counts.
+CLAUSE_END = re.compile(r"[。！？；]+|(?<=[\w)\]'\"’”%])[.!?;]+(?=\s|$)")
 
 
 @dataclass(frozen=True)
@@ -395,8 +397,8 @@ def max_sentences() -> int:
     return int(json.loads(COPY_RULES_FILE.read_text(encoding="utf-8"))["max_sentences"])
 
 
-def sentences(text: str) -> int:
-    parts = [p for p in SENTENCE_END.split(text) if p.strip(" \n\t\"'”’）)】」…")]
+def sentences(text: str, semicolons: bool = False) -> int:
+    parts = [p for p in (CLAUSE_END if semicolons else SENTENCE_END).split(text) if p.strip(" \n\t\"'”’）)】」…")]
     return len(parts)
 
 

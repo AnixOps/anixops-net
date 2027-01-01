@@ -7,7 +7,7 @@
 界面文字、文档、代码和测试数据的用词遵守 [`guidelines/terminology.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/terminology.md)
 （中性用语，T1–T8），CI 的 “Neutral terminology” 步骤检查。
 界面文案的语体遵守 [`guidelines/voice-and-tone.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/voice-and-tone.md)
-的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8）检查。
+的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8、U25–U28）检查。
 
 ## 一句话原则
 
@@ -127,6 +127,11 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - 检查读的是各平台的文案表：`Localizable.xcstrings`、`InfoPlist.xcstrings`（Apple），`i18n-en.ts`、`i18n-zh-hant.ts` 及其中文键（桌面），
   `values*/strings.xml`（Android），`crates/client-strings/catalogue.json`（Windows、Linux 原生）。词表是 `.github/scripts/formal-copy.json`，
   与 AnixOps Design 的 `guidelines/formal-copy.json` 逐字节相同，改词表先改设计仓库再复制过来。
+- 长度与分句（U25、U27，安卓、catalogue）：中文最多 80 字、英文最多 200 个字符，占位符不计；按 。！？.!?；; 切分最多 3 个分句。
+  这两条拦的是无节制堆砌，不要求压缩正常句子：不用电报体，英文不用逗号拼接句。
+- 改不短的文案逐键登记在 `.github/scripts/ui_lint_parts/copy_limits.py` 的 `EXCEPTIONS`，写明超哪一项和理由；用于改写后不自然或会丢事实的文案
+  （法律与同意文本、数据与权限披露、破坏性操作确认、语法说明）。键被删除或已不超限时检查失败，须删掉该条。阈值不因单条文案调高。
+- 口语词表和术语表只查界面文案表，不查 README 与发布说明（其中第二人称是常规写法）；这两处的用语由 `neutral_terms.py` 检查。
 
 ## 提交前自查
 
@@ -384,7 +389,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
 ## 自动检查
 
-UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
+UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。唯一的例外表是 U25 和 U27 的逐键登记（见「界面文案」）。
 
 ### 第一层：代码检查（`ui_lint.py`，所有平台）
 
@@ -417,6 +422,13 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
 | U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
 | U24 iOS 次要文字（`ui-ux#ios-secondary-text`） | iOS 目标能编译到的 Swift（不含 Mac 应用、隧道、命令行工具，只在 macOS 生效的 `#if` 分支不读）里：`.secondary` 或 `secondaryLabel`；带标题或 header 参数的 `Section`；`Section` 页眉页脚（及 `SettingsSection` 页脚）、`LabeledContent` / `GeoLabeledContent` 的值、`ContentUnavailableView` 说明里的 `Text` / `Label` 没有 `.brandChromeText()`、`.brandSecondaryText()` 或 `brand.` 前景色；`LabeledContent(value:)`；`Toggle` / `Picker` 标签未标注的第二行。应用自定义的视图和辅助函数不跟踪 | 用 `.brandSecondaryText()`、`.brandChromeText()` 或 `brand.text2`；`Section("…")` 改成 `header:` 闭包；值写成 `{ Text(verbatim: value).brandChromeText() }` |
+
+| U25 文案过长（安卓、catalogue） | 去掉占位符后中文超过 80 字、英文超过 200 个字符 | 三语都能不丢事实、读起来自然时改写；否则逐键登记在例外表 |
+| U26 内部实现术语（安卓、catalogue） | 引擎 / engine、隧道扩展、回环 / loopback、内存 / memory、守护进程 / daemon、套接字 / socket、协议栈、线程、沙盒、命名管道 / IPC 等 | 写界面既有的名称（内核 / Core、核心服务、连接、本机）或删去 |
+| U27 分句过多（安卓、catalogue） | 按句末标点和分号切分超过 3 个分句 | 删掉解释性内容；改不自然的逐键登记 |
+| U28 无人引用的字符串（安卓） | `values/strings.xml` 里没有任何 `R.string.x` / `@string/x` 引用的键；应用代码里的 `getIdentifier(` | 三种语言一起删除；按静态资源名引用 |
+
+U25、U26、U27 目前只读安卓字符串表和 `crates/client-strings/catalogue.json`；Apple 的 `.xcstrings` 重组合入后在 `ui_lint_parts/copy_limits.py` 的 `table_of` 里开启。
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
