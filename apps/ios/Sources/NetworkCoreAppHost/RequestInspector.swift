@@ -402,6 +402,9 @@ struct InspectorAddresses: View {
             if let redirect = connection.redirect {
                 InspectorFact(title: "重定向到", value: redirect.destination)
                 InspectorFact(title: "重定向规则", value: redirect.rule)
+                if let plugin = redirect.plugin {
+                    InspectorFact(title: "重定向来源", value: String(localized: "插件“\(plugin)”"))
+                }
             }
             InspectorFact(title: "开始", value: connection.startedAt.formatted(LiveText.clock))
             if let ended = connection.endedAt {

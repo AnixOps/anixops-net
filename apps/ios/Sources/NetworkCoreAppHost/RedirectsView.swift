@@ -33,6 +33,8 @@ struct RedirectsView: View {
     @Environment(\.brand) private var brand
     @State private var editing: RedirectEdit?
     @State private var failure: String?
+    /// The plugins with the rules they add; read when the page shows.
+    @State private var plugins = MitmPluginLibrary()
 
     private var redirects: TrafficRedirects {
         tunnel.redirects
@@ -72,6 +74,10 @@ struct RedirectsView: View {
                 Text("命中的 TCP 连接和 UDP 流改发到新地址，App 看到的仍是原地址。从上到下第一条命中的生效；域名只能匹配 TCP（按 TLS 名称或 HTTP Host）。")
                     .brandChromeText()
             }
+            pluginSection
+        }
+        .task {
+            plugins = MitmPluginLibrary.loadInspected()
         }
         .scrollContentBackground(.hidden)
         #if os(macOS)
@@ -99,6 +105,35 @@ struct RedirectsView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(failure ?? "")
+        }
+    }
+
+    /// The allowed rules of enabled plugins, after the user's own: read only.
+    @ViewBuilder
+    private var pluginSection: some View {
+        let rows = plugins.pluginRedirectRows(used: redirects.lines.count)
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { rule in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "\(rule.match) → \(rule.to)")
+                            .font(.footnote.monospaced())
+                        Text("插件“\(rule.plugin)”")
+                            .font(.footnote)
+                            .foregroundStyle(brand.text2)
+                        if rule.overLimit {
+                            Text("超出 256 条上限，未生效")
+                                .font(.footnote)
+                                .foregroundStyle(brand.warning)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .listRowBackground(brand.surface)
+                }
+            } header: {
+                Text("插件提供")
+                    .brandChromeText()
+            }
         }
     }
 

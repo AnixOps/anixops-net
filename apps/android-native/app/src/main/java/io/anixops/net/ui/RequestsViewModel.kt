@@ -2,6 +2,7 @@ package io.anixops.net.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.anixops.net.core.CaptureLimit
 import io.anixops.net.core.CaptureExchange
 import io.anixops.net.core.CaptureConnection
 import io.anixops.net.core.CaptureMessage
@@ -127,6 +128,8 @@ data class ConnectionView(
 data class RequestsState(
     /** Null while the engine is not running. */
     val capture: CaptureStatus? = null,
+    /** The per-connection limit chosen for capture; null until read. */
+    val captureLimit: CaptureLimit? = null,
     val quick: Set<String> = emptySet(),
     val typed: String = "",
     val order: String = "seq",
@@ -277,6 +280,18 @@ class RequestsViewModel(private val core: Core) : ViewModel() {
     }
 
     fun setCapture(enabled: Boolean) = perform { core.setCapture(enabled) }
+
+    /** Keeps the choice; the client also gives it to a capture that is already on. */
+    fun setCaptureLimit(bytes: Long) {
+        viewModelScope.launch {
+            try {
+                core.setCaptureLimit(bytes)
+            } catch (error: CoreException) {
+                _events.send(RequestsEvent.Message(error.message.orEmpty()))
+            }
+            read()
+        }
+    }
 
     fun clear() = perform {
         core.clearCapture().also {
@@ -476,9 +491,10 @@ class RequestsViewModel(private val core: Core) : ViewModel() {
 
     private suspend fun readLocked() {
         val capture = quiet { core.captureStatus() }
+        val limit = quiet { core.captureLimit() }
         val domains = quiet { core.decryptHosts().size } ?: 0
         val setup = quiet { core.decryptSetup(connected, decrypting, domains, capturing = capture?.enabled == true) }
-        _state.update { it.copy(capture = capture, setup = setup ?: it.setup) }
+        _state.update { it.copy(capture = capture, captureLimit = limit ?: it.captureLimit, setup = setup ?: it.setup) }
         val asked = _state.value
         if (capture == null) {
             _state.update { it.copy(loaded = true) }

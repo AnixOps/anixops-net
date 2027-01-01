@@ -61,7 +61,8 @@ public enum RuntimeControl {
     /// Whether capture (抓包) is on and how much of its memory budget it uses (`PacketCapture.Status`).
     case captureStatus
     /// Turns capture on or off for new connections; what was captured stays until `clearCapture`.
-    case setCapture(Bool)
+    /// Capture on or off; turning it on also says how much of each direction to keep (`CaptureLimit`).
+    case setCapture(Bool, maxConnectionBytes: Int? = nil)
     /// Forgets everything captured.
     case clearCapture
     /// The bytes and decrypted HTTP messages kept of one connection (`{"capture": … | null}`).
@@ -221,8 +222,11 @@ public enum RuntimeControl {
             object = ["cmd": "reload_rules", "rules": rules, "dry_run": dryRun]
         case .captureStatus:
             object = ["cmd": "capture"]
-        case let .setCapture(on):
+        case let .setCapture(on, maxConnectionBytes):
             object = ["cmd": "set_capture", "enabled": on]
+            if on, let maxConnectionBytes {
+                object["max_connection_bytes"] = maxConnectionBytes
+            }
         case .clearCapture:
             object = ["cmd": "clear_capture"]
         case let .captureConnection(id):
@@ -490,6 +494,8 @@ public enum RuntimeControl {
         public struct Redirect: Decodable, Equatable {
             public let destination: String
             public let rule: String
+            /// The plugin whose rule matched; nil for one of the user's.
+            public let plugin: String?
         }
 
         enum CodingKeys: String, CodingKey {

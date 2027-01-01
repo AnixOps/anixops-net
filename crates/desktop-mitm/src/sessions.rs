@@ -345,6 +345,8 @@ pub struct CaptureCarry {
     pub was_on: bool,
     /// The budget it ran with, given again so a restart does not fall back to the engine's default.
     pub max_total_bytes: Option<u64>,
+    /// What it kept of each connection and direction, given again for the same reason.
+    pub max_connection_bytes: Option<u64>,
     /// The id of the session it was saved as, when it held anything.
     pub saved: Option<String>,
     /// Why it could not be saved, when saving was needed and failed. Never stops the engine from stopping.
@@ -375,12 +377,14 @@ impl CaptureCarry {
         if !self.was_on {
             return None;
         }
-        Some(match self.max_total_bytes {
-            Some(budget) => {
-                json!({ "cmd": "set_capture", "enabled": true, "max_total_bytes": budget })
-            }
-            None => json!({ "cmd": "set_capture", "enabled": true }),
-        })
+        let mut request = json!({ "cmd": "set_capture", "enabled": true });
+        if let Some(budget) = self.max_total_bytes {
+            request["max_total_bytes"] = budget.into();
+        }
+        if let Some(limit) = self.max_connection_bytes {
+            request["max_connection_bytes"] = limit.into();
+        }
+        Some(request)
     }
 }
 
@@ -402,6 +406,7 @@ where
     let mut carry = CaptureCarry {
         was_on,
         max_total_bytes: status.get("max_total_bytes").and_then(Value::as_u64),
+        max_connection_bytes: status.get("max_connection_bytes").and_then(Value::as_u64),
         saved: None,
         save_error: None,
     };
@@ -759,10 +764,24 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_gives_the_connection_limit_again() {
+        let carry = CaptureCarry {
+            was_on: true,
+            max_connection_bytes: Some(262_144),
+            ..CaptureCarry::default()
+        };
+        assert_eq!(
+            carry.resume_request(),
+            Some(json!({ "cmd": "set_capture", "enabled": true, "max_connection_bytes": 262_144 }))
+        );
+    }
+
+    #[test]
     fn notes_name_the_saved_session() {
         let saved = CaptureCarry {
             was_on: true,
             max_total_bytes: None,
+            max_connection_bytes: None,
             saved: Some("1-ab".to_string()),
             save_error: None,
         };

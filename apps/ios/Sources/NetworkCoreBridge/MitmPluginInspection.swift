@@ -37,6 +37,22 @@ public struct MitmPluginInspection: Codable, Equatable {
         public static let mapLocalData = "map_local_data"
     }
 
+    /// A `[Redirect]` rule. None applies until the user has seen it and allowed it.
+    public struct Redirect: Codable, Equatable {
+        public var line: Int
+        /// The engine line, as `plugin_redirects` takes it.
+        public var rule: String
+        public var match: String
+        public var to: String
+
+        public init(line: Int, rule: String, match: String, to: String) {
+            self.line = line
+            self.rule = rule
+            self.match = match
+            self.to = to
+        }
+    }
+
     public var name: String?
     /// `full`, `partial` or `unsupported`.
     public var level: String
@@ -46,9 +62,14 @@ public struct MitmPluginInspection: Codable, Equatable {
     public var resources: [Resource]
     /// One line per graded plugin line, for diagnostics.
     public var report: String
+    /// Nil only in an inspection saved before the kernel listed them.
+    public var redirects: [Redirect]?
+    /// `redirect_traffic` when the plugin has `[Redirect]` rules.
+    public var sensitivePermissions: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case name, level, hostnames, lines, resources, report
+        case name, level, hostnames, lines, resources, report, redirects
+        case sensitivePermissions = "sensitive_permissions"
         case excludedHostnames = "excluded_hostnames"
     }
 
@@ -59,7 +80,9 @@ public struct MitmPluginInspection: Codable, Equatable {
         excludedHostnames: [String] = [],
         lines: Lines = Lines(),
         resources: [Resource] = [],
-        report: String = ""
+        report: String = "",
+        redirects: [Redirect]? = [],
+        sensitivePermissions: [String]? = nil
     ) {
         self.name = name
         self.level = level
@@ -68,6 +91,8 @@ public struct MitmPluginInspection: Codable, Equatable {
         self.lines = lines
         self.resources = resources
         self.report = report
+        self.redirects = redirects
+        self.sensitivePermissions = sensitivePermissions
     }
 
     public static func decode(_ data: Data) -> MitmPluginInspection? {
@@ -76,7 +101,7 @@ public struct MitmPluginInspection: Codable, Equatable {
 
     /// Whether the runtime would do anything with the plugin.
     public var appliesAnything: Bool {
-        lines.supported + lines.partial > 0 || !hostnames.isEmpty
+        lines.supported + lines.partial > 0 || !hostnames.isEmpty || !(redirects ?? []).isEmpty
     }
 }
 

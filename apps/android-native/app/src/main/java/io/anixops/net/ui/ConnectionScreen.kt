@@ -67,7 +67,9 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
                 InfoRow(stringResource(R.string.connection_content), stringResource(R.string.connection_decrypted), divider = true)
             }
         }
-        Note(stringResource(R.string.connection_kept_note))
+        // Decrypted content is not held here, so only what the limit cut is said.
+        val cut = !capture.decrypted && (capture.upload.truncated || capture.download.truncated)
+        Note(stringResource(if (cut) R.string.connection_truncated_note else R.string.connection_kept_note))
     }
     if (capture.http.isNotEmpty()) {
         Section(stringResource(R.string.connection_requests)) {
