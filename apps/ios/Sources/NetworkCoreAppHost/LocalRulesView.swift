@@ -18,7 +18,7 @@ struct LocalRulesSection: View {
                 LocalRulesView(tunnel: tunnel, hasSubscriptionRules: hasSubscriptionRules)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(hasSubscriptionRules ? "本地规则" : "分流规则")
+                    Text("我的规则")
                         .foregroundStyle(brand.text)
                     Text(summary)
                         .font(.footnote)
@@ -146,7 +146,7 @@ struct LocalRulesView: View {
         }
         .scrollContentBackground(.hidden)
         .background(brand.bg.ignoresSafeArea())
-        .navigationTitle(hasSubscriptionRules ? "本地规则" : "分流规则")
+        .navigationTitle("我的规则")
         .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -221,7 +221,7 @@ struct LocalRulesView: View {
                 commit(next)
             }
         }
-        .alert("本地规则", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+        .alert("我的规则", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("好", role: .cancel) {}
         } message: {
             Text(notice ?? "")

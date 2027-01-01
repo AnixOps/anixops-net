@@ -3569,7 +3569,7 @@
       "page": "rules",
       "route": "rules",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本"
       ],
@@ -3582,7 +3582,7 @@
       "enabled": "conditional",
       "route": "rules",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本"
       ],
@@ -3596,7 +3596,7 @@
       "route": "rules",
       "status": "pass",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本",
        "type:rules.my_rules=# x",

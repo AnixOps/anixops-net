@@ -11,7 +11,7 @@ struct RedirectSection: View {
             NavigationLink {
                 RedirectsView(tunnel: tunnel)
             } label: {
-                LabeledContent("重定向") {
+                LabeledContent("流量重定向") {
                     Text(verbatim: summary).brandChromeText()
                 }
             }
@@ -85,7 +85,7 @@ struct RedirectsView: View {
         .accessibilityIdentifier("extensions.redirects")
         #endif
         .background(brand.bg.ignoresSafeArea())
-        .navigationTitle("重定向")
+        .navigationTitle("流量重定向")
         .inlineNavigationTitle()
         .sheet(item: $editing) { edit in
             RedirectSheet(edit: edit) { source, ports, network, target in
