@@ -1257,3 +1257,6 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
   数据密钥在 AndroidKeyStore 中读写正常。
 - [ ] Windows 服务已启动同步：在真机上用标准用户和未提升的管理员账户向命名管道发 `sync_status`，应回
   `sync.not_authorized`；提升的管理员应得到状态（CI 只能覆盖提升账户和匿名级别客户端）。
+- [ ] Apple：`AnixOpsSync` 的体积和跨平台编译只能在夜间运行验证。合入后看 “iOS and macOS Release compile” 运行摘要的
+  “AnixOpsSync framework size”，把 iOS 设备与 macOS 通用二进制的字节数写回
+  [cloud-sync-apple.md](architecture/cloud-sync-apple.md)，并裁定它的待定问题 1（应用体积上限）。

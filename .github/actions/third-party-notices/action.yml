@@ -67,6 +67,10 @@ runs:
         # workspace; the other client crates are not in the Apple apps.
         cargo about generate --locked --format json -c "${about}" \
           -m crates/phone-link-ffi/Cargo.toml -o "${raw}/cargo-phone-link.json"
+        # Configuration sync (crates/client-sync-ffi, AnixOpsSync.framework), listed before the apps link it so that
+        # linking it cannot ship without notices.
+        cargo about generate --locked --format json -c "${about}" \
+          -m crates/client-sync-ffi/Cargo.toml -o "${raw}/cargo-sync.json"
 
         # The Android app's release runtime classpath; the POMs are then in Gradle's cache.
         gradle -p apps/android-native --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath \
@@ -99,9 +103,10 @@ runs:
           --out "${OUTPUT_DIR}/apple/THIRD_PARTY_NOTICES.txt" \
           --cargo "kernel=${raw}/cargo-kernel.json" \
           --cargo "phone-link=${raw}/cargo-phone-link.json" \
+          --cargo "sync=${raw}/cargo-sync.json" \
           --extra "${notices}/quickjs-ng.txt" \
           --extra "${notices}/pcre2.txt" \
-          --require ring --require rcgen --require QuickJS-ng
+          --require ring --require rcgen --require quick-xml --require QuickJS-ng
         wc -c "${OUTPUT_DIR}"/*/THIRD_PARTY_NOTICES.txt
 
     # Save even when the build failed (a rate-limited run still keeps the POMs it did fetch), but only when new

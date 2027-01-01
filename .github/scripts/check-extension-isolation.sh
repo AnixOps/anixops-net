@@ -3,12 +3,14 @@
 # extension, the macOS system extension and the widget run under a system memory limit and must not carry it
 # (docs/architecture/apple-client-view.md 2.5). The phone link (AnixOpsPhoneLink.framework, NetworkCorePhoneLink)
 # belongs to the iOS app only: it listens for paired computers in the app process, never in an extension
-# (docs/mcp-mobile.md). A failure here fails the Apple job; there is no skip.
+# (docs/mcp-mobile.md). Configuration sync (AnixOpsSync.framework, NetworkCoreSync) belongs to the apps only: its key
+# derivation needs more memory than an extension has (docs/architecture/cloud-sync-apple.md 7); no app links it yet,
+# so nothing is asserted about the app's copy. A failure here fails the Apple job; there is no skip.
 #
 # Usage: check-extension-isolation.sh source
 #          Static: project.yml dependencies and sources of the extension targets, and the Swift sources they share.
 #        check-extension-isolation.sh product <ios|macos> <app bundle>
-#          Built product: no extension bundle contains or links either library, the app contains exactly one copy of
+#          Built product: no extension bundle contains or links any of the libraries, the app contains exactly one copy of
 #          the shared layer, the iOS app exactly one of the phone link and the Mac app none.
 #          Prints the byte size of every Mach-O it looks at (the recorded footprint; there is no stored baseline yet).
 set -euo pipefail
@@ -19,7 +21,7 @@ sources="${root}/apps/ios/Sources"
 extension_targets=(NetworkCorePacketTunnel NetworkCoreMacTunnel NetworkCoreWidget)
 # Source directories that extension targets compile, directly or through a shared copy.
 shared_dirs=(NetworkCorePacketTunnel NetworkCoreMacTunnel NetworkCoreWidget NetworkCoreShared NetworkCoreBridge)
-pattern='NetworkCoreView|AnixOpsView|anixops_view_|NetworkCorePhoneLink|AnixOpsPhone|anixops_phone_'
+pattern='NetworkCoreView|AnixOpsView|anixops_view_|NetworkCorePhoneLink|AnixOpsPhone|anixops_phone_|NetworkCoreSync|AnixOpsSync|anixops_sync_'
 
 fail() {
   echo "::error::$*"
@@ -36,7 +38,7 @@ check_source() {
       fail "${target} depends on an app-only library (apps/ios/project.yml)"
     fi
     # The extension must not compile a file of the app that imports the library either.
-    if grep -E 'path: .*NetworkCoreView|path: .*NetworkCorePhoneLink|path: .*NetworkCoreAppHost$|path: .*NetworkCoreApp$' <<< "${block}"; then
+    if grep -E 'path: .*NetworkCoreView|path: .*NetworkCorePhoneLink|path: .*NetworkCoreSync|path: .*NetworkCoreAppHost$|path: .*NetworkCoreApp$' <<< "${block}"; then
       fail "${target} compiles a whole app directory (apps/ios/project.yml)"
     fi
     local file
@@ -79,6 +81,10 @@ check_extension() {
   if find "${bundle}" \( -iname 'AnixOpsPhone*' -o -iname 'libanixops_phone*' \) | grep -q .; then
     fail "${bundle} contains the phone link library"
   fi
+  # Captured or read to the end, not `grep -q`: a match would end the pipe early and pipefail could hide it.
+  if [[ -n "$(find "${bundle}" \( -iname 'AnixOpsSync*' -o -iname 'libanixops_sync*' \) -print)" ]]; then
+    fail "${bundle} contains the configuration sync library"
+  fi
   local file total=0
   while IFS= read -r file; do
     if otool -L "${file}" 2>/dev/null | grep -q 'AnixOpsView'; then
@@ -93,6 +99,12 @@ check_extension() {
     fi
     if nm "${file}" 2>/dev/null | awk '/_anixops_phone_/ { found = 1 } END { exit !found }'; then
       fail "${file} has phone link symbols"
+    fi
+    if otool -L "${file}" 2>/dev/null | awk '/AnixOpsSync/ { found = 1 } END { exit !found }'; then
+      fail "${file} links AnixOpsSync"
+    fi
+    if nm "${file}" 2>/dev/null | awk '/_anixops_sync_/ { found = 1 } END { exit !found }'; then
+      fail "${file} has configuration sync symbols"
     fi
     echo "  ${file##*/}: $(size_of "${file}") bytes"
     total=$((total + $(size_of "${file}")))
@@ -160,7 +172,7 @@ check_product() {
       echo "### Shared-layer library footprint (${platform}, Debug build)"
       echo "- app main program: ${main_size} bytes"
       echo "- AnixOpsView.framework: ${framework_size} bytes"
-      echo "- extensions: no copy, no link, no symbols (shared layer and phone link)"
+      echo "- extensions: no copy, no link, no symbols (shared layer, phone link and configuration sync)"
     } >> "${GITHUB_STEP_SUMMARY}"
   fi
 }

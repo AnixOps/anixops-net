@@ -1,6 +1,6 @@
 # 苹果端接入配置同步的设计
 
-状态：设计（代码完成了第 9 节的第 2 步 `client-sync-host` 和第 3 步 `client-sync-ffi`；后者目前只映射三个开关，尚无应用链接；体积和链接均未实测）。记录、合并、加密、WebDAV 流程与各项约定以
+状态：设计（代码完成了第 9 节的第 2 步 `client-sync-host`、第 3 步 `client-sync-ffi` 和第 4 步 `AnixOpsSync` 打包；目前只映射三个开关，尚无应用链接；体积待夜间运行打印后回填，链接未实测）。记录、合并、加密、WebDAV 流程与各项约定以
 [cloud-sync.md](cloud-sync.md) 为准，本页只回答 iOS 与原生 macOS 应用怎样接上。C ABI 的打包方式沿用
 [apple-client-view.md](apple-client-view.md)。
 
@@ -168,7 +168,10 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 3. `client-sync-ffi` 与 Linux 测试。副本与基线的加密文件（§6 的文件部分）已在这里实现；快照和应用只有开关
    `block-quic`、`auto-update-subscriptions`、`auto-select-fastest`（不需要新的 Apple 数据模型），其余记录不在
    `managed` 里，原样带着走；第 9、10 步逐类加入。请求与回复的 JSON 见 `crates/client-sync-ffi/include/anixops_sync.h`。
-4. `AnixOpsSync` 打包、隔离检查、体积实测。
+4. `AnixOpsSync` 打包、隔离检查、体积实测：`build-sync-xcframework.sh`，夜间与发版的 “iOS and macOS Release compile”
+   作业最后一步打包三个切片，各切片框架二进制的字节数写进日志和运行摘要（“AnixOpsSync framework size”）。不改
+   `Package.swift`、`project.yml` 和发版流程：第一个链接它的步骤把打包加进 `build-ios-runtime-xcframework.sh`（需要时在
+   `apple-ios-runtime` 预编译），并在产物检查里要求两个 App 各含一份。
 5. 系统证书校验。
 6. 钥匙串与加密文件。
 7. Apple 数据模型：节点编辑覆盖层与停放。
