@@ -273,6 +273,23 @@ class CoreTest {
     }
 
     @Test
+    fun aPluginIsTurnedOnWithTheRedirectsTheUserAllowed() = runTest {
+        val transport = Recording("""{"ok":{"message":"saved"}}""")
+        val core = Core(transport, StandardTestDispatcher(testScheduler))
+        core.setMitmPluginEnabled("p1", true, listOf("a"))
+        core.setMitmPluginEnabled("p1", false)
+        core.setCaptureLimit(262_144)
+        assertEquals(
+            listOf(
+                "set_mitm_plugin_enabled" to """{"id":"p1","enabled":true,"approvedRedirects":["a"]}""",
+                "set_mitm_plugin_enabled" to """{"id":"p1","enabled":false}""",
+                "set_capture_limit" to """{"bytes":262144}""",
+            ),
+            transport.calls,
+        )
+    }
+
+    @Test
     fun aPastedPluginSaysWhereItCameFrom() = runTest {
         val transport = Recording("""{"ok":{"message":"imported"}}""")
         Core(transport, StandardTestDispatcher(testScheduler)).importMitmPluginText("#!name = x", "x.plugin")

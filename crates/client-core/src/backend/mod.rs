@@ -2,6 +2,7 @@
 //! 窗口层传递数据，在锁外执行网络请求和延迟测试。
 
 pub mod agent;
+pub mod capture_limit;
 pub mod cli;
 pub mod engine;
 pub mod gateway;
@@ -723,6 +724,8 @@ impl Backend {
         let envelope = desktop_dns::apply(&envelope, self.state.dns_preset)?;
         let envelope = desktop_dns::apply_block_quic(&envelope, self.state.block_quic)?;
         let envelope = desktop_dns::redirects::apply(&envelope)?;
+        // After the user's redirects, which come first and count toward the same limit.
+        let envelope = desktop_mitm::plugins::redirects::apply(&envelope, &self.plugins_dir())?;
         let envelope = self.with_mesh(envelope);
         let envelope =
             desktop_dns::rules::with_rule_set_cache(&envelope, &self.rule_set_cache_dir())?;

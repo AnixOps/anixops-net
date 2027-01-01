@@ -147,6 +147,7 @@ struct CaptureMenuItems: View {
                     // menu too, so the automatic style is set here.
                     .toggleStyle(.automatic)
                     .accessibilityIdentifier("activity.capture")
+                    CaptureLimitPicker(tunnel: tunnel, enabled: status.enabled, onChange: onChange)
                 }
             }
             if status.connections > 0 {
@@ -164,6 +165,40 @@ struct CaptureMenuItems: View {
                 .accessibilityIdentifier("activity.capture_clear")
             }
         }
+    }
+}
+
+/// How much of each direction of a connection capture keeps, as a submenu beside the capture switch. The choice is
+/// saved, and a running capture takes it for the connections that follow.
+private struct CaptureLimitPicker: View {
+    var tunnel: TunnelController
+    let enabled: Bool
+    let onChange: () async -> Void
+    @State private var bytes = CaptureLimit.saved()
+
+    var body: some View {
+        Picker(selection: Binding(
+            get: { bytes },
+            set: { value in
+                bytes = value
+                CaptureLimit.save(value)
+                guard enabled else {
+                    return
+                }
+                Task {
+                    _ = await tunnel.control(.setCapture(true, maxConnectionBytes: value))
+                    await onChange()
+                }
+            }
+        )) {
+            ForEach(CaptureLimit.options, id: \.self) { option in
+                Text(verbatim: CaptureLimit.label(option)).tag(option)
+            }
+        } label: {
+            Label("单连接保留上限", systemImage: "arrow.up.left.and.arrow.down.right")
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("activity.capture_limit")
     }
 }
 
@@ -286,8 +321,14 @@ struct CaptureDetailView: View {
                         }
                     }
                 } footer: {
-                    Text("每个方向保留前 64 KiB。")
-                        .brandChromeText()
+                    // Decrypted content is not held here, so only what the limit cut is said.
+                    if !capture.decrypted, capture.upload.truncated || capture.download.truncated {
+                        Text("超出单连接保留上限的数据未保留。上限可在“抓包”菜单调整。")
+                            .brandChromeText()
+                    } else {
+                        Text("每个方向按单连接保留上限保留开头部分。")
+                            .brandChromeText()
+                    }
                 }
                 .listRowBackground(brand.surface)
                 if !capture.http.isEmpty {

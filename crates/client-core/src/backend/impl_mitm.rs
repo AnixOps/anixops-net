@@ -46,6 +46,24 @@ impl Backend {
         Root::at(&self.mitm_dir())
     }
 
+    /// The redirect lines of the enabled plugins the user approved, after the test environment in use and the user's
+    /// own, which count toward the same limit.
+    pub fn plugin_redirects(&self) -> Vec<desktop_mitm::plugins::redirects::PluginRedirect> {
+        let used = desktop_dns::environments::current()
+            .lines(&desktop_dns::redirects::current())
+            .len();
+        desktop_mitm::plugins::redirects::listed(&self.plugins_dir(), used)
+    }
+
+    /// What capture keeps of each connection and direction, and what can be chosen.
+    pub fn capture_limit(&self) -> capture_limit::CaptureLimitView {
+        capture_limit::view(capture_limit::load(self.store.dir()))
+    }
+
+    pub(crate) fn save_capture_limit(&self, bytes: u64) -> Result<(), String> {
+        capture_limit::save(self.store.dir(), bytes)
+    }
+
     /// The folder of the imported plugin library.
     pub fn plugins_dir(&self) -> PathBuf {
         self.mitm_dir().join("plugins")
@@ -146,8 +164,8 @@ impl Backend {
     /// Restarts a running engine after the plugin library changed (plugins, mappings, the decryption list), when
     /// it decrypts. The pinned kernel cannot swap the decryption policy of a running engine, so it restarts;
     /// what capture holds is saved as a session first and capture carries on ([`Backend::restart_if_running`]).
-    pub fn plugins_changed(&mut self) -> Result<OperationResult, String> {
-        if !self.state.preferences.https_decryption {
+    pub fn plugins_changed(&mut self, redirected: bool) -> Result<OperationResult, String> {
+        if !self.state.preferences.https_decryption && !redirected {
             return done(
                 "plugins.need_decryption",
                 "turn on HTTPS decryption for it to take effect",

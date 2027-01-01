@@ -254,6 +254,7 @@ struct MacPluginInspector: View {
                 }
             }
             hostsSection(plugin)
+            redirectsSection(plugin)
             scriptsSection(plugin)
         }
         .formStyle(.grouped)
@@ -291,6 +292,27 @@ struct MacPluginInspector: View {
                         .foregroundStyle(.secondary)
                         .uiGeometry(role: .text, name: "value", style: .body)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func redirectsSection(_ plugin: MitmPlugin) -> some View {
+        if !plugin.redirects.isEmpty {
+            Section("重定向的流量") {
+                // The redirect question lists every rule; the inspector folds a long list as it does the hosts.
+                ForEach(plugin.redirects.prefix(Self.shownHosts), id: \.line) { rule in
+                    Text(verbatim: "\(rule.match) -> \(rule.to)")
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                        .uiGeometry(role: .text, name: "value", style: .footnote)
+                }
+                if plugin.redirects.count > Self.shownHosts {
+                    Text("还有 \(plugin.redirects.count - Self.shownHosts) 个")
+                        .foregroundStyle(.secondary)
+                        .uiGeometry(role: .text, name: "value", style: .body)
+                }
+                PluginRedirectToggle(tunnel: tunnel, model: model, plugin: plugin)
             }
         }
     }

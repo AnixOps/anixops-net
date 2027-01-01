@@ -13,6 +13,36 @@ use crate::overview::size;
 /// The command that carries a request to the engine.
 pub const CONTROL: &str = "runtime_control";
 
+/// What capture keeps of each connection and direction: the saved choice and the change of it.
+pub const LIMIT: &str = "capture_limit";
+pub const SET_LIMIT: &str = "set_capture_limit";
+
+/// The choices before the daemon has listed them.
+pub const LIMITS: [u64; 4] = [64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024];
+
+/// `64 KiB`, `1 MiB`.
+pub fn limit_label(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{} MiB", bytes / (1024 * 1024))
+    } else {
+        format!("{} KiB", bytes / 1024)
+    }
+}
+
+/// The saved limit and the choices of a `capture_limit` answer.
+pub fn read_limit(answer: &Value) -> (u64, Vec<u64>) {
+    let options: Vec<u64> = items(answer, "options")
+        .iter()
+        .filter_map(Value::as_u64)
+        .collect();
+    let options = if options.is_empty() {
+        LIMITS.to_vec()
+    } else {
+        options
+    };
+    (number(answer, "bytes").max(0) as u64, options)
+}
+
 /// The quick filters, by the ids `view.combine_filter` knows.
 pub const QUICK: [&str; 5] = ["errors", "json", "images", "h2", "large"];
 
@@ -400,6 +430,8 @@ pub struct Chunk {
 pub struct Connection {
     pub up_seen: u64,
     pub down_seen: u64,
+    /// Bytes were left out of one direction because of what is kept of each connection.
+    pub truncated: bool,
     pub chunks: Vec<Chunk>,
     /// Its exchanges in short: method, status and URL, in the order of their places.
     pub http: Vec<(String, Option<i64>, String)>,
@@ -414,7 +446,14 @@ impl Connection {
                 .get(name)
                 .map_or(0, |side| number(side, "seen").max(0) as u64)
         };
+        let cut = |name: &str| {
+            capture
+                .get(name)
+                .is_some_and(|side| flag(side, "truncated"))
+        };
         Some(Self {
+            // A decrypted connection keeps its requests instead of its bytes: nothing is cut off by the limit.
+            truncated: !flag(capture, "decrypted") && (cut("upload") || cut("download")),
             up_seen: totals("upload"),
             down_seen: totals("download"),
             chunks: items(capture, "chunks")
@@ -697,6 +736,22 @@ pub fn traffic_args(hours: &Value, period: &str, now: i64, offset: i64) -> Value
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_connection_limit_and_cut_connections_are_read() {
+        let (bytes, options) =
+            read_limit(&json!({ "bytes": 262_144, "options": [65_536, 262_144] }));
+        assert_eq!((bytes, options.len()), (262_144, 2));
+        assert_eq!(limit_label(bytes), "256 KiB");
+        assert_eq!(limit_label(4 * 1024 * 1024), "4 MiB");
+        let cut = |decrypted| {
+            Connection::read(&json!({ "capture": {
+                "decrypted": decrypted, "upload": { "seen": 9, "truncated": true } } }))
+            .unwrap()
+            .truncated
+        };
+        assert!(cut(false) && !cut(true));
+    }
 
     #[test]
     fn base64_round_trips() {

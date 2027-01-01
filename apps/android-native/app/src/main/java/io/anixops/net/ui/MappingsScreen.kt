@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
+import io.anixops.net.core.PluginRedirect
 import io.anixops.net.core.DebugMapping
 import io.anixops.net.core.MappingText
 import io.anixops.net.core.RedirectDraft
@@ -104,6 +105,7 @@ fun RedirectsSection(
     onEdit: (TrafficRedirect) -> Unit,
     onToggle: (TrafficRedirect, Boolean) -> Unit,
     onRemove: (TrafficRedirect) -> Unit,
+    pluginRedirects: List<PluginRedirect> = emptyList(),
 ) {
     Column {
         Section(
@@ -115,7 +117,7 @@ fun RedirectsSection(
                 }
             },
         ) {
-            if (loaded && redirects.isEmpty()) {
+            if (loaded && redirects.isEmpty() && pluginRedirects.isEmpty()) {
                 EmptyRows(stringResource(R.string.redirects_empty), stringResource(R.string.redirects_empty_body))
             }
             FoldedList(redirects) { entry ->
@@ -124,8 +126,37 @@ fun RedirectsSection(
                     MenuItem(R.string.redirect_remove, close) { onRemove(entry) }
                 }
             }
+            // The rules of enabled plugins the user allowed, after the user's own: read only.
+            FoldedList(pluginRedirects, leadingDivider = redirects.isNotEmpty()) { PluginRedirectRow(it) }
         }
         Note(stringResource(R.string.redirects_note))
+    }
+}
+
+@Composable
+private fun PluginRedirectRow(entry: PluginRedirect) {
+    val palette = LocalBrandPalette.current
+    Column(
+        modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
+            .fillMaxWidth()
+            .heightIn(min = RowMinHeight)
+            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+    ) {
+        Text("${entry.matching} → ${entry.to}", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.redirect_from_plugin, entry.plugin),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.text2,
+        )
+        if (entry.overLimit) {
+            Text(
+                stringResource(R.string.redirect_over_limit),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.warning,
+            )
+        }
     }
 }
 

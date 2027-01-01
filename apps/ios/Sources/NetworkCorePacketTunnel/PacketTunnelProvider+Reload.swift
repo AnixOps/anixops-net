@@ -10,7 +10,7 @@ extension PacketTunnelProvider {
     /// `withSubscriptionRules`), then the mode, DNS, destination rewrites, QUIC blocking and the rule set cache.
     static func assemble(_ base: ReloadBase, routing config: EmbeddedRuntimeConfig) -> EmbeddedRuntimeConfig {
         let assembled = config.withMode(base.mode).withDns(base.dns).withRedirects(base.redirects)
-            .withBlockQuic(base.blockQuic).withRuleSetCache(ruleSetCachePath())
+            .withPluginRedirects(base.pluginRedirects).withBlockQuic(base.blockQuic).withRuleSetCache(ruleSetCachePath())
         return base.anxLicense.map { assembled.withAnxLicense($0) } ?? assembled
     }
 

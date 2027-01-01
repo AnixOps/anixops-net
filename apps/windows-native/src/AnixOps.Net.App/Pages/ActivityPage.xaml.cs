@@ -165,6 +165,8 @@ public sealed partial class ActivityPage : Page
         CaptureLabel.Text = words["activity.capture"];
         AutomationProperties.SetName(CaptureSwitch, words["activity.capture"]);
         CaptureActionsLabel.Text = words["activity.export"];
+        CaptureLimitLabel.Text = words["activity.capture.limit"];
+        AutomationProperties.SetName(CaptureLimitBox, words["activity.capture.limit"]);
         ClearButton.Content = words["activity.capture_clear"];
         ExportButton.Content = words["activity.export"];
         foreach (var (format, key) in new[] { ("pcapng", "activity.export.pcapng"), ("har", "activity.export.har"), ("zip", "activity.export.zip") })
@@ -269,6 +271,14 @@ public sealed partial class ActivityPage : Page
                 capture = null;
             }
             DrawCapture();
+            try
+            {
+                DrawCaptureLimit(CaptureLimit.Read(await AskAsync(CaptureLimit.Command)));
+            }
+            catch (Exception error) when (error is RefusedException)
+            {
+                CaptureLimitBox.IsEnabled = false;
+            }
             if (ticks++ % 3 == 0)
             {
                 await ListSessionsAsync();
@@ -417,6 +427,47 @@ public sealed partial class ActivityPage : Page
     }
 
     // ---- the capture
+
+    private bool settingLimit;
+
+    // The choice is the core's to keep: it needs no running engine. Only a change is written.
+    private void DrawCaptureLimit(CaptureLimit limit)
+    {
+        settingLimit = true;
+        if (CaptureLimitBox.Items.Count != limit.Options.Count)
+        {
+            CaptureLimitBox.Items.Clear();
+            foreach (var bytes in limit.Options)
+            {
+                CaptureLimitBox.Items.Add(new ComboBoxItem { Content = CaptureLimit.Label(bytes), Tag = bytes });
+            }
+        }
+        var chosen = limit.Options.ToList().IndexOf(limit.Bytes);
+        if (CaptureLimitBox.SelectedIndex != chosen)
+        {
+            CaptureLimitBox.SelectedIndex = chosen;
+        }
+        settingLimit = false;
+        CaptureLimitBox.IsEnabled = true;
+    }
+
+    private async void OnCaptureLimitChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (settingLimit || CaptureLimitBox.SelectedItem is not ComboBoxItem { Tag: long bytes })
+        {
+            return;
+        }
+        try
+        {
+            var args = CaptureCommands.Args(("bytes", CaptureCommands.V(bytes)));
+            DrawCaptureLimit(CaptureLimit.Read(await AskAsync(CaptureLimit.SetCommand, args)));
+        }
+        catch (Exception error) when (Gone(error) || error is ChannelClosedException)
+        {
+            Fail(error);
+            _ = RefreshAsync();
+        }
+    }
 
     private async void OnCaptureToggled(object sender, RoutedEventArgs e)
     {

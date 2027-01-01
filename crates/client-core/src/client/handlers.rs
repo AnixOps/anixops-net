@@ -349,6 +349,12 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             json(client.backend().notification_settings(update, &language)?)
         },
         "traffic_redirects" => |client, _| json(client.backend().traffic_redirects()),
+        "plugin_redirects" => |client, _| json(client.backend().plugin_redirects()),
+        "capture_limit" => |client, _| json(client.backend().capture_limit()),
+        "set_capture_limit" => |client, args| {
+            let CaptureLimit { bytes } = parse(args)?;
+            json(client.set_capture_limit(bytes)?)
+        },
         "routing_warnings" => |client, _| json(client.backend().routing_warnings()),
         "data_sources" => |client, _| json(client.backend().data_sources()),
         "save_data_source" => |client, args| {
@@ -663,8 +669,16 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             json(plugins::details(&directory, &id)?)
         },
         "set_mitm_plugin_enabled" => |client, args| {
-            let PluginEnabled { id, enabled } = parse(args)?;
+            let PluginEnabled {
+                id,
+                enabled,
+                approved_redirects,
+            } = parse(args)?;
             json(client.change_plugins(move |directory| {
+                // Approval first: a list that changed leaves the plugin as it was.
+                if let Some(rules) = approved_redirects {
+                    plugins::redirects::approve(directory, &id, &rules)?;
+                }
                 plugins::set_enabled(directory, &id, enabled)?;
                 Ok(if enabled {
                     OperationResult::coded("plugins.enabled", "Plugin enabled")

@@ -1121,6 +1121,14 @@ struct PluginText {
 struct PluginEnabled {
     id: String,
     enabled: bool,
+    /// The redirect lines the user approved with this change; empty takes the approval back, absent keeps it.
+    #[serde(default, rename = "approvedRedirects")]
+    approved_redirects: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct CaptureLimit {
+    bytes: u64,
 }
 
 #[derive(Deserialize)]

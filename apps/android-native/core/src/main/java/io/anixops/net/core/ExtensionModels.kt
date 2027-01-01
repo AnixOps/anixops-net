@@ -1,5 +1,6 @@
 package io.anixops.net.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** A rewrite / HTTPS decryption plugin in the library (`list_mitm_plugins`, `bridge.ts` `MitmPlugin`). */
@@ -14,6 +15,9 @@ data class MitmPlugin(
     val level: String = "full",
     val hostnames: List<String> = emptyList(),
     val scriptCount: Int = 0,
+    /** How many `[Redirect]` rules it has; they apply only while [redirectsApproved]. */
+    val redirectCount: Int = 0,
+    val redirectsApproved: Boolean = false,
 )
 
 /** What a saved plugin holds, as the engine reads it (`mitm_plugin_details`). */
@@ -27,6 +31,26 @@ data class MitmPluginDetails(
     val scripts: List<String> = emptyList(),
     val resources: List<String> = emptyList(),
     val report: String = "",
+    val redirects: List<PluginRedirectLine> = emptyList(),
+    val redirectsApproved: Boolean = false,
+)
+
+/** One `[Redirect]` rule of a plugin: the line itself, what it matches and where it sends it. */
+@Serializable
+data class PluginRedirectLine(
+    val rule: String,
+    @SerialName("match") val matching: String = "",
+    val to: String = "",
+)
+
+/** A rule an enabled, allowed plugin adds to the redirects (`plugin_redirects`); read only. */
+@Serializable
+data class PluginRedirect(
+    val plugin: String,
+    @SerialName("match") val matching: String = "",
+    val to: String = "",
+    /** Left out because the user's rules and earlier plugins reach the 256-line limit. */
+    val overLimit: Boolean = false,
 )
 
 /** One response header of a Map Local mapping. */

@@ -33,6 +33,7 @@ pub const REMOVE_MAPPING: &str = "remove_debug_mapping";
 pub const REDIRECTS: &str = "traffic_redirects";
 pub const ADD_REDIRECT: &str = "add_traffic_redirect";
 pub const SAVE_REDIRECTS: &str = "save_traffic_redirects";
+pub const PLUGIN_REDIRECTS: &str = "plugin_redirects";
 pub const AUTH: &str = "lan_share_auth";
 pub const REGENERATE_AUTH: &str = "regenerate_lan_share_auth";
 pub const AUTH_REQUIRED: &str = "set_lan_share_auth_required";
@@ -52,10 +53,31 @@ pub struct Plugin {
     pub enabled: bool,
     pub level: String,
     pub hostnames: Vec<String>,
+    pub redirect_count: u64,
+    pub redirects_approved: bool,
+}
+
+/// One redirect a plugin asks for; `rule` is given back to approve it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RedirectLine {
+    pub rule: String,
+    pub matching: String,
+    pub to: String,
+}
+
+/// One approved redirect of an enabled plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginRedirect {
+    pub plugin: String,
+    pub matching: String,
+    pub to: String,
+    pub over_limit: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct PluginDetails {
+    pub redirects: Vec<RedirectLine>,
+    pub redirects_approved: bool,
     pub supported: u64,
     pub partial: u64,
     pub unsupported: u64,
@@ -238,12 +260,35 @@ pub fn read_plugins(answer: &Value) -> Vec<Plugin> {
             enabled: flag(item, "enabled", false),
             level: text(item, "level"),
             hostnames: strings(item, "hostnames"),
+            redirect_count: number(item, "redirectCount"),
+            redirects_approved: flag(item, "redirectsApproved", false),
+        })
+        .collect()
+}
+
+pub fn read_plugin_redirects(answer: &Value) -> Vec<PluginRedirect> {
+    items(answer, None)
+        .iter()
+        .map(|item| PluginRedirect {
+            plugin: text(item, "plugin"),
+            matching: text(item, "match"),
+            to: text(item, "to"),
+            over_limit: flag(item, "overLimit", false),
         })
         .collect()
 }
 
 pub fn read_plugin_details(answer: &Value) -> PluginDetails {
     PluginDetails {
+        redirects: items(answer, Some("redirects"))
+            .iter()
+            .map(|item| RedirectLine {
+                rule: text(item, "rule"),
+                matching: text(item, "match"),
+                to: text(item, "to"),
+            })
+            .collect(),
+        redirects_approved: flag(answer, "redirectsApproved", false),
         supported: number(answer, "supportedLines"),
         partial: number(answer, "partialLines"),
         unsupported: number(answer, "unsupportedLines"),
@@ -398,6 +443,11 @@ pub fn id(id: &str) -> Value {
 
 pub fn plugin_enabled(id: &str, enabled: bool) -> Value {
     json!({ "id": id, "enabled": enabled })
+}
+
+/// [`plugin_enabled`] with the redirect lines the person approved; none takes the approval back.
+pub fn plugin_approved(id: &str, enabled: bool, rules: &[String]) -> Value {
+    json!({ "id": id, "enabled": enabled, "approvedRedirects": rules })
 }
 
 pub fn plugin_text(text: &str, source: &str) -> Value {
@@ -627,6 +677,23 @@ pub fn decode_base64(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_redirects_are_read_and_approved_as_shown() {
+        let details = read_plugin_details(&json!({
+            "redirects": [{ "rule": "DST-PORT,1,:2", "match": "DST-PORT,1", "to": ":2" }],
+            "redirectsApproved": false,
+        }));
+        assert_eq!(details.redirects[0].rule, "DST-PORT,1,:2");
+        assert_eq!(
+            plugin_approved("a", true, &["DST-PORT,1,:2".to_owned()]),
+            json!({ "id": "a", "enabled": true, "approvedRedirects": ["DST-PORT,1,:2"] })
+        );
+        let listed = read_plugin_redirects(&json!([
+            { "plugin": "Mapping", "match": "DST-PORT,1", "to": ":2", "overLimit": true }
+        ]));
+        assert!(listed[0].over_limit && listed[0].plugin == "Mapping");
+    }
 
     #[test]
     fn base64_round_trips_text() {

@@ -72,7 +72,9 @@ data class ExtensionsActions(
     val removePlugin: (String) -> Unit = {},
     val inspect: (MitmPlugin) -> Unit = {},
     /** Turns on the plugin the user has looked at in the review. */
-    val enableReviewed: (id: String) -> Unit = {},
+    val enableReviewed: (id: String, redirects: List<String>) -> Unit = { _, _ -> },
+    /** Allows or withdraws the redirects of the plugin whose contents are open. */
+    val setRedirectsApproved: (MitmPlugin, MitmPluginDetails, Boolean) -> Unit = { _, _, _ -> },
     val closeInspector: () -> Unit = {},
     /** Opens the mapping editor; null starts a new mapping. */
     val editMapping: (DebugMapping?) -> Unit = {},
@@ -182,6 +184,7 @@ fun ExtensionsScreen(
             onEdit = actions.editRedirect,
             onToggle = { entry, on -> actions.setRedirectEnabled(entry.id, on) },
             onRemove = { dialog = ExtensionsDialog.RemoveRedirect(it.id, redirectLabels[it.id].orEmpty()) },
+            pluginRedirects = state.pluginRedirects,
         )
     }
     val dismiss = { dialog = null }
@@ -252,7 +255,8 @@ fun ExtensionsScreen(
             details,
             reviewing = state.reviewing,
             busy = state.busy,
-            onEnable = { actions.enableReviewed(plugin.id) },
+            onEnable = { actions.enableReviewed(plugin.id, it) },
+            onRedirects = { actions.setRedirectsApproved(plugin, details, it) },
             onClose = actions.closeInspector,
         )
     }
@@ -728,7 +732,8 @@ private fun PluginInspector(
     details: MitmPluginDetails,
     reviewing: Boolean,
     busy: Boolean,
-    onEnable: () -> Unit,
+    onEnable: (List<String>) -> Unit,
+    onRedirects: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     val lines = buildList {
@@ -781,6 +786,9 @@ private fun PluginInspector(
                 if (details.resources.isNotEmpty()) {
                     Fact(stringResource(R.string.plugin_resources), details.resources.joinToString("\n"))
                 }
+                if (details.redirects.isNotEmpty()) {
+                    PluginRedirectFacts(plugin, details, reviewing, busy, onRedirects)
+                }
                 if (details.report.isNotBlank()) {
                     Text(details.report, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono)
                 }
@@ -788,17 +796,60 @@ private fun PluginInspector(
         },
         confirmButton = {
             if (reviewing) {
-                TextButton(onClick = onEnable, enabled = !busy) { Text(stringResource(R.string.plugin_review_enable)) }
+                val rules = details.redirects.map { it.rule }
+                TextButton(onClick = { onEnable(rules) }, enabled = !busy) {
+                    Text(
+                        stringResource(
+                            if (rules.isEmpty()) R.string.plugin_review_enable else R.string.plugin_redirects_allow,
+                        ),
+                    )
+                }
             } else {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) }
             }
         },
         dismissButton = if (reviewing) {
-            { TextButton(onClick = onClose) { Text(stringResource(R.string.plugin_review_later)) } }
+            {
+                TextButton(onClick = onClose) { Text(stringResource(R.string.plugin_review_later)) }
+                if (details.redirects.isNotEmpty()) {
+                    TextButton(onClick = { onEnable(emptyList()) }, enabled = !busy) {
+                        Text(stringResource(R.string.plugin_redirects_skip))
+                    }
+                }
+            }
         } else {
             null
         },
     )
+}
+
+/**
+ * Every connection the plugin would redirect and where to. Nothing here applies until the user allows it: in the
+ * review with its own button, and for a plugin that is on with the switch.
+ */
+@Composable
+private fun PluginRedirectFacts(
+    plugin: MitmPlugin,
+    details: MitmPluginDetails,
+    reviewing: Boolean,
+    busy: Boolean,
+    onRedirects: (Boolean) -> Unit,
+) {
+    Fact(
+        stringResource(R.string.plugin_redirects),
+        details.redirects.joinToString("\n") { "${it.matching} -> ${it.to}" },
+    )
+    Text(stringResource(R.string.plugin_redirects_body), style = MaterialTheme.typography.bodyMedium)
+    if (!reviewing && plugin.enabled) {
+        SwitchRow(
+            stringResource(R.string.plugin_redirects_switch),
+            null,
+            checked = details.redirectsApproved,
+            enabled = !busy,
+            onChange = onRedirects,
+            tag = "extensions.plugin_redirects",
+        )
+    }
 }
 
 @Composable

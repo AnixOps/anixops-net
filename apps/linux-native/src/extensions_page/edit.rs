@@ -142,6 +142,7 @@ impl Inner {
                     details.scripts.join(", ")
                 )));
             }
+            me.plugin_redirect_details(&body, &plugin, &details);
             let (report, view) = area(&plugin.name, &details.report, 140);
             view.set_editable(false);
             body.append(&report);

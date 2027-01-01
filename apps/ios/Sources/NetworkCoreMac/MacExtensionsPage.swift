@@ -62,6 +62,7 @@ private struct MacPluginsPage: View {
             statusBar
         }
         .macFeedback($feedback)
+        .pluginRedirectReview(plugins, tunnel: tunnel)
         .toolbar {
             ToolbarItemGroup {
                 Menu {

@@ -385,6 +385,7 @@ fun AnixApp(
         requestsState = requestsState,
         requests = RequestsActions(
             setCapture = requests::setCapture,
+            setCaptureLimit = requests::setCaptureLimit,
             clear = requests::clear,
             toggleQuick = requests::toggleQuick,
             setTyped = requests::setTyped,
@@ -822,7 +823,8 @@ private fun rememberExtensionsActions(
         setPluginEnabled = extensions::setPluginEnabled,
         removePlugin = extensions::removePlugin,
         inspect = { extensions.inspect(it) },
-        enableReviewed = { extensions.enableReviewed(it) },
+        enableReviewed = extensions::enableReviewed,
+        setRedirectsApproved = extensions::setRedirectsApproved,
         closeInspector = extensions::closeInspector,
         editMapping = extensions::editMapping,
         closeMappingEditor = extensions::closeMappingEditor,
