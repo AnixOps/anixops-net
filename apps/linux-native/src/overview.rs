@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(page.headline, "Not connected");
         assert_eq!(
             page.detail.as_deref(),
-            Some("The core service is not running, so there is nothing to connect.")
+            Some("Cannot connect: the core service is not running.")
         );
         assert!(!page.enabled);
         assert_eq!(page.press, Press::Connect);

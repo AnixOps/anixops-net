@@ -537,7 +537,7 @@ mod tests {
         assert_eq!(stopped.count, "0 connections");
         assert_eq!(
             stopped.notice.as_deref(),
-            Some("Open connections are listed here once connected.")
+            Some("Open connections are shown once connected.")
         );
         assert!(!stopped.can_search && !stopped.can_close_all);
         let idle = List {
