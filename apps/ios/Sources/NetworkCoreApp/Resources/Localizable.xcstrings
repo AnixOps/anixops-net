@@ -32707,6 +32707,38 @@
         }
       }
     }
+  },
+  "显示全部 %lld 条": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Show all %lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "顯示全部 %lld 條"
+        }
+      }
+    }
+  },
+  "显示全部条目后才能允许重定向。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirects can be allowed after every entry is shown."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "顯示全部條目後才能允許重新導向。"
+        }
+      }
+    }
   }
 },
   "version": "1.0"

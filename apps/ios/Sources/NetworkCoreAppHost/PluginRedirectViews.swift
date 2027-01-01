@@ -23,16 +23,46 @@ private struct PluginRedirectReviewSheet: View {
     let answer: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.brand) private var brand
+    @State private var showsAll = false
+
+    /// How many rules show before the rest fold behind "显示全部".
+    private static let collapsedCount = 5
+
+    private var folds: Bool {
+        review.rules.count > Self.collapsedCount
+    }
+
+    private var shown: [MitmPluginInspection.Redirect] {
+        showsAll ? review.rules : Array(review.rules.prefix(Self.collapsedCount))
+    }
+
+    /// Nothing is allowed unseen: a folded list has to be opened first.
+    private var hasHiddenRules: Bool {
+        folds && !showsAll
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(review.rules, id: \.line) { rule in
+                    ForEach(shown, id: \.line) { rule in
                         Text(verbatim: "\(rule.match) -> \(rule.to)")
                             .font(.footnote.monospaced())
                             .textSelection(.enabled)
                             .listRowBackground(brand.surface)
+                    }
+                    if folds {
+                        Button {
+                            showsAll.toggle()
+                        } label: {
+                            if showsAll {
+                                Text("收起")
+                            } else {
+                                Text("显示全部 \(review.rules.count) 条")
+                            }
+                        }
+                        .accessibilityIdentifier("extensions.plugin_redirects_all")
+                        .listRowBackground(brand.surface)
                     }
                 } header: {
                     Text("允许插件“\(review.name)”重定向流量？")
@@ -46,6 +76,7 @@ private struct PluginRedirectReviewSheet: View {
                         answer(true)
                         dismiss()
                     }
+                    .disabled(hasHiddenRules)
                     .accessibilityIdentifier("extensions.plugin_redirects_allow")
                     .listRowBackground(brand.surface)
                     Button {
@@ -59,6 +90,11 @@ private struct PluginRedirectReviewSheet: View {
                         }
                     }
                     .listRowBackground(brand.surface)
+                } footer: {
+                    if hasHiddenRules {
+                        Text("显示全部条目后才能允许重定向。")
+                            .brandChromeText()
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
