@@ -623,7 +623,7 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
         if (health != null) {
             SwitchRow(
                 stringResource(R.string.crash_reports),
-                stringResource(if (health.crashUploadConfigured) R.string.crash_reports_hint_upload else R.string.crash_reports_hint_local),
+                stringResource(R.string.crash_reports_hint_local),
                 checked = health.crashReports,
                 enabled = enabled,
                 onChange = actions.setCrashReports,

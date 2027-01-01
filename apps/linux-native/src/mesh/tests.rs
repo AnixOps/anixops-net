@@ -550,7 +550,7 @@ fn what_stands_in_place_of_the_page() {
     );
     assert_eq!(
         page.message,
-        "The current engine does not support this operation."
+        "This version does not support this operation."
     );
     let none = Answers {
         status: Status::read(&json!({"available": true})),

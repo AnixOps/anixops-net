@@ -161,7 +161,7 @@ public sealed class ProxiesTests
 
         page = Proxies.Show(English, false, null, Idle, null);
         Assert.Equal("", page.Count);
-        Assert.Equal("The core service is not running, so there is nothing to connect.", page.Notice);
+        Assert.Equal("Cannot connect: the core service is not running.", page.Notice);
         Assert.False(page.CanImport);
         Assert.False(page.CanTest);
         Assert.False(page.CanSwitch);

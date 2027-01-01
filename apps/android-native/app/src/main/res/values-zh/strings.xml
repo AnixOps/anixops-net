@@ -23,7 +23,7 @@
     <string name="home_no_node">未选择</string>
     <string name="home_no_subscription">未导入</string>
     <string name="home_last_error">上次出错</string>
-    <string name="home_vpn_denied">没有允许建立 VPN，无法连接</string>
+    <string name="home_vpn_denied">未获得建立 VPN 的授权，无法连接</string>
 
     <string name="routing_direct">直连</string>
     <string name="routing_rule">规则</string>
@@ -34,9 +34,9 @@
     <string name="mode_proxy">代理</string>
     <string name="mode_debug">调试网络</string>
     <string name="mode_choice_title">AnixOps Net 的主要用途</string>
-    <string name="mode_choice_summary">两种模式使用同一内核，仅界面不同。可在设置中切换。</string>
-    <string name="mode_debug_hint">抓包、HTTPS 解密、改写和重放，给开发和测试用</string>
-    <string name="mode_proxy_hint">订阅、节点和分流规则，日常上网用</string>
+    <string name="mode_choice_summary">两种模式仅界面不同，可在设置中切换。</string>
+    <string name="mode_debug_hint">抓包、HTTPS 解密、改写和重放，用于开发和测试</string>
+    <string name="mode_proxy_hint">订阅、节点和分流规则，用于日常上网</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
     <string name="settings_update">软件更新</string>
@@ -162,7 +162,7 @@
     <string name="group_none">未选择</string>
     <string name="rules_sets">规则集</string>
     <string name="rules_import_warnings">导入时跳过的规则</string>
-    <string name="rules_import_warnings_note">订阅里的这些规则客户端不支持，没有生效。</string>
+    <string name="rules_import_warnings_note">订阅中的以下规则不受支持，未生效。</string>
     <string name="rules_sets_note">当前连接正在使用的规则集。</string>
     <string name="rules_sets_update">更新远程规则集</string>
     <string name="rule_set_remote">远程</string>
@@ -173,10 +173,10 @@
     <string name="dns_system">系统 DNS</string>
     <string name="dns_encrypted">加密 DNS</string>
     <string name="dns_custom">自定义 DNS</string>
-    <string name="dns_system_hint">内置引擎用系统 DNS 解析 IP 规则所需的域名，经节点的连接由节点服务器解析。</string>
+    <string name="dns_system_hint">IP 规则使用系统 DNS 解析域名；经节点的连接由节点服务器解析。</string>
     <string name="dns_encrypted_hint">所有域名经节点使用 Cloudflare DNS over HTTPS 解析，本地网络不可见查询内容。</string>
     <string name="dns_custom_hint">用下面填写的服务器、分域规则和 Hosts。</string>
-    <string name="dns_fake_ip_hint">查询时返回 198.18.0.0/15（IPv6 为 fc00::/18）内的地址，连接时还原域名。局域网、对时、STUN 和推送域名保持真实地址。</string>
+    <string name="dns_fake_ip_hint">返回 198.18.0.0/15（IPv6 为 fc00::/18）内的虚拟地址；局域网、对时、STUN 和推送域名除外。</string>
     <string name="dns_custom_note">每行一条，# 开头为注释。未填写服务器时，经节点以 TCP 查询默认服务器。</string>
     <string name="dns_servers">服务器</string>
     <string name="dns_servers_hint">名称 = 地址，地址：IP、tcp://、udp://、tls://、https://、quic:// 或 system；选项：direct、default（最多 4 个）、fallback。</string>
@@ -210,7 +210,7 @@
     <string name="settings_auto_fastest">每 30 分钟自动选最快的节点</string>
     <string name="settings_auto_fastest_hint">连接期间测试节点并切换到最快的一个。调试模式使用直连出口时不生效。</string>
     <string name="notifications">通知</string>
-    <string name="notifications_note">通过系统通知提醒，系统里关掉本应用的通知后不会显示。</string>
+    <string name="notifications_note">以系统通知提醒；系统中关闭本应用的通知后不显示。</string>
     <string name="notifications_scripts">脚本通知</string>
     <string name="notifications_scripts_hint">插件脚本发出的通知，例如签到结果。</string>
     <string name="notifications_connection">连接意外断开</string>
@@ -242,7 +242,7 @@
     <string name="wifi_action_disconnect">断开</string>
     <string name="wifi_action_ignore">保持不变</string>
     <string name="wifi_not_on_wifi">现在没有连接 Wi-Fi</string>
-    <string name="wifi_name_withheld">读不到 Wi-Fi 名称，请在系统设置里允许本应用使用精确位置，并打开位置信息</string>
+    <string name="wifi_name_withheld">无法读取 Wi-Fi 名称。请在系统设置中允许本应用使用精确位置，并打开位置信息。</string>
     <string name="wifi_name_filled">已填入当前 Wi-Fi 名称</string>
     <string name="wifi_rules_on">已打开 Wi-Fi 规则</string>
     <string name="wifi_rules_off">已关闭 Wi-Fi 规则</string>
@@ -251,7 +251,7 @@
     <string name="wifi_rule_removed">已删除 Wi-Fi 规则</string>
     <string name="wifi_rule_remove">删除 %1$s</string>
     <string name="core">代理内核</string>
-    <string name="core_note">内核随应用一起运行，无需单独安装。</string>
+    <string name="core_note">内核内置于应用。</string>
     <string name="core_validate">校验配置</string>
     <string name="core_validate_action">校验</string>
     <string name="core_restart">重启内核</string>
@@ -263,7 +263,6 @@
     <string name="core_exited">已退出</string>
     <string name="diagnostics">诊断与隐私</string>
     <string name="crash_reports">崩溃报告</string>
-    <string name="crash_reports_hint_upload">崩溃时记录脱敏后的信息（不含网址、账号和节点地址），下次启动时发送。关闭会删除已保存的报告。</string>
     <string name="crash_reports_hint_local">崩溃时记录脱敏后的信息（不含网址、账号和节点地址），只保存在本机，生成诊断报告时附上。关闭会删除已保存的报告。</string>
     <string name="diagnostics_report">诊断报告</string>
     <string name="diagnostics_report_action">生成并保存到“下载”</string>
@@ -285,7 +284,7 @@
     <string name="action_clear">清空</string>
     <string name="action_back">返回</string>
     <string name="logs">日志</string>
-    <string name="logs_note">应用运行记录：连接、断开、订阅更新和出错原因，网址仅保留域名。内核不单独记录日志。</string>
+    <string name="logs_note">记录连接、断开、订阅更新和错误原因，网址仅保留域名。内核不单独记录日志。</string>
     <string name="logs_more">更多日志操作</string>
     <string name="logs_refresh">刷新日志</string>
     <string name="logs_copy">拷贝筛选出的日志</string>
@@ -303,7 +302,7 @@
     <string name="logs_module_window">窗口</string>
     <string name="logs_module_mitm">HTTPS 解密</string>
     <string name="traffic_stats">流量统计</string>
-    <string name="traffic_note">每 5 秒从连接列表累计，仅记录主机名和字节数，保存在本机 7 天。</string>
+    <string name="traffic_note">仅记录主机名和字节数，在本机保留 7 天。</string>
     <string name="traffic_clear">清空统计</string>
     <string name="traffic_confirm_clear">确认清空全部流量统计</string>
     <string name="traffic_cleared">已清空流量统计</string>
@@ -332,7 +331,7 @@
     <string name="decryption_root">根证书</string>
     <string name="decryption_root_hint">开启解密时保存到“下载”文件夹。在系统设置“安全 › 加密与凭据 › 安装证书 › CA 证书”中手动安装。</string>
     <string name="decryption_root_open">安全设置</string>
-    <string name="decryption_note">仅解密“解密域名”、插件和映射中列出的域名。根证书在本机生成并手动安装，App 不会自动信任。</string>
+    <string name="decryption_note">仅解密“解密域名”、插件和映射中列出的域名。根证书在本机生成并手动安装，应用不会自动信任。</string>
     <string name="decrypt_hosts">解密域名</string>
     <string name="decrypt_host_field">要解密的域名</string>
     <string name="decrypt_host_example">api.example.com 或 *.example.com</string>
@@ -352,11 +351,11 @@
     <string name="decrypt_failed_none">没有失败记录</string>
     <string name="decrypt_failed_counts">失败 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根据本次连接的解密结果自动标出，仅记录域名、次数和原因，断开后清空。</string>
-    <string name="decrypt_what_works">仅解密 443 端口的 HTTPS；列表中域名的 HTTP/3（QUIC）连接会被拒绝。固定证书或不信任用户证书的 App，以及仅有 IP 地址的连接无法解密。</string>
-    <string name="decrypt_reason_rejected">App 拒绝了证书：可能固定了证书，或不信任用户证书</string>
-    <string name="decrypt_reason_closed">App 在握手时断开：常见于证书固定</string>
-    <string name="decrypt_reason_handshake">与 App 的 TLS 握手失败</string>
-    <string name="decrypt_reason_timeout">App 没有在限定时间内完成握手</string>
+    <string name="decrypt_what_works">仅解密 443 端口的 HTTPS；列表中域名的 HTTP/3（QUIC）连接会被拒绝。固定证书或不信任用户证书的应用，以及仅有 IP 地址的连接无法解密。</string>
+    <string name="decrypt_reason_rejected">应用拒绝了证书：可能固定了证书，或不信任用户证书</string>
+    <string name="decrypt_reason_closed">应用在握手时断开：常见于证书固定</string>
+    <string name="decrypt_reason_handshake">与应用的 TLS 握手失败</string>
+    <string name="decrypt_reason_timeout">应用握手超时</string>
     <string name="decrypt_reason_origin_tls">源站 TLS 握手失败，例如它的证书与域名不符</string>
     <string name="decrypt_reason_origin_unreachable">连不上源站，或源站没有及时响应</string>
     <string name="action_add">添加</string>
@@ -377,7 +376,7 @@
     <string name="plugin_unsupported">不支持</string>
     <string name="plugin_view">查看内容</string>
     <string name="plugin_review_warning">开启后将解密下列域名、按规则改写请求和响应并运行脚本；脚本可查看、改写解密后的流量并自行联网。仅开启来自可信来源的插件。</string>
-    <string name="plugin_review_broad">这个插件要解密所有网站（通配 *），包括银行、邮箱等敏感网站的流量。</string>
+    <string name="plugin_review_broad">此插件解密所有网站（通配符 *）的流量，包括银行、邮箱等敏感网站。</string>
     <string name="plugin_review_enable">打开插件</string>
     <string name="plugin_review_later">暂不打开</string>
     <string name="plugin_remove">删除插件</string>
@@ -430,7 +429,7 @@
     <string name="mapping_new">新建映射</string>
     <string name="mapping_edit">编辑映射</string>
     <string name="mappings_empty">暂无映射</string>
-    <string name="mappings_empty_body">在请求详情里选择“映射到本地”或“映射到远程”，或在这里新建。</string>
+    <string name="mappings_empty_body">在请求详情中选择“映射到本地”或“映射到远程”，或新建映射。</string>
     <string name="mapping_editor_note">保存后该域名加入 HTTPS 解密，需开启 HTTPS 解密。</string>
     <string name="mapping_kind">方式</string>
     <string name="mapping_kind_local">本地应答</string>
@@ -472,7 +471,7 @@
     <string name="inspector_tab_overview">概览</string>
     <string name="inspector_tab_request">请求</string>
     <string name="inspector_tab_response">响应</string>
-    <string name="egress_direct_note">抓包流量从本机直接发出，不经节点，不受节点选择和订阅更新影响。</string>
+    <string name="egress_direct_note">抓包流量由本机直接发出，不经节点。</string>
     <string name="egress_no_nodes_note">暂无节点，暂时直连。导入订阅或节点后按节点和规则发出。</string>
     <string name="egress_node_note">按所选节点和订阅规则发出</string>
     <string name="egress_rules">规则与 DNS</string>
@@ -528,14 +527,14 @@
     <string name="body_open">用其他应用打开</string>
     <string name="body_open_none">没有能打开这种文件的应用。</string>
     <string name="body_image_preview">图片预览</string>
-    <string name="body_image_too_large">图片过大（%1$d × %2$d），无法在此显示，可分享后用其他应用查看。</string>
-    <string name="body_image_unreadable">这张图片画不出来，下面是它的十六进制。</string>
+    <string name="body_image_too_large">图片过大（%1$d × %2$d），无法显示。可分享至其他应用查看。</string>
+    <string name="body_image_unreadable">图片无法显示，以下为十六进制内容。</string>
     <string name="proto_message">消息 %1$d · %2$d 字节</string>
-    <string name="proto_compressed">这条消息是压缩的，分享正文后用其他工具解开。</string>
+    <string name="proto_compressed">此消息已压缩，可分享正文后用其他工具解压。</string>
     <string name="proto_trailers">尾部</string>
-    <string name="proto_undecoded">这条消息不是 Protobuf，见十六进制。</string>
+    <string name="proto_undecoded">此消息不是 Protobuf，请查看十六进制。</string>
     <string name="proto_more">…（只解析了开头部分）</string>
-    <string name="request_gone">抓包里已经没有这条请求：已清空，或被新的流量挤出。</string>
+    <string name="request_gone">此请求已不在抓包中：抓包已清空或已被新流量覆盖。</string>
     <string name="request_loading">正在读取…</string>
     <plurals name="requests_capture_usage">
         <item quantity="other">已用 %2$s / %3$s · %1$d 个连接</item>
@@ -578,7 +577,7 @@
     <string name="sessions_loading">正在读取…</string>
     <string name="sessions_empty">暂无已保存的会话</string>
     <string name="sessions_keystore">用 Android Keystore 中的密钥加密。</string>
-    <string name="sessions_unreadable">本机密钥无法打开此会话（可能保存于重装前），到期后自动删除</string>
+    <string name="sessions_unreadable">本机密钥无法打开此会话，到期后自动删除</string>
     <string name="sessions_expires">%1$s 删除</string>
     <string name="sessions_load">载入</string>
     <string name="sessions_delete">删除会话</string>
@@ -612,7 +611,7 @@
     <string name="connections_empty">现在没有连接。</string>
     <string name="request_connection">所在连接</string>
     <string name="request_connection_open">查看抓包内容</string>
-    <string name="connection_gone">该连接的抓包内容已被较新的连接替换（抓包内存有上限），或抓包已清空。</string>
+    <string name="connection_gone">此连接已不在抓包中：抓包已清空或已被新连接覆盖。</string>
     <string name="connection_upload">上传</string>
     <string name="connection_download">下载</string>
     <string name="connection_kept">已保留 %1$s / 共 %2$s</string>
@@ -652,7 +651,7 @@
     <string name="rules_data">GeoIP 与 ASN 数据</string>
     <string name="rules_data_none">不需要数据列表</string>
     <string name="rules_data_missing">缺少 %1$s 的数据</string>
-    <string name="rules_data_missing_hint">这条规则现在不会匹配任何连接。</string>
+    <string name="rules_data_missing_hint">添加列表前，此规则不匹配任何连接。</string>
     <string name="rules_data_add_list">添加列表</string>
     <string name="rules_data_name">国家代码或 AS 号</string>
     <string name="rules_data_name_invalid">写两个字母的国家代码（如 US）或 AS 号（如 AS13335）。</string>
@@ -676,7 +675,7 @@
     <string name="rules_test_none">没有测试结果</string>
     <string name="rules_sets_none">没有使用中的规则集</string>
     <string name="rules_hits_unused">未命中的规则：%1$d 条</string>
-    <string name="rules_hits_note">规则加载以来每条规则决定了多少个连接。修改规则后重新计数。</string>
+    <string name="rules_hits_note">规则载入以来各规则匹配的连接数，修改规则后重新计数。</string>
     <string name="rules_process_not_effective">PROCESS-NAME 规则不生效：Android VPN 无法识别连接所属的 App。</string>
     <string name="rules_device_not_effective">DEVICE-NAME 规则在 Android 上不生效：不识别局域网设备名称。</string>
     <string name="rules_radio_not_effective">CELLULAR-RADIO 规则在 Android 上不生效：无法读取蜂窝网络制式。</string>
@@ -740,7 +739,7 @@
     <string name="code_connect_connected_via_at">已通过 {node} 连接，代理地址 {address}</string>
     <string name="code_crash_reports_off">已关闭崩溃报告，保存的报告已删除</string>
     <string name="code_crash_reports_on">已开启崩溃报告</string>
-    <string name="code_data_lists_downloading">数据列表已保存，内核正在下载</string>
+    <string name="code_data_lists_downloading">数据列表已保存，正在下载</string>
     <string name="code_data_lists_next">数据列表已保存，下次连接时下载</string>
     <string name="code_decrypt_decrypting">将解密 {host}</string>
     <string name="code_decrypt_excluding">已排除 {host}，不再解密</string>
@@ -750,7 +749,7 @@
     <string name="code_decrypt_saved">解密列表已保存：{host}</string>
     <string name="code_delay_node">{node}：{delay}</string>
     <string name="code_devices_next">设备名称已保存，下次连接时生效</string>
-    <string name="code_devices_restarted">设备名称已保存，内核已用它们重启</string>
+    <string name="code_devices_restarted">设备名称已保存，内核已重启</string>
     <string name="code_diagnostics_saved">诊断报告已保存到 {path}</string>
     <string name="code_disconnect_done">已断开</string>
     <string name="code_dns_set_custom">DNS 已改为自定义</string>
@@ -759,7 +758,7 @@
     <string name="code_dns_rule_sets_missing">当前配置里没有规则集 {names}，用到它们的行暂不生效</string>
     <string name="code_dns_settings_saved_custom">DNS 设置已保存，选择“自定义”后使用</string>
     <string name="code_dns_settings_saved_next">DNS 设置已保存</string>
-    <string name="code_dns_settings_saved_restarted">DNS 设置已保存，内核已用它们重启</string>
+    <string name="code_dns_settings_saved_restarted">DNS 设置已保存，内核已重启</string>
     <string name="code_egress_direct">流量现在直接出去</string>
     <string name="code_egress_node">流量现在经所选节点出去</string>
     <string name="code_egress_unchanged">出口没有变化</string>
@@ -774,7 +773,7 @@
     <string name="code_mitm_on_next">HTTPS 解密已开启，下次连接时生效</string>
     <string name="code_mitm_root_untrusted">根证书尚未信任：在“扩展”中选择“信任根证书”</string>
     <string name="code_node_edit_saved">节点已保存</string>
-    <string name="code_node_edit_saved_restarted">节点已保存，内核已用它重启</string>
+    <string name="code_node_edit_saved_restarted">节点已保存，内核已重启</string>
     <string name="code_node_removed">节点已删除</string>
     <string name="code_node_removed_restarted">节点已删除，内核已重启</string>
     <string name="code_node_switched_to">已切换到 {node}</string>
@@ -812,7 +811,7 @@
     <string name="code_routing_set_global">已改为“全局”模式</string>
     <string name="code_rules_applied">已保存并应用 {count} 条规则，现有连接不受影响</string>
     <string name="code_rules_saved_next">已保存 {count} 条规则，下次连接时生效</string>
-    <string name="code_rules_saved_restarted">已保存 {count} 条规则，内核已用它们重启</string>
+    <string name="code_rules_saved_restarted">已保存 {count} 条规则，内核已重启</string>
     <string name="code_subscription_interval">使用这个订阅时每 {hours} 小时更新一次</string>
     <string name="code_subscription_interval_off">已关闭这个订阅的自动更新</string>
     <string name="code_subscription_removed">订阅已移除</string>
@@ -823,7 +822,7 @@
     <string name="code_tun_off_next">TUN 模式已关闭，下次连接使用系统代理</string>
     <string name="code_tun_on_next">TUN 模式已开启，下次连接会接管所有应用</string>
     <string name="code_tun_on_next_password">TUN 模式已开启，下次连接时会请求管理员密码</string>
-    <string name="code_validate_supported">{supported} 个节点（共 {total} 个）可以在内核上运行</string>
+    <string name="code_validate_supported">{supported} 个节点可运行（共 {total} 个）</string>
     <string name="code_error_name_required">请输入名称</string>
     <string name="code_error_subscription_missing">找不到这个订阅，它可能已被删除</string>
     <string name="code_error_subscription_removed">更新期间订阅已删除</string>
@@ -835,12 +834,12 @@
     <string name="code_error_no_policy_groups">当前订阅没有策略组</string>
     <string name="code_error_import_input_required">请输入订阅链接、分享链接或文件路径</string>
     <string name="code_error_disconnect_first">先断开连接，再更改这项设置</string>
-    <string name="code_error_connect_first_replay">先连接：重放的请求经正在运行的内核发出</string>
+    <string name="code_error_connect_first_replay">重放请求前须先连接</string>
     <string name="code_error_no_delay_answer">没有节点响应测速，检查网络后再试</string>
     <string name="code_error_not_updatable">这个订阅来自文件或粘贴的链接，不能更新</string>
     <string name="code_error_no_default_route">没有可用的网络：先连上网络，再开启 TUN 模式</string>
     <string name="code_error_vpn_off">VPN 没有打开，请重新连接</string>
-    <string name="code_error_rules_rejected">内核不接受这些规则，检查后再保存</string>
+    <string name="code_error_rules_rejected">规则未被接受，请检查后保存</string>
     <string name="code_error_invalid_routing">路径必须是列表，选路策略必须是延迟最低或跳数最低。</string>
     <string name="code_tun_on">TUN 模式已开启</string>
     <string name="code_tun_off">TUN 模式已关闭</string>
@@ -863,7 +862,7 @@
     <string name="code_routing_warnings_more">其余的没有列出</string>
     <string name="code_follow_join">{first}。{then}</string>
     <string name="code_failed">操作没有完成：{detail}</string>
-    <string name="code_unreadable">客户端返回无法识别的结果。请更新 App，或在设置中生成诊断报告。</string>
+    <string name="code_unreadable">客户端返回无法识别的结果。请更新应用，或在设置中生成诊断报告。</string>
     <string name="code_subscription_core_unsupported">订阅里有本应用不支持的节点类型或写法</string>
     <string name="code_subscription_core_invalid">订阅里有写法不正确的节点</string>
     <string name="code_subscription_core_parse_failed">无法识别订阅内容的格式</string>
@@ -1032,7 +1031,7 @@
     <string name="mesh_paths_not_saved">此网络来自配置文件，选路策略与自定义路径需在配置文件中修改。</string>
     <string name="mesh_failure_routing_not_restored">选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。</string>
     <string name="mesh_failure_routing_not_saved">选路设置未能保存，已恢复原设置。</string>
-    <string name="mesh_failure_unsupported">当前内核不支持此操作。</string>
+    <string name="mesh_failure_unsupported">当前版本不支持此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：参数无效。</string>
     <string name="mesh_failure_not_found">操作未完成：网络不存在。</string>
     <string name="mesh_failure_withdraw_not_found">操作未完成：没有可撤回的申请。</string>
@@ -1042,7 +1041,7 @@
     <string name="mesh_region_na">北美</string>
     <string name="mesh_failure_not_allowed">操作未完成：网络不允许此操作。</string>
     <string name="mesh_failure_instance_changed">无法加入：本机实例标识已变更，请重新加入。</string>
-    <string name="mesh_failure_engine_unavailable">操作未完成：组网引擎未运行。</string>
+    <string name="mesh_failure_engine_unavailable">操作未完成：组网未运行。</string>
     <string name="mesh_failure_other">操作未完成。</string>
     <string name="mesh_notice_path_fallback">自定义路径已回落：%1$s 不可达。%2$s 使用默认路径。</string>
     <string name="mesh_notice_path_unsupported">自定义路径已回落：%1$s 不支持按此路径转发。%2$s 使用默认路径。</string>
@@ -1225,11 +1224,11 @@
     <string name="mesh_path_bidirectional">双向</string>
     <string name="mesh_path_bidirectional_active">双向已生效</string>
     <string name="mesh_path_bidirectional_fallback">双向不可用</string>
-    <string name="mesh_path_bidirectional_locked">当前内核不支持双向路径</string>
-    <string name="mesh_path_bidirectional_source">对端看到的来源是最后一个途经点的组网虚拟地址。对端的日志和按地址设置的访问规则都以该地址为准，单凭对端日志无法区分使用同一途经点的成员。</string>
+    <string name="mesh_path_bidirectional_locked">当前版本不支持双向路径</string>
+    <string name="mesh_path_bidirectional_source">对端看到的来源是最后一个途经点的组网虚拟地址，其日志和访问规则以该地址为准。仅凭对端日志无法区分使用同一途经点的成员。</string>
     <string name="mesh_path_bidirectional_bridge">目的经外部桥接时，外部主机看到的是桥接出口地址。</string>
     <string name="mesh_path_bidirectional_reply">回包从该途经点按默认组网选路送回本机。</string>
-    <string name="mesh_path_bidirectional_mtu">超过路径 MTU 的包会被丢弃，IPv4 即使允许分片也一样。请按提示的 MTU 减小报文。</string>
+    <string name="mesh_path_bidirectional_mtu">超过路径 MTU 的包（含允许分片的 IPv4 包）会被丢弃。请按提示的 MTU 减小报文。</string>
     <string name="mesh_path_bidirectional_default">新连接改用默认路径。</string>
     <string name="mesh_path_bidirectional_rejected">新连接被拒，已有映射继续使用。</string>
     <string name="mesh_path_bidirectional_unsupported">%1$s 不支持双向路径</string>
@@ -1262,7 +1261,7 @@
     <string name="mesh_waypoint_revoke_note">关闭或收回授权后，相关连接将中断。</string>
     <string name="mesh_waypoint_key_unknown">已授权的公钥（成员当前不在线）</string>
     <string name="mesh_failure_bidirectional_invalid">双向路径无效：须至少有一个途经点。</string>
-    <string name="mesh_failure_bidirectional_unsupported">当前内核不支持双向路径，路径未保存。</string>
+    <string name="mesh_failure_bidirectional_unsupported">当前版本不支持双向路径，路径未保存。</string>
     <string name="mesh_failure_waypoint_forward_off">请先在网络配置中开启途经点中转。</string>
     <string name="mesh_failure_waypoint_invalid">授权无效，请检查成员与目标范围。目标不能是本机地址，也不能与本网络网段重叠。</string>
     <string name="mesh_failure_waypoint_not_full">仅完整节点可作为双向途经点。</string>
@@ -1270,7 +1269,7 @@
     <string name="mesh_failure_waypoint_not_saved">双向途经点设置未能保存，已恢复原设置。</string>
     <string name="mesh_failure_waypoint_not_secure">双向途经点需要网络处于安全模式。</string>
     <string name="mesh_failure_waypoint_relay_off">请先开启「为其他成员转发」。</string>
-    <string name="mesh_failure_waypoint_unsupported">当前内核不支持双向途经点，设置未保存。</string>
+    <string name="mesh_failure_waypoint_unsupported">当前版本不支持双向途经点，设置未保存。</string>
     <string name="mesh_edit_waypoint_standard">此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。</string>
     <string name="mesh_path_notes">说明</string>
     <string name="mesh_grant_remove_for">移除授权：%1$s，%2$s</string>

@@ -267,7 +267,7 @@ mod tests {
         details.keep = Some(Keep::Last);
         let last = shown(Language::Chinese, &details, false, None);
         assert!(last.can_save && !last.can_remove);
-        assert_eq!(last.keep.as_deref(), Some("只剩这一个节点，不能删除。"));
+        assert_eq!(last.keep.as_deref(), Some("唯一的节点不能删除。"));
         details.keep = Some(Keep::Used);
         assert_eq!(
             shown(Language::English, &details, false, None)

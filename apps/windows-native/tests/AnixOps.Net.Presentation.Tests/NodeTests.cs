@@ -78,7 +78,7 @@ public sealed class NodeTests
     {
         var last = Node.Show(Chinese, Sample() with { Keep = NodeKeep.Last }, busy: false, problem: null);
         Assert.True(last.CanSave && !last.CanRemove);
-        Assert.Equal("只剩这一个节点，不能删除。", last.Keep);
+        Assert.Equal("唯一的节点不能删除。", last.Keep);
         Assert.Equal(
             "The subscription's policy groups or rules use this node, so it cannot be removed.",
             Node.Show(English, Sample() with { Keep = NodeKeep.Used }, busy: false, problem: null).Keep);
