@@ -6,10 +6,9 @@ use client_sync::Error as SyncError;
 use client_sync_webdav::{
     Confirmation, Error, HostError, Outcome, RefusedFile, StorageError, Warning,
 };
-use desktop_mitm::sessions::now_ms;
 use serde_json::{json, Value};
 
-use super::{Account, Shared};
+use super::{now_ms, Account, Shared};
 
 /// Why a command or a round failed, as a fixed code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

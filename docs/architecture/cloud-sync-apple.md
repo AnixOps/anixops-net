@@ -1,6 +1,6 @@
 # 苹果端接入配置同步的设计
 
-状态：设计（只有文档，没有代码；体积和链接均未实测）。记录、合并、加密、WebDAV 流程与各项约定以
+状态：设计（代码只完成了第 9 节的第 2 步 `client-sync-host`；体积和链接均未实测）。记录、合并、加密、WebDAV 流程与各项约定以
 [cloud-sync.md](cloud-sync.md) 为准，本页只回答 iOS 与原生 macOS 应用怎样接上。C ABI 的打包方式沿用
 [apple-client-view.md](apple-client-view.md)。
 
@@ -33,9 +33,10 @@ client-sync-webdav（Engine） ── client-sync
 ```
 
 - 不链接 `client-core`：它依赖 `engine-embedded`，会给应用带进第二个引擎。不扩展 `AnixOpsView`：它按无状态纯函数设计。
-- `sync_service`（命令、状态、调度）和记录映射里与平台无关的部分（字段表、设置名、规则键与合并排序、值的校验）现在
-  都在 `client-core`。先移到 `client-sync-host`，`client-core` 改为依赖它，行为不变；**不得**在 Apple 一侧再写一份。
-  `anixops-netd` 离体积上限只剩约 180 KB，这一步要看它的大小。
+- `sync_service`（命令、状态、调度）和记录映射里与平台无关的部分（字段表、设置名、规则键与合并排序、订阅值的校验）在
+  `client-sync-host`，`client-core` 依赖它；**不得**在 Apple 一侧再写一份。`anixops-netd` 离体积上限只剩约 120 KB。
+- 还留在 `client-core`：节点编辑记录的校验与应用（依赖 `node-edits`，它引用内核的 `control-domain`），设置记录的解析与
+  自定义 DNS 的应用（与写配置、引擎检查写在一起）。用到它们的 PR（第 9、10 步）把纯逻辑移出。
 - `LocalStore` 由 `client-sync-ffi` 用 Rust 实现：状态、账户、副本、基线和时钟的文件由 Rust 读写；只有配置读写和
   钥匙串向 Swift 要。
 - Swift 不计算记录标识、规则键、顺序，也不判断某条记录是否已应用。

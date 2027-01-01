@@ -3,26 +3,28 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use client_sync::{kind, record_id, Base, Record, ORDER_FIELD};
+use client_sync::{assign_order, kind, record_id, Base, Record, ORDER_FIELD};
 use serde_json::Value;
 
-pub(super) struct Line {
+use crate::mapping::Item;
+
+struct Line {
     /// The natural key: a rule list's address, else the engine's line.
-    pub(super) key: String,
+    key: String,
     /// The line as written, without surrounding space.
-    pub(super) text: String,
+    text: String,
     /// The comments and blank lines above it.
     before: Vec<String>,
 }
 
 impl Line {
-    pub(super) fn id(&self) -> String {
+    fn id(&self) -> String {
         record_id(kind::RULE, &[&self.key])
     }
 }
 
-pub(super) struct RulesText {
-    pub(super) lines: Vec<Line>,
+pub struct RulesText {
+    lines: Vec<Line>,
     after: Vec<String>,
 }
 
@@ -39,7 +41,7 @@ fn key_of(text: &str) -> Option<String> {
 }
 
 /// The position the local list reflects for this rule.
-pub(super) fn held_position(base: Option<&Base>, id: &str) -> Option<u64> {
+fn held_position(base: Option<&Base>, id: &str) -> Option<u64> {
     base.and_then(|base| base.get(id))
         .filter(|record| !record.deleted)
         .and_then(position)
@@ -67,7 +69,7 @@ struct Placed {
 
 impl RulesText {
     /// `None` when the text is not a valid rule list.
-    pub(super) fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         desktop_dns::rules::parse(text).ok()?;
         let mut seen = BTreeSet::new();
         let mut lines = Vec::new();
@@ -90,7 +92,7 @@ impl RulesText {
 
     /// The list with these rule records applied: added, replaced, removed and put in order. A record that is not a
     /// rule this version reads changes nothing.
-    pub(super) fn merged(self, records: &[&Record], base: Option<&Base>) -> RulesText {
+    pub fn merged(self, records: &[&Record], base: Option<&Base>) -> RulesText {
         let mut incoming: BTreeMap<&str, &Record> =
             records.iter().map(|r| (r.id.as_str(), *r)).collect();
         let mut removed = BTreeSet::new();
@@ -158,7 +160,21 @@ impl RulesText {
         self.after.retain(kept);
     }
 
-    pub(super) fn text(&self) -> String {
+    /// The rules as items. `base` gives the positions they held, so that only moved rules get new ones.
+    pub fn items(&self, base: Option<&Base>) -> Vec<Item> {
+        let ids: Vec<String> = self.lines.iter().map(|line| line.id()).collect();
+        let held: Vec<(&str, Option<u64>)> = ids
+            .iter()
+            .map(|id| (id.as_str(), held_position(base, id)))
+            .collect();
+        self.lines
+            .iter()
+            .zip(assign_order(&held))
+            .map(|(line, position)| Item::rule(&line.key, &line.text, position))
+            .collect()
+    }
+
+    pub fn text(&self) -> String {
         let lines = self
             .lines
             .iter()

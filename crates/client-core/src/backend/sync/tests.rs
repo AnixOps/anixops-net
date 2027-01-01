@@ -3,9 +3,9 @@ use std::fs;
 use std::sync::Mutex;
 
 use client_sync::{diff, kind, record_id, Base, Clock, DataKey, DiffOutcome, Document, Record};
+use client_sync_host::mapping::{managed, Snapshot};
 use client_sync_webdav::{Deletions, Engine, HostError, LocalStore, MemoryStorage, Outcome};
 
-use super::snapshot::{managed, Snapshot};
 use super::{SyncHost, SyncKeys};
 use crate::backend::state::Store;
 use crate::backend::tests::backend;
