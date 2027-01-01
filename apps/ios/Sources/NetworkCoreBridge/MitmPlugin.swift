@@ -15,6 +15,8 @@ public struct MitmPlugin: Codable, Equatable, Identifiable {
     /// The kernel's import of `text`, when the app could run it. Plugins saved before it existed have none until
     /// the app inspects them again.
     public var inspection: MitmPluginInspection?
+    /// The `[Redirect]` rules the user was shown and allowed (`redirectsApproved`).
+    public var approvedRedirects: [String]?
 
     public init(
         text: String,
@@ -308,6 +310,19 @@ public struct MitmPluginLibrary: Codable, Equatable {
         self = next
     }
 
+    /// Allows the rules `id` has now (`rules`, the ones the user was shown), or withdraws the permission with an
+    /// empty list. Rules that are no longer the plugin's leave it as it was.
+    public mutating func approveRedirects(_ rules: [String], for id: UUID) {
+        guard let index = plugins.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        if rules.isEmpty {
+            plugins[index].approvedRedirects = nil
+        } else if rules == plugins[index].redirects.map(\.rule) {
+            plugins[index].approvedRedirects = rules
+        }
+    }
+
     public mutating func remove(_ id: UUID) {
         plugins.removeAll { $0.id == id }
     }
@@ -315,8 +330,11 @@ public struct MitmPluginLibrary: Codable, Equatable {
     /// Fills in the kernel's import for plugins saved without one. Returns whether any changed.
     public mutating func inspectMissing(_ inspect: (String) -> MitmPluginInspection?) -> Bool {
         var changed = false
-        for index in plugins.indices where plugins[index].inspection == nil {
-            if let inspection = inspect(plugins[index].text) {
+        // Also plugins inspected before the kernel listed `[Redirect]` rules.
+        for index in plugins.indices where plugins[index].inspection?.redirects == nil {
+            if var inspection = inspect(plugins[index].text) {
+                // Listed once means looked at: this does not inspect it again.
+                inspection.redirects = inspection.redirects ?? []
                 plugins[index].inspection = inspection
                 changed = true
             }

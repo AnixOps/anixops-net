@@ -78,7 +78,12 @@ extension TunnelController {
     }
 
     /// `control` sent to the running engine whatever the lists show.
-    func tunnelControl(_ command: RuntimeControl) async -> Data? {
+    func tunnelControl(_ requested: RuntimeControl) async -> Data? {
+        // Every way of turning capture on, agents' included, keeps as much as the user chose.
+        var command = requested
+        if case .setCapture(true, nil) = requested {
+            command = .setCapture(true, maxConnectionBytes: CaptureLimit.saved())
+        }
         #if DEBUG
         if Self.isDemo {
             return Self.demoControl(command)

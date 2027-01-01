@@ -11,6 +11,8 @@
 //! are byte for byte what the user turned on; anything else turns it off for
 //! another look. Plugins saved by earlier versions keep their switch.
 
+pub mod redirects;
+
 use engine_embedded::mitm::inspect::{inspect_plugin_json, MAX_PLUGIN_LEN};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -50,6 +52,9 @@ struct StoredPlugin {
     /// Remote `Map Local` bodies, URL to file.
     #[serde(default)]
     resources: BTreeMap<String, String>,
+    /// The `[Redirect]` lines the user approved ([`redirects`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    approved_redirects: Vec<String>,
 }
 
 /// What the plugin list shows for one plugin.
@@ -63,6 +68,9 @@ pub struct PluginSummary {
     pub level: String,
     pub hostnames: Vec<String>,
     pub script_count: usize,
+    /// `[Redirect]` lines the plugin asks for, and whether the user approved exactly these.
+    pub redirect_count: usize,
+    pub redirects_approved: bool,
     /// Set by an import that replaced a plugin which was on: what the engine runs changed even when the new one
     /// is off. Not part of the list the window shows.
     #[serde(skip)]
@@ -71,7 +79,10 @@ pub struct PluginSummary {
 
 impl StoredPlugin {
     fn summary(&self) -> PluginSummary {
+        let lines = redirects::lines_in(&self.text);
         PluginSummary {
+            redirect_count: lines.len(),
+            redirects_approved: redirects::is_approved(&self.approved_redirects, &lines),
             id: self.id.clone(),
             name: self.name.clone(),
             url: self.url.clone(),
@@ -248,6 +259,13 @@ fn save(
         }
     }
 
+    // An approval stays only with the very lines the user saw.
+    let approved_redirects = existing
+        .as_ref()
+        .map(|existing| existing.approved_redirects.clone())
+        .filter(|rules| redirects::is_approved(rules, &redirects::lines_in(&text)))
+        .unwrap_or_default();
+
     let plugin = StoredPlugin {
         id: id.clone(),
         name: description["name"]
@@ -273,6 +291,7 @@ fn save(
         text,
         scripts,
         resources,
+        approved_redirects,
     };
     let summary = PluginSummary {
         replaced_one_on,
@@ -320,6 +339,9 @@ pub struct PluginDetails {
     pub resources: Vec<String>,
     /// The engine's line-by-line report.
     pub report: String,
+    /// What its `[Redirect]` lines would send elsewhere, and whether the user approved them.
+    pub redirects: Vec<redirects::RedirectLine>,
+    pub redirects_approved: bool,
 }
 
 /// The saved plugin `id`, described again from its text.
@@ -359,7 +381,10 @@ pub fn details(directory: &Path, id: &str) -> Result<PluginDetails, String> {
         urls
     };
     let lines = |kind: &str| description["lines"][kind].as_u64().unwrap_or_default();
+    let lines_of_redirects = redirects::lines_in(&plugin.text);
     Ok(PluginDetails {
+        redirects_approved: redirects::is_approved(&plugin.approved_redirects, &lines_of_redirects),
+        redirects: lines_of_redirects,
         excluded_hostnames: strings(&description["excluded_hostnames"]),
         supported_lines: lines("supported"),
         partial_lines: lines("partial"),

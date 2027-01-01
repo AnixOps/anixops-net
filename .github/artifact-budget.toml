@@ -54,17 +54,18 @@ source = "job log of Android native app, ci.yml run 48436546059 (merge queue, 20
 [[artifact]]
 name = "Linux window (anixops-net)"
 match = ["anixops-net"]
-max_bytes = 6548480
-baseline = 5952904
-source = "bin/anixops-net of the release v1.2.1 linux-x64.tar.gz (same `cargo build --release -p anixops-net-native --features gui` as the linux-native job; CI does not print program sizes)"
+max_bytes = 6656000
+baseline = 6590224
+source = "linux-native job of pull request #862 (run 53182064743), release build"
+raise_reason = "adjustable capture limit and plugin redirect approval (#857, #858) with the kernel update: measured 6590224 bytes; max set to the measured size plus a small margin, as the user chose on 2027-01-01"
 
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
 match = ["anixops-netd"]
-max_bytes = 50016256
-baseline = 49831976
-source = "linux-native job of pull request #844 (run 52950363259), `cargo build --release -p anixops-netd` with sync started"
-raise_reason = "configuration sync (engine, WebDAV transport, record serialization, local mapping) is now started by the daemon: 48393608 -> 49831976 bytes, measured by crate in #844; max raised by 1500160 bytes, as the user chose on 2026-12-31, not to baseline + 10%"
+max_bytes = 50147328
+baseline = 50079384
+source = "linux-native job of pull request #862 (run 53182064743), release build"
+raise_reason = "adjustable capture limit and plugin redirects (#857, #858) with the kernel update: measured 50079384 bytes; max set to the measured size plus a small margin, as the user chose on 2027-01-01"
 
 [[artifact]]
 name = "Linux MCP server (anixops-mcp)"

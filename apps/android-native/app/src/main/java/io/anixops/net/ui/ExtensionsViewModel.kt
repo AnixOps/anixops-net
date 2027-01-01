@@ -13,6 +13,7 @@ import io.anixops.net.core.MitmHostOutcome
 import io.anixops.net.core.MitmPlugin
 import io.anixops.net.core.MitmPluginDetails
 import io.anixops.net.core.OperationResult
+import io.anixops.net.core.PluginRedirect
 import io.anixops.net.core.RedirectDraft
 import io.anixops.net.core.TrafficRedirect
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +44,7 @@ data class ExtensionsState(
     val outcomes: List<MitmHostOutcome> = emptyList(),
     val mappings: List<DebugMapping> = emptyList(),
     val redirects: List<TrafficRedirect> = emptyList(),
+    val pluginRedirects: List<PluginRedirect> = emptyList(),
     val loaded: Boolean = false,
     val busy: Boolean = false,
     val consented: Boolean = false,
@@ -162,9 +164,22 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
     /** Opens [plugin] for the user to look at before turning it on. */
     fun review(plugin: MitmPlugin) = inspect(plugin, reviewing = true)
 
-    /** Turns on the plugin the user has looked at, and closes the review once the client took it. */
-    fun enableReviewed(id: String) =
-        perform(onSuccess = { closeInspector() }) { core.setMitmPluginEnabled(id, true) }
+    /**
+     * Turns on the plugin the user has looked at, and closes the review once the client took it. [redirects] are
+     * the redirect rules the user allowed, or none.
+     */
+    fun enableReviewed(id: String, redirects: List<String>) =
+        perform(onSuccess = { closeInspector() }) { core.setMitmPluginEnabled(id, true, redirects) }
+
+    /** The switch in an enabled plugin's contents: allows the rules shown there, or withdraws them. */
+    fun setRedirectsApproved(plugin: MitmPlugin, details: MitmPluginDetails, approved: Boolean) {
+        val rules = if (approved) details.redirects.map { it.rule } else emptyList()
+        perform(onSuccess = {
+            _state.update { state ->
+                state.copy(inspected = plugin to details.copy(redirectsApproved = approved))
+            }
+        }) { core.setMitmPluginEnabled(plugin.id, plugin.enabled, rules) }
+    }
 
     fun removePlugin(id: String) = perform { core.removeMitmPlugin(id) }
 
@@ -242,6 +257,7 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
             val hosts = domains.filter { it.enabled && !it.exclude }.map { it.pattern }
             val mappings = core.debugMappings()
             val redirects = core.trafficRedirects()
+            val pluginRedirects = core.pluginRedirects()
             val outcomes = try {
                 core.mitmHosts().hosts
             } catch (error: CoreException) {
@@ -255,6 +271,7 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
                     outcomes = outcomes,
                     mappings = mappings,
                     redirects = redirects,
+                    pluginRedirects = pluginRedirects,
                     loaded = true,
                 )
             }

@@ -654,7 +654,7 @@
     <string name="connection_target">Destination</string>
     <string name="connection_content">Content</string>
     <string name="connection_decrypted">HTTPS decrypted</string>
-    <string name="connection_kept_note">The first 64 KiB of each direction is kept.</string>
+    <string name="connection_kept_note">The first part of each direction is kept, up to the limit per connection.</string>
     <string name="connection_requests">HTTP Requests</string>
     <string name="connection_no_response">No response</string>
     <string name="connection_data">Data</string>
@@ -1439,4 +1439,13 @@
     <string name="computer_action_capture_stop">Stop capturing</string>
     <string name="computer_action_clear_capture">Clear the capture</string>
     <string name="computer_action_close_connection">Close connection #%1$s</string>
+    <string name="connection_truncated_note">Data beyond the per-connection limit was not kept. The limit can be raised on the Requests page.</string>
+    <string name="requests_capture_limit">Limit per connection</string>
+    <string name="plugin_redirects">Redirected traffic</string>
+    <string name="plugin_redirects_body">Once allowed, matching connections are sent to the new destinations. Without permission, the rest of the plugin still works.</string>
+    <string name="plugin_redirects_switch">Apply this plugin’s redirects</string>
+    <string name="plugin_redirects_allow">Allow redirects</string>
+    <string name="plugin_redirects_skip">Turn on without redirects</string>
+    <string name="redirect_from_plugin">Plugin \"%1$s\"</string>
+    <string name="redirect_over_limit">Over the limit of 256 lines; not applied</string>
 </resources>

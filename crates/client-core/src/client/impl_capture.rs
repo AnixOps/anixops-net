@@ -58,7 +58,34 @@ impl Client {
             let request = desktop_mitm::phone::authorized_start(request, &auth)?;
             return self.backend().runtime_control(&request);
         }
+        if turns_capture_on {
+            // The user's choice of what to keep of each connection goes with every switch-on.
+            let mut request = request.clone();
+            request["max_connection_bytes"] = self.backend().capture_limit().bytes.into();
+            return self.backend().runtime_control(&request);
+        }
         self.backend().runtime_control(request)
+    }
+
+    /// Saves what capture keeps of each connection. A running engine that captures takes it at once.
+    pub(super) fn set_capture_limit(
+        &self,
+        bytes: u64,
+    ) -> Result<crate::backend::capture_limit::CaptureLimitView, String> {
+        self.backend().save_capture_limit(bytes)?;
+        if self.backend().engine_running() {
+            let on = self
+                .runtime_control(&serde_json::json!({ "cmd": "capture" }))?
+                .get("enabled")
+                .and_then(Value::as_bool)
+                == Some(true);
+            if on {
+                self.runtime_control(
+                    &serde_json::json!({ "cmd": "set_capture", "enabled": true }),
+                )?;
+            }
+        }
+        Ok(self.backend().capture_limit())
     }
 
     /// The phone capture share as the page shows it: the engine's answer (whether it runs, the port, the addresses to

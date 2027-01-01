@@ -9,6 +9,31 @@ public sealed class ExtensionsTests
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [Fact]
+    public void PluginRedirectsAreReadAndApprovedAsShown()
+    {
+        var details = Extensions.ReadPluginDetails(Json("""{ "redirects": [{ "rule": "DST-PORT,1,:2", "match": "DST-PORT,1", "to": ":2" }] }"""));
+        Assert.Equal("DST-PORT,1,:2", details.Redirects[0].Rule);
+        Assert.False(details.RedirectsApproved);
+        var sent = Extensions.PluginApproved("a", true, details.Redirects.Select(line => line.Rule));
+        Assert.Equal("DST-PORT,1,:2", sent.GetProperty("approvedRedirects")[0].GetString());
+        var listed = Extensions.ReadPluginRedirects(Json("""[{ "plugin": "Mapping", "match": "DST-PORT,1", "to": ":2", "overLimit": true }]"""));
+        Assert.True(listed[0].OverLimit);
+    }
+
+    [Fact]
+    public void TheCaptureLimitAndCutConnectionsAreRead()
+    {
+        var limit = CaptureLimit.Read(Json("""{ "bytes": 262144, "options": [65536, 262144] }"""));
+        Assert.Equal(262144, limit.Bytes);
+        Assert.Equal("256 KiB", CaptureLimit.Label(limit.Bytes));
+        Assert.Equal("4 MiB", CaptureLimit.Label(4 * 1024 * 1024));
+        var cut = CaptureRead.ReadConnection(Json("""{ "capture": { "upload": { "seen": 9, "truncated": true } } }"""));
+        var decrypted = CaptureRead.ReadConnection(Json("""{ "capture": { "decrypted": true, "upload": { "seen": 9, "truncated": true } } }"""));
+        Assert.True(cut!.Truncated);
+        Assert.False(decrypted!.Truncated);
+    }
+
+    [Fact]
     public void TheSnapshotSaysWhetherDecryptionIsOn()
     {
         Assert.True(Extensions.Decrypting(Json("""{ "httpsDecryptionEnabled": true }""")));
