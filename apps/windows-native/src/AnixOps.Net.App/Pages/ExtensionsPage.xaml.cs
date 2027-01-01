@@ -333,12 +333,15 @@ public sealed partial class ExtensionsPage : Page
             Cards.Children.Add(footer);
             footers[key] = footer;
             cards[key] = inner;
+            frames[key] = card;
             headings[key] = heading;
         }
         DrawAll();
     }
 
     private readonly Dictionary<string, Grid> headings = [];
+    // Each card's border, kept here: <c>Parent</c> is null until the page is in the live tree.
+    private readonly Dictionary<string, Border> frames = [];
     private readonly Dictionary<string, StackPanel> footers = [];
 
     private void Foot(string key, params UIElement[] parts)

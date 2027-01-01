@@ -98,7 +98,7 @@ public sealed partial class ExtensionsPage
         var active = environments.ActiveEnvironment;
         var visibility = active is null ? Visibility.Collapsed : Visibility.Visible;
         headings["environment-entries"].Visibility = visibility;
-        ((FrameworkElement)cards["environment-entries"].Parent).Visibility = visibility;
+        frames["environment-entries"].Visibility = visibility;
         if (active is null)
         {
             return;
