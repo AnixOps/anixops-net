@@ -15,7 +15,7 @@
 public enum NetworkCoreRuntimeFFI {
     public static let abiVersion: UInt32 = 1
     public static let dtoSchemaVersion: UInt32 = 1
-    public static let featureSetVersion: UInt32 = 9
+    public static let featureSetVersion: UInt32 = 11
 
     public struct Handshake: Sendable, Equatable {
         public let abiVersion: UInt32

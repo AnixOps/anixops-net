@@ -120,14 +120,14 @@ mod tests {
     use super::super::tests::backend;
 
     /// An environment's lines reach the engine's configuration only while it is in use, and a change elsewhere keeps
-    /// them. `direct` is off: the pinned kernel refuses the `,direct` suffix.
+    /// them.
     #[test]
     fn an_environment_reaches_the_engine_config_while_in_use() {
         use desktop_dns::redirects::Draft;
 
         let (mut backend, dir) = backend("environments");
         backend.set_direct_egress(true).unwrap();
-        let created = backend.create_redirect_environment("联调", false).unwrap();
+        let created = backend.create_redirect_environment("联调", true).unwrap();
         let id = created.params["id"].clone();
         let draft = Draft {
             source: "192.0.2.77".to_string(),
@@ -137,7 +137,7 @@ mod tests {
         backend
             .add_redirect_environment_entry(&id, &draft, None)
             .unwrap();
-        let line = "IP-CIDR,192.0.2.77/32,198.51.100.7";
+        let line = "IP-CIDR,192.0.2.77/32,198.51.100.7,direct";
         assert!(!backend.envelope().unwrap().contains(line));
         backend.activate_redirect_environment(Some(&id)).unwrap();
         assert!(backend.envelope().unwrap().contains(line));
