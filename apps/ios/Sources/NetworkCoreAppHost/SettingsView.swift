@@ -1,9 +1,9 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// Settings: the mode (proxy or debugging); appearance, reconnecting, notifications and the About section that
-/// unlocks developer mode. Everything rarely used sits one level down, under 高级 and 隐私与诊断, so the first screen
-/// stays short for everyday use.
+/// Settings in groups: 通用 (the mode, appearance, Live Activity), 连接 (reconnecting, takeover, QUIC), then
+/// notifications, privacy and diagnostics, external tool access and 高级, and About. Everything rarely used sits one
+/// level down, so the first screen stays short for everyday use.
 struct SettingsView: View {
     var tunnel: TunnelController
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
@@ -14,58 +14,63 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Form {
-                AppModeSection(tunnel: tunnel)
-                    .listRowBackground(brand.surface)
-
                 Section {
+                    AppModeRows(tunnel: tunnel)
                     Picker("外观", selection: $appearance.normalized) {
                         ForEach(Appearance.choices) { option in
                             Text(option.label).tag(option)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .accessibilityIdentifier("settings.appearance")
-                    .listRowBackground(brand.surface)
-                } header: {
-                    Text("外观")
-                        .brandChromeText()
-                }
-
-                // Its own group: the footer is about the Live Activity, not the appearance, and a segmented control
-                // is not a row of the same kind as a switch row.
-                Section {
                     Toggle(isOn: $liveActivity) {
                         Text("锁定屏幕和灵动岛显示连接").uiGeometry(role: .text, name: "key", style: .body)
                     }
                     .switchRowInset()
-                    .listRowBackground(brand.surface)
-                } footer: {
-                    Text("连接后显示节点和已连接时长，可以直接断开。")
+                } header: {
+                    Text("通用")
                         .brandChromeText()
+                } footer: {
+                    generalNotes
                 }
+                .listRowBackground(brand.surface)
 
-                AutomationSections(tunnel: tunnel)
-
-                OnDemandSections(tunnel: tunnel)
+                Section {
+                    OnDemandRows(tunnel: tunnel)
+                    ConnectOnLaunchRows(tunnel: tunnel)
+                    NavigationLink(value: SettingsSubpage.takeover) {
+                        LabeledContent("接管方式") {
+                            Text(TakeoverSection.title(tunnel.takeover))
+                                .brandChromeText()
+                        }
+                    }
+                    .accessibilityIdentifier("settings.nav.takeover")
+                    BlockQuicRows(tunnel: tunnel)
+                } header: {
+                    Text("连接")
+                        .brandChromeText()
+                } footer: {
+                    connectionNotes
+                }
+                .listRowBackground(brand.surface)
 
                 Section {
                     NavigationLink(value: SettingsSubpage.notifications) {
                         GeoLabel(title: "通知", systemImage: "bell")
                     }
-                    .listRowBackground(brand.surface)
-                }
-
-                Section {
                     NavigationLink(value: SettingsSubpage.privacy) {
                         GeoLabel(title: "隐私与诊断", systemImage: "hand.raised")
                     }
-                    .listRowBackground(brand.surface)
+                    NavigationLink(value: SettingsSubpage.computers) {
+                        GeoLabel(title: "外部工具访问", systemImage: "desktopcomputer")
+                    }
+                    .accessibilityIdentifier("settings.nav.computers")
                     NavigationLink(value: SettingsSubpage.advanced) {
                         GeoLabel(title: "高级", systemImage: "gearshape.2")
                     }
                     .accessibilityIdentifier("settings.tab.advanced")
-                    .listRowBackground(brand.surface)
                 }
+                .listRowBackground(brand.surface)
 
                 AboutSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
@@ -84,27 +89,41 @@ struct SettingsView: View {
         }
     }
 
+    private var generalNotes: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(AppModeRows.footer(tunnel))
+                .brandChromeText()
+            // About the Live Activity switch.
+            Text("连接后显示节点和已连接时长，可以直接断开。")
+                .brandChromeText()
+        }
+    }
+
+    private var connectionNotes: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(OnDemandRows.footer)
+                .brandChromeText()
+            Text(BlockQuicRows.footer)
+                .brandChromeText()
+        }
+    }
+
     @ViewBuilder
     private func subpage(_ page: SettingsSubpage) -> some View {
         switch page {
         case .advanced:
             Form {
-                TakeoverSection(tunnel: tunnel)
-                    .listRowBackground(brand.surface)
-                BlockQuicSection(tunnel: tunnel)
-                    .listRowBackground(brand.surface)
+                AutomationSections(tunnel: tunnel, connectOnLaunch: false)
                 CoreMaintenanceSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
-                Section {
-                    NavigationLink(value: SettingsSubpage.computers) {
-                        GeoLabel(title: "外部工具访问", systemImage: "desktopcomputer")
-                    }
-                    .accessibilityIdentifier("settings.nav.computers")
-                    .listRowBackground(brand.surface)
-                }
                 VPNConfigurationSection(tunnel: tunnel)
+            }
+        case .takeover:
+            Form {
+                TakeoverSection(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
             }
         case .privacy:
             Form {

@@ -4,85 +4,9 @@ import SwiftUI
 import UIKit
 #endif
 
-// The mesh (组网) entry on the overview and the mesh page (docs/mesh-ui.md). The rules for grouping, folding,
+// The mesh (组网) tab's page (docs/mesh-ui.md). The rules for grouping, folding,
 // searching and the notices are MeshView's (the Swift side of client-view's view.mesh_*); these views only draw
 // its answers. Phones are access endpoints: no relay, no advertising, no host mode.
-
-/// The overview's 组网 section: network, state, members online and the join switch, which is independent of the
-/// connect switch. Tapping it opens the mesh page. Hidden while the engine has no mesh module.
-struct MeshEntryCard: View {
-    var tunnel: TunnelController
-    var model: MeshModel
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        let entry = model.entry
-        let state = entry.string("state")
-        BrandCard {
-            HStack(spacing: 12) {
-                NavigationLink {
-                    MeshPage(tunnel: tunnel, model: model)
-                } label: {
-                    HStack(spacing: 12) {
-                        BrandIconWell(systemImage: "point.3.connected.trianglepath.dotted")
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text("组网")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(brand.text)
-                                if entry.bool("attention") {
-                                    Circle()
-                                        .fill(brand.warning)
-                                        .frame(width: 8, height: 8)
-                                        .accessibilityLabel("有提示")
-                                }
-                            }
-                            summary(entry, state: state)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(brand.text2)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("mesh-entry")
-                if model.network != nil {
-                    MeshJoinToggle(tunnel: tunnel, model: model)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func summary(_ entry: MeshObject, state: String?) -> some View {
-        if let network = entry.string("network") {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    MeshStateDot(state: state)
-                    Text("\(network) · \(MeshText.state(state))")
-                        .font(.footnote)
-                        .foregroundStyle(brand.text2)
-                        .lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    if state == "joined" || state == "partial" {
-                        Text("\(entry.int("online") ?? 0)/\(entry.int("total") ?? 0) 台在线")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(brand.text2)
-                    }
-                    MeshSecurityTag(security: entry.string("security"), hideSecure: true)
-                }
-            }
-        } else {
-            Text("暂无网络")
-                .font(.footnote)
-                .foregroundStyle(brand.text2)
-        }
-    }
-}
 
 /// The join switch. Its accessible name is what it controls (加入), not the state.
 struct MeshJoinToggle: View {
@@ -404,8 +328,8 @@ struct MeshPage: View {
     var body: some View {
         page
             .background(brand.bg.ignoresSafeArea())
+            // A large title: the page is the root of the 组网 tab (no effect on the Mac's).
             .navigationTitle("组网")
-            .inlineNavigationTitle()
             .modifier(MeshSubtitle(text: subtitle))
             .modifier(MeshSearch(enabled: searchShown, text: $query))
             .toolbar {

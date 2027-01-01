@@ -10,6 +10,8 @@ import SwiftUI
 /// the selected one; on an iPhone they are a list that opens each request on its own page.
 struct CaptureRequestsView: View {
     var tunnel: TunnelController
+    /// Pushed from 抓包记录 (iOS): a saved record gives the page its date as the title.
+    var recordPage = false
     @Environment(\.brand) private var brand
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -119,7 +121,7 @@ struct CaptureRequestsView: View {
             }
         }
         .background(brand.bg.ignoresSafeArea())
-        .navigationTitle("请求")
+        .navigationTitle(navigationName)
         .inlineNavigationTitle()
         // The Mac's field is on the table's column (`workbench`), not here: the inspector holds a navigation stack, and
         // a stack below `.searchable` takes the field for itself, so it never reached the window toolbar (the field
@@ -189,6 +191,13 @@ struct CaptureRequestsView: View {
         VStack(alignment: .leading, spacing: 0) {
             #if !os(macOS)
             chipBar
+            #endif
+            #if os(iOS)
+            if showsRecordsEntry {
+                CaptureRecordsLink(tunnel: tunnel)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
             #endif
             statusLines
                 .font(.footnote)
@@ -283,9 +292,33 @@ struct CaptureRequestsView: View {
         }
     }
 
+    private var navigationName: Text {
+        #if os(iOS)
+        if recordPage, let session = tunnel.viewedCapture {
+            return Text(verbatim: CaptureRecordTitle.text(session.savedAt))
+        }
+        #endif
+        return Text("请求")
+    }
+
+    #if os(iOS)
+    /// Debug mode's request list is where capture records are reached from; not from a record's own page.
+    private var showsRecordsEntry: Bool {
+        tunnel.appMode == .debug && !recordPage
+    }
+    #endif
+
     /// The iPhone list: newest first, each row opening the request on its own page.
     private var list: some View {
         List {
+            #if os(iOS)
+            if showsRecordsEntry {
+                Section {
+                    CaptureRecordsLink(tunnel: tunnel)
+                        .listRowBackground(brand.surface)
+                }
+            }
+            #endif
             Section {
                 if log.rows.isEmpty {
                     emptyRow
@@ -435,7 +468,7 @@ struct CaptureRequestsView: View {
         .help("全部连接")
         Menu {
             if readable {
-                CaptureMenuItems(tunnel: tunnel, status: capture) {
+                CaptureMenuItems(tunnel: tunnel, status: capture, keepsRecordShown: true) {
                     log.reset()
                     await load()
                 }
@@ -527,7 +560,7 @@ struct CaptureRequestsView: View {
             if tunnel.connection == .connected, tunnel.viewedCapture == nil, let capture, !capture.enabled {
                 Button {
                     Task {
-                        _ = await tunnel.control(.setCapture(true))
+                        await tunnel.setCaptureRecording(true)
                         await load()
                     }
                 } label: {
@@ -590,7 +623,12 @@ struct CaptureRequestsView: View {
             // The setup checklist under this line says what is missing for HTTPS.
             return "暂无请求"
         }
+        #if os(iOS)
+        // Proxy mode: 扩展 is a segment of the 规则 tab.
+        return "暂无请求。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 中安装并信任根证书，再为域名启用解密。"
+        #else
         return "暂无请求。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书，再为域名启用解密。"
+        #endif
     }
 
     private var summary: String {

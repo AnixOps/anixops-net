@@ -292,7 +292,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | Windows、Linux | `screenshots/render.cjs` 每张截图都检查侧栏底部有且只有一个连接开关；`labels.test.ts` 检查失败原因和侧栏说明 |
 | Android | `apps/android-native/app/src/test/java/io/anixops/net/ui/EntryTest.kt`：每个模式的每个页面检查连接开关和失败提示，没节点时首页给出导入按钮 |
 | macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览没有第二个开关），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
-| iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
+| iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`）。代理模式的标签是 概览 · 代理 · 组网 · 规则 · 设置（iPad 侧栏同样；组网只在本构建带组网引擎时出现），扩展是规则页的分段「分流 · 扩展」，`testProxyModeTabs` 检查 |
 
 ## macOS 无障碍审计门禁
 
@@ -536,7 +536,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
-| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。另覆盖设置 › 高级 › 外部工具访问的主要状态和电脑请求的确认框（`PhoneLinkAuditTests`，`phone-link-audit` 分组，演示数据 `-AnixOpsDemoPhoneLink`，登记豁免见「iOS 无障碍审计门禁」第 3 条，见 `manual-intervention.md`）。其余页面按同一规则逐步纳入 |
+| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。另覆盖设置 › 外部工具访问的主要状态和电脑请求的确认框（`PhoneLinkAuditTests`，`phone-link-audit` 分组，演示数据 `-AnixOpsDemoPhoneLink`，登记豁免见「iOS 无障碍审计门禁」第 3 条，见 `manual-intervention.md`）。其余页面按同一规则逐步纳入 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有）；`ui_controls.py` 的 G13 控件不被裁掉（`ui-ux#control-reach`）、G14 同一行控件等高（`ui-ux#control-height`） |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |

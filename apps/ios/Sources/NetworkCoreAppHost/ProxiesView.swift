@@ -1,13 +1,36 @@
 import NetworkCoreBridge
 import SwiftUI
 
+/// The segments of the proxies page: 节点 and 策略组.
+enum ProxiesSegment: Hashable {
+    case nodes
+    case groups
+
+    /// The segment at launch: `-AnixOpsSubpage groups` on the proxies page, or on the rules page, where the policy
+    /// groups used to be (debug builds only).
+    static var launch: ProxiesSegment {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        let section = defaults.string(forKey: "AnixOpsSection")
+        let groups = defaults.string(forKey: "AnixOpsSubpage") == "groups"
+        return groups && (section == "proxies" || section == "rules") ? .groups : .nodes
+        #else
+        .nodes
+        #endif
+    }
+}
+
 /// Proxies: every subscription group with its nodes, traffic, expiry and update
-/// settings, or the single saved node; delay tests and switching across groups.
+/// settings, or the single saved node; delay tests and switching across groups. The policy groups are the second
+/// segment.
 struct ProxiesView: View {
     var tunnel: TunnelController
     @Binding var importing: Bool
     /// Pushed from another page (debug mode's exit settings) instead of being a tab's root.
     var embedded = false
+    /// The segment chosen from outside (the overview's node picker); nil when the page keeps its own.
+    var segment: Binding<ProxiesSegment>?
+    @State private var ownSegment = ProxiesSegment.nodes
     @Environment(\.brand) private var brand
     @State private var testing = false
     @State private var collapsed: Set<String> = []
@@ -30,20 +53,12 @@ struct ProxiesView: View {
 
     var body: some View {
         NavigationContainer(embedded: embedded) {
-            Group {
-                if !tunnel.subscriptions.groups.isEmpty {
-                    groupList
-                } else if let name = tunnel.nodeName {
-                    singleNode(name)
-                } else {
-                    empty
-                }
-            }
+            page
             .background(brand.bg.ignoresSafeArea())
             .navigationTitle("代理")
             .toolbar {
-                if !tunnel.subscriptions.groups.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
+                if shownSegment == .nodes, !tunnel.subscriptions.groups.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             testing = true
                             Task {
@@ -58,7 +73,7 @@ struct ProxiesView: View {
                         .accessibilityIdentifier("proxies.test")
                     }
                 }
-                if let current = tunnel.subscriptions.active {
+                if shownSegment == .nodes, let current = tunnel.subscriptions.active {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
                             Task {
@@ -73,8 +88,8 @@ struct ProxiesView: View {
                         .accessibilityIdentifier("proxies.update_current")
                     }
                 }
-                if !tunnel.subscriptions.groups.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
+                if shownSegment == .nodes, !tunnel.subscriptions.groups.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
                         Menu {
                             // A submenu of its own: the control of the choice is a button the gate can find and press.
                             Menu {
@@ -208,6 +223,53 @@ struct ProxiesView: View {
         }
     }
 
+    private var selectedSegment: Binding<ProxiesSegment> {
+        segment ?? $ownSegment
+    }
+
+    /// Without a node there is nothing to segment: the page is the import prompt.
+    private var hasPage: Bool {
+        !tunnel.subscriptions.groups.isEmpty || tunnel.nodeName != nil
+    }
+
+    private var shownSegment: ProxiesSegment {
+        hasPage ? selectedSegment.wrappedValue : .nodes
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if hasPage {
+            content.topControlBar(brand) {
+                segmentPicker.background(brand.bg)
+            }
+        } else {
+            empty
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if shownSegment == .groups {
+            PolicyGroupsList(tunnel: tunnel)
+        } else if !tunnel.subscriptions.groups.isEmpty {
+            groupList
+        } else if let name = tunnel.nodeName {
+            singleNode(name)
+        }
+    }
+
+    private var segmentPicker: some View {
+        Picker("视图", selection: selectedSegment) {
+            Text("节点").tag(ProxiesSegment.nodes)
+            Text("策略组").tag(ProxiesSegment.groups)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .uiGeometry(role: .other, name: "segment-proxies")
+    }
+
     private var groupList: some View {
         List {
             if tunnel.subscriptions.activeID == nil, let name = tunnel.nodeName {
@@ -229,7 +291,7 @@ struct ProxiesView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if tunnel.library?.routesByRules == true {
-                        Text("按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。")
+                        Text("按订阅规则分流，节点由策略组决定。可在“策略组”中切换成员，或在“规则”页关闭规则。")
                             .brandChromeText()
                     }
                     Text("下拉更新全部订阅。延迟为经该节点访问 `http://www.gstatic.com/generate_204` 的耗时，超过 5 秒显示超时。")

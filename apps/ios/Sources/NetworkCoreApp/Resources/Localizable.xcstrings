@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "清空抓包记录？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear all capture records?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清空擷取記錄？"
+        }
+      }
+    }
+  },
+  "有抓包内容": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Has captured content"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "有擷取內容"
+        }
+      }
+    }
+  },
   "%lld 条未允许": {
     "localizations": {
       "en": {
@@ -18051,6 +18083,22 @@
         }
       }
     },
+    "暂无请求。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 中安装并信任根证书，再为域名启用解密。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No requests. HTTPS requests need the root certificate installed and trusted in Rules › Extensions › HTTPS Decryption Certificate, then decryption turned on for the domains."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無請求。HTTPS 請求需先在 規則 › 擴充功能 › HTTPS 解密憑證 中安裝並信任根憑證，再為網域啟用解密。"
+          }
+        }
+      }
+    },
     "暂无请求。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书，再为域名启用解密。": {
       "localizations": {
         "en": {
@@ -19987,6 +20035,22 @@
         }
       }
     },
+    "从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 中安装并信任根证书。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first match from the top applies; Map Remote sends a 307 redirect to the new address. HTTPS requests need the root certificate installed and trusted in Rules › Extensions › HTTPS Decryption Certificate."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從上到下第一條符合的生效；Map Remote 用 307 重新導向發往新位址。HTTPS 請求需先在 規則 › 擴充功能 › HTTPS 解密憑證 中安裝並信任根憑證。"
+          }
+        }
+      }
+    },
     "从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。": {
       "localizations": {
         "en": {
@@ -21571,6 +21635,70 @@
         }
       }
     },
+  "开启抓包": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture traffic"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "開啟擷取"
+        }
+      }
+    }
+  },
+  "抓包记录": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture Records"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取記錄"
+        }
+      }
+    }
+  },
+  "抓包中": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capturing"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "抓包中"
+        }
+      }
+    }
+  },
+  "抓包中 · %lld": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capturing · %lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取中 · %lld"
+        }
+      }
+    }
+  },
     "HTTPS 解密已开启": {
       "localizations": {
         "en": {
@@ -32464,6 +32592,54 @@
         "stringUnit": {
           "state": "translated",
           "value": "僅儲存於此手機，最多 200 筆。"
+        }
+      }
+    }
+  },
+  "分流": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Routing"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "分流"
+        }
+      }
+    }
+  },
+  "按网络连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect by network"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "依網路連線"
+        }
+      }
+    }
+  },
+  "按订阅规则分流，节点由策略组决定。可在“策略组”中切换成员，或在“规则”页关闭规则。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Routing by the subscription rules; policy groups choose the nodes. Switch members under Policy groups, or turn rules off on the Rules tab."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "按訂閱規則分流，節點由策略組決定。可在「策略組」中切換成員，或在「規則」頁關閉規則。"
         }
       }
     }

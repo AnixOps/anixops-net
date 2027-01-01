@@ -6,8 +6,10 @@ import SwiftUI
 /// own. When the subscription's rules choose the node, the sheet says so and points to the policy groups instead.
 struct NodePickerSheet: View {
     var tunnel: TunnelController
-    /// Opens the Proxies tab, for the policy groups and the other subscriptions.
+    /// Opens the Proxies tab, for the other subscriptions.
     let showProxies: () -> Void
+    /// Opens the Proxies tab's policy groups.
+    let showGroups: () -> Void
     @Environment(\.brand) private var brand
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -112,7 +114,7 @@ struct NodePickerSheet: View {
                     .listRowBackground(brand.surface)
                 Button("去代理页调整策略组") {
                     dismiss()
-                    showProxies()
+                    showGroups()
                 }
                 .listRowBackground(brand.surface)
             }

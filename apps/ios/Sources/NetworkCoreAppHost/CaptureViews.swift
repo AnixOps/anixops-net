@@ -122,6 +122,8 @@ struct CaptureBodyFile: Transferable {
 struct CaptureMenuItems: View {
     var tunnel: TunnelController
     let status: PacketCapture.Status?
+    /// The list shows nothing but capture (the request list): keep showing the record that stopping capture made.
+    var keepsRecordShown = false
     let onChange: () async -> Void
 
     var body: some View {
@@ -134,7 +136,10 @@ struct CaptureMenuItems: View {
                         get: { status.enabled },
                         set: { on in
                             Task {
-                                _ = await tunnel.control(.setCapture(on))
+                                let record = await tunnel.setCaptureRecording(on)
+                                if keepsRecordShown, let record {
+                                    try? await tunnel.openSavedCapture(record)
+                                }
                                 await onChange()
                             }
                         }
@@ -168,9 +173,10 @@ struct CaptureMenuItems: View {
     }
 }
 
-/// How much of each direction of a connection capture keeps, as a submenu beside the capture switch. The choice is
+/// How much of each direction of a connection capture keeps: a submenu beside the capture switch, and a row of the
+/// capture records page. The choice is
 /// saved, and a running capture takes it for the connections that follow.
-private struct CaptureLimitPicker: View {
+struct CaptureLimitPicker: View {
     var tunnel: TunnelController
     let enabled: Bool
     let onChange: () async -> Void

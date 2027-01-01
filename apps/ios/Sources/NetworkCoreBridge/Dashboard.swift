@@ -48,13 +48,20 @@ public struct DashboardLayout: Equatable, Sendable {
         self.hidden = hidden
     }
 
-    /// The cards a new install shows: throughput, traffic, the latency path, active connections, where the traffic
-    /// goes, rule hits and events (with the newest connections after the active ones). Usage stays second, as in 1.0.4, so that when disconnected the last session
-    /// shows above the connect-to-see placeholders. The others stay one tap away in the edit sheet. Only an empty
-    /// (never edited) saved layout reads this; a saved custom layout keeps its own order.
+    /// The cards a new install shows. iPhone and iPad: throughput, today's traffic, active connections, the latency
+    /// path and the newest connections. The Mac also shows where the traffic goes, rule hits and events. Usage stays
+    /// second, as in 1.0.4, so that when disconnected the last session shows above the connect-to-see placeholders.
+    /// The others stay one tap away in the edit sheet. Only an empty (never edited) saved layout reads this; a saved
+    /// custom layout keeps its own order.
+    #if os(iOS)
+    public static let defaultShown: [DashboardCard] = [
+        .speed, .usage, .connections, .latency, .recent,
+    ]
+    #else
     public static let defaultShown: [DashboardCard] = [
         .speed, .usage, .latency, .connections, .recent, .topHosts, .rules, .events,
     ]
+    #endif
 
     /// The layout of a saved string; an empty string (never edited) gives the default three cards.
     public init(storage: String) {

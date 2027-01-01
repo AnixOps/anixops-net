@@ -1,36 +1,61 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// Settings section for reconnecting by itself (VPN On Demand), with a row into the per Wi-Fi rules. Used in the iOS
-/// settings and the macOS Settings window's 连接 tab; every change applies at once. This view alone owns the settings and saves
-/// them; the rules page edits the same value through a binding, so there is never a second copy that could overwrite
-/// the rules.
+/// Reconnecting by itself (VPN On Demand), with a row into the per Wi-Fi rules: two rows of the iPhone's 连接 group
+/// and a section of the macOS Settings window's 连接 tab. Every change applies at once. These views alone own the
+/// settings and save them; the rules page edits the same value through a binding, so there is never a second copy that
+/// could overwrite the rules.
+#if os(iOS)
+struct OnDemandRows: View {
+    var tunnel: TunnelController
+    @State private var settings = OnDemandSettings()
+    @State private var loaded = false
+
+    static let footer: LocalizedStringKey = "意外退出后由系统自动重新连接；手动断开时会一并关闭，下次连接再打开。"
+
+    var body: some View {
+        Group {
+            Toggle("自动重连", isOn: $settings.enabled)
+                .switchRowInset()
+            if settings.enabled {
+                NavigationLink {
+                    OnDemandWiFiRulesPage(settings: $settings)
+                } label: {
+                    LabeledContent("按网络连接") {
+                        Text("\(settings.wifi.count) 条")
+                            .brandChromeText()
+                    }
+                }
+                .accessibilityIdentifier("settings.on_demand")
+            }
+        }
+        .onAppear {
+            guard !loaded else {
+                return
+            }
+            settings = tunnel.onDemand
+            loaded = true
+        }
+        .onChange(of: settings) { _, next in
+            guard loaded else {
+                return
+            }
+            Task { await tunnel.setOnDemand(next) }
+        }
+    }
+}
+#else
 struct OnDemandSections: View {
     var tunnel: TunnelController
     @State private var settings = OnDemandSettings()
     @State private var loaded = false
-    #if os(iOS)
-    @Environment(\.brand) private var brand
-    #else
     @State private var editingRules = false
-    #endif
 
     var body: some View {
         SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
                 .switchRowInset()
             if settings.enabled {
-                #if os(iOS)
-                NavigationLink {
-                    OnDemandWiFiRulesPage(settings: $settings)
-                } label: {
-                    LabeledContent("Wi-Fi 规则") {
-                        Text("\(settings.wifi.count) 条")
-                            .brandChromeText()
-                    }
-                }
-                .accessibilityIdentifier("settings.on_demand")
-                #else
                 // The Settings window has no navigation to push to: the rules are edited in a sheet.
                 LabeledContent("Wi-Fi 规则") {
                     HStack {
@@ -43,15 +68,11 @@ struct OnDemandSections: View {
                     }
                 }
                 .accessibilityIdentifier("settings.on_demand")
-                #endif
             }
         } footer: {
             Text("意外退出后由系统自动重新连接；手动断开时会一并关闭，下次连接再打开。")
                 .brandChromeText()
         }
-        #if os(iOS)
-        .listRowBackground(brand.surface)
-        #else
         .sheet(isPresented: $editingRules) {
             NavigationStack {
                 OnDemandWiFiRulesPage(settings: $settings)
@@ -67,7 +88,6 @@ struct OnDemandSections: View {
             .brandSheet()
             .formSheetFrame()
         }
-        #endif
         .onAppear {
             guard !loaded else {
                 return
@@ -82,7 +102,11 @@ struct OnDemandSections: View {
             Task { await tunnel.setOnDemand(next) }
         }
     }
+}
+#endif
 
+/// The words of the Wi-Fi rules' actions.
+enum OnDemandText {
     static func label(_ action: OnDemandSettings.Action) -> String {
         switch action {
         case .connect:
@@ -283,7 +307,7 @@ struct OnDemandWiFiRulesPage: View {
     @ViewBuilder
     private var actionChoices: some View {
         ForEach(OnDemandSettings.Action.allCases) { action in
-            Text(OnDemandSections.label(action)).tag(action)
+            Text(OnDemandText.label(action)).tag(action)
         }
     }
 

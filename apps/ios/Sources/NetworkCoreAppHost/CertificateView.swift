@@ -4,14 +4,19 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The "扩展" tab: the HTTPS decryption certificate wizard and local Loon plugins.
+/// The extensions (debug mode's "改写" tab, proxy mode's 规则 › 扩展): the HTTPS decryption certificate wizard,
+/// local Loon plugins and mappings.
 struct ExtensionsView: View {
     @Environment(\.brand) private var brand
     var tunnel: TunnelController
+    /// A segment of the 规则 tab, whose navigation stack and title it uses.
+    var embedded = false
+    /// Embedded, but pushed on another page's stack (抓包记录): it keeps its own title.
+    var pushed = false
     @StateObject private var plugins = PluginsModel()
 
     var body: some View {
-        NavigationStack {
+        NavigationContainer(embedded: embedded) {
             Form {
                 Section {
                     DecryptionToggle(tunnel: tunnel, model: plugins)
@@ -36,9 +41,16 @@ struct ExtensionsView: View {
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             // Debug mode calls the same page "改写" (the user's choice, 2026-11-14).
-            .navigationTitle(tunnel.appMode == .debug ? "改写" : "扩展")
+            .navigationTitle(title)
             .brandBars(brand)
         }
+    }
+
+    private var title: LocalizedStringKey {
+        if embedded, !pushed {
+            return "规则"
+        }
+        return tunnel.appMode == .debug ? "改写" : "扩展"
     }
 }
 

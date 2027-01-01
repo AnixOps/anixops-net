@@ -5,7 +5,12 @@ import XCTest
 final class DashboardLayoutTests: XCTestCase {
     func testNewInstallShowsTheActivityCards() {
         let layout = DashboardLayout(storage: "")
+        #if os(iOS)
+        XCTAssertEqual(layout.visible, [.speed, .usage, .connections, .latency, .recent])
+        XCTAssertFalse(layout.isShown(.topHosts))
+        #else
         XCTAssertEqual(layout.visible, [.speed, .usage, .latency, .connections, .recent, .topHosts, .rules, .events])
+        #endif
         XCTAssertEqual(layout.visible, DashboardLayout.defaultShown)
         XCTAssertEqual(Set(layout.order), Set(DashboardCard.allCases))
         XCTAssertFalse(layout.isShown(.dns))
