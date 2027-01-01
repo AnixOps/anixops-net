@@ -33,11 +33,13 @@ struct PhoneLinkAccessView: View {
     fileprivate static let contentWidth: CGFloat = 720
 
     var body: some View {
+        // TODO(kalijerry, remove once the element-less audit issue is located): `PhoneLinkAuditDiag` and
+        // `auditDiagPart` in this page (PhoneLinkAuditDiag.swift, debug builds only).
         Form {
-            enabledSection
-            permissionSection
-            computerSection
-            logSection
+            if !PhoneLinkAuditDiag.cuts("enabledSection") { enabledSection }
+            if !PhoneLinkAuditDiag.cuts("permissionSection") { permissionSection }
+            if !PhoneLinkAuditDiag.cuts("computerSection") { computerSection }
+            if !PhoneLinkAuditDiag.cuts("logRow") { logSection }
         }
         // The rows do not stretch across a wide window (density N22).
         .frame(maxWidth: Self.contentWidth)
@@ -95,15 +97,20 @@ struct PhoneLinkAccessView: View {
             }
             .switchRowInset()
             .accessibilityIdentifier("settings.mcp.enabled")
+            .auditDiagPart("enabledToggle")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 // The identifiers serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
                 Text("仅在应用处于前台且已连接时，接受同一局域网内已配对电脑的请求。")
                     .accessibilityIdentifier("settings.mcp.enabled.footer")
-                status
-                    .accessibilityIdentifier("settings.mcp.status")
+                if !PhoneLinkAuditDiag.cuts("status") {
+                    status
+                        .accessibilityIdentifier("settings.mcp.status")
+                        .auditDiagPart("status")
+                }
             }
             .foregroundStyle(brand.text2)
+            .auditDiagPart("enabledFooter")
         }
         .listRowBackground(brand.surface)
     }
@@ -129,45 +136,53 @@ struct PhoneLinkAccessView: View {
         Section {
             // Every row of this section marks its text: the geometry check tells rows apart by their lines (G6) and
             // measures the section's ends by the first and last row that has text (G7).
-            Toggle(isOn: access(\.read)) {
-                // The identifiers of the texts below serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
-                Text("读取状态").accessibilityIdentifier("settings.mcp.read.title")
-                    .uiGeometry(role: .text, name: "key", style: .body)
-                Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
-                    .accessibilityIdentifier("settings.mcp.read.hint")
-                    .foregroundStyle(brand.text2)
-                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
+            if !PhoneLinkAuditDiag.cuts("toggles") {
+                Toggle(isOn: access(\.read)) {
+                    // The identifiers of the texts below serve the audit's Dynamic Type proofs (PhoneLinkAuditTests).
+                    Text("读取状态").accessibilityIdentifier("settings.mcp.read.title")
+                        .uiGeometry(role: .text, name: "key", style: .body)
+                    Text("连接状态、节点、规则、日志和请求摘要，内容已脱敏。")
+                        .accessibilityIdentifier("settings.mcp.read.hint")
+                        .foregroundStyle(brand.text2)
+                        .uiGeometry(role: .text, name: "hint", style: .subheadline)
+                }
+                .switchRowInset()
+                .accessibilityIdentifier("settings.mcp.read")
+                .auditDiagPart("toggles")
+                Toggle(isOn: access(\.act)) {
+                    Text("执行操作").accessibilityIdentifier("settings.mcp.act.title")
+                        .uiGeometry(role: .text, name: "key", style: .body)
+                    Text("每次操作均需在本机确认。须先打开读取状态。")
+                        .accessibilityIdentifier("settings.mcp.act.hint")
+                        .foregroundStyle(brand.text2)
+                        .uiGeometry(role: .text, name: "hint", style: .subheadline)
+                }
+                .switchRowInset()
+                .disabled(!link.access.read)
+                .accessibilityIdentifier("settings.mcp.act")
+                .auditDiagPart("toggles")
             }
-            .switchRowInset()
-            .accessibilityIdentifier("settings.mcp.read")
-            Toggle(isOn: access(\.act)) {
-                Text("执行操作").accessibilityIdentifier("settings.mcp.act.title")
-                    .uiGeometry(role: .text, name: "key", style: .body)
-                Text("每次操作均需在本机确认。须先打开读取状态。")
-                    .accessibilityIdentifier("settings.mcp.act.hint")
-                    .foregroundStyle(brand.text2)
-                    .uiGeometry(role: .text, name: "hint", style: .subheadline)
+            if !PhoneLinkAuditDiag.cuts("picker") {
+                Picker(selection: access(\.content)) {
+                    Text("仅摘要").uiGeometry(role: .text, name: "key", style: .body)
+                        .tag(AgentContentLevel.summary)
+                    Text("摘要和请求头").uiGeometry(role: .text, name: "key", style: .body)
+                        .tag(AgentContentLevel.headers)
+                    Text("摘要、请求头和正文").uiGeometry(role: .text, name: "key", style: .body)
+                        .tag(AgentContentLevel.bodies)
+                } label: {
+                    Text("请求内容").uiGeometry(role: .text, name: "key", style: .body)
+                }
+                // Exclusive levels as single-choice rows: the labels are too long for segments.
+                .pickerStyle(.inline)
+                .disabled(!link.access.read)
+                .accessibilityIdentifier("settings.mcp.content")
+                .auditDiagPart("picker")
             }
-            .switchRowInset()
-            .disabled(!link.access.read)
-            .accessibilityIdentifier("settings.mcp.act")
-            Picker(selection: access(\.content)) {
-                Text("仅摘要").uiGeometry(role: .text, name: "key", style: .body)
-                    .tag(AgentContentLevel.summary)
-                Text("摘要和请求头").uiGeometry(role: .text, name: "key", style: .body)
-                    .tag(AgentContentLevel.headers)
-                Text("摘要、请求头和正文").uiGeometry(role: .text, name: "key", style: .body)
-                    .tag(AgentContentLevel.bodies)
-            } label: {
-                Text("请求内容").uiGeometry(role: .text, name: "key", style: .body)
-            }
-            // Exclusive levels as single-choice rows: the labels are too long for segments.
-            .pickerStyle(.inline)
-            .disabled(!link.access.read)
-            .accessibilityIdentifier("settings.mcp.content")
         } header: {
             Text("权限").accessibilityIdentifier("settings.mcp.permission.header")
                 .foregroundStyle(brand.text2)
+                .auditDiagPart("permissionHeader")
         }
         .listRowBackground(brand.surface)
     }
@@ -190,8 +205,10 @@ struct PhoneLinkAccessView: View {
                 Text("已移除电脑“\(removed)”。")
                     .foregroundStyle(brand.text2)
             }
-            ForEach(showsAll ? link.computers : Array(link.computers.prefix(Self.folded))) { computer in
-                computerRow(computer)
+            if !PhoneLinkAuditDiag.cuts("computerRows") {
+                ForEach(showsAll ? link.computers : Array(link.computers.prefix(Self.folded))) { computer in
+                    computerRow(computer)
+                }
             }
             if link.computers.count > Self.folded {
                 Button {
@@ -204,43 +221,52 @@ struct PhoneLinkAccessView: View {
                     }
                 }
             }
-            Button {
-                scan()
-            } label: {
-                HStack {
-                    Label("扫码配对", systemImage: "qrcode.viewfinder")
-                    if showsBusy {
-                        Spacer()
-                        ProgressView()
+            if !PhoneLinkAuditDiag.cuts("pair") {
+                Button {
+                    scan()
+                } label: {
+                    HStack {
+                        Label("扫码配对", systemImage: "qrcode.viewfinder")
+                        if showsBusy {
+                            Spacer()
+                            ProgressView()
+                        }
                     }
                 }
+                .disabled(connecting)
+                .accessibilityIdentifier("settings.mcp.pair")
+                .auditDiagPart("pair")
             }
-            .disabled(connecting)
-            .accessibilityIdentifier("settings.mcp.pair")
         } header: {
-            Text("已配对的电脑").accessibilityIdentifier("settings.mcp.computers.header")
-                .foregroundStyle(brand.text2)
-        } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                // Here and not a row of its own: the only text of a row has the whole cell as its accessibility frame,
-                // which hardly grows with the text size. Beside the instruction below it keeps its own frame
-                // (PhoneLinkAuditTests).
-                if link.computers.isEmpty {
-                    Text("尚未配对电脑")
-                        .accessibilityIdentifier("settings.mcp.computers.empty")
-                }
-                if showsBusy {
-                    Text("正在连接电脑…")
-                } else {
-                    Text("在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。")
-                        .accessibilityIdentifier("settings.mcp.computers.footer")
-                }
-                if let failure {
-                    Text(failure)
-                        .foregroundStyle(brand.danger)
-                }
+            if !PhoneLinkAuditDiag.cuts("computersHeader") {
+                Text("已配对的电脑").accessibilityIdentifier("settings.mcp.computers.header")
+                    .foregroundStyle(brand.text2)
+                    .auditDiagPart("computersHeader")
             }
-            .foregroundStyle(brand.text2)
+        } footer: {
+            if !PhoneLinkAuditDiag.cuts("computersFooter") {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Here and not a row of its own: the only text of a row has the whole cell as its accessibility frame,
+                    // which hardly grows with the text size. Beside the instruction below it keeps its own frame
+                    // (PhoneLinkAuditTests).
+                    if link.computers.isEmpty {
+                        Text("尚未配对电脑")
+                            .accessibilityIdentifier("settings.mcp.computers.empty")
+                    }
+                    if showsBusy {
+                        Text("正在连接电脑…")
+                    } else {
+                        Text("在电脑上运行 anixops-mcp pair 后扫描显示的二维码。两台设备须在同一局域网内。")
+                            .accessibilityIdentifier("settings.mcp.computers.footer")
+                    }
+                    if let failure {
+                        Text(failure)
+                            .foregroundStyle(brand.danger)
+                    }
+                }
+                .foregroundStyle(brand.text2)
+                .auditDiagPart("computersFooter")
+            }
         }
         .listRowBackground(brand.surface)
     }
@@ -255,20 +281,24 @@ struct PhoneLinkAccessView: View {
                     .font(.footnote.monospaced())
                     .foregroundStyle(brand.text2)
             }
+            .auditDiagPart("computerTexts")
             Spacer()
-            Menu {
-                Button(role: .destructive) {
-                    removing = computer
+            if !PhoneLinkAuditDiag.cuts("computerMenus") {
+                Menu {
+                    Button(role: .destructive) {
+                        removing = computer
+                    } label: {
+                        Label("移除电脑", systemImage: "trash")
+                    }
                 } label: {
-                    Label("移除电脑", systemImage: "trash")
+                    Image(systemName: "ellipsis.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                .accessibilityLabel(Text("电脑“\(computer.name)”的更多操作"))
+                .help(Text("电脑“\(computer.name)”的更多操作"))
+                .auditDiagPart("computerMenus")
             }
-            .accessibilityLabel(Text("电脑“\(computer.name)”的更多操作"))
-            .help(Text("电脑“\(computer.name)”的更多操作"))
         }
     }
 
@@ -278,12 +308,16 @@ struct PhoneLinkAccessView: View {
                 PhoneLinkLogView()
             } label: {
                 LabeledContent("访问记录") {
-                    Text(verbatim: "\(link.log.entries.count)")
-                        .monospacedDigit()
-                        .foregroundStyle(brand.text2)
+                    if !PhoneLinkAuditDiag.cuts("logCount") {
+                        Text(verbatim: "\(link.log.entries.count)")
+                            .monospacedDigit()
+                            .foregroundStyle(brand.text2)
+                            .auditDiagPart("logCount")
+                    }
                 }
             }
             .accessibilityIdentifier("settings.mcp.log")
+            .auditDiagPart("logRow")
         }
         .listRowBackground(brand.surface)
     }

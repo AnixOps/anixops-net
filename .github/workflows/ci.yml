@@ -1839,6 +1839,12 @@ jobs:
             tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshCustomPathViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPolicyViewportPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshPathsTextGrowsWithDynamicType NetworkCoreAppUITests/EntryInvariantTests/testPhoneMeshAddPathSheetPassesAccessibilityAudit
           - part: phone-link-audit
             tests: NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkOffEndOfPagePassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairedEndOfPagePassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkLogPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkEmptyLogPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkClearLogAlertPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkPairingDialogPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkRemovalAlertPassesAccessibilityAudit NetworkCoreAppUITests/EntryInvariantTests/testPhoneLinkConfirmationPassesAccessibilityAudit
+          # TODO(kalijerry, remove once the element-less audit issue is located): one night's diagnosis of that issue
+          # (PhoneLinkDiagnoseTests). No gate: these report in the log and fail only when the page is not reached.
+          - part: phone-link-diagnose-hide
+            tests: NetworkCoreAppUITests/PhoneLinkDiagnoseTests/testHideParts
+          - part: phone-link-diagnose-cut
+            tests: NetworkCoreAppUITests/PhoneLinkDiagnoseTests/testCutParts
     needs: [changes, ios-xcode-build]
     # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
     if: ${{ needs.changes.outputs.apple_post == 'true' }}
