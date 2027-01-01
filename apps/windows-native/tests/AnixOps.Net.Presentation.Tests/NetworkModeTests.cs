@@ -73,7 +73,7 @@ public sealed class NetworkModeTests
         Assert.Equal([RoutingMode.Rule, RoutingMode.Global, RoutingMode.Direct], shown.Choices.Select(choice => choice.Mode));
         Assert.Equal(RoutingMode.Global, shown.Routing);
         Assert.Equal("TUN 模式", shown.TunTitle);
-        Assert.Equal("TUN 模式接管所有应用的流量；关闭时只设置系统代理。", shown.TunNote);
+        Assert.Equal("TUN 模式接管所有应用的流量，关闭时仅设置系统代理。", shown.TunNote);
 
         var english = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, true), busy: false, failure: null);
         Assert.Equal(["Rule", "Global", "Direct"], english.Choices.Select(choice => choice.Name));

@@ -44,7 +44,7 @@
     <string name="mode_proxy">Proxy</string>
     <string name="mode_debug">Network debugging</string>
     <string name="mode_choice_title">Main use of AnixOps Net</string>
-    <string name="mode_choice_summary">Both modes use the same engine and differ only in the window. The mode can be changed in Settings.</string>
+    <string name="mode_choice_summary">The two modes differ only in the interface and can be changed in Settings.</string>
     <string name="mode_debug_hint">Capture, HTTPS decryption, rewrites and replay, for development and testing</string>
     <string name="mode_proxy_hint">Subscriptions, nodes and routing rules, for everyday browsing</string>
     <string name="settings_about">About</string>
@@ -176,7 +176,7 @@
     <string name="group_none">None selected</string>
     <string name="rules_sets">Rule sets</string>
     <string name="rules_import_warnings">Rules skipped on import</string>
-    <string name="rules_import_warnings_note">The client doesn\'t support these rules from the subscription, so they don\'t apply.</string>
+    <string name="rules_import_warnings_note">These rules from the subscription are not supported and do not apply.</string>
     <string name="rules_sets_note">The rule sets the current connection uses.</string>
     <string name="rules_sets_update">Update remote rule sets</string>
     <string name="rule_set_remote">Remote</string>
@@ -187,11 +187,11 @@
     <string name="dns_system">System DNS</string>
     <string name="dns_encrypted">Encrypted DNS</string>
     <string name="dns_custom">Custom DNS</string>
-    <string name="dns_system_hint">The embedded engine resolves domains needed by IP rules with the system DNS; node connections resolve on the node server.</string>
+    <string name="dns_system_hint">IP rules resolve names with the system DNS; connections through a node are resolved by the node server.</string>
     <string name="dns_encrypted_hint">Resolves every name through the node with Cloudflare DNS over HTTPS; the local network cannot see the queries.</string>
     <string name="dns_custom_hint">Uses the servers, per-domain servers and hosts below.</string>
-    <string name="dns_fake_ip_hint">Answers lookups with addresses in 198.18.0.0/15 (fc00::/18 for IPv6) and restores the name on connect. LAN, time, STUN and push names keep real addresses.</string>
-    <string name="dns_custom_note">One per line; # starts a comment. Without servers the engine uses its default server over TCP through the node.</string>
+    <string name="dns_fake_ip_hint">Answers lookups with placeholder addresses in 198.18.0.0/15 (fc00::/18 for IPv6). LAN, time, STUN and push names keep real addresses.</string>
+    <string name="dns_custom_note">One per line; # starts a comment. Without servers, the default server is queried over TCP through the node.</string>
     <string name="dns_servers">Servers</string>
     <string name="dns_servers_hint">name = address; address: IP, tcp://, udp://, tls://, https://, quic:// or system; options: direct, default (up to 4), fallback.</string>
     <string name="dns_rules">Per-domain servers</string>
@@ -263,7 +263,7 @@
     <string name="wifi_action_disconnect">Disconnect</string>
     <string name="wifi_action_ignore">Leave as is</string>
     <string name="wifi_not_on_wifi">Not on Wi-Fi right now</string>
-    <string name="wifi_name_withheld">The Wi-Fi name is not available. Allow precise location for this app and turn location on in the system settings</string>
+    <string name="wifi_name_withheld">The Wi-Fi name is not available. Allow precise location for this app and turn location on in the system settings.</string>
     <string name="wifi_name_filled">Filled in the current Wi-Fi name</string>
     <string name="wifi_rules_on">Wi-Fi rules are on</string>
     <string name="wifi_rules_off">Wi-Fi rules are off</string>
@@ -272,7 +272,7 @@
     <string name="wifi_rule_removed">Wi-Fi rule deleted</string>
     <string name="wifi_rule_remove">Delete %1$s</string>
     <string name="core">Proxy core</string>
-    <string name="core_note">The core runs inside the app, so there is nothing to install.</string>
+    <string name="core_note">The core is built into the app.</string>
     <string name="core_validate">Validate configuration</string>
     <string name="core_validate_action">Check</string>
     <string name="core_restart">Restart core</string>
@@ -306,7 +306,7 @@
     <string name="action_clear">Clear</string>
     <string name="action_back">Back</string>
     <string name="logs">Logs</string>
-    <string name="logs_note">The app\'s own record: connects, disconnects, subscription updates and failure reasons; links are reduced to the host. The engine keeps no separate log.</string>
+    <string name="logs_note">Records connections, disconnections, subscription updates and failure reasons; links are reduced to the host. The core keeps no separate log.</string>
     <string name="logs_more">More log actions</string>
     <string name="logs_refresh">Refresh logs</string>
     <string name="logs_copy">Copy filtered logs</string>
@@ -324,7 +324,7 @@
     <string name="logs_module_window">Window</string>
     <string name="logs_module_mitm">HTTPS decryption</string>
     <string name="traffic_stats">Traffic statistics</string>
-    <string name="traffic_note">Counted from the connection list every 5 seconds; only host names and byte counts are kept on this device, for 7 days.</string>
+    <string name="traffic_note">Only host names and byte counts are recorded, kept on this device for 7 days.</string>
     <string name="traffic_clear">Clear statistics</string>
     <string name="traffic_confirm_clear">Clear all traffic statistics?</string>
     <string name="traffic_cleared">Traffic statistics cleared</string>
@@ -379,7 +379,7 @@
     <string name="decrypt_reason_rejected">The app refused the certificate: it may pin its certificate, or ignore user certificates</string>
     <string name="decrypt_reason_closed">The app closed the connection during the handshake, which is common with certificate pinning</string>
     <string name="decrypt_reason_handshake">The TLS handshake with the app failed</string>
-    <string name="decrypt_reason_timeout">The app did not finish the handshake in time</string>
+    <string name="decrypt_reason_timeout">The app handshake timed out</string>
     <string name="decrypt_reason_origin_tls">The origin\'s TLS handshake failed, for example its certificate does not match the domain</string>
     <string name="decrypt_reason_origin_unreachable">The origin could not be reached, or did not answer in time</string>
     <string name="action_add">Add</string>
@@ -462,7 +462,7 @@
     <string name="mapping_new">New mapping</string>
     <string name="mapping_edit">Edit mapping</string>
     <string name="mappings_empty">No mappings</string>
-    <string name="mappings_empty_body">Choose Map to Local or Map to Remote on a request, or add one here.</string>
+    <string name="mappings_empty_body">Choose Map to Local or Map to Remote on a request, or add a mapping.</string>
     <string name="mapping_editor_note">Saving adds the domain to HTTPS decryption, which must be on.</string>
     <string name="mapping_kind">Type</string>
     <string name="mapping_kind_local">Answer locally</string>
@@ -504,7 +504,7 @@
     <string name="inspector_tab_overview">Overview</string>
     <string name="inspector_tab_request">Request</string>
     <string name="inspector_tab_response">Response</string>
-    <string name="egress_direct_note">Captured traffic leaves directly from this device without a node. Node selection and subscription updates do not change it.</string>
+    <string name="egress_direct_note">Captured traffic leaves directly from this device without a node.</string>
     <string name="egress_no_nodes_note">No nodes; traffic leaves directly. After a subscription or nodes are imported, the nodes and rules below apply.</string>
     <string name="egress_node_note">Traffic leaves by the selected node and the subscription rules.</string>
     <string name="egress_rules">Rules and DNS</string>
@@ -560,14 +560,14 @@
     <string name="body_open">Open in Another App</string>
     <string name="body_open_none">No app can open this kind of file.</string>
     <string name="body_image_preview">Image preview</string>
-    <string name="body_image_too_large">The image is too large to draw here (%1$d × %2$d). Share it to view it in another app.</string>
-    <string name="body_image_unreadable">This image cannot be drawn. Its bytes are below in hex.</string>
+    <string name="body_image_too_large">The image is too large to display (%1$d × %2$d). Share it to view it in another app.</string>
+    <string name="body_image_unreadable">The image cannot be displayed. Its bytes are below in hex.</string>
     <string name="proto_message">Message %1$d · %2$d B</string>
     <string name="proto_compressed">This message is compressed. Share the body and decompress it with another tool.</string>
     <string name="proto_trailers">Trailers</string>
     <string name="proto_undecoded">This message is not Protobuf. See Hex.</string>
     <string name="proto_more">… (only the start was decoded)</string>
-    <string name="request_gone">Capture no longer holds this request: it was cleared or pushed out by newer traffic.</string>
+    <string name="request_gone">The request is no longer in the capture: the capture was cleared or newer traffic replaced it.</string>
     <string name="request_loading">Loading…</string>
     <plurals name="requests_capture_usage">
         <item quantity="one">%2$s of %3$s used · %1$d connection</item>
@@ -612,7 +612,7 @@
     <string name="sessions_loading">Reading…</string>
     <string name="sessions_empty">No saved sessions</string>
     <string name="sessions_keystore">\u0020They are encrypted with a key held in the Android Keystore.</string>
-    <string name="sessions_unreadable">This device\'s key cannot open this session (possibly saved before a reinstall); it is deleted on expiry</string>
+    <string name="sessions_unreadable">This device\'s key cannot open this session; it is deleted on expiry</string>
     <string name="sessions_expires">Deleted %1$s</string>
     <string name="sessions_load">Load</string>
     <string name="sessions_delete">Delete Session</string>
@@ -648,7 +648,7 @@
     <string name="connections_empty">No connections right now.</string>
     <string name="request_connection">Connection</string>
     <string name="request_connection_open">View capture</string>
-    <string name="connection_gone">The capture no longer holds this connection: newer connections replaced it (capture memory is limited), or the capture was cleared.</string>
+    <string name="connection_gone">The connection is no longer in the capture: the capture was cleared or newer connections replaced it.</string>
     <string name="connection_upload">Upload</string>
     <string name="connection_download">Download</string>
     <string name="connection_kept">%1$s of %2$s kept</string>
@@ -712,7 +712,7 @@
     <string name="rules_test_none">No test has been run</string>
     <string name="rules_sets_none">No rule sets in use</string>
     <string name="rules_hits_unused">Rules without hits: %1$d</string>
-    <string name="rules_hits_note">How many connections each rule decided since the rules were loaded. Counting restarts when the rules change.</string>
+    <string name="rules_hits_note">Connections matched by each rule since the rules were loaded. Counting restarts when the rules change.</string>
     <string name="rules_process_not_effective">PROCESS-NAME rules have no effect: the Android VPN cannot identify the app of a connection.</string>
     <string name="rules_device_not_effective">DEVICE-NAME rules have no effect on Android: LAN devices are not named.</string>
     <string name="rules_radio_not_effective">CELLULAR-RADIO rules have no effect on Android: the cellular radio technology is not readable.</string>
@@ -776,7 +776,7 @@
     <string name="code_connect_connected_via_at">Connected through {node} on {address}</string>
     <string name="code_crash_reports_off">Crash reports off; saved reports deleted.</string>
     <string name="code_crash_reports_on">Crash reports on.</string>
-    <string name="code_data_lists_downloading">Data lists saved; the core is downloading them.</string>
+    <string name="code_data_lists_downloading">Data lists saved; downloading.</string>
     <string name="code_data_lists_next">Data lists saved; they download with the next connection.</string>
     <string name="code_decrypt_decrypting">{host} will be decrypted.</string>
     <string name="code_decrypt_excluding">{host} is excluded from decryption.</string>
@@ -786,7 +786,7 @@
     <string name="code_decrypt_saved">Decryption list saved: {host}.</string>
     <string name="code_delay_node">{node}: {delay}</string>
     <string name="code_devices_next">Device names saved; they apply with the next connection.</string>
-    <string name="code_devices_restarted">Device names saved; the core restarted with them.</string>
+    <string name="code_devices_restarted">Device names saved; the core restarted.</string>
     <string name="code_diagnostics_saved">Diagnostics report saved to {path}</string>
     <string name="code_disconnect_done">Disconnected</string>
     <string name="code_dns_set_custom">DNS set to Custom.</string>
@@ -795,7 +795,7 @@
     <string name="code_dns_rule_sets_missing">The current profile has no rule set named {names}; the lines that use them are left out.</string>
     <string name="code_dns_settings_saved_custom">DNS settings saved; choose Custom to use them.</string>
     <string name="code_dns_settings_saved_next">DNS settings saved.</string>
-    <string name="code_dns_settings_saved_restarted">DNS settings saved; the core restarted with them.</string>
+    <string name="code_dns_settings_saved_restarted">DNS settings saved; the core restarted.</string>
     <string name="code_egress_direct">Traffic now leaves directly.</string>
     <string name="code_egress_node">Traffic now leaves through the selected node.</string>
     <string name="code_egress_unchanged">Egress unchanged.</string>
@@ -810,7 +810,7 @@
     <string name="code_mitm_on_next">HTTPS decryption is on; it starts with the next connection.</string>
     <string name="code_mitm_root_untrusted">The root certificate is not trusted: choose Trust root certificate under Extensions.</string>
     <string name="code_node_edit_saved">Node saved.</string>
-    <string name="code_node_edit_saved_restarted">Node saved; the core restarted with it.</string>
+    <string name="code_node_edit_saved_restarted">Node saved; the core restarted.</string>
     <string name="code_node_removed">Node removed.</string>
     <string name="code_node_removed_restarted">Node removed; the core restarted.</string>
     <string name="code_node_switched_to">Switched to {node}.</string>
@@ -848,7 +848,7 @@
     <string name="code_routing_set_global">Global mode set.</string>
     <string name="code_rules_applied">{count} rules saved and applied; open connections stay</string>
     <string name="code_rules_saved_next">{count} rules saved; they apply with the next connection.</string>
-    <string name="code_rules_saved_restarted">{count} rules saved; the core restarted with them.</string>
+    <string name="code_rules_saved_restarted">{count} rules saved; the core restarted.</string>
     <string name="code_subscription_interval">This subscription updates every {hours} hours while it is in use.</string>
     <string name="code_subscription_interval_off">Automatic updates are off for this subscription.</string>
     <string name="code_subscription_removed">Subscription removed.</string>
@@ -859,7 +859,7 @@
     <string name="code_tun_off_next">TUN mode is off; the next connection uses the system proxy.</string>
     <string name="code_tun_on_next">TUN mode is on; the next connection carries every application.</string>
     <string name="code_tun_on_next_password">TUN mode is on; the next connection asks for the administrator password.</string>
-    <string name="code_validate_supported">{supported} of {total} nodes can run on the core.</string>
+    <string name="code_validate_supported">{supported} of {total} nodes can run.</string>
     <string name="code_error_name_required">Enter a name.</string>
     <string name="code_error_subscription_missing">This subscription was not found; it may have been removed.</string>
     <string name="code_error_subscription_removed">The subscription was removed during the update.</string>
@@ -871,12 +871,12 @@
     <string name="code_error_no_policy_groups">The current subscription has no policy groups.</string>
     <string name="code_error_import_input_required">Enter a subscription link, share links or a file path.</string>
     <string name="code_error_disconnect_first">Disconnect first, then change this setting.</string>
-    <string name="code_error_connect_first_replay">Connect first: replayed requests go through the running core.</string>
+    <string name="code_error_connect_first_replay">Connect before replaying a request.</string>
     <string name="code_error_no_delay_answer">No node answered the delay test. Check the network and try again.</string>
     <string name="code_error_not_updatable">This subscription came from a file or pasted links, so it cannot be updated.</string>
     <string name="code_error_no_default_route">No network is available: connect to a network, then turn on TUN mode.</string>
     <string name="code_error_vpn_off">The VPN is not on. Connect again.</string>
-    <string name="code_error_rules_rejected">The core does not accept these rules. Check them and save again.</string>
+    <string name="code_error_rules_rejected">The rules were not accepted. Check them and save again.</string>
     <string name="code_error_invalid_routing">The paths must be a list and the policy must be latency or hops.</string>
     <string name="code_tun_on">TUN mode is on.</string>
     <string name="code_tun_off">TUN mode is off.</string>
@@ -1068,7 +1068,7 @@
     <string name="mesh_paths_not_saved">This network comes from a configuration file. Routing policy and custom paths must be changed in that file.</string>
     <string name="mesh_failure_routing_not_restored">The routing settings could not be saved or restored. The previous settings will apply when the mesh network restarts.</string>
     <string name="mesh_failure_routing_not_saved">The routing settings could not be saved. The previous settings were restored.</string>
-    <string name="mesh_failure_unsupported">The current engine does not support this operation.</string>
+    <string name="mesh_failure_unsupported">This version does not support this operation.</string>
     <string name="mesh_failure_invalid">Operation not completed: invalid argument.</string>
     <string name="mesh_failure_not_found">Operation not completed: the network does not exist.</string>
     <string name="mesh_failure_withdraw_not_found">Operation not completed: no request to withdraw.</string>
@@ -1078,7 +1078,7 @@
     <string name="mesh_region_na">North America</string>
     <string name="mesh_failure_not_allowed">Operation not completed: the network does not allow it.</string>
     <string name="mesh_failure_instance_changed">Cannot join: this device\'s instance ID changed. Join again.</string>
-    <string name="mesh_failure_engine_unavailable">Operation not completed: the mesh engine is not running.</string>
+    <string name="mesh_failure_engine_unavailable">Operation not completed: mesh networking is not running.</string>
     <string name="mesh_failure_other">Operation not completed.</string>
     <string name="mesh_notice_path_fallback">Custom path fell back: %1$s is unreachable. %2$s uses the default path.</string>
     <string name="mesh_notice_path_unsupported">Custom path fell back: %1$s does not forward on this path. %2$s uses the default path.</string>
@@ -1275,11 +1275,11 @@
     <string name="mesh_path_bidirectional">Bidirectional</string>
     <string name="mesh_path_bidirectional_active">Bidirectional active</string>
     <string name="mesh_path_bidirectional_fallback">Bidirectional unavailable</string>
-    <string name="mesh_path_bidirectional_locked">The current kernel does not support bidirectional paths</string>
-    <string name="mesh_path_bidirectional_source">The peer sees the virtual address of the last waypoint as the source. The peer\'s logs and address-based access rules use that address, so its logs alone cannot tell members that share a waypoint apart.</string>
+    <string name="mesh_path_bidirectional_locked">This version does not support bidirectional paths</string>
+    <string name="mesh_path_bidirectional_source">The peer sees the virtual address of the last waypoint as the source, and its logs and access rules use that address. Its logs alone cannot tell apart members that share a waypoint.</string>
     <string name="mesh_path_bidirectional_bridge">For a destination behind an external bridge, the external host sees the bridge\'s exit address.</string>
     <string name="mesh_path_bidirectional_reply">Replies return to this device from that waypoint by default mesh routing.</string>
-    <string name="mesh_path_bidirectional_mtu">Packets larger than the path MTU are dropped, even for IPv4 where fragmentation is allowed. Reduce the packet size to the MTU reported.</string>
+    <string name="mesh_path_bidirectional_mtu">Packets larger than the path MTU are dropped, including IPv4 packets that allow fragmentation. Reduce the packet size to the MTU reported.</string>
     <string name="mesh_path_bidirectional_default">New connections use the default path.</string>
     <string name="mesh_path_bidirectional_rejected">New connections are refused. Existing mappings keep working.</string>
     <string name="mesh_path_bidirectional_unsupported">%1$s does not support bidirectional paths</string>
@@ -1312,7 +1312,7 @@
     <string name="mesh_waypoint_revoke_note">Turning it off or revoking a grant interrupts the connections that depend on it.</string>
     <string name="mesh_waypoint_key_unknown">Authorized key (member not online)</string>
     <string name="mesh_failure_bidirectional_invalid">The bidirectional path is not valid. It needs at least one waypoint.</string>
-    <string name="mesh_failure_bidirectional_unsupported">The current kernel does not support bidirectional paths. The paths were not saved.</string>
+    <string name="mesh_failure_bidirectional_unsupported">This version does not support bidirectional paths. The paths were not saved.</string>
     <string name="mesh_failure_waypoint_forward_off">Turn on waypoint relaying in the network configuration first.</string>
     <string name="mesh_failure_waypoint_invalid">A grant is not valid. The target cannot be this device\'s address or overlap this network\'s segment.</string>
     <string name="mesh_failure_waypoint_not_full">Only a full node can serve as a bidirectional waypoint.</string>
@@ -1320,7 +1320,7 @@
     <string name="mesh_failure_waypoint_not_saved">The waypoint setting could not be saved. The previous setting was restored.</string>
     <string name="mesh_failure_waypoint_not_secure">A bidirectional waypoint needs the network to be in secure mode.</string>
     <string name="mesh_failure_waypoint_relay_off">Turn on forwarding for other members first.</string>
-    <string name="mesh_failure_waypoint_unsupported">The current kernel does not support bidirectional waypoints. The setting was not saved.</string>
+    <string name="mesh_failure_waypoint_unsupported">This version does not support bidirectional waypoints. The setting was not saved.</string>
     <string name="mesh_edit_waypoint_standard">This network is a bidirectional waypoint and cannot switch to legacy mode. Turn that setting off in This device first.</string>
     <string name="mesh_path_notes">Notes</string>
     <string name="mesh_grant_remove_for">Remove grant: %1$s, %2$s</string>

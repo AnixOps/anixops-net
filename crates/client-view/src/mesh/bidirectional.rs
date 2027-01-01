@@ -167,7 +167,7 @@ fn destinations(members: &[Value], path: &Value) -> Vec<Value> {
 /// `problem` is `{ key, member }` for a fallen-back or first-hop-only path with a reason, `consequence` the key of what
 /// becomes of new connections (fallback only). `scoped` and `mixed` show no reason of their own: `destinations` carries
 /// the results, and `untracked` is the key of 「尚未确认目的」 when there are none. `locked` is the key of
-/// 「当前内核不支持双向路径」 when the engine cannot edit the path: it is kept and shown, never rewritten.
+/// 「当前版本不支持双向路径」 when the engine cannot edit the path: it is kept and shown, never rewritten.
 fn row(status: &Value, members: &[Value], path: &Value, can_edit: bool) -> Value {
     // A path without a state is not known to be in effect: 「状态未知」, never 「双向已生效」.
     let state = opt_text(path, "state").unwrap_or("unknown");

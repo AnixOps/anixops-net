@@ -102,7 +102,7 @@ public sealed class ConnectionsTests
     {
         var stopped = Connections.Show(English, Sample(2), "", [], false);
         Assert.Equal("0 connections", stopped.Count);
-        Assert.Equal("Open connections are listed here once connected.", stopped.Notice);
+        Assert.Equal("Open connections are shown once connected.", stopped.Notice);
         Assert.False(stopped.CanSearch || stopped.CanCloseAll);
         var idle = Connections.Show(English, ConnectionList.Nothing with { Running = true }, "", [], false);
         Assert.Equal("No connections are open right now.", idle.Notice);
