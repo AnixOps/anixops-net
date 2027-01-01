@@ -56,6 +56,15 @@ public sealed class AppModeTests
     }
 
     [Fact]
+    public void TheExtensionsAreCalledRewriteInDebugMode()
+    {
+        var extensions = Sections.Find(Sections.Extensions)!;
+        Assert.Equal("nav.extensions", AppPrefs.Title(AppMode.Proxy, extensions));
+        Assert.Equal("nav.rewrite", AppPrefs.Title(AppMode.Debug, extensions));
+        Assert.Equal("nav.rules", AppPrefs.Title(AppMode.Debug, Sections.Find(Sections.Rules)!));
+    }
+
+    [Fact]
     public void TheFirstStartAsksForBothAndAnEarlierUserOnlyForTheAgreement()
     {
         var fresh = AppPrefs.Default;

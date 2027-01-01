@@ -13,14 +13,14 @@
     <string name="dns_hosts" translatable="false">Hosts</string>
     <string name="duration_ms" translatable="false">%1$d ms</string>
 
-    <string name="nav_home">Home</string>
+    <string name="nav_home">Overview</string>
     <string name="nav_proxies">Proxies</string>
     <string name="nav_rules">Rules</string>
     <string name="nav_extensions">Extensions</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_requests">Requests</string>
     <string name="nav_rewrite">Rewrite</string>
-    <string name="nav_egress">Egress</string>
+    <string name="nav_egress">Exit</string>
 
     <string name="status_connected">Connected</string>
     <string name="status_not_connected">Not connected</string>
@@ -271,7 +271,7 @@
     <string name="wifi_rules_saved">Wi-Fi rules saved</string>
     <string name="wifi_rule_removed">Wi-Fi rule deleted</string>
     <string name="wifi_rule_remove">Delete %1$s</string>
-    <string name="core">Proxy core</string>
+    <string name="core">Core</string>
     <string name="core_note">The core runs inside the app, so there is nothing to install.</string>
     <string name="core_validate">Validate configuration</string>
     <string name="core_validate_action">Check</string>
@@ -305,7 +305,7 @@
     <string name="action_view">View</string>
     <string name="action_clear">Clear</string>
     <string name="action_back">Back</string>
-    <string name="logs">Logs</string>
+    <string name="logs">App log</string>
     <string name="logs_note">The app\'s own record: connects, disconnects, subscription updates and failure reasons; links are reduced to the host. The engine keeps no separate log.</string>
     <string name="logs_more">More log actions</string>
     <string name="logs_refresh">Refresh logs</string>

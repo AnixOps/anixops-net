@@ -300,6 +300,10 @@ public sealed partial class MainWindow : Window
             if (item.Tag is string id && id != Sections.Mesh)
             {
                 item.Visibility = AppPrefs.Offers(appPrefs.ModeInUse, id, ReferenceEquals(Navigation.SelectedItem, item)) ? Visibility.Visible : Visibility.Collapsed;
+                if (Sections.Find(id) is { } section)
+                {
+                    item.Content = strings[AppPrefs.Title(appPrefs.ModeInUse, section)];
+                }
             }
         }
     }
@@ -618,7 +622,7 @@ public sealed partial class MainWindow : Window
         }
         else if (section.Id == Sections.Extensions)
         {
-            PageFrame.Navigate(typeof(ExtensionsPage), new ExtensionsPage.Model(strings, core, () => WinRT.Interop.WindowNative.GetWindowHandle(this)), transition);
+            PageFrame.Navigate(typeof(ExtensionsPage), new ExtensionsPage.Model(strings, core, () => WinRT.Interop.WindowNative.GetWindowHandle(this), AppPrefs.Title(appPrefs.ModeInUse, section)), transition);
         }
         else if (section.Id == Sections.Mesh)
         {

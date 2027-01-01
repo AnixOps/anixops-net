@@ -23,7 +23,7 @@ struct MacActivityDashboardPage: View {
                 ActivityContextLine(tunnel: tunnel, model: model)
                     .padding(16)
                     .macCardBackground()
-                MacLiveCard(title: "吞吐") {
+                MacLiveCard(title: "实时流量") {
                     quietButton("全部请求") {
                         open(RequestQuery())
                     }

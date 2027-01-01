@@ -753,18 +753,18 @@
       }
     }
   },
-  "重定向…": {
+  "流量重定向…": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Redirects…"
+          "value": "Traffic redirects…"
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "重新導向…"
+          "value": "流量重新導向…"
         }
       }
     }
@@ -11304,7 +11304,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My Rules"
+            "value": "My rules"
           }
         },
         "zh-Hant": {
@@ -19347,22 +19347,6 @@
         }
       }
     },
-    "本地规则": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local Rules"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本機規則"
-          }
-        }
-      }
-    },
     "分流规则": {
       "localizations": {
         "en": {
@@ -20755,18 +20739,18 @@
         }
       }
     },
-    "重定向": {
+    "流量重定向": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Redirects"
+            "value": "Traffic redirects"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新導向"
+            "value": "流量重新導向"
           }
         }
       }
@@ -28404,18 +28388,18 @@
         }
       }
     },
-    "吞吐": {
+    "实时流量": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Throughput"
+            "value": "Live traffic"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "吞吐"
+            "value": "即時流量"
           }
         }
       }
@@ -28564,34 +28548,34 @@
         }
       }
     },
-    "拖动右侧把手调整顺序，关闭的卡片不在活动页显示。": {
+    "拖动右侧把手调整顺序，关闭的卡片不在概览页显示。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag the handle on the right to reorder. Cards that are turned off are not shown on the activity page."
+            "value": "Drag the handle on the right to reorder. Cards that are turned off are not shown on the Overview page."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖動右側把手調整順序，關閉的卡片不會顯示在活動頁。"
+            "value": "拖動右側把手調整順序，關閉的卡片不會顯示在概覽頁。"
           }
         }
       }
     },
-    "编辑活动": {
+    "编辑概览": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit Activity"
+            "value": "Edit Overview"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "編輯活動"
+            "value": "編輯概覽"
           }
         }
       }

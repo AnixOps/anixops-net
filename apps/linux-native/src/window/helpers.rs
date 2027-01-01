@@ -294,6 +294,20 @@ pub(super) fn row(section: &Section, name: &str) -> (gtk::ListBoxRow, Option<gtk
     (row, dot)
 }
 
+/// Renames a row made by [`row`]: a section can be called differently in another mode.
+pub(super) fn retitle(row: &gtk::ListBoxRow, name: &str) {
+    let label = row
+        .child()
+        .and_then(|line| line.first_child())
+        .and_then(|icon| icon.next_sibling())
+        .and_then(|centred| centred.first_child())
+        .and_downcast::<gtk::Label>();
+    if let Some(label) = label.filter(|label| label.text() != name) {
+        label.set_text(name);
+        row.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
+}
+
 /// The list a section's row is in, and the row's place in that list.
 pub(super) fn place(index: usize) -> (bool, i32) {
     let footer = sections::ALL[index].footer;

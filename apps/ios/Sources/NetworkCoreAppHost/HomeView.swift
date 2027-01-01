@@ -216,7 +216,7 @@ struct HomeView: View {
                     .frame(width: headerButton, height: headerButton)
                     .brandGlass(Circle(), fallback: brand.raised)
             }
-            .accessibilityLabel("编辑活动")
+            .accessibilityLabel("编辑概览")
             // Importing nodes is a proxy-mode action; debug mode imports them under Settings › Exit.
             if tunnel.appMode != .debug {
                 importButton

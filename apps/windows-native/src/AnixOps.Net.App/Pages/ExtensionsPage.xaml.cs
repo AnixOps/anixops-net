@@ -27,7 +27,7 @@ public sealed partial class ExtensionsPage : Page
     /// <param name="Strings">The interface language's wording.</param>
     /// <param name="Core">The window's link to the core.</param>
     /// <param name="Handle">The window's handle, for the file picker.</param>
-    public sealed record Model(Strings Strings, CoreLink Core, Func<IntPtr> Handle);
+    public sealed record Model(Strings Strings, CoreLink Core, Func<IntPtr> Handle, string Title);
 
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ChangePatience = TimeSpan.FromSeconds(120);
@@ -86,7 +86,7 @@ public sealed partial class ExtensionsPage : Page
         core = model.Core;
         handle = model.Handle;
         active = true;
-        Heading.Text = strings["nav.extensions"];
+        Heading.Text = strings[model.Title];
         core.Changed += OnCoreChanged;
         BuildCards();
         timer.Start();

@@ -167,7 +167,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .home:
-            return "活动"
+            return "概览"
         case .requests:
             return "请求"
         case .proxies:

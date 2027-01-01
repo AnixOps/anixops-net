@@ -21,27 +21,27 @@ class LanguageTest {
 
     @Test
     @Config(qualifiers = "ru")
-    fun russianReadsEnglish() = assertEquals("Home", home())
+    fun russianReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "ja")
-    fun japaneseReadsEnglish() = assertEquals("Home", home())
+    fun japaneseReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "fa")
-    fun persianReadsEnglish() = assertEquals("Home", home())
+    fun persianReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "en")
-    fun englishReadsEnglish() = assertEquals("Home", home())
+    fun englishReadsEnglish() = assertEquals("Overview", home())
 
     @Test
     @Config(qualifiers = "zh-rCN")
-    fun mainlandChineseReadsSimplified() = assertEquals("首页", home())
+    fun mainlandChineseReadsSimplified() = assertEquals("概览", home())
 
     @Test
     @Config(qualifiers = "zh-rSG")
-    fun singaporeChineseReadsSimplified() = assertEquals("首页", home())
+    fun singaporeChineseReadsSimplified() = assertEquals("概览", home())
 
     @Test
     @Config(qualifiers = "zh-rTW")
