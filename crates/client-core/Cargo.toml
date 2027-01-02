@@ -14,6 +14,7 @@ base64 = "0.22"
 client-cli = { path = "../client-cli" }
 client-health = { path = "../client-health" }
 client-mcp = { path = "../client-mcp" }
+client-mesh-device = { path = "../client-mesh-device" }
 client-session = { path = "../client-session" }
 client-sync = { path = "../client-sync" }
 client-sync-host = { path = "../client-sync-host" }

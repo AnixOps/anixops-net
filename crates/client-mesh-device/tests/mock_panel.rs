@@ -10,6 +10,7 @@ use client_mesh_device::{
 use serde_json::{json, Value};
 
 const FEATURES: [&str; 3] = ["mesh_native_keys", "mesh_region_info", "mesh_region_probe"];
+const UNIX: u64 = 1_800_000_000;
 const ORIGIN: &str = "https://control.example.com";
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
@@ -25,6 +26,7 @@ fn ok(status: u16, body: Value) -> Result<Response, Unreachable> {
     Ok(Response {
         status,
         retry_after: None,
+        graph_notice: None,
         body: body.to_string().into_bytes(),
     })
 }
@@ -92,7 +94,10 @@ fn enrollment_then_a_read_every_minute_and_a_report() {
                 running: true,
                 address: None,
                 static_key: Some(KEY.into()),
+                native: None,
             }],
+            now,
+            UNIX,
         )
         .expect("valid");
     let report = session.poll(now).expect("reports at once");
@@ -149,10 +154,12 @@ fn new_address_evidence_is_applied_but_not_saved_again() {
 fn a_change_during_a_report_is_reported_early() {
     let now = Instant::now();
     let (mut session, _) = joined(now);
-    session.set_report(None, Vec::new()).expect("valid");
+    session
+        .set_report(None, Vec::new(), now, UNIX)
+        .expect("valid");
     let first = session.poll(now).expect("a report");
     session
-        .set_report(Some("device-1".into()), Vec::new())
+        .set_report(Some("device-1".into()), Vec::new(), now, UNIX)
         .expect("valid");
     session.answered(first.ticket, code(204), now);
     assert!(session.poll(now).is_none());

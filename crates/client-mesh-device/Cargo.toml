@@ -7,6 +7,7 @@ repository.workspace = true
 description = "The client's side of a managed mesh device: enrollment with a one-time credential, the device token, the configuration read every minute, the status report and leaving, as pure logic; the host supplies transport, storage and the engine."
 
 [dependencies]
+base64 = "0.22"
 outbound-mesh = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

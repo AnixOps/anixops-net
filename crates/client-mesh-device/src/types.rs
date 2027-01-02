@@ -5,6 +5,8 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+use crate::native::Step;
+
 /// One HTTPS request to Control. The host verifies the server's certificate and name, never falls back to plain HTTP,
 /// follows no redirect, logs neither the headers nor a body, reads at most [`crate::MAX_ANSWER`] bytes of the answer and
 /// hands the result to [`crate::Session::answered`] with the same [`Ticket`].
@@ -16,8 +18,12 @@ pub struct Request {
     pub url: String,
     /// The device token, for `Authorization: Bearer`.
     pub bearer: Option<String>,
-    /// A JSON body.
+    /// A JSON body, unless `content_type` says otherwise.
     pub body: Option<Vec<u8>>,
+    /// The `Content-Type` of a body that is not JSON.
+    pub content_type: Option<&'static str>,
+    /// `If-None-Match`, as it is sent.
+    pub if_none_match: Option<String>,
 }
 
 impl fmt::Debug for Request {
@@ -41,6 +47,8 @@ pub(crate) enum Call {
     Enroll,
     Config,
     Report,
+    /// A step of one native network.
+    Native(u32, Step),
 }
 
 /// Control's answer.
@@ -49,6 +57,8 @@ pub struct Response {
     pub status: u16,
     /// `Retry-After` in seconds, when the answer has one.
     pub retry_after: Option<u64>,
+    /// `AnixOps-Mesh-Native-Graph`, on a configuration read that has it.
+    pub graph_notice: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -76,7 +86,37 @@ pub enum Effect {
     Apply(Vec<Row>),
     /// Retire every managed network from the engine.
     Withdraw,
+    /// Run a native protocol command of the engine and hand its answer to
+    /// [`crate::Session::native_engine_answered`].
+    Native(NativeCall),
+    /// Make new native keys, durably, for the network of this region code, or for every network of this Control. Comes
+    /// only where Control revoked the old ones, reset the identity or refuses them, never for a local reason.
+    ReplaceKeys(Option<String>),
 }
+
+/// One engine command (agent contract §7.7).
+#[derive(Clone, PartialEq)]
+pub struct NativeCall {
+    pub ticket: Ticket,
+    /// The region code.
+    pub network: String,
+    /// `mesh_native_request`, `mesh_native_certificate`, `mesh_native_graph_wanted` or `mesh_native_graph_apply`.
+    pub command: &'static str,
+    pub input: Value,
+}
+
+impl fmt::Debug for NativeCall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NativeCall")
+            .field("network", &self.network)
+            .field("command", &self.command)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The engine refused a [`NativeCall`], or could not run it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EngineRefused;
 
 /// Bytes that hold credentials.
 #[derive(Clone, PartialEq, Eq)]
@@ -189,6 +229,8 @@ pub enum Error {
     SavedState,
     /// The report evidence is not valid.
     Report,
+    /// No such network, or it has no native protocol switch now.
+    Native,
 }
 
 impl fmt::Display for Error {
@@ -201,6 +243,7 @@ impl fmt::Display for Error {
             Self::Enrolled => "already enrolled",
             Self::SavedState => "the saved device state cannot be read",
             Self::Report => "the status report is not valid",
+            Self::Native => "this network has no native protocol switch",
         })
     }
 }
