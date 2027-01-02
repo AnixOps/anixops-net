@@ -5,8 +5,9 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-/// One HTTPS request to Control. The host sends it without following redirects, reads at most [`crate::MAX_ANSWER`]
-/// bytes of the answer and hands the result to [`crate::Session::answered`] with the same [`Ticket`].
+/// One HTTPS request to Control. The host verifies the server's certificate and name, never falls back to plain HTTP,
+/// follows no redirect, logs neither the headers nor a body, reads at most [`crate::MAX_ANSWER`] bytes of the answer and
+/// hands the result to [`crate::Session::answered`] with the same [`Ticket`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {
     pub ticket: Ticket,
@@ -70,7 +71,8 @@ pub enum Effect {
     /// network secrets: sealed storage on this device only, never synced or backed up elsewhere.
     Save(Secret),
     /// Apply these networks as the whole managed inventory (`mesh_apply_managed_generation`), then tell
-    /// [`crate::Session::applied`].
+    /// [`crate::Session::applied`]. It can come every minute with only new address evidence, which the engine takes
+    /// without a restart.
     Apply(Vec<Row>),
     /// Retire every managed network from the engine.
     Withdraw,
@@ -179,7 +181,7 @@ pub enum Error {
     ControlUrl,
     /// Not one `mse_` credential.
     Credential,
-    /// More than 64 latencies.
+    /// More than 64 latencies, a wrong region code, or a latency that is not 0 to 600000 milliseconds.
     Latencies,
     /// Already enrolled: leave first.
     Enrolled,
@@ -195,7 +197,7 @@ impl fmt::Display for Error {
             Self::Unsupported => "the engine does not support managed mesh networks",
             Self::ControlUrl => "the control address must be https://host[:port]",
             Self::Credential => "not an enrollment credential",
-            Self::Latencies => "too many latencies",
+            Self::Latencies => "the latencies are not valid",
             Self::Enrolled => "already enrolled",
             Self::SavedState => "the saved device state cannot be read",
             Self::Report => "the status report is not valid",

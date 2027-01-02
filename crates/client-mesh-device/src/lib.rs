@@ -6,7 +6,9 @@
 //!
 //! 1. restores it from the saved bytes ([`Session::restore`]) and performs the effects;
 //! 2. asks [`Session::poll`] for the request that is due, sends it and hands the answer to [`Session::answered`];
-//! 3. performs every returned [`Effect`] in order, before the next poll;
+//! 3. performs every returned [`Effect`] in order, before the next poll. A failed [`Effect::Withdraw`] does not stop the
+//!    save after it, or a device that left would join again; when the save of [`Session::enroll`] fails, the host calls
+//!    [`Session::leave`] instead of sending the credential;
 //! 4. tells [`Session::set_report`] what its engine runs.
 //!
 //! Leaving is local: Control has no call for a device to remove itself, so its record stays until an administrator
@@ -21,8 +23,8 @@ use std::time::{Duration, Instant};
 use outbound_mesh::config::encode_key;
 use outbound_mesh::control_device::{
     enroll_request, enroll_token, kernel_config, native_report_body, parse_config, parse_enrolled,
-    Config, NativeDeviceReport, NativeDeviceReportFeature, Reply, ReplySections, Sections, CONFIG,
-    ENROLL, REPORT,
+    valid_region_code, Config, NativeDeviceReport, NativeDeviceReportFeature, Reply, ReplySections,
+    Sections, CONFIG, ENROLL, REPORT,
 };
 pub use outbound_mesh::control_device::{NativeDeviceReportNetwork, MAX_ANSWER};
 
@@ -39,6 +41,8 @@ pub const INTERVAL: Duration = Duration::from_secs(60);
 pub const MAX_WAIT: Duration = Duration::from_secs(600);
 /// Control accepts the same credential and device key again this long, for an answer that was lost.
 pub const ENROLL_RETRY_WINDOW: Duration = Duration::from_secs(600);
+/// The highest latency Control accepts, in milliseconds.
+const MAX_LATENCY_MS: f64 = 600_000.0;
 /// A report on a change comes at most this often.
 const CHANGE_INTERVAL: Duration = Duration::from_secs(10);
 
@@ -102,6 +106,8 @@ pub struct Session {
     reapply: bool,
     link: Link,
     report: Option<NativeDeviceReport>,
+    /// The report changed while the earlier one was on its way.
+    report_changed: bool,
     config_schedule: Schedule,
     report_schedule: Schedule,
     enroll_schedule: Schedule,
@@ -126,6 +132,7 @@ impl Session {
             reapply: false,
             link: Link::Pending,
             report: None,
+            report_changed: false,
             config_schedule: Schedule::default(),
             report_schedule: Schedule::default(),
             enroll_schedule: Schedule::default(),
@@ -134,7 +141,8 @@ impl Session {
     }
 
     /// The session of the bytes of the last [`Effect::Save`], with the effects that bring the engine back to the
-    /// accepted networks. Bytes that cannot be read are an error: the host keeps them and shows it.
+    /// accepted networks. Bytes that cannot be read are an error: the host keeps them and shows it. Only networks that
+    /// this version cannot read are dropped; the next read brings them again.
     pub fn restore(runtime_features: &[&str], bytes: &[u8]) -> Result<(Self, Vec<Effect>), Error> {
         let mut session = Self::new(runtime_features);
         // A file written while the engine had region information may hold it.
@@ -155,7 +163,8 @@ impl Session {
     }
 
     /// Enrolls with `credential` at `control`. `new_key` is 32 fresh random bytes, used only when this device has no
-    /// identity at that Control yet. `latencies` are milliseconds by region code, for a credential without a region.
+    /// identity at that Control yet. `latencies` are milliseconds by region code, for a credential without a region;
+    /// leave a region that did not answer out.
     /// The returned effects keep the identity before the credential is first sent.
     pub fn enroll(
         &mut self,
@@ -169,10 +178,17 @@ impl Session {
         }
         let control = control_origin(control)?;
         let credential = enroll_token(credential).map_err(|_| Error::Credential)?;
+        // JSON has no NaN or infinity: they would reach Control as null, which it reads as 0, the best latency.
+        let measured = latencies.iter().all(|(code, milliseconds)| {
+            valid_region_code(code) && (0.0..=MAX_LATENCY_MS).contains(milliseconds)
+        });
+        if !measured {
+            return Err(Error::Latencies);
+        }
         let identity = match &self.identity {
             Some(known) if known.token.is_some() => return Err(Error::Enrolled),
-            Some(known) if known.control == control => known.clone(),
-            _ => Identity {
+            Some(known) => known.at(control, &new_key),
+            None => Identity {
                 control,
                 device_key: encode_key(&new_key),
                 ..Identity::default()
@@ -265,7 +281,12 @@ impl Session {
         let (Some(config), Some(identity)) = (offered, &mut self.identity) else {
             return Vec::new();
         };
+        // Control renews the address evidence of a network every minute, and it is not part of the saved state.
+        let before = saved::encode(identity);
         identity.config = Some(config);
+        if saved::encode(identity) == before {
+            return Vec::new();
+        }
         vec![save(identity)]
     }
 
@@ -299,7 +320,9 @@ impl Session {
             .is_none_or(|old| old != body);
         self.report = Some(report);
         let schedule = &mut self.report_schedule;
-        if changed && schedule.failures == 0 {
+        if changed && schedule.in_flight {
+            self.report_changed = true;
+        } else if changed && schedule.failures == 0 {
             schedule.next = schedule.sent.map(|sent| sent + CHANGE_INTERVAL);
         }
         Ok(())
@@ -346,6 +369,7 @@ impl Session {
         self.reapply = false;
         self.link = Link::Pending;
         self.report = None;
+        self.report_changed = false;
         self.config_schedule = Schedule::default();
         self.report_schedule = Schedule::default();
         self.enroll_schedule = Schedule::default();
@@ -476,9 +500,13 @@ impl Session {
 
     fn reported(&mut self, answer: Result<Response, Unreachable>, now: Instant) -> Vec<Effect> {
         self.report_schedule.in_flight = false;
+        let changed = std::mem::take(&mut self.report_changed);
         match answer {
             Ok(response) if REPORT.reply(response.status) == Reply::Success => {
                 self.report_schedule.succeeded(now);
+                if changed {
+                    self.report_schedule.next = Some(now + CHANGE_INTERVAL);
+                }
             }
             Ok(response) if REPORT.reply(response.status) == Reply::CredentialRefused => {
                 return self.revoked();

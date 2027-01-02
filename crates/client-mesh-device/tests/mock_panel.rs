@@ -131,6 +131,38 @@ fn a_new_configuration_is_kept_only_when_the_engine_takes_it() {
 }
 
 #[test]
+fn new_address_evidence_is_applied_but_not_saved_again() {
+    let now = Instant::now();
+    let (mut session, _) = joined(now);
+    let at = now + INTERVAL;
+    let read = session.poll(at).expect("a read");
+    let mut renewed = network("10.150.128.9/16");
+    renewed["address_allocations"] =
+        json!({"subnet": "10.150.0.0/16", "valid_until": 1, "entries": []});
+    let answer = ok(200, json!({"data": {"networks": [renewed]}}));
+    let effects = session.answered(read.ticket, answer, at);
+    assert!(matches!(effects.as_slice(), [Effect::Apply(_)]));
+    assert!(session.applied(true).is_empty());
+}
+
+#[test]
+fn a_change_during_a_report_is_reported_early() {
+    let now = Instant::now();
+    let (mut session, _) = joined(now);
+    session.set_report(None, Vec::new()).expect("valid");
+    let first = session.poll(now).expect("a report");
+    session
+        .set_report(Some("device-1".into()), Vec::new())
+        .expect("valid");
+    session.answered(first.ticket, code(204), now);
+    assert!(session.poll(now).is_none());
+    let second = session
+        .poll(now + Duration::from_secs(10))
+        .expect("the change");
+    assert_ne!(second.body, first.body);
+}
+
+#[test]
 fn offline_held_and_invalid_answers_keep_the_networks() {
     let now = Instant::now();
     let (mut session, _) = joined(now);
@@ -283,6 +315,58 @@ fn restore_reapplies_and_never_replaces_unreadable_state() {
         Session::restore(&FEATURES, b"{}"),
         Err(Error::SavedState)
     ));
+}
+
+#[test]
+fn the_identity_outlives_networks_that_cannot_be_read() {
+    let now = Instant::now();
+    let (_, bytes) = joined(now);
+    let mut file: Value = serde_json::from_slice(&bytes).expect("json");
+    file["config"] = json!("{}");
+    let (mut session, effects) =
+        Session::restore(&FEATURES, file.to_string().as_bytes()).expect("readable");
+    assert!(effects.is_empty());
+    assert_eq!(session.status().phase, Phase::Enrolled);
+    let read = session.poll(now).expect("a read at once");
+    let effects = session.answered(read.ticket, config("10.150.128.9/16"), now);
+    assert!(matches!(effects.as_slice(), [Effect::Apply(_)]));
+
+    file["control"] = json!("http://control.example.com");
+    assert!(matches!(
+        Session::restore(&FEATURES, file.to_string().as_bytes()),
+        Err(Error::SavedState)
+    ));
+}
+
+#[test]
+fn another_control_does_not_cost_the_device_its_key() {
+    let (mut session, bytes) = joined(Instant::now());
+    session.leave();
+    let mut enroll = |control: &str, key: [u8; 32]| {
+        let effects = session
+            .enroll(control, "mse_other", &BTreeMap::new(), key)
+            .expect("accepted");
+        saved(&effects)
+    };
+    let other = enroll("https://other.example.com", [8; 32]);
+    assert_ne!(key_of(&other), key_of(&bytes));
+    let back = enroll(ORIGIN, [9; 32]);
+    assert_eq!(key_of(&back), key_of(&bytes));
+    let again = enroll("https://other.example.com", [9; 32]);
+    assert_eq!(key_of(&again), key_of(&other));
+    assert!(Session::restore(&FEATURES, &again).is_ok());
+}
+
+#[test]
+fn a_latency_that_was_not_measured_is_refused() {
+    for milliseconds in [f64::NAN, f64::INFINITY, -1.0, 600_001.0] {
+        let mut session = Session::new(&FEATURES);
+        let latencies = BTreeMap::from([("eu".to_owned(), milliseconds)]);
+        assert_eq!(
+            session.enroll(ORIGIN, "mse_fixture", &latencies, [7; 32]),
+            Err(Error::Latencies)
+        );
+    }
 }
 
 #[test]
