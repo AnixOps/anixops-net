@@ -388,10 +388,7 @@ impl State {
         for (address, path) in &network.peers {
             let peer = adw::ActionRow::new();
             peer.set_use_markup(false);
-            peer.set_title(address);
-            let how = gtk::Label::new(Some(path));
-            how.add_css_class("mesh-quiet");
-            peer.add_suffix(&how);
+            peer.set_title(&format!("{address} · {path}"));
             group.add(&peer);
         }
         group

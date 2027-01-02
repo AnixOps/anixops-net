@@ -250,12 +250,7 @@ impl Dump<'_> {
                     + (f64::from(offset) + f64::from(baseline) / f64::from(pango::SCALE))
                         * self.scale
             };
-            let mut lines = layout.iter();
-            let mut last = lines.baseline();
-            while lines.next_line() {
-                last = lines.baseline();
-            }
-            node["baselinePx"] = json!(on_picture(last));
+            node["baselinePx"] = json!(on_picture(crate::optical::last_baseline(&layout)));
             node["firstBaselinePx"] = json!(on_picture(layout.baseline()));
             node["lines"] = json!(layout.line_count());
             // What the box that centres this label's glyphs measured, for the report of a failed check.

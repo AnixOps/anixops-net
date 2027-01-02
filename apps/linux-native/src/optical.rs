@@ -20,7 +20,18 @@ use gtk::gsk;
 use gtk::pango;
 use gtk::subclass::prelude::*;
 
-/// The top and bottom of the ink and the baseline of a label's first line, in the coordinates of `relative_to`.
+/// The baseline of the layout's last line, in Pango units from the layout's top. A row's text block ends there
+/// (alignment.md G6), so a wrapped label is centred, and measured, by all its lines.
+pub(crate) fn last_baseline(layout: &pango::Layout) -> i32 {
+    let mut lines = layout.iter();
+    let mut last = lines.baseline();
+    while lines.next_line() {
+        last = lines.baseline();
+    }
+    last
+}
+
+/// The top and bottom of a label's ink and the baseline of its last line, in the coordinates of `relative_to`.
 fn label_glyphs(label: &gtk::Label, relative_to: &gtk::Widget) -> Option<(f64, f64, f64)> {
     let layout = label.layout();
     let (ink, _) = layout.pixel_extents();
@@ -32,7 +43,7 @@ fn label_glyphs(label: &gtk::Label, relative_to: &gtk::Widget) -> Option<(f64, f
     let (_, offset) = label.layout_offsets();
     let start = label_y + f64::from(offset);
     let ink_top = start + f64::from(ink.y());
-    let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
+    let baseline = start + f64::from(last_baseline(&layout)) / f64::from(pango::SCALE);
     Some((ink_top, ink_top + f64::from(ink.height()), baseline))
 }
 
