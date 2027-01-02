@@ -36,6 +36,11 @@ impl Backend {
             self.state.select_source(&id);
             if let Some(source) = self.state.sources.iter_mut().find(|source| source.id == id) {
                 source.node_count = Some(count);
+                let old = client_sync::record_id(client_sync::kind::PASTED_SOURCE, &[&before]);
+                source.replaces.insert(0, old);
+                source
+                    .replaces
+                    .truncate(client_sync_host::mapping::REPLACES_LIMIT);
                 source.last_success = Some(time);
                 source.last_attempt = Some(time);
                 source.last_error = None;

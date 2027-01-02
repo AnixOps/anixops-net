@@ -47,6 +47,7 @@
 | `crates/client-core/src/backend/mesh.rs`（`engine_lists_auto_address`、`with_mesh_state_dir`、`start_envelope` 的 `mesh_state_dir`） | 没有 `profile-auto-address` 的内核构建的运行配置不认识 `mesh_state_dir`（整体失败），所以只在引擎的 `mesh_features` 列出 `mesh_auto_address` 时才写入。本仓库的构建现在都打开该特性，判断恒为真 | 内核把 `profile-auto-address` 设为默认、本仓库去掉根 `Cargo.toml` 的特性声明后，去掉能力判断，目录无条件写入（与上一条一并处理） | 过渡 | `docs/architecture/mesh-client.md`「隧道网卡上的组网地址」 |
 | `crates/client-core/src/backend/tun_helper.rs`（`ADDRESSES_COMMAND`、`set_addresses`、`run_address_command`） | 代理 TUN（`anxtunN`）的地址命令已就绪，暂无调用方：监视代理 TUN 并装上组网地址（1.4 D1 条件 4，Q3）推迟 | 代理 TUN 地址监视加入并调用该命令，或 1.5.0 前仍未加入则删除该命令 | 1.5.0 | `tun_helper.rs` 的 `TODO(kalijerry, …)` |
 | `apps/ios/Sources/NetworkCoreBridge/MeshMonitor.swift`（`isMonitor`、`monitorGroup`）及 `MeshView.swift` 对它们的调用 | Apple 尚未接入共享层，Swift 镜像 `client-view` 的 `mesh::monitor`（监测节点归组），两边由夹具 `crates/client-view/fixtures/cases.json` 与 `MeshViewTests` 对齐 | after T9b-2（Apple 组网页切换到共享层后移除） | 保留 | `docs/mesh-ui.md`「监测节点」；`crates/client-view/src/mesh/monitor.rs` |
+| `crates/client-core/src/backend/sync/apply.rs`（`put_edit` 的 `unmarked`） | 节点编辑的 `parked` 标记之前写出的同步记录没有它；`fields` 里没有 `parked` 且与停放项相同时保持停放。首次比较写出的记录同样没有它，也走这一分支 | 待定（首次比较写出的记录仍依赖它；要删须先让首次比较也记下 `parked`） | 待定 | [多端配置云同步](architecture/cloud-sync.md)「`client-core` 的映射」 |
 
 ## 非代码的兼容约定（供移除时对照）
 

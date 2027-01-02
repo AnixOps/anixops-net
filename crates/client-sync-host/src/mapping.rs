@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use client_sync::{kind, record_id, LocalRecord, LocalSet, Managed, Record, ORDER_FIELD};
+use client_sync::{
+    kind, record_id, LocalRecord, LocalSet, Managed, Record, ORDER_FIELD, PARKED_FIELD,
+};
 use desktop_dns::custom::DnsText;
 use desktop_dns::DnsPreset;
 use serde_json::{json, Map, Value};
@@ -17,14 +19,26 @@ pub const DNS_CUSTOM: &str = "dns-custom";
 pub const BLOCK_QUIC: &str = "block-quic";
 pub const AUTO_UPDATE: &str = "auto-update-subscriptions";
 pub const AUTO_SELECT: &str = "auto-select-fastest";
+/// In a pasted-link record: the identifiers of the records whose links these took the place of, newest first.
+pub const REPLACES_FIELD: &str = "replaces";
+/// How many of them are kept, so that a device that missed some rounds still finds the one it has.
+pub const REPLACES_LIMIT: usize = 8;
 const SETTINGS: [&str; 5] = [DNS_PRESET, DNS_CUSTOM, BLOCK_QUIC, AUTO_UPDATE, AUTO_SELECT];
 
 /// The payload fields this version reads and writes, by record kind.
 pub fn fields(wanted: &str) -> &'static [&'static str] {
     match wanted {
         kind::SOURCE => &["url", "name", "intervalHours"],
-        kind::PASTED_SOURCE => &["content", "name"],
-        kind::NODE_EDIT => &["source", "node", "name", "server", "port", "removed"],
+        kind::PASTED_SOURCE => &["content", "name", REPLACES_FIELD],
+        kind::NODE_EDIT => &[
+            "source",
+            "node",
+            "name",
+            "server",
+            "port",
+            "removed",
+            PARKED_FIELD,
+        ],
         kind::RULE => &["line", ORDER_FIELD, ENABLED_FIELD],
         kind::SETTING => &["name", "value"],
         _ => &[],
@@ -77,10 +91,14 @@ impl Item {
         record_id(self.kind, &self.natural_key())
     }
 
-    pub fn pasted_source(content: &str, name: Option<&str>) -> Self {
+    pub fn pasted_source(content: &str, name: Option<&str>, replaces: &[String]) -> Self {
         let payload = object([
             ("content", Some(json!(content))),
             ("name", name.map(Value::from)),
+            (
+                REPLACES_FIELD,
+                (!replaces.is_empty()).then(|| json!(replaces)),
+            ),
         ]);
         Item::new(kind::PASTED_SOURCE, &[content], payload)
     }
@@ -110,6 +128,14 @@ impl Item {
     pub fn node_removal(source: &str, node: &str) -> Self {
         let payload = json!({ "source": source, "node": node, "removed": true });
         Item::new(kind::NODE_EDIT, &[source, node], payload)
+    }
+
+    /// Marks a node edit that is kept but not applied, when `parked`.
+    pub fn parked(mut self, parked: bool) -> Self {
+        if let (true, Value::Object(payload)) = (parked, &mut self.payload) {
+            payload.insert(PARKED_FIELD.to_string(), Value::Bool(true));
+        }
+        self
     }
 
     pub(crate) fn rule(key: &str, line: &str, position: u64, disabled: bool) -> Self {
@@ -201,6 +227,12 @@ pub fn kept_fields(record: &Record) -> Option<(Option<String>, Option<u32>)> {
 
 pub fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
     record.payload.get(field).and_then(Value::as_str)
+}
+
+/// The records a pasted-link record says its links took the place of.
+pub fn replaced(record: &Record) -> impl Iterator<Item = &str> {
+    let list = record.payload.get(REPLACES_FIELD).and_then(Value::as_array);
+    list.into_iter().flatten().filter_map(Value::as_str)
 }
 
 /// The payload field holding the natural key of a source record of `wanted` kind.

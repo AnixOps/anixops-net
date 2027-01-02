@@ -48,6 +48,10 @@ pub use document::{ClockWarning, Document, FUTURE_LIMIT_MS};
 pub use error::Error;
 pub use managed::{LocalRecord, LocalSet, Managed};
 pub use order::{assign_order, order_key, ORDER_FIELD};
+
+/// `true` in a node edit that a subscription update on the writing device took out of effect. Writing it is not
+/// a change of the user's.
+pub const PARKED_FIELD: &str = "parked";
 pub use passphrase::MIN_PASSPHRASE_CHARS;
 pub use record::{kind, record_id, Record};
 pub use seal::{is_rollback, open_device, seal_device, Opened};
