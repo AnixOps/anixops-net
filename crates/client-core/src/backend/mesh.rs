@@ -26,11 +26,11 @@ pub mod device_state;
 mod dns;
 pub(crate) mod edit;
 mod listen;
-#[cfg(not(target_vendor = "apple"))]
-pub mod native;
 #[cfg(test)]
 #[path = "mesh_listen_tests.rs"]
 mod mesh_listen_tests;
+#[cfg(not(target_vendor = "apple"))]
+pub mod native;
 mod relay;
 mod status;
 #[cfg(test)]

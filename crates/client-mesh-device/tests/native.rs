@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use client_mesh_device::{Effect, NativeCall, Request, Response, Session};
+use client_mesh_device::{
+    Effect, NativeCall, NativeDeviceReportNetwork, Request, Response, Session,
+};
 use serde_json::{json, Value};
 
 const FEATURES: [&str; 2] = ["mesh_native_keys", "mesh_native_protocol_v1"];
@@ -132,4 +134,101 @@ fn leaving_an_active_network_takes_it_out_of_the_engine() {
     ));
     session.applied(true);
     assert!(native_requests(&mut session, now).is_empty());
+}
+
+#[test]
+fn consent_is_saved_before_the_first_request_so_that_it_can_be_withdrawn() {
+    let now = Instant::now();
+    let (mut session, _) = joined("preparing", now);
+    let effects = session.set_native_choice("eu", true).expect("offered");
+    let [Effect::Save(saved), ..] = effects.as_slice() else {
+        panic!("a save first");
+    };
+    // The device stops here, with a request on its way.
+    let (mut session, _) = Session::restore(&FEATURES, saved.expose()).expect("readable");
+    session.set_native_choice("eu", false).expect("offered");
+    let requests = native_requests(&mut session, now);
+    assert_eq!(requests[0].method, "DELETE");
+}
+
+/// The answer of a parameter read; `credential` is all zero in a renewal.
+fn parameters(credential: &str) -> Response {
+    let body = json!({"data": {
+        "network_id": ID, "ca_key_hash": "ab".repeat(32), "min_graph_version": 1,
+        "ref_time": 1_800_000_000_u64, "credential_id": credential.repeat(16),
+        "panel_nonce": "04".repeat(16),
+    }});
+    answer(200, body.to_string().into_bytes())
+}
+
+fn report_certificate(session: &mut Session, now: Instant) {
+    let status = json!({"state": "active", "failure": null, "graph": null, "peers": [],
+        "certificate": {"generation": 3, "not_after": 1_800_604_800_u64}});
+    let network = NativeDeviceReportNetwork {
+        id: "eu".into(),
+        running: true,
+        address: None,
+        static_key: None,
+        native: Some(serde_json::from_value(status).expect("a status")),
+    };
+    session
+        .set_report(None, vec![network], now, 1_800_000_000)
+        .expect("valid");
+}
+
+/// An active device whose engine reports a certificate, after Control answered that it has none and then these
+/// parameters.
+fn asked_with_a_certificate(credential: &str, now: Instant) -> (Session, Vec<Effect>) {
+    let (mut session, _) = joined("active", now);
+    report_certificate(&mut session, now);
+    let read = native_requests(&mut session, now).remove(0);
+    session.answered(read.ticket, Ok(answer(204, Vec::new())), now);
+    let asked = native_requests(&mut session, now).remove(0);
+    let effects = session.answered(asked.ticket, Ok(parameters(credential)), now);
+    (session, effects)
+}
+
+#[test]
+fn only_an_identity_control_reset_gets_new_keys_and_once() {
+    let now = Instant::now();
+    let (_, effects) = asked_with_a_certificate("00", now);
+    assert_eq!(engine_call(&effects).command, "mesh_native_request");
+    assert!(!effects.iter().any(|e| matches!(e, Effect::ReplaceKeys(_))));
+
+    let (mut session, effects) = asked_with_a_certificate("03", now);
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::ReplaceKeys(Some(network)), Effect::Save(_), Effect::Apply(_)] if network == "eu"
+    ));
+    session.applied(true);
+    // The engine still names the certificate of the old keys.
+    let later = now + Duration::from_secs(60);
+    report_certificate(&mut session, later);
+    let again = native_requests(&mut session, later).remove(0);
+    let effects = session.answered(again.ticket, Ok(parameters("03")), later);
+    assert_eq!(engine_call(&effects).command, "mesh_native_request");
+    assert_eq!(effects.len(), 1);
+}
+
+#[test]
+fn a_graph_the_engine_refuses_is_not_fetched_again_at_once() {
+    let now = Instant::now();
+    let (mut session, effects) = joined("active", now);
+    let none =
+        json!({"adopted": {"version": 0, "manifest_hash": null}, "pending": null, "wanted": []});
+    session.native_engine_answered(engine_call(&effects).ticket, Ok(none.clone()), now);
+    let graph_request = |session: &mut Session, at: Instant| {
+        native_requests(session, at)
+            .into_iter()
+            .find(|request| !request.url.ends_with("/certificate"))
+    };
+    let head = graph_request(&mut session, now).expect("the head");
+    assert!(head.url.ends_with("/head"));
+    session.answered(head.ticket, Ok(answer(200, vec![1; 40])), now);
+    let manifest = graph_request(&mut session, now).expect("the manifest");
+    assert!(manifest.url.ends_with("/manifest"));
+    let effects = session.answered(manifest.ticket, Ok(answer(200, vec![9])), now);
+    session.native_engine_answered(engine_call(&effects).ticket, Ok(none), now);
+    assert!(graph_request(&mut session, now + Duration::from_secs(599)).is_none());
+    assert!(graph_request(&mut session, now + Duration::from_secs(600)).is_some());
 }

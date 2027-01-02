@@ -43,7 +43,8 @@ pub(crate) struct Member {
     choice: Option<bool>,
     /// The engine took this network `active`: only an explicit `off` ends that (mesh-native.md §13.9).
     entered: bool,
-    /// A request of §7.5 was sent, so leaving while `preparing` has to be told to Control.
+    /// The user agreed since the last confirmed withdrawal, so a request of §7.5 may have been sent and leaving while
+    /// `preparing` has to be told to Control. Saved with the switch, before the first request.
     asked: bool,
     /// The network ID of a withdrawal Control has not confirmed.
     withdraw: Option<String>,
@@ -56,6 +57,7 @@ impl Member {
         *self = Self {
             choice: self.choice,
             entered: self.entered,
+            asked: self.choice == Some(true),
             ..Self::default()
         };
     }
@@ -106,6 +108,10 @@ struct Graph {
     /// A head names a manifest that is not here yet.
     manifest: bool,
     wanted: Vec<String>,
+    /// The version and hash of the head being fetched.
+    offered: Option<(u64, String)>,
+    /// The version the engine last refused: only the head read every ten minutes tries it again.
+    refused_version: u64,
     /// The page last handed to the engine.
     handed: Option<String>,
     schedule: Schedule,
@@ -122,6 +128,8 @@ struct Runtime {
     before: Option<u64>,
     renew_at: Option<Instant>,
     nonce_retried: bool,
+    /// The keys were replaced and no certificate for the new ones came yet.
+    keys_replaced: bool,
     graph: Graph,
 }
 
@@ -136,6 +144,7 @@ impl Runtime {
             before: None,
             renew_at: None,
             nonce_retried: false,
+            keys_replaced: false,
             graph: Graph::default(),
         }
     }
@@ -210,6 +219,7 @@ impl Session {
         let identity = self.identity.as_mut().ok_or(Error::Native)?;
         let member = identity.native.entry(network.to_owned()).or_default();
         member.choice = Some(on);
+        member.asked |= on;
         member.withdraw = match network_id {
             Some(id) if !on && state == "preparing" && !member.entered && member.asked => Some(id),
             _ => None,
@@ -436,7 +446,7 @@ impl Session {
             for runtime in self.native.networks.values_mut() {
                 let graph = &mut runtime.graph;
                 if runtime.network_id == network_id
-                    && version > graph.adopted_version
+                    && version > graph.adopted_version.max(graph.refused_version)
                     && graph.schedule.failures == 0
                 {
                     graph.schedule.next = None;
@@ -504,11 +514,6 @@ impl Session {
         };
         runtime.certificate.in_flight = true;
         let (slot, network_id) = (runtime.slot, runtime.network_id.clone());
-        if step == Step::Parameters {
-            if let Some(identity) = self.identity.as_mut() {
-                identity.native.entry(region.to_owned()).or_default().asked = true;
-            }
-        }
         self.native_request(endpoint, slot, step, &network_id, body)
     }
 
@@ -614,6 +619,11 @@ impl Session {
         };
         match endpoint.reply(response.status) {
             Reply::CredentialRefused => return self.revoked(),
+            Reply::Success
+                if step == Step::Parameters && self.identity_reset(region, &response.body) =>
+            {
+                return self.replace_keys(region, now);
+            }
             Reply::Success => return self.certificate_step(region, step, &response, now),
             Reply::Pending => self.certificate_pending(region, now),
             _ => return self.certificate_refused(region, step, &response, now),
@@ -696,9 +706,14 @@ impl Session {
         now: Instant,
     ) -> Vec<Effect> {
         let code = code(&response.body);
+        let conflict = step == Step::Submit && response.status == 409 && code == "key_conflict";
         let Some(runtime) = self.native.networks.get_mut(region) else {
             return Vec::new();
         };
+        // After new keys a second refusal only waits.
+        if conflict && !runtime.keys_replaced {
+            return self.replace_keys(region, now);
+        }
         match (response.status, code.as_str()) {
             (429 | 503, _) => {
                 runtime.certificate.failed(now, response.retry_after);
@@ -718,7 +733,6 @@ impl Session {
             (409, "generation_conflict") => {
                 runtime.wait(now, crate::INTERVAL, Enrolling::Check);
             }
-            (409, "key_conflict") => return self.key_conflict(region, now),
             _ => runtime.wait(now, MAX_WAIT, Enrolling::Check),
         }
         if !code.is_empty() {
@@ -727,27 +741,48 @@ impl Session {
         Vec::new()
     }
 
-    /// `key_conflict`: Control no longer takes these keys. Without a certificate they are worth nothing and are
-    /// replaced, as the contract says; with one, they are what keeps this device reachable and stay. Either way the
-    /// refusal is shown, and a second one only waits.
-    fn key_conflict(&mut self, region: &str, now: Instant) -> Vec<Effect> {
-        let replaced = self
-            .native
-            .refusals
-            .get(region)
-            .is_some_and(|code| code == "key_conflict");
-        self.native
-            .refusals
-            .insert(region.to_owned(), "key_conflict".into());
+    /// Whether these parameters are for a first enrollment although this device holds a certificate: Control reset the
+    /// identity and revoked that certificate (mesh-native.md §2.9 item 5).
+    fn identity_reset(&self, region: &str, body: &[u8]) -> bool {
+        let Some(runtime) = self.native.networks.get(region) else {
+            return false;
+        };
+        let member = self
+            .identity
+            .as_ref()
+            .and_then(|identity| identity.native.get(region));
+        let held =
+            runtime.generation.is_some() || member.is_some_and(|member| member.renewal.is_some());
+        held && !runtime.keys_replaced
+            && parse_native_parameters(&runtime.network_id, body).is_ok_and(|input| {
+                input["parameters"]["credential_id"]
+                    .as_str()
+                    .is_some_and(|id| id.bytes().any(|byte| byte != b'0'))
+            })
+    }
+
+    /// Control said that it takes the old keys no longer, by `key_conflict` or by resetting the identity: new ones, as
+    /// contract §7.6 asks. Never for a reason found on this device, and once until a certificate for them came. The
+    /// refusal is shown until Control accepts a request.
+    fn replace_keys(&mut self, region: &str, now: Instant) -> Vec<Effect> {
         let Some(runtime) = self.native.networks.get_mut(region) else {
             return Vec::new();
         };
-        if replaced || runtime.generation.is_some() {
-            runtime.wait(now, MAX_WAIT, Enrolling::Check);
-            return Vec::new();
-        }
+        runtime.generation = None;
+        runtime.before = None;
+        runtime.renew_at = None;
+        runtime.keys_replaced = true;
         runtime.wait(now, crate::INTERVAL, Enrolling::Parameters);
+        self.native
+            .refusals
+            .insert(region.to_owned(), "key_conflict".into());
         let mut effects = vec![Effect::ReplaceKeys(Some(region.to_owned()))];
+        if let Some(identity) = self.identity.as_mut() {
+            if let Some(member) = identity.native.get_mut(region) {
+                member.renewal = None;
+            }
+            effects.push(save(identity));
+        }
         effects.extend(self.apply_accepted());
         effects
     }
@@ -846,6 +881,7 @@ impl Session {
                 if runtime.before.is_none_or(|before| new > before) {
                     runtime.generation = Some(new);
                     runtime.renew_at = None;
+                    runtime.keys_replaced = false;
                     runtime.wait(now, crate::INTERVAL, Enrolling::Idle);
                     runtime.graph.schedule.next = None;
                 } else if now.duration_since(since) >= AWAIT_LIMIT {
@@ -856,6 +892,7 @@ impl Session {
             }
             (Some(held), _) => {
                 runtime.generation = Some(held);
+                runtime.keys_replaced = false;
                 if runtime.renewal_due(now) {
                     runtime.wait(now, Duration::ZERO, Enrolling::Parameters);
                 } else {
@@ -894,6 +931,17 @@ impl Session {
         if handed.is_some_and(|hash| graph.wanted.contains(&hash)) {
             graph.wanted.clear();
             graph.schedule.next = Some(now + MAX_WAIT);
+        }
+        if !graph.wanted.is_empty() {
+            return;
+        }
+        // Everything was delivered and the old graph is still in use: refused. Asking again at once would fetch the
+        // same graph for ever.
+        if let Some((version, hash)) = graph.offered.take() {
+            if graph.adopted_hash.as_ref() != Some(&hash) {
+                graph.refused_version = version;
+                graph.schedule.next = Some(now + MAX_WAIT);
+            }
         }
     }
 
@@ -977,13 +1025,15 @@ impl Session {
 
 /// A head: fetch the manifest when it is not the adopted one, else look again in ten minutes.
 fn head_read(graph: &mut Graph, body: &[u8], now: Instant) {
-    let head = parse_native_head(body).ok();
-    let hash = head
-        .as_ref()
-        .and_then(|head| head["manifest_hash"].as_str());
-    if hash.is_some() && hash != graph.adopted_hash.as_deref() {
-        graph.manifest = true;
-    } else {
-        graph.schedule.next = Some(now + MAX_WAIT);
+    let head = parse_native_head(body).ok().and_then(|head| {
+        let hash = head["manifest_hash"].as_str()?;
+        Some((head["version"].as_u64()?, hash.to_owned()))
+    });
+    match head {
+        Some((version, hash)) if graph.adopted_hash.as_ref() != Some(&hash) => {
+            graph.manifest = true;
+            graph.offered = Some((version, hash));
+        }
+        _ => graph.schedule.next = Some(now + MAX_WAIT),
     }
 }

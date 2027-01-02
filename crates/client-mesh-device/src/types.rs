@@ -90,7 +90,7 @@ pub enum Effect {
     /// [`crate::Session::native_engine_answered`].
     Native(NativeCall),
     /// Make new native keys, durably, for the network of this region code, or for every network of this Control. Comes
-    /// only where Control revoked the old ones or refuses them.
+    /// only where Control revoked the old ones, reset the identity or refuses them, never for a local reason.
     ReplaceKeys(Option<String>),
 }
 
