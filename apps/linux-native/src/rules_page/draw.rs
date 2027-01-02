@@ -90,7 +90,9 @@ impl Inner {
         switch.set_widget_name("rules-enabled");
         switch.set_valign(gtk::Align::Center);
         switch.set_halign(gtk::Align::Start);
-        // Centres the 22 px switch in the row's line, as `remove_button` does its button.
+        // 1 px above and 3 px below the 22 px switch give the 26 px line content that `remove_button` explains, with
+        // the switch's centre on the row's.
+        switch.set_margin_top(1);
         switch.set_margin_bottom(3);
         switch.set_active(row.enabled);
         switch.update_property(&[gtk::accessible::Property::Label(&wording)]);
