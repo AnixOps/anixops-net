@@ -220,12 +220,10 @@ impl DeviceState {
     fn store(&self, record: &Record) -> Result<(), String> {
         let bytes = serde_json::to_vec(record).map_err(|_| DAMAGED)?;
         let bytes = seal(&bytes)?;
-        desktop_mitm::sessions::write_private(&self.dir.join(FILE), &bytes)
-            .map_err(|error| format!("the mesh device state could not be saved: {error}"))?;
+        write_durable(&self.dir.join(FILE), &bytes)?;
         let marker = self.dir.join(MARKER_FILE);
         if !marker.try_exists().map_err(|error| unreadable(&error))? {
-            desktop_mitm::sessions::write_private(&marker, b"")
-                .map_err(|error| format!("the mesh device state could not be saved: {error}"))?;
+            write_durable(&marker, b"")?;
         }
         sync_dir(&self.dir).map_err(|error| unsaved(&error))
     }
@@ -264,6 +262,20 @@ fn unsaved(error: &io::Error) -> String {
     format!("the mesh device state could not be saved: {error}")
 }
 
+/// Replaces an owner-only file. On Windows, where the folder cannot be flushed, the renamed file is flushed again,
+/// which writes out its new name: losing it would lose keys whose public half Control already has.
+fn write_durable(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    desktop_mitm::sessions::write_private(path, bytes)
+        .map_err(|error| format!("the mesh device state could not be saved: {error}"))?;
+    #[cfg(windows)]
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(|error| unsaved(&error))?;
+    Ok(())
+}
+
 /// Creates a graph directory, owner-only, and makes it durable. On Windows it takes the data folder's access list.
 fn make_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
@@ -290,7 +302,7 @@ fn sync_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
-/// Folders cannot be opened and flushed this way here.
+/// Folders cannot be opened and flushed this way here; see [`write_durable`].
 #[cfg(not(unix))]
 fn sync_dir(_dir: &Path) -> io::Result<()> {
     Ok(())
