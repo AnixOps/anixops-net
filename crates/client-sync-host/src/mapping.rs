@@ -41,6 +41,8 @@ pub fn fields(wanted: &str) -> &'static [&'static str] {
         ],
         kind::RULE => &["line", ORDER_FIELD, ENABLED_FIELD],
         kind::SETTING => &["name", "value"],
+        // The address alone: content, the switch and approvals are each device's own.
+        kind::PLUGIN => &["url"],
         _ => &[],
     }
 }
@@ -52,6 +54,7 @@ pub fn managed() -> Managed {
         kind::NODE_EDIT,
         kind::RULE,
         kind::SETTING,
+        kind::PLUGIN,
     ];
     let settings = SETTINGS
         .iter()
@@ -110,6 +113,11 @@ impl Item {
             ("intervalHours", interval_hours.map(Value::from)),
         ]);
         Item::new(kind::SOURCE, &[url], payload)
+    }
+
+    /// A plugin imported from `url`.
+    pub fn plugin(url: &str) -> Self {
+        Item::new(kind::PLUGIN, &[url], json!({ "url": url }))
     }
 
     /// A changed node of the subscription whose record is `source`. An empty name is the default.
@@ -247,6 +255,11 @@ pub fn key_field(wanted: &str) -> &'static str {
 /// The natural key a live source record names, only when it is the record's.
 pub fn source_key(record: &Record) -> Option<&str> {
     text(record, key_field(&record.kind)).filter(|key| record_id(&record.kind, &[key]) == record.id)
+}
+
+/// The address a live plugin record names, only when it is the record's.
+pub fn plugin_address(record: &Record) -> Option<&str> {
+    text(record, "url").filter(|url| record_id(kind::PLUGIN, &[url]) == record.id)
 }
 
 /// The synced settings as a device holds them.

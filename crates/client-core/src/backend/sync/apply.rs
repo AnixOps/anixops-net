@@ -7,10 +7,11 @@ use std::io;
 
 use client_sync::{kind, record_id, Base, Record, PARKED_FIELD};
 use client_sync_host::mapping::{
-    kept_fields, key_field, replaced, source_key, text, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC,
-    DNS_CUSTOM, DNS_PRESET,
+    kept_fields, key_field, plugin_address, replaced, source_key, text, AUTO_SELECT, AUTO_UPDATE,
+    BLOCK_QUIC, DNS_CUSTOM, DNS_PRESET,
 };
 use desktop_dns::custom::DnsText;
+use desktop_mitm::plugins::synced;
 use node_edits::{Change, NodeEdits};
 use serde_json::Value;
 
@@ -48,6 +49,7 @@ impl Backend {
             let _ = self.remove_node_edits(&id);
         }
         self.apply_node_edits(&of_kind(&records, kind::NODE_EDIT));
+        self.apply_plugins(&of_kind(&records, kind::PLUGIN));
         self.reload_nodes();
         // Restarted only when the connection's configuration changed, so that open connections stay.
         if running.is_some() && self.envelope().ok().is_some_and(|now| Some(now) != running) {
@@ -67,6 +69,23 @@ impl Backend {
             }
         }
         applied
+    }
+
+    /// A plugin that arrives is added off with nothing downloaded, and one this device has is left as it is, so
+    /// that sync never changes the code that runs here. A removed one goes. The caller holds the library's lock.
+    fn apply_plugins(&mut self, records: &[&Record]) {
+        if records.is_empty() {
+            return;
+        }
+        let live = records.iter().filter(|record| !record.deleted);
+        let added: Vec<&str> = live.filter_map(|record| plugin_address(record)).collect();
+        let tombstones = records.iter().filter(|record| record.deleted);
+        let removed: BTreeSet<&str> = tombstones.map(|record| record.id.as_str()).collect();
+        let is_removed = |url: &str| removed.contains(record_id(kind::PLUGIN, &[url]).as_str());
+        // An address can carry a token, so nothing of the error or the record is logged.
+        if synced::apply(&self.plugins_dir(), &added, is_removed).is_err() {
+            self.log(LogLevel::Error, "the synced plugins could not be saved");
+        }
     }
 
     /// Subscriptions and settings, saved together: when the save fails nothing of them changes. Returns the

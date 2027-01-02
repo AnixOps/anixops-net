@@ -72,6 +72,7 @@ pub(super) fn is_approved(approved: &[String], lines: &[RedirectLine]) -> bool {
 /// Records that the user approved `rules` of plugin `id`; none takes the approval back. Refused when the plugin
 /// no longer asks for exactly these lines.
 pub fn approve(directory: &Path, id: &str, rules: &[String]) -> Result<(), String> {
+    let _held = super::lock();
     let mut library = read_library(directory)?;
     let plugin = library
         .plugins
