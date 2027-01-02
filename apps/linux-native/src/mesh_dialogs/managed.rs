@@ -390,7 +390,7 @@ impl State {
             peer.set_use_markup(false);
             peer.set_title(address);
             let how = gtk::Label::new(Some(path));
-            how.add_css_class("dim-label");
+            how.add_css_class("mesh-quiet");
             peer.add_suffix(&how);
             group.add(&peer);
         }
