@@ -134,6 +134,11 @@ impl Backend {
         if (self.engine.is_running() && !self.mesh_beside_proxy()) || !self.mesh_supported() {
             return Ok(false);
         }
+        // The managed networks are wanted whatever the saved networks say.
+        #[cfg(not(target_vendor = "apple"))]
+        if self.mesh_device.wants() {
+            return Ok(true);
+        }
         Ok(self.joined_networks()?.any)
     }
 
@@ -221,7 +226,14 @@ impl Backend {
         #[cfg(windows)]
         self.mesh_only
             .configure_adapter(mesh_only::joined_listen_ports(&networks));
-        let profile = mesh::only_profile(&mesh::outbounds(&networks))
+        let outbounds = mesh::outbounds(&networks);
+        #[cfg(not(target_vendor = "apple"))]
+        let outbounds = if outbounds.is_empty() && self.mesh_device.wants() {
+            mesh::device::idle_outbounds()
+        } else {
+            outbounds
+        };
+        let profile = mesh::only_profile(&outbounds)
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
         // The caller's directory (Android's app-private one) or, where the platform gives none, the service's (Windows).

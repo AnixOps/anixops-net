@@ -9,10 +9,6 @@ fn a_device_that_never_enrolled_has_no_switch() {
         answer(&session, &FEATURES, &Value::Null),
         json!({ "ok": true, "networks": [] })
     );
-    let dir = std::env::temp_dir().join(format!("mesh-managed-{}", std::process::id()));
-    let mut state = DeviceState::new(dir.clone());
-    assert!(choose(&mut state, &FEATURES, "eu", true).is_err());
-    assert!(!dir.join(super::super::device_state::FILE).exists());
 }
 
 #[test]

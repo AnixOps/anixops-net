@@ -22,6 +22,8 @@ use super::mesh_only;
 
 mod bidirectional;
 #[cfg(not(target_vendor = "apple"))]
+pub(crate) mod device;
+#[cfg(not(target_vendor = "apple"))]
 pub mod device_state;
 mod dns;
 pub(crate) mod edit;

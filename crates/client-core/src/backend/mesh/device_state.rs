@@ -66,6 +66,27 @@ struct Record {
     /// The bytes of the last [`Effect::Save`], base64.
     session: String,
     networks: Vec<Network>,
+    /// The compatibility protocol's static private key of each managed network.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    compat: Vec<CompatKey>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompatKey {
+    control: String,
+    id: String,
+    private_key: String,
+}
+
+impl CompatKey {
+    fn valid(&self) -> bool {
+        valid_key(&self.private_key)
+    }
+}
+
+fn valid_key(text: &str) -> bool {
+    STANDARD.decode(text).is_ok_and(|bytes| bytes.len() == 32)
 }
 
 /// One network at one Control: the same id elsewhere is another network.
@@ -86,9 +107,8 @@ struct Network {
 
 impl Network {
     fn valid(&self) -> bool {
-        let key = |text: &str| STANDARD.decode(text).is_ok_and(|bytes| bytes.len() == 32);
         let name = self.dir.len() == 32 && self.dir.bytes().all(|byte| byte.is_ascii_hexdigit());
-        key(&self.static_key) && key(&self.sign_seed) && name
+        valid_key(&self.static_key) && valid_key(&self.sign_seed) && name
     }
 }
 
@@ -121,9 +141,35 @@ impl DeviceState {
             version: VERSION,
             session: String::new(),
             networks: Vec::new(),
+            compat: Vec::new(),
         });
         record.session = STANDARD.encode(bytes);
         self.store(&record)
+    }
+
+    /// `node.private_key` of the network `id` of `control` (standard base64), for the engine only: made on first use
+    /// after the session was saved, durable before it is returned, and then kept for good, so that the public key
+    /// Control knows never changes by itself.
+    pub fn compat_key(&mut self, control: &str, id: &str) -> Result<String, String> {
+        let mut record = self.load()?.ok_or(LOST)?;
+        let known = record
+            .compat
+            .iter()
+            .find(|key| key.control == control && key.id == id);
+        if let Some(key) = known {
+            return Ok(key.private_key.clone());
+        }
+        let mut bytes = [0u8; 32];
+        getrandom::getrandom(&mut bytes)
+            .map_err(|_| "the network keys could not be generated".to_string())?;
+        let private_key = STANDARD.encode(bytes);
+        record.compat.push(CompatKey {
+            control: control.to_string(),
+            id: id.to_string(),
+            private_key: private_key.clone(),
+        });
+        self.store(&record)?;
+        Ok(private_key)
     }
 
     /// This device's keys and graph directory for the network `id` of `control`, made on first use after the session
@@ -229,7 +275,10 @@ impl DeviceState {
         let bytes = open(&bytes)?;
         // The parse error is left out: it could quote the file.
         let record: Record = serde_json::from_slice(&bytes).map_err(|_| DAMAGED)?;
-        if record.version != VERSION || !record.networks.iter().all(Network::valid) {
+        if record.version != VERSION
+            || !record.networks.iter().all(Network::valid)
+            || !record.compat.iter().all(CompatKey::valid)
+        {
             return Err(DAMAGED.to_string());
         }
         Ok(Some(record))

@@ -394,6 +394,23 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
         // state, so its build does not answer these.
         #[cfg(not(target_vendor = "apple"))]
         "mesh_native" => |client, _| client.backend().mesh_native(),
+        // The managed device (`backend::mesh::device`): joining with a one-time credential from the panel, leaving,
+        // and starting over when the saved state cannot be used. The polling thread does the rest.
+        #[cfg(not(target_vendor = "apple"))]
+        "mesh_device" => |client, _| client.backend().mesh_device_status(),
+        #[cfg(not(target_vendor = "apple"))]
+        "mesh_device_enroll" => |client, args| {
+            // The parser's message could quote the credential.
+            let args: MeshEnroll =
+                parse(args).map_err(|_| "invalid arguments: control, credential".to_string())?;
+            client
+                .backend()
+                .enroll_mesh_device(&args.control, &args.credential, &args.latencies)
+        },
+        #[cfg(not(target_vendor = "apple"))]
+        "mesh_device_leave" => |client, _| client.backend().leave_mesh_device(),
+        #[cfg(not(target_vendor = "apple"))]
+        "mesh_device_reset" => |client, _| client.backend().reset_mesh_device(),
         #[cfg(not(target_vendor = "apple"))]
         "set_mesh_native" => |client, args| {
             let MeshNative { network, on } = parse(args)?;

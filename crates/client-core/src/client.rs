@@ -13,6 +13,8 @@ mod impl_background;
 mod impl_capture;
 mod impl_gateway;
 mod impl_mesh;
+#[cfg(not(target_vendor = "apple"))]
+mod impl_mesh_device;
 mod impl_mitm;
 mod impl_nodes;
 mod impl_sync;
@@ -600,6 +602,8 @@ impl Client {
         self.start_on_demand();
         self.start_monitor();
         self.start_mesh_host();
+        #[cfg(not(target_vendor = "apple"))]
+        self.start_mesh_device();
         self.start_gateway_watch();
         self.start_phone_watch();
     }
@@ -983,6 +987,16 @@ struct MeshJoined {
 struct MeshNative {
     network: String,
     on: bool,
+}
+
+#[cfg(not(target_vendor = "apple"))]
+#[derive(Deserialize)]
+struct MeshEnroll {
+    control: String,
+    credential: String,
+    /// Milliseconds by region code, for a credential without a region.
+    #[serde(default)]
+    latencies: std::collections::BTreeMap<String, f64>,
 }
 
 #[derive(Deserialize)]
