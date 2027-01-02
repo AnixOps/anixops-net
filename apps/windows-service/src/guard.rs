@@ -67,7 +67,7 @@ mod tests {
         }
     }
 
-    const COMMANDS: [&str; 9] = [
+    const COMMANDS: [&str; 10] = [
         "sync_status",
         "sync_enable",
         "sync_now",
@@ -75,6 +75,7 @@ mod tests {
         "sync_keep_lost",
         "sync_rechoose",
         "sync_change_passphrase",
+        "sync_change_account",
         "sync_reset",
         "sync_disable",
     ];

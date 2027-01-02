@@ -297,8 +297,18 @@ Windows 服务（`DpapiKeys`）和 Android 应用
   （钥匙串提示被关掉时读出来就是“没有”）只报错，不重建、不删除任何东西。
 - 证书：`Platform::ca_roots`（Android 从 `AndroidCAStore` 读取）经 `WebDav::with_roots` 传入。
 - 命令：`sync_status`、`sync_enable`、`sync_now`、`sync_answer_deletions`、`sync_keep_lost`、`sync_rechoose`、
-  `sync_change_passphrase`、`sync_reset`、`sync_disable`。每个命令回答状态；失败回答固定代码 `sync.<代码>`，
-  状态和错误里没有密码、同步密码和同步内容。AI 工具没有对应的工具。
+  `sync_change_passphrase`、`sync_change_account`、`sync_reset`、`sync_disable`。每个命令回答状态；失败回答固定代码
+  `sync.<代码>`，状态和错误里没有密码、同步密码和密钥。AI 工具没有对应的工具。
+- `sync_change_account`（`password`，可选 `url`、`username`）：改 WebDAV 密码、地址或用户名，同步保持开启，密钥、副本、
+  基线和设备标识不变。先用新账户读到本机固定的 vault（读不到回 `sync.vault_missing`，换地址须先把 `anixops-sync`
+  目录搬过去），且不是回退的旧文件（`sync.old_vault`），再删掉已存的密码、写账户、存新密码（中途被杀时只会缺密码，旧密码不会与
+  新地址配对），然后同步一轮；保存失败时恢复原账户和密码。密码每次都要给；账户文件丢失时须同时给 `url` 和 `username`。
+- 状态里的 `items` 按记录标识给出 `pendingDeletions`、`lost` 和 `rejected_rules` 所列项目的 `kind`、`name`、`source`
+  （节点修改所属订阅），供界面显示。名称里的网页地址只留主机名，规则里地址之后只留策略，其他链接只留协议名，
+  粘贴内容从不作名称；`url` 不带用户信息、查询和片段。规则文本里的策略、域名照原样给出。
+- 页面状态由 `client-view` 的 `view.sync_page`（参数 `status`，可带最近一次命令的错误 `failure`）决定：`off`、
+  `settingUp`、`syncing`、`needsConfirmation`、`error`、`waiting`（开启后本次运行尚未成功一轮）、`ok`，以及各项的
+  文案标识（`client-strings` 的 `sync.*`）和按钮动作。窗口只画界面。
 - 重置前先同步一轮，它失败则返回该错误；有读不出的设备文件时拒绝（`sync.unreadable_files`），`leaveUnreadable` 只跳过这一项检查。
 - 只做了一部分的轮次不算成功（不更新 `lastSuccessMs`），包括本机自己的设备文件被拒绝、没有写出（`own_file_refused`）。
 - 回答过删除确认后轮次失败时，按本机现状重新判断还要不要问，已记下的回答不会再问一次。
@@ -328,8 +338,7 @@ Windows 窗口默认不提权运行，界面接入时需要另定提权方式。
 根证书不在其中。
 
 `anixops-netd`、Windows 服务和 Android 都已启动同步服务（默认关闭，没有界面）。`anixops-netd` 启动同步后为
-49,831,976 字节（此前 48,393,608），体积预算相应提高到 50,016,256 字节（2026-12-31 用户决定）。改 WebDAV 密码目前只能
-关闭后重新开启。
+49,831,976 字节（此前 48,393,608），体积预算相应提高到 50,016,256 字节（2026-12-31 用户决定）。
 
 ## 分步
 

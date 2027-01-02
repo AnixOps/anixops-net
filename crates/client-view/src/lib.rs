@@ -35,6 +35,7 @@ pub mod overview;
 pub mod path_latency;
 pub mod proxies;
 pub mod subscriptions;
+pub mod sync;
 pub mod traffic;
 
 use serde_json::{json, Value};
@@ -185,6 +186,11 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             rows(args, "excluded"),
         ),
         "decrypt_setup" => decrypt::decrypt_setup(args),
+        // 样例在 `sync.rs` 的测试里，不在 `cases.json`。
+        "sync_page" => sync::sync_page(
+            args.get("status").unwrap_or(&Value::Null),
+            args.get("failure").and_then(Value::as_str),
+        ),
         "checkup" => checkup::checkup(args.get("answer").unwrap_or(&Value::Null)),
         "mesh_adapter" => mesh_adapter::display(&args["status"]),
         "mesh_entry" => mesh::entry(args.get("status").unwrap_or(&Value::Null)),
