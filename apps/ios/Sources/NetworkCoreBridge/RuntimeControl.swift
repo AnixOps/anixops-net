@@ -151,7 +151,7 @@ public enum RuntimeControl {
     public static let systemProxyPort: UInt16 = 8890
 
     public var request: Data {
-        let object: [String: Any]
+        var object: [String: Any]
         switch self {
         case .traffic:
             object = ["cmd": "traffic"]
