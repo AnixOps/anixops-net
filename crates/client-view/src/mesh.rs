@@ -19,6 +19,7 @@ use crate::capture::compare_text;
 
 pub mod bidirectional;
 pub mod monitor;
+pub mod native;
 mod notice_list;
 #[cfg(test)]
 mod tests;
