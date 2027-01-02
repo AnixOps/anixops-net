@@ -1,5 +1,7 @@
-//! What `sync_status` answers. Codes and identifiers only; a window words them.
+//! What `sync_status` answers: codes, identifiers and the names of the items asked about (`labels`); a window words
+//! them (`view.sync_page`). No password, passphrase or key, and no address beyond what names a server or a host.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use client_sync::Error as SyncError;
@@ -8,6 +10,7 @@ use client_sync_webdav::{
 };
 use serde_json::{json, Value};
 
+use super::labels::{shown_address, Label};
 use super::{now_ms, Account, Shared};
 
 /// Why a command or a round failed, as a fixed code.
@@ -65,6 +68,8 @@ pub(super) struct Status {
     pub(super) running: bool,
     pub(super) pending: Option<Confirmation>,
     pub(super) lost: Vec<String>,
+    /// By identifier, those of `pending`, `lost` and rejected rules.
+    pub(super) items: BTreeMap<String, Label>,
     pub(super) warnings: Vec<Warning>,
     pub(super) refused: Vec<RefusedFile>,
     pub(super) error: Option<&'static str>,
@@ -74,17 +79,29 @@ pub(super) struct Status {
 }
 
 impl Status {
+    /// The records the status asks or tells about.
+    pub(super) fn named(&self) -> BTreeSet<String> {
+        let pending = self.pending.iter().flat_map(|pending| &pending.ids);
+        let rejected = self.warnings.iter().filter_map(|warning| match warning {
+            Warning::RejectedRules { ids } => Some(ids),
+            _ => None,
+        });
+        let ids = pending.chain(&self.lost).chain(rejected.flatten());
+        ids.cloned().collect()
+    }
+
     pub(super) fn json(&self) -> Value {
         let account = self.account.as_ref();
         let pending = self.pending.as_ref().map(confirmation);
         let refused: Vec<Value> = self.refused.iter().map(refused_file).collect();
         json!({
             "enabled": self.enabled,
-            "url": account.map(|account| &account.url),
+            "url": account.map(|account| shown_address(&account.url)),
             "username": account.map(|account| &account.username),
             "running": self.running,
             "pendingDeletions": pending,
             "lost": self.lost,
+            "items": self.items,
             "warnings": self.warnings.iter().map(warning).collect::<Vec<Value>>(),
             "refused": refused,
             "error": self.error,

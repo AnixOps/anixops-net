@@ -6,6 +6,7 @@
 //! engine, its transport and its cryptography. While sync is off the service sends nothing.
 
 mod commands;
+mod labels;
 mod status;
 mod worker;
 
@@ -15,8 +16,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use client_sync_webdav::{
-    Credentials, Deletions, Engine, HostError, LocalStore, MemoryStorage, RefusedFile, Storage,
-    StorageError, WebDav,
+    Confirmation, Credentials, Deletions, Engine, HostError, LocalStore, MemoryStorage,
+    RefusedFile, Storage, StorageError, WebDav,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -245,6 +246,7 @@ impl SyncService {
         if result.is_err() {
             self.recheck_pending(host);
         }
+        self.describe(host);
         result
     }
 
@@ -257,12 +259,38 @@ impl SyncService {
         }
     }
 
+    /// Names the items the status asks or tells about, for a window to show. Called after whatever changed that list,
+    /// holding no lock: it reads the configuration and the replica, without the network.
+    fn describe(&self, host: &dyn Host) {
+        let ids = self.shared().status.named();
+        let items = if ids.is_empty() {
+            Default::default()
+        } else {
+            let local = host.view();
+            let mut keys = lock(&self.keys);
+            let mut device = host.device(&mut **keys);
+            let replica = device.local().load_replica().ok().flatten();
+            let replica = replica.map(|(document, _)| document).unwrap_or_default();
+            labels::labels(&ids, &local, &replica)
+        };
+        let mut shared = self.shared();
+        // Unless what is asked about changed meanwhile: that change names its own.
+        if shared.status.named() == ids {
+            shared.status.items = items;
+        }
+    }
+
     /// Records what the user changed, without using the network.
     #[doc(hidden)]
     pub fn note(&self, host: &dyn Host) {
         let noted = self.offline(host, |engine| {
             Ok(engine.note_local_change(&Deletions::default(), now_ms())?)
         });
+        self.keep_noted(noted);
+        self.describe(host);
+    }
+
+    fn keep_noted(&self, noted: Result<Option<Confirmation>, Failure>) {
         let mut shared = self.shared();
         // Turned off meanwhile: what this look found, a failure too, is about nothing any more.
         if !shared.status.enabled {

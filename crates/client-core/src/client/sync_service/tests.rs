@@ -26,6 +26,8 @@ impl Platform for Plain {}
 struct Kept {
     keys: BTreeMap<String, Vec<u8>>,
     password: Option<String>,
+    /// Makes the next `store_password` fail: `true` after the password was stored, `false` before.
+    fail_store: Option<bool>,
 }
 
 struct Keys(Arc<Mutex<Kept>>);
@@ -53,8 +55,15 @@ impl SyncKeys for Keys {
     }
 
     fn store_password(&mut self, password: &str) -> Result<(), HostError> {
-        self.0.lock().unwrap().password = Some(password.into());
-        Ok(())
+        let mut kept = self.0.lock().unwrap();
+        let failure = kept.fail_store.take();
+        if failure != Some(false) {
+            kept.password = Some(password.into());
+        }
+        match failure {
+            Some(_) => Err(HostError("the password cannot be stored")),
+            None => Ok(()),
+        }
     }
 
     fn delete_password(&mut self) -> Result<(), HostError> {
@@ -411,5 +420,118 @@ fn a_look_that_ends_after_sync_was_turned_off_leaves_no_error() {
     device.service.note(&*device.client);
     let status = device.invoke("sync_status", Value::Null).unwrap();
     assert_eq!(status["error"], Value::Null);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn the_webdav_password_changes_while_sync_stays_on() {
+    let device = device("change-account");
+    device.client.backend().save_my_rules(RULES).unwrap();
+    device.enable().unwrap();
+    let keys = device.kept.lock().unwrap().keys.clone();
+    let state = fs::read(device.dir.join("sync/state.json")).unwrap();
+
+    let status = device
+        .invoke(
+            "sync_change_account",
+            json!({ "password": "new-password-55102" }),
+        )
+        .unwrap();
+    assert_eq!(status["error"], Value::Null);
+    assert_eq!(status["url"], "https://dav.example/me/");
+    assert_eq!(status["username"], "me");
+    assert!(!status.to_string().contains("55102"));
+    assert!(!written(&device.dir, "new-password-55102"));
+    let kept = device.kept.lock().unwrap();
+    assert_eq!(kept.password.as_deref(), Some("new-password-55102"));
+    assert_eq!(kept.keys, keys);
+    drop(kept);
+    let after: Value =
+        serde_json::from_slice(&fs::read(device.dir.join("sync/state.json")).unwrap()).unwrap();
+    let before: Value = serde_json::from_slice(&state).unwrap();
+    assert_eq!(after["vault"], before["vault"]);
+    assert_eq!(after["device_id"], before["device_id"]);
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn an_account_without_the_vault_or_refused_is_not_taken() {
+    let device = device("change-refused");
+    device.enable().unwrap();
+    let account = fs::read(device.dir.join(ACCOUNT_FILE)).unwrap();
+    let change = json!({ "url": "https://other.example/", "password": "new-password-55102" });
+    let files = device.server.files();
+    let vault = files
+        .iter()
+        .find(|path| path.ends_with("vault.json"))
+        .unwrap();
+    for (error, code) in [
+        (StorageError::Auth, "sync.auth"),
+        (StorageError::NotFound, "sync.vault_missing"),
+    ] {
+        device.server.refuse(vault, Some(error));
+        assert_eq!(
+            device.invoke("sync_change_account", change.clone()),
+            Err(code.to_string())
+        );
+    }
+    assert_eq!(fs::read(device.dir.join(ACCOUNT_FILE)).unwrap(), account);
+    assert_eq!(
+        device.kept.lock().unwrap().password.as_deref(),
+        Some(PASSWORD)
+    );
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn a_password_that_cannot_be_stored_leaves_the_old_account() {
+    for stored_first in [false, true] {
+        let device = device(&format!("change-unsaved-{stored_first}"));
+        device.enable().unwrap();
+        let account = fs::read(device.dir.join(ACCOUNT_FILE)).unwrap();
+        device.kept.lock().unwrap().fail_store = Some(stored_first);
+        assert_eq!(
+            device.invoke(
+                "sync_change_account",
+                json!({ "url": "https://other.example/", "password": "new-password-55102" }),
+            ),
+            Err("sync.host".to_string())
+        );
+        assert_eq!(fs::read(device.dir.join(ACCOUNT_FILE)).unwrap(), account);
+        let password = device.kept.lock().unwrap().password.clone();
+        assert_eq!(password.as_deref(), Some(PASSWORD));
+        let _ = fs::remove_dir_all(&device.dir);
+    }
+}
+
+#[test]
+fn a_lost_account_file_can_be_given_whole() {
+    let device = device("change-lost");
+    device.enable().unwrap();
+    fs::remove_file(device.dir.join(ACCOUNT_FILE)).unwrap();
+    assert_eq!(
+        device.invoke("sync_change_account", json!({ "password": PASSWORD })),
+        Err("sync.account".to_string())
+    );
+    let whole = json!({ "url": "https://dav.example/me/", "username": "me", "password": PASSWORD });
+    let status = device.invoke("sync_change_account", whole).unwrap();
+    assert_eq!(status["error"], Value::Null);
+    assert!(device.dir.join(ACCOUNT_FILE).exists());
+    let _ = fs::remove_dir_all(&device.dir);
+}
+
+#[test]
+fn the_status_names_what_it_asks_about() {
+    let device = device("names");
+    device.client.backend().save_my_rules(RULES).unwrap();
+    device.enable().unwrap();
+    device.client.backend().save_my_rules("").unwrap();
+    let status = device.invoke("sync_now", Value::Null).unwrap();
+    let id = status["pendingDeletions"]["kinds"][0]["ids"][0]
+        .as_str()
+        .unwrap();
+    assert_eq!(status["items"][id]["kind"], "rule");
+    let name = status["items"][id]["name"].as_str().unwrap();
+    assert!(RULES.contains(name), "{status}");
     let _ = fs::remove_dir_all(&device.dir);
 }

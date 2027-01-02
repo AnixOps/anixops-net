@@ -5,13 +5,13 @@ use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
-use client_sync_webdav::{Deletions, Outcome, RefusedFile, Warning};
+use client_sync_webdav::{Deletions, Engine, Outcome, RefusedFile, Warning};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::status::{Failure, Status};
-use super::{lock, now_ms, Account, Commands, Host, SyncService, ACCOUNT_FILE};
+use super::{lock, now_ms, read_account, Account, Commands, Host, SyncService, ACCOUNT_FILE};
 
 type Command = fn(&SyncService, &dyn Host, Value) -> Result<(), Failure>;
 
@@ -25,6 +25,7 @@ impl Commands for SyncService {
             "sync_keep_lost" => Self::keep_lost,
             "sync_rechoose" => Self::rechoose,
             "sync_change_passphrase" => Self::change_passphrase,
+            "sync_change_account" => Self::change_account,
             "sync_reset" => Self::reset,
             "sync_disable" => Self::disable,
             _ => return None,
@@ -43,6 +44,12 @@ impl Commands for SyncService {
         self.shared().stop = true;
         self.wake.notify_all();
     }
+}
+
+fn write_account(host: &dyn Host, account: &Account) -> Result<(), Failure> {
+    let bytes = serde_json::to_vec(account).map_err(|_| Failure("host"))?;
+    host.write_file(ACCOUNT_FILE, &bytes)
+        .map_err(|_| Failure("host"))
 }
 
 /// Serde's message can quote a value, and these hold passwords.
@@ -96,6 +103,16 @@ struct Rechoose {
 }
 
 #[derive(Deserialize)]
+struct ChangeAccount {
+    /// Left out: the address as it is.
+    url: Option<String>,
+    /// Left out: the user name as it is.
+    username: Option<String>,
+    /// Always given, so that a saved password is never sent to another address.
+    password: String,
+}
+
+#[derive(Deserialize)]
 struct Passphrases {
     old: String,
     new: String,
@@ -143,9 +160,7 @@ impl SyncService {
         // An address that is not accepted is refused before anything is saved.
         self.storage(host, account, password)?;
         // The account first: a password is never saved without the file that says to remove it.
-        let bytes = serde_json::to_vec(account).map_err(|_| Failure("host"))?;
-        host.write_file(ACCOUNT_FILE, &bytes)
-            .map_err(|_| Failure("host"))?;
+        write_account(host, account)?;
         Ok(lock(&self.keys).store_password(password)?)
     }
 
@@ -205,6 +220,8 @@ impl SyncService {
                 shared.status.refused.clear();
                 // A failed first round is in the status; sync is on.
                 let _ = shared.finish(Ok(outcome), Instant::now());
+                drop(shared);
+                self.describe(host);
                 Ok(())
             }
             Err(failure) => {
@@ -261,7 +278,70 @@ impl SyncService {
         let outcome = outcome.inspect_err(|_| self.recheck_pending(host))?;
         let mut shared = self.shared();
         shared.status.refused.clear();
-        shared.finish(Ok(outcome), Instant::now())
+        let result = shared.finish(Ok(outcome), Instant::now());
+        drop(shared);
+        self.describe(host);
+        result
+    }
+
+    /// Takes a new WebDAV password, and optionally another address or user name, while sync stays on: the key,
+    /// the replica and the base are kept. It is taken only when this device's vault is found with it.
+    fn change_account(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
+        let request: ChangeAccount = arguments(args)?;
+        self.require_enabled()?;
+        // Needed only for what the request leaves out, so a lost or damaged account file can be given whole.
+        let old = read_account(host).ok().flatten();
+        let url = request
+            .url
+            .or_else(|| old.as_ref().map(|old| old.url.clone()));
+        let username = request
+            .username
+            .or_else(|| old.as_ref().map(|old| old.username.clone()));
+        let (Some(url), Some(username)) = (url, username) else {
+            return Err(Failure("account"));
+        };
+        let account = Account { url, username };
+        self.replace_account(host, old.as_ref(), &account, &request.password)?;
+        {
+            let mut shared = self.shared();
+            shared.status.account = Some(account);
+            shared.status.refused.clear();
+        }
+        // The new account is saved; a failure shows in the status and is tried again.
+        let _ = self.round(host, &Deletions::default());
+        Ok(())
+    }
+
+    /// Holds the key store throughout, so that no round runs in between. The saved password is removed before the
+    /// account file changes, so that even a killed process never leaves one password beside the other's address.
+    fn replace_account(
+        &self,
+        host: &dyn Host,
+        old: Option<&Account>,
+        new: &Account,
+        password: &str,
+    ) -> Result<(), Failure> {
+        let storage = self.storage(host, new, password)?;
+        let mut keys = lock(&self.keys);
+        {
+            let mut device = host.device(&mut **keys);
+            Engine::new(storage.as_ref(), device.local()).check_pinned_vault()?;
+        }
+        // `None` also for one that cannot be read: the new one replaces it, as the user asked.
+        let previous = keys.load_password()?;
+        keys.delete_password()?;
+        let saved = write_account(host, new).and_then(|()| Ok(keys.store_password(password)?));
+        if saved.is_err() {
+            // Back to how it was. Where that cannot be done, without the account file nothing is sent.
+            let restored = keys.delete_password().is_ok()
+                && old.is_some_and(|old| write_account(host, old).is_ok());
+            if !restored {
+                let _ = host.remove_file(ACCOUNT_FILE);
+            } else if let Some(previous) = previous {
+                let _ = keys.store_password(&previous);
+            }
+        }
+        saved
     }
 
     fn change_passphrase(&self, host: &dyn Host, args: Value) -> Result<(), Failure> {
@@ -290,6 +370,8 @@ impl SyncService {
         self.online(host, Vec::new(), |engine| {
             Ok(engine.reset(&request.passphrase)?)
         })?;
+        // What was refused is of the vault left behind.
+        self.shared().status.refused.clear();
         // The new vault is filled; a failure shows in the status and is tried again.
         let _ = self.round(host, &Deletions::default());
         Ok(())

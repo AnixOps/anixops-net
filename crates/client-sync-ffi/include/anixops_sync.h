@@ -33,7 +33,8 @@ uint32_t anixops_sync_abi_version(void);
 char *anixops_sync_open(const char *config_json);
 
 /* A sync command of the desktop clients: sync_status, sync_enable, sync_now, sync_answer_deletions,
- * sync_keep_lost, sync_rechoose, sync_change_passphrase, sync_reset or sync_disable, with its arguments
+ * sync_keep_lost, sync_rechoose, sync_change_passphrase, sync_change_account, sync_reset or sync_disable, with its
+ * arguments
  * ("{}" for none). ok: the status, as sync_status answers. error: "sync.<code>", "unknown command", or that sync
  * is stopped. */
 char *anixops_sync_command(uint64_t handle, const char *name, const char *args_json);

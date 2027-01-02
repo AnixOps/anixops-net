@@ -338,6 +338,7 @@ mod tests {
             "sync_keep_lost",
             "sync_rechoose",
             "sync_change_passphrase",
+            "sync_change_account",
             "sync_reset",
             "sync_disable",
         ];

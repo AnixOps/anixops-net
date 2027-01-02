@@ -279,6 +279,18 @@ impl Engine<'_> {
         outcome
     }
 
+    /// That this storage holds the pinned vault and it can be read, for a change of the account. Writes nothing.
+    pub fn check_pinned_vault(&mut self) -> Result<(), Error> {
+        let (state, id) = self.enabled()?;
+        let found = self
+            .read_vault(&id)?
+            .ok_or(client_sync::Error::VaultMissing)?;
+        if found.vault?.is_rollback(state.generation) {
+            return Err(Error::OldVault);
+        }
+        Ok(())
+    }
+
     /// Wraps the data key under a new passphrase. This does not revoke anyone's access; see [`Engine::reset`].
     pub fn change_passphrase(&mut self, old: &str, new: &str) -> Result<(), Error> {
         let (mut state, id) = self.enabled()?;
