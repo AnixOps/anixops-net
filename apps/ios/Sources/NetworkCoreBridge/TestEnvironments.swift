@@ -155,6 +155,15 @@ public struct TestEnvironments: Codable, Equatable {
         }
     }
 
+    /// With a removed `entry` back at `index`, for undo.
+    public func restoring(_ entry: TrafficRedirects.Entry, at index: Int, in id: UUID) throws -> TestEnvironments {
+        try changing(id) { environment in
+            if !environment.entries.contains(where: { $0.id == entry.id }) {
+                environment.entries.insert(entry, at: min(max(index, 0), environment.entries.count))
+            }
+        }
+    }
+
     /// With `id` in use, or none.
     public func activating(_ id: UUID?) throws -> TestEnvironments {
         if let id {

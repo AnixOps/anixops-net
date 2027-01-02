@@ -235,6 +235,14 @@ struct RedirectSheet: View {
     @State private var network = TrafficRedirects.Network.any
     @State private var target = ""
     @State private var failure: String?
+    @State private var discarding = false
+    /// The fields as the sheet opened, to tell whether anything was edited.
+    @State private var opened: [String] = ["", "", TrafficRedirects.Network.any.rawValue, ""]
+
+    /// Something was edited: 取消 asks before it closes the sheet (actions.md C4).
+    private var dirty: Bool {
+        [source, ports, network.rawValue, target] != opened
+    }
 
     var body: some View {
         NavigationStack {
@@ -282,7 +290,11 @@ struct RedirectSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
-                        dismiss()
+                        if dirty {
+                            discarding = true
+                        } else {
+                            dismiss()
+                        }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -311,6 +323,12 @@ struct RedirectSheet: View {
                 } else {
                     source = original.match
                 }
+                opened = [source, ports, network.rawValue, target]
+            }
+            .interactiveDismissDisabled(dirty)
+            .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
+                Button("放弃", role: .destructive) { dismiss() }
+                Button("继续编辑", role: .cancel) {}
             }
         }
     }

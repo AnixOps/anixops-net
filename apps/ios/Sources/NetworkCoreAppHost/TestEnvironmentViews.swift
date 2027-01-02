@@ -2,6 +2,13 @@ import NetworkCoreBridge
 import Observation
 import SwiftUI
 
+/// What a deletion did, said at the foot of the page, with its undo where there is one.
+struct TestEnvironmentNotice: Identifiable {
+    let id = UUID()
+    let text: String
+    var undo: (() -> Void)?
+}
+
 /// What the test environments section of the redirects page holds: the open dialog, what the engine counted and the
 /// connection tests.
 @MainActor
@@ -18,7 +25,9 @@ final class TestEnvironmentsModel {
     var name = ""
     var editing: RedirectEdit?
     var removingEnvironment: TestEnvironment?
-    var removingEntry: TrafficRedirects.Entry?
+    var notice: TestEnvironmentNotice?
+    /// Changes still being saved; the section's controls wait for them.
+    var saving = 0
     var failure: String?
     var showsAllEntries = false
     /// The engine's `redirects` rows; nil without a running tunnel that counts.
@@ -35,19 +44,35 @@ final class TestEnvironmentsModel {
         probes = [:]
     }
 
-    /// Saves a change to the environments, and shows why when it is refused.
+    /// Saves a change to the environments, then says `notice`; shows why when it is refused.
     func change(
-        _ tunnel: TunnelController, reconnect: Bool = false,
+        _ tunnel: TunnelController, reconnect: Bool = false, notice done: TestEnvironmentNotice? = nil,
         _ change: @escaping (TestEnvironments) throws -> TestEnvironments
     ) {
         clearProbes()
+        saving += 1
         Task {
+            defer { saving -= 1 }
             do {
                 try await tunnel.changeEnvironments(reconnect: reconnect, change)
+                if let done {
+                    notice = done
+                }
             } catch {
                 failure = TunnelController.redirectFailureText(error)
             }
         }
+    }
+
+    /// Removes at once and offers to put the entry back.
+    func remove(_ entry: TrafficRedirects.Entry, from environment: TestEnvironment, tunnel: TunnelController) {
+        let index = environment.entries.firstIndex { $0.id == entry.id } ?? environment.entries.count
+        let name = "\(entry.match) → \(entry.target)"
+        let done = TestEnvironmentNotice(text: String(localized: "已删除“\(name)”")) { [weak self] in
+            self?.notice = nil
+            self?.change(tunnel) { try $0.restoring(entry, at: index, in: environment.id) }
+        }
+        change(tunnel, notice: done) { try $0.removing(entry.id, from: environment.id) }
     }
 
     func probe(_ entry: TrafficRedirects.Entry, direct: Bool, tunnel: TunnelController) {
@@ -84,24 +109,17 @@ struct TestEnvironmentsSection: View {
             picker
             if let active = tunnel.environments.activeEnvironment {
                 directToggle(active)
-                entries(active)
-                Button {
-                    model.editing = RedirectEdit(original: nil)
-                } label: {
-                    Label("向环境添加重定向", systemImage: "plus")
-                }
-                .disabled(active.entries.count >= TrafficRedirects.maxEntries)
-                .accessibilityIdentifier("environments.add_entry")
-                .listRowBackground(brand.surface)
                 Button("重命名环境") {
                     model.name = active.name
                     model.naming = .rename(active.id)
                     model.isNaming = true
                 }
+                .disabled(model.saving > 0)
                 .listRowBackground(brand.surface)
                 Button("删除环境", role: .destructive) {
                     model.removingEnvironment = active
                 }
+                .disabled(model.saving > 0)
                 .listRowBackground(brand.surface)
             }
             Button("新建环境") {
@@ -109,6 +127,7 @@ struct TestEnvironmentsSection: View {
                 model.naming = .new
                 model.isNaming = true
             }
+            .disabled(model.saving > 0)
             .accessibilityIdentifier("environments.new")
             .listRowBackground(brand.surface)
         } header: {
@@ -117,6 +136,24 @@ struct TestEnvironmentsSection: View {
         } footer: {
             Text("切换环境会断开现有连接。")
                 .brandChromeText()
+        }
+        if let active = tunnel.environments.activeEnvironment {
+            Section {
+                entries(active)
+                if active.entries.count < TrafficRedirects.maxEntries {
+                    Button {
+                        model.editing = RedirectEdit(original: nil)
+                    } label: {
+                        Label("向环境添加重定向", systemImage: "plus")
+                    }
+                    .disabled(model.saving > 0)
+                    .accessibilityIdentifier("environments.add_entry")
+                    .listRowBackground(brand.surface)
+                }
+            } header: {
+                Text(verbatim: active.name)
+                    .brandChromeText()
+            }
         }
     }
 
@@ -134,6 +171,7 @@ struct TestEnvironmentsSection: View {
                 Text(verbatim: environment.name).tag(UUID?.some(environment.id))
             }
         }
+        .disabled(model.saving > 0)
         .accessibilityIdentifier("environments.picker")
         .listRowBackground(brand.surface)
     }
@@ -153,6 +191,7 @@ struct TestEnvironmentsSection: View {
             }
         }
         .toggleStyle(.switch)
+        .disabled(model.saving > 0)
         .accessibilityIdentifier("environments.direct")
         .listRowBackground(brand.surface)
     }
@@ -193,6 +232,7 @@ struct TestEnvironmentsSection: View {
                     model.editing = RedirectEdit(original: entry)
                 } label: {
                     label(entry)
+                        .touchHeight()
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -203,6 +243,7 @@ struct TestEnvironmentsSection: View {
                     }
                 ))
                 .toggleStyle(.switch)
+                .disabled(model.saving > 0)
                 .accessibilityLabel("启用")
             }
             if model.counted != nil {
@@ -213,7 +254,7 @@ struct TestEnvironmentsSection: View {
         #if os(iOS)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                model.removingEntry = entry
+                model.remove(entry, from: environment, tunnel: tunnel)
             } label: {
                 Label("删除", systemImage: "trash")
             }
@@ -225,7 +266,7 @@ struct TestEnvironmentsSection: View {
             }
             Divider()
             Button("删除", role: .destructive) {
-                model.removingEntry = entry
+                model.remove(entry, from: environment, tunnel: tunnel)
             }
         }
         #endif
@@ -263,11 +304,14 @@ struct TestEnvironmentsSection: View {
                 Button {
                     model.probe(entry, direct: direct, tunnel: tunnel)
                 } label: {
-                    if testing {
-                        Text("正在测试…")
-                    } else {
-                        Text("测试连接")
+                    Group {
+                        if testing {
+                            Text("正在测试…")
+                        } else {
+                            Text("测试连接")
+                        }
                     }
+                    .touchHeight()
                 }
                 .buttonStyle(.borderless)
                 .disabled(testing)
@@ -345,25 +389,9 @@ private struct TestEnvironmentDialogs: ViewModifier {
                 presenting: model.removingEnvironment
             ) { environment in
                 Button("删除", role: .destructive) {
-                    model.change(tunnel) { try $0.deleting(environment.id) }
+                    let done = TestEnvironmentNotice(text: String(localized: "已删除“\(environment.name)”"))
+                    model.change(tunnel, notice: done) { try $0.deleting(environment.id) }
                 }
-            }
-            .confirmationDialog(
-                "删除此重定向？",
-                isPresented: Binding(
-                    get: { model.removingEntry != nil },
-                    set: { if !$0 { model.removingEntry = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: model.removingEntry
-            ) { entry in
-                Button("删除", role: .destructive) {
-                    if let active = tunnel.environments.activeEnvironment {
-                        model.change(tunnel) { try $0.removing(entry.id, from: active.id) }
-                    }
-                }
-            } message: { entry in
-                Text(verbatim: "\(entry.match) → \(entry.target)")
             }
             .alert("无法保存", isPresented: Binding(
                 get: { model.failure != nil },
@@ -373,6 +401,42 @@ private struct TestEnvironmentDialogs: ViewModifier {
             } message: {
                 Text(model.failure ?? "")
             }
+            .overlay(alignment: .bottom) {
+                noticeBar
+            }
+            .task(id: model.notice?.id) {
+                guard let notice = model.notice else {
+                    return
+                }
+                AccessibilityNotification.Announcement(notice.text).post()
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled {
+                    model.notice = nil
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var noticeBar: some View {
+        if let notice = model.notice {
+            HStack(spacing: 12) {
+                Text(verbatim: notice.text)
+                    .font(.footnote)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(2)
+                if let undo = notice.undo {
+                    Button("撤销", action: undo)
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .touchHeight()
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+            .background(brand.raised, in: Capsule())
+            .padding(16)
+        }
     }
 
     @ViewBuilder
@@ -419,6 +483,15 @@ private struct TestEnvironmentDialogs: ViewModifier {
 }
 
 extension View {
+    /// At least the 44 pt a finger needs; the Mac keeps the control's own height.
+    fileprivate func touchHeight() -> some View {
+        #if os(iOS)
+        frame(minHeight: 44).contentShape(Rectangle())
+        #else
+        self
+        #endif
+    }
+
     /// The dialogs of `TestEnvironmentsSection`.
     func testEnvironmentDialogs(tunnel: TunnelController, model: TestEnvironmentsModel) -> some View {
         modifier(TestEnvironmentDialogs(tunnel: tunnel, model: model))
@@ -438,6 +511,12 @@ struct ConnectionRedirectSheet: View {
     @State private var target = ""
     @State private var failure: String?
     @State private var saving = false
+    @State private var discarding = false
+
+    /// Something was typed: 取消 asks before it closes the sheet (actions.md C4).
+    private var dirty: Bool {
+        !name.isEmpty || !target.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -474,7 +553,11 @@ struct ConnectionRedirectSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
-                        dismiss()
+                        if dirty {
+                            discarding = true
+                        } else {
+                            dismiss()
+                        }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -483,6 +566,11 @@ struct ConnectionRedirectSheet: View {
                     }
                     .disabled(saving || target.isEmpty || (chosen == nil && name.isEmpty))
                 }
+            }
+            .interactiveDismissDisabled(dirty || saving)
+            .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
+                Button("放弃", role: .destructive) { dismiss() }
+                Button("继续编辑", role: .cancel) {}
             }
             .onAppear {
                 // The one in use is ready; without one, the first; with none saved, a new one.

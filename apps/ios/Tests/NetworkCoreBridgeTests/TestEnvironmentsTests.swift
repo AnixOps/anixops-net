@@ -89,6 +89,15 @@ final class TestEnvironmentsTests: XCTestCase {
         XCTAssertTrue(off.status(standalone: try standalone(), counted: counted).isEmpty)
     }
 
+    func testARemovedEntryCanBePutBack() throws {
+        let (environments, id) = try one()
+        let first = environments.environments[0].entries[0]
+        let removed = try environments.removing(first.id, from: id)
+        XCTAssertEqual(removed.environments[0].entries.count, 1)
+        XCTAssertEqual(try removed.restoring(first, at: 0, in: id), environments)
+        XCTAssertEqual(try environments.restoring(first, at: 5, in: id), environments)
+    }
+
     func testAConnectionIsRedirectedInOneValue() throws {
         let (environments, id) = try one()
         let made = try environments.redirecting(
