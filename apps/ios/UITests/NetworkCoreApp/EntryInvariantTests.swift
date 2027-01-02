@@ -12,7 +12,8 @@ import XCTest
 /// CI installs the app and passes its bundle identifier as `TEST_RUNNER_ANIXOPS_BUNDLE`, and the user agreement's
 /// version as `TEST_RUNNER_ANIXOPS_TERMS`, so no case stops at the consent screen.
 final class EntryInvariantTests: XCTestCase {
-    private static let proxyPages = ["home", "proxies", "rules", "extensions", "settings"]
+    /// `extensions` is the 扩展 segment of the 规则 tab, `mesh` the 组网 tab.
+    private static let proxyPages = ["home", "proxies", "mesh", "rules", "extensions", "settings"]
     private static let debugPages = ["requests", "extensions", "exit", "settings"]
     private static let notice = "UI test notice"
 
@@ -50,10 +51,41 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
+    /// Proxy mode's tabs: 概览 · 代理 · 组网 · 规则 · 设置; the extensions are a segment of 规则, not a tab.
+    func testProxyModeTabs() throws {
+        let app = try launch(mode: "proxy", page: "home")
+        for tab in ["概览", "代理", "组网", "规则", "设置"] {
+            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10), "no \(tab) tab")
+        }
+        XCTAssertFalse(app.tabBars.buttons["扩展"].exists, "the extensions are still a tab")
+        app.tabBars.buttons["规则"].tap()
+        XCTAssertTrue(app.buttons["扩展"].waitForExistence(timeout: 10), "规则 has no 扩展 segment")
+        app.buttons["扩展"].tap()
+        XCTAssertTrue(elements("extensions.plugin_import", in: app).firstMatch.waitForExistence(timeout: 10),
+                      "the 扩展 segment shows no extensions")
+        app.terminate()
+    }
+
+    /// 抓包记录 is one tap from the overview in proxy mode and shows on debug mode's request list (#854).
+    func testCaptureRecordsEntry() throws {
+        for (mode, page) in [("proxy", "home"), ("debug", "requests")] {
+            let app = try launch(mode: mode, page: page)
+            let entry = elements("capture.records_entry", in: app).firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout: 10), "\(mode) \(page) has no capture records entry")
+            entry.tap()
+            XCTAssertTrue(elements("capture.records_toggle", in: app).firstMatch.waitForExistence(timeout: 10),
+                          "\(mode): the capture records page has no capture switch")
+            app.terminate()
+        }
+    }
+
     /// The activity page with the tunnel off and a saved last session (the `activity-last-session` picture): its two
     /// cards are there, and the connection switch is still the one entry (docs/ui-ux.md, 入口不变量).
     func testLastSessionCardsShowWhileDisconnected() throws {
-        let app = try launch(mode: "proxy", page: "home", session: "last-session")
+        let app = try AppLaunch.make(mode: "proxy", page: "home", session: "last-session")
+        app.launchArguments += ["-home-dashboard-layout", "speed,usage,top_hosts,connections,latency,recent"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30), "the tab bar never appeared")
         assertOne("connect-switch", in: app, on: "proxy home (last session)")
         assertOne("activity.card.lastSession", in: app, on: "proxy home (last session)")
         assertOne("activity.card.lastSessionHosts", in: app, on: "proxy home (last session)")

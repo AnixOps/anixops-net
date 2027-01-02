@@ -80,7 +80,7 @@ final class LocalizationCatalogueTests: XCTestCase {
             "代理",
             "导入订阅或节点，按规则把流量交给代理或直连。",
             "继续",
-            "可在设置中切换，不会删除订阅、节点和插件。",
+            "可在设置中切换，订阅、节点和插件保留。",
         ])
     }
 

@@ -53,7 +53,7 @@ struct AppLogView: View {
                     tunnel.clearAppLog()
                 }
             } message: {
-                Text("会清除应用日志，隧道日志也不再显示到现在为止的内容。")
+                Text("清除应用日志，隧道日志中此前的内容也不再显示。")
             }
             .task {
                 // The tunnel's lines come from the extension; ask again while the log is open.

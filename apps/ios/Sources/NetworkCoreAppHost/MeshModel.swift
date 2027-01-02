@@ -454,7 +454,7 @@ final class MeshModel {
     private func editFailure(_ code: String) -> String {
         switch code {
         case "unsupported":
-            return String(localized: "当前内核不支持编辑网络。请更新应用后再试。")
+            return String(localized: "当前版本不支持编辑网络。请更新应用后重试。")
         case "managed_owner_conflict":
             return String(localized: "此网络由设备配置管理。请在管理端修改。")
         case "edit_unencrypted":
@@ -1216,7 +1216,7 @@ enum MeshText {
         case "credentials_unavailable":
             return String(localized: "无法加入：本机未能读取此网络的密钥。请移除此网络后重新添加。")
         case "unsupported":
-            return String(localized: "当前内核不支持此操作。")
+            return String(localized: "当前版本不支持此操作。")
         case "invalid_argument":
             return String(localized: "操作未完成：参数无效。")
         case "not_found":
@@ -1232,7 +1232,7 @@ enum MeshText {
         case "routing_not_saved":
             return String(localized: "选路设置未能保存，已恢复原设置。")
         case "bidirectional_unsupported":
-            return String(localized: "当前内核不支持双向路径，路径未保存。")
+            return String(localized: "当前版本不支持双向路径，路径未保存。")
         case "bidirectional_invalid":
             return String(localized: "双向路径无效：须至少有一个途经点。")
         case "waypoint_invalid":
@@ -1246,7 +1246,7 @@ enum MeshText {
         case "waypoint_forward_off":
             return String(localized: "请先在网络配置中开启途经点中转。")
         case "waypoint_unsupported":
-            return String(localized: "当前内核不支持双向途经点，设置未保存。")
+            return String(localized: "当前版本不支持双向途经点，设置未保存。")
         case "edit_waypoint_standard":
             return String(localized: "此网络已开启「作为双向途经点」，无法切换为旧模式。请先在「本机」中关闭该设置。")
         case "waypoint_not_saved":
@@ -1264,7 +1264,7 @@ enum MeshText {
         case "instance_id_changed":
             return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
         case "engine_unavailable":
-            return String(localized: "操作未完成：组网引擎未运行。")
+            return String(localized: "操作未完成：组网未运行。")
         default:
             return String(localized: "操作未完成。")
         }

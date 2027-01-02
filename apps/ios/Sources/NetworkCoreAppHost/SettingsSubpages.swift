@@ -8,7 +8,9 @@ enum SettingsSubpage: String, Hashable {
     case advanced
     case privacy
     case notifications
-    /// 外部工具访问, under 高级 (iOS only).
+    /// 接管方式, from the 连接 group (iOS only).
+    case takeover
+    /// 外部工具访问 (iOS only).
     case computers
 
     var title: LocalizedStringKey {
@@ -19,6 +21,8 @@ enum SettingsSubpage: String, Hashable {
             "隐私与诊断"
         case .notifications:
             "通知"
+        case .takeover:
+            "接管方式"
         case .computers:
             "外部工具访问"
         }

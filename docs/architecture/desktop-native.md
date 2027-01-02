@@ -309,7 +309,7 @@ WinUI 3 没有自带的数据表格控件，请求列表要自己做虚拟化表
 界面和服务的连接（4f）：
 
 - `AnixOps.Net.Session.CoreLink` 保持窗口到服务的连接，服务不在就每 2 秒再试，服务停了（升级、崩溃）之后自己
-  连回去。标题栏显示状态：正在连接、核心服务 <版本>、核心服务没有运行。
+  连回去。标题栏显示状态：正在连接、核心服务 <版本>、核心服务未运行。
 - 窗口用 `SessionHandler` 回答服务的 `session.*` 请求，所以系统代理和登录启动改的是当前用户自己的设置，
   窗口和服务都不需要为此提权。
 - CI 的“Windows native app”任务构建真实的 `anixops-net-service.exe`（release），测试用 `--console` 在独立的
@@ -392,7 +392,7 @@ WinUI 3 没有自带的数据表格控件，请求列表要自己做虚拟化表
 - 组网页的入口（侧栏 `Nav.mesh`，在「代理」之后）只在服务对 `mesh_status` 给出可用答复时显示；核心没有组网（命令被拒绝、答复
   `ok: false` 或 `available: false`）或服务未连接时不显示。演示模式 `--demo-mesh`（无参数，可加 `--mesh-variant pending|rejected`）
   让入口始终显示，页面不发 `mesh_status`，改用内置的演示快照（`AnixOps.Net.Presentation/mesh-demo.json`，内容与 Apple 演示的
-  `MeshDemo.base` 相同）；`view.mesh_*` 照常问服务（纯计算，不受组网闸门限制），服务不可达时页面写「核心服务没有运行」，不伪造答复。
+  `MeshDemo.base` 相同）；`view.mesh_*` 照常问服务（纯计算，不受组网闸门限制），服务不可达时页面写「核心服务未运行」，不伪造答复。
   演示模式下加入开关禁用，不发任何改变状态的命令。CI 的原生 Windows 作业闸门关闭，所以组网页截图
   （`mesh-members-{light,dark}-{zh,en}`）都走演示模式。
 
@@ -430,14 +430,14 @@ Linux 窗口接上守护进程（PR 5b）：
   （GNOME、KDE）写。预览版不写登录启动项（登录后启动的仍是旧窗口），通知等页面做出来时一起接。
 - 检查：`client-window` 的测试用真实套接字和一个假核心，覆盖"核心没启动、启动后连上、双向请求和事件、核心离开、
   回来后自动重连、套接字上不是核心的程序不会被当成核心"。CI 的"Linux native app"任务再用真实的 `anixops-netd`
-  跑一遍：窗口先显示核心服务没有运行，守护进程启动后显示版本，停掉后回到没有运行，再启动后重新连上；都经 AT-SPI
+  跑一遍：窗口先显示核心服务未运行，守护进程启动后显示版本，停掉后回到没有运行，再启动后重新连上；都经 AT-SPI
   读窗口上的文字判断。连上时的窗口另存一张截图。
 - 守护进程拒绝当前用户时（没有在本机登录的账号）握手仍然成功，侧栏显示已连上核心；概览页的第一个请求会被拒绝，
   拒绝的原因显示在概览页上，按钮不可用。
 
 概览页（PR 6a Linux，PR 6b Windows）：
 
-- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活动连接数；连不上时显示核心给的原因。
+- 页面内容：连接状态、连接 / 断开按钮、当前节点、上下行速率和累计、活跃连接数；连不上时显示核心给的原因。
 - "核心状态对这一页意味着什么"只写一份，在 `crates/client-view` 的 `view.overview`：入参是核心的 `runtime_snapshot`、
   `list_nodes` 和引擎的流量计数，出参是状态（`connected`、`disconnected`、`failed`、`core_error`）、出口（节点或直连）、
   当前节点、能不能连接、原因和流量。样例在 `fixtures/cases.json`。
@@ -479,7 +479,7 @@ Linux 窗口接上守护进程（PR 5b）：
   `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
   假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在桌面平台接受 `fake_ip`（#542），开关旁的说明写明只在 TUN 模式下生效；核心拒绝时原因原样显示并退回。
   核心是否真的把系统 DNS 指向引擎（`tun_helper::fake_ip_in_effect`）目前没有命令或快照可读，所以界面不显示“未生效”提示，见 `docs/manual-intervention.md`。
-- 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
+- 连接列表（概览页"活跃连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：
   `target` 有域名就是"域名:端口"，否则是目的地址；`route` 把节点 id 换成节点名；最新的在前；搜索词（不分大小写）

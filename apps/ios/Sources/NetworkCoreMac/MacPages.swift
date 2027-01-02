@@ -193,7 +193,7 @@ struct MacHomePage: View {
         case 1: return AnyView(column("节点", index: index) { nodeValue })
         case 2:
             return AnyView(column("模式", index: index, combined: !modeIsPicker, id: "overview.routing_mode") { modeValue })
-        case 3: return AnyView(column("吞吐", index: index, combined: false) { throughputValue })
+        case 3: return AnyView(column("实时流量", index: index, combined: false) { throughputValue })
         case 4: return AnyView(column("网络", index: index) { Text(DashboardModel.name(of: dashboard.network.interface)) })
         case 5: return AnyView(column("DNS", index: index) { dnsValue })
         case 6: return AnyView(column("出口 IP", index: index, id: "overview.egress_ip") { exitValue })
@@ -399,7 +399,7 @@ struct MacHomePage: View {
             // The app's own traffic goes through the tunnel while it is up, so there is nothing direct to time.
             Text("不可用")
                 .foregroundStyle(.secondary)
-                .help("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                .help("连接期间应用自身的流量也经过 VPN，无法测量直连延迟。断开后重新测量。")
         } else if let text = DelayText.text(dashboard.directDelay) {
             Text(verbatim: text)
                 .monospacedDigit()
@@ -1277,7 +1277,7 @@ struct MacMetricsSection: View {
         } header: {
             Text("指标")
         } footer: {
-            Text("仅监听本机回环地址；连接时包含内核的连接、流量和节点健康指标。")
+            Text("仅本机可访问。连接时包含内核的连接、流量和节点健康指标。")
         }
     }
 }

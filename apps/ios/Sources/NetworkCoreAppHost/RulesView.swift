@@ -1,16 +1,14 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// Rules: the proxy mode (rules, global or direct), the subscription's policy groups, the local rules and the DNS
-/// settings. Only subscriptions that carry rules and groups have groups to show here;
-/// any other node list routes by the user's own rules and sends the rest through the selected node.
+/// Rules: the proxy mode (rules, global or direct), the local rules, the subscription's rule sets and the DNS
+/// settings. A node list without rules of its own routes by the user's own rules and sends the rest through the
+/// selected node. The policy groups are on the proxies page (`PolicyGroupsList`).
 struct RulesView: View {
     var tunnel: TunnelController
     /// Pushed from another page (debug mode's exit settings) instead of being a tab's root.
     var embedded = false
     @Environment(\.brand) private var brand
-    /// The running engine's groups by id: what each group uses now and its members' last delay.
-    @State private var runtime: [String: RuntimeControl.Groups.Group] = [:]
     /// Whether the running tunnel took the rules (`RoutingState`); nil while disconnected.
     @State private var routingState: RoutingState?
 
@@ -36,7 +34,7 @@ struct RulesView: View {
                         BrandEmptyState(
                             systemImage: "arrow.triangle.branch",
                             title: "规则与分流",
-                            message: "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流；带规则和策略组的订阅按订阅规则分流。"
+                            message: "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流，含规则和策略组的订阅按订阅规则分流。"
                         )
                         .padding(.top, 80)
                     }
@@ -47,19 +45,11 @@ struct RulesView: View {
             .brandBars(brand)
             .task(id: tunnel.connection) {
                 while !Task.isCancelled, tunnel.connection == .connected {
-                    await loadRuntime()
+                    routingState = await tunnel.routingState()
                     try? await Task.sleep(for: .seconds(5))
                 }
-                runtime = [:]
                 routingState = nil
             }
-        }
-    }
-
-    private func loadRuntime() async {
-        routingState = await tunnel.routingState()
-        if let answer = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups)) {
-            runtime = Dictionary(answer.groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
     }
 
@@ -68,23 +58,6 @@ struct RulesView: View {
             modeSection(hasRules: true)
 
             routingNote
-
-            Section {
-                ForEach(routing.groups) { group in
-                    groupRow(group, library: library, first: group.id == routing.groups.first?.id)
-                        .wholePointHeight()
-                        .listRowBackground(brand.surface)
-                }
-            } header: {
-                Text("策略组 · \(routing.rules.count) 条规则")
-                    .wholePointHeight()
-                    .brandChromeText()
-            } footer: {
-                Text("色条为每个成员最近一次测得的延迟：绿色低于 120 ms，琥珀色低于 250 ms，橙色更慢，灰色无数据。")
-                    .wholePointHeight()
-                    .brandChromeText()
-            }
-            .disabled(tunnel.mode != .rule)
 
             LocalRulesSection(tunnel: tunnel, hasSubscriptionRules: true)
 
@@ -156,33 +129,6 @@ struct RulesView: View {
             Text(ProxyModeText.footer(tunnel.mode))
                 .wholePointHeight()
                 .brandChromeText()
-        }
-    }
-
-    private func groupRow(_ group: NativeImportReport.Routing.Group, library: NodeLibrary, first: Bool) -> some View {
-        PolicyGroupCard(
-            group: group,
-            selected: library.selection(in: group),
-            runtime: runtime[group.id],
-            name: { name(of: $0, in: library) },
-            select: { member in
-                Task {
-                    await tunnel.selectMember(member, inGroup: group.id)
-                    await loadRuntime()
-                }
-            },
-            switchIdentifier: first ? "proxies.groups" : nil
-        )
-    }
-
-    private func name(of member: String, in library: NodeLibrary) -> String {
-        switch member {
-        case "DIRECT":
-            return String(localized: "直连")
-        case "REJECT":
-            return String(localized: "拒绝")
-        default:
-            return library.displayName(ofMember: member)
         }
     }
 }

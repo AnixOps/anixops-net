@@ -5,18 +5,17 @@ import SwiftUI
 /// when flipped (`AutomationSettings`). Used in the iOS settings and the macOS Settings window's 连接 tab.
 struct AutomationSections: View {
     var tunnel: TunnelController
+    /// False on iPhone and iPad, where 启动后自动连接 is a row of the 连接 group (`ConnectOnLaunchRows`).
+    var connectOnLaunch = true
     #if os(iOS)
     @Environment(\.brand) private var brand
     #endif
 
     var body: some View {
         SettingsSection(header: "自动") {
-            Toggle("启动后自动连接", isOn: Binding(
-                get: { tunnel.autoConnect },
-                set: { tunnel.setAutoConnect($0) }
-            ))
-            .switchRowInset()
-            .accessibilityIdentifier("settings.auto_connect")
+            if connectOnLaunch {
+                ConnectOnLaunchRows(tunnel: tunnel)
+            }
             Toggle("自动更新订阅", isOn: Binding(
                 get: { tunnel.autoUpdateSubscriptions },
                 set: { tunnel.setAutoUpdateSubscriptions($0) }
@@ -39,7 +38,7 @@ struct AutomationSections: View {
             #endif
         } footer: {
             #if os(macOS)
-            Text("订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次，且只在 App 运行时有效。")
+            Text("订阅按各自的更新间隔更新。自动恢复最多连续重试 3 次，且只在应用运行时有效。")
             #else
             Text("订阅按各自的更新间隔更新，可在代理页逐个调整。")
                 .brandChromeText()
@@ -48,5 +47,20 @@ struct AutomationSections: View {
         #if os(iOS)
         .listRowBackground(brand.surface)
         #endif
+    }
+}
+
+/// 启动后自动连接.
+struct ConnectOnLaunchRows: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Toggle("启动后自动连接", isOn: Binding(
+            get: { tunnel.autoConnect },
+            set: { tunnel.setAutoConnect($0) }
+        ))
+        .toggleStyle(.switch)
+        .switchRowInset()
+        .accessibilityIdentifier("settings.auto_connect")
     }
 }

@@ -7,7 +7,7 @@
 界面文字、文档、代码和测试数据的用词遵守 [`guidelines/terminology.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/terminology.md)
 （中性用语，T1–T8），CI 的 “Neutral terminology” 步骤检查。
 界面文案的语体遵守 [`guidelines/voice-and-tone.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/voice-and-tone.md)
-的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8）检查。
+的「Formal register」（W1–W7）：正式、简洁的书面用语，见下文「界面文案」，CI 的 “UI lint” 步骤（U7、U8、U25–U28）检查。
 
 ## 一句话原则
 
@@ -127,6 +127,11 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - 检查读的是各平台的文案表：`Localizable.xcstrings`、`InfoPlist.xcstrings`（Apple），`i18n-en.ts`、`i18n-zh-hant.ts` 及其中文键（桌面），
   `values*/strings.xml`（Android），`crates/client-strings/catalogue.json`（Windows、Linux 原生）。词表是 `.github/scripts/formal-copy.json`，
   与 AnixOps Design 的 `guidelines/formal-copy.json` 逐字节相同，改词表先改设计仓库再复制过来。
+- 长度与分句（U25、U27，安卓、catalogue、Apple）：中文最多 80 字、英文最多 200 个字符，占位符不计；按 。！？.!?；; 切分最多 3 个分句。
+  这两条拦的是无节制堆砌，不要求压缩正常句子：不用电报体，英文不用逗号拼接句。
+- 改不短的文案逐键登记在 `.github/scripts/ui_lint_parts/copy_limits.py` 的 `EXCEPTIONS`，写明超哪一项和理由（确需保留的实现词，如系统设置里的面板名，登记 U26）；用于改写后不自然或会丢事实的文案
+  （法律与同意文本、数据与权限披露、破坏性操作确认、语法说明）。键被删除或已不超限时检查失败，须删掉该条。阈值不因单条文案调高。
+- 口语词表和术语表只查界面文案表，不查 README 与发布说明（其中第二人称是常规写法）；这两处的用语由 `neutral_terms.py` 检查。
 
 ## 提交前自查
 
@@ -157,10 +162,10 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 | L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；网关点开是带地址、延迟或失败原因和测量时间的浮层，DNS 点开 DNS 设置，节点点开代理页，目标一段无链接；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
 | L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类；前三个来源在有进程信息时是应用，否则是站点；流量去向卡增加“按应用” | `activity.card.connections` |
 | L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
-| L2、L3 上次连接 | iOS 活动页断开时，流量卡和主要主机卡显示上一次连接的累计流量与主要站点，标注“上次连接”，只读；站点行仅在应用仍保留断开前的请求列表时可点并打开按该站点筛过的请求页，应用重启后列表已无数据，站点行改为纯文本行（版式相同，无按钮、无置灰、无箭头；数值只在有目标时链接） | `DashboardCards.swift`，标识 `activity.card.lastSession`、`activity.card.lastSessionHosts` |
+| L2、L3 上次连接 | iOS 概览页断开时，流量卡和主要主机卡显示上一次连接的累计流量与主要站点，标注“上次连接”，只读；站点行仅在应用仍保留断开前的请求列表时可点并打开按该站点筛过的请求页，应用重启后列表已无数据，站点行改为纯文本行（版式相同，无按钮、无置灰、无箭头；数值只在有目标时链接） | `DashboardCards.swift`，标识 `activity.card.lastSession`、`activity.card.lastSessionHosts` |
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
 | L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
-| L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
+| L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑概览” | `MacActivityDashboardPage.swift` |
 | L16–L21 请求列表 | macOS 三栏：来源（有进程信息时“按应用 / 按站点”分段，另有“局域网设备”分组）、列表、检查器；iOS 列表与详情，来源仍按站点。macOS 的状态筛选（全部 / 活跃 / 已结束 / 失败）和搜索（`.searchable`，筛选标记是搜索标记）在窗口工具栏里，表格多选（⌘A）、右键菜单与工具栏“更多”一致，行高 28 pt；页脚只写选中数和合计（L20：已选 S 条 · 共 M 条 · 合计 ▲ … ▼ …，过滤隐藏行时写“共 M 条（全部 N 条）”）；时间线条 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
 | L22–L25 检查器 | `InspectorIdentity`（应用与 PID，或局域网设备）、`RouteDecisionSection`（命中前评估的规则以 ✕ 行列出，超出部分写“… 另有 N 条”；命中规则与位置；策略组链与选择原因）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
@@ -292,7 +297,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | Windows、Linux | `screenshots/render.cjs` 每张截图都检查侧栏底部有且只有一个连接开关；`labels.test.ts` 检查失败原因和侧栏说明 |
 | Android | `apps/android-native/app/src/test/java/io/anixops/net/ui/EntryTest.kt`：每个模式的每个页面检查连接开关和失败提示，没节点时首页给出导入按钮 |
 | macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览没有第二个开关），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
-| iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
+| iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`）。代理模式的标签是 概览 · 代理 · 组网 · 规则 · 设置（iPad 侧栏同样；组网只在本构建带组网引擎时出现），扩展是规则页的分段「分流 · 扩展」，`testProxyModeTabs` 检查 |
 
 ## macOS 无障碍审计门禁
 
@@ -384,7 +389,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
 ## 自动检查
 
-UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
+UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。唯一的例外表是 U25 和 U27 的逐键登记（见「界面文案」）。
 
 ### 第一层：代码检查（`ui_lint.py`，所有平台）
 
@@ -417,6 +422,13 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
 | U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
 | U24 iOS 次要文字（`ui-ux#ios-secondary-text`） | iOS 目标能编译到的 Swift（不含 Mac 应用、隧道、命令行工具，只在 macOS 生效的 `#if` 分支不读）里：`.secondary` 或 `secondaryLabel`；带标题或 header 参数的 `Section`；`Section` 页眉页脚（及 `SettingsSection` 页脚）、`LabeledContent` / `GeoLabeledContent` 的值、`ContentUnavailableView` 说明里的 `Text` / `Label` 没有 `.brandChromeText()`、`.brandSecondaryText()` 或 `brand.` 前景色；`LabeledContent(value:)`；`Toggle` / `Picker` 标签未标注的第二行。应用自定义的视图和辅助函数不跟踪 | 用 `.brandSecondaryText()`、`.brandChromeText()` 或 `brand.text2`；`Section("…")` 改成 `header:` 闭包；值写成 `{ Text(verbatim: value).brandChromeText() }` |
+
+| U25 文案过长（安卓、catalogue） | 去掉占位符后中文超过 80 字、英文超过 200 个字符 | 三语都能不丢事实、读起来自然时改写；否则逐键登记在例外表 |
+| U26 内部实现术语（安卓、catalogue） | 引擎 / engine、隧道扩展、回环 / loopback、内存 / memory、守护进程 / daemon、套接字 / socket、协议栈、线程、沙盒、命名管道 / IPC 等 | 写界面既有的名称（内核 / Core、核心服务、连接、本机）或删去 |
+| U27 分句过多（安卓、catalogue） | 按句末标点和分号切分超过 3 个分句 | 删掉解释性内容；改不自然的逐键登记 |
+| U28 无人引用的字符串（安卓） | `values/strings.xml` 里没有任何 `R.string.x` / `@string/x` 引用的键；应用代码里的 `getIdentifier(` | 三种语言一起删除；按静态资源名引用 |
+
+U25、U26、U27 目前只读安卓字符串表和 `crates/client-strings/catalogue.json`；Apple 的 `.xcstrings` 重组合入后在 `ui_lint_parts/copy_limits.py` 的 `table_of` 里开启。
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -536,7 +548,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
-| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。另覆盖设置 › 高级 › 外部工具访问的主要状态和电脑请求的确认框（`PhoneLinkAuditTests`，`phone-link-audit` 分组，演示数据 `-AnixOpsDemoPhoneLink`，登记豁免见「iOS 无障碍审计门禁」第 3 条，见 `manual-intervention.md`）。其余页面按同一规则逐步纳入 |
+| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。另覆盖设置 › 外部工具访问的主要状态和电脑请求的确认框（`PhoneLinkAuditTests`，`phone-link-audit` 分组，演示数据 `-AnixOpsDemoPhoneLink`，登记豁免见「iOS 无障碍审计门禁」第 3 条，见 `manual-intervention.md`）。其余页面按同一规则逐步纳入 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有）；`ui_controls.py` 的 G13 控件不被裁掉（`ui-ux#control-reach`）、G14 同一行控件等高（`ui-ux#control-height`） |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |

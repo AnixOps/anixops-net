@@ -1002,6 +1002,48 @@ fn certificate_commands_refuse_without_a_user_store() {
     let _ = fs::remove_dir_all(dir);
 }
 
+#[test]
+fn the_capture_limit_is_a_kept_setting_and_plugins_start_without_redirects() {
+    let dir = scratch("capture-limit");
+    let open = || {
+        Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+        )
+    };
+    let client = open();
+    assert_eq!(
+        client.invoke("capture_limit", Value::Null).unwrap()["bytes"],
+        65_536
+    );
+    assert!(client
+        .invoke("set_capture_limit", serde_json::json!({ "bytes": 1000 }))
+        .is_err());
+    let saved = client
+        .invoke(
+            "set_capture_limit",
+            serde_json::json!({ "bytes": 1_048_576 }),
+        )
+        .unwrap();
+    assert_eq!(saved["bytes"], 1_048_576);
+    assert_eq!(
+        client.invoke("plugin_redirects", Value::Null).unwrap(),
+        serde_json::json!([])
+    );
+    client.shutdown();
+    let client = open();
+    assert_eq!(
+        client.invoke("capture_limit", Value::Null).unwrap()["bytes"],
+        1_048_576
+    );
+    client.shutdown();
+    let _ = fs::remove_dir_all(dir);
+}
+
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "anixops-net-client-{name}-{}-{}",

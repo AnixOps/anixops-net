@@ -69,7 +69,7 @@ struct MacGatewaySection: View {
         guard tunnel.takeover.routesTraffic else {
             return String(localized: "网关模式要用 VPN 接管流量，“仅系统代理”下不能开启。")
         }
-        return String(localized: "开启后，局域网设备将路由器和 DNS 设为上方地址，其流量经这台 Mac 按规则转发。连接时开启 IPv4 转发，断开时关闭；仅支持 IPv4。")
+        return String(localized: "局域网设备将路由器和 DNS 设为上方地址后，流量经这台 Mac 按规则转发。仅支持 IPv4，连接时开启 IPv4 转发，断开时关闭。")
     }
 
     private func refreshLoop() async {

@@ -96,7 +96,7 @@ struct CoreMaintenanceSection: View {
             #endif
         } footer: {
             #if os(macOS)
-            Text("重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。")
+            Text("重启内核会断开并按已保存的配置重新连接。网络环境变化后连接异常时，可恢复网络设置：重建与节点的连接并关闭现有连接。")
             #else
             Text("重启内核会断开并按已保存的配置重新连接。")
                 .brandChromeText()

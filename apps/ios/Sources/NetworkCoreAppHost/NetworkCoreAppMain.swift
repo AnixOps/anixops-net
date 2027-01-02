@@ -112,14 +112,18 @@ struct BrandWindowTint: UIViewRepresentable {
     }
 }
 
-/// The top-level sections shared by every AnixOps Net client: five in proxy mode; in debug mode the requests take
-/// the place of proxies and rules, which move into Settings › Exit. Debug mode has no overview, so its connect
-/// switch sits in a bar under every tab instead (`DebugConnectBar`).
+/// The top-level sections of the iPhone and iPad app. Proxy mode: overview, proxies, mesh (only when the engine has
+/// the module), rules (rules and extensions as two segments) and settings. In debug mode the requests take the place
+/// of proxies and rules, which move into Settings › Exit, and the extensions are the "Rewrite" tab. Debug mode has no
+/// overview, so its connect switch sits in a bar under every tab instead (`DebugConnectBar`).
 enum AppTab: Hashable, CaseIterable, Identifiable {
     case home
     case requests
     case proxies
+    /// 组网, in proxy mode when the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
+    case mesh
     case rules
+    /// Debug mode's 改写; proxy mode has the extensions as a segment of 规则 (`RulesTabView`).
     case extensions
     /// Debug mode's exit (plan G2): direct or through a node, with the subscriptions, nodes and rules.
     case exit
@@ -127,8 +131,11 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
 
     /// Debug mode is the same on every platform (docs/debug-mode.md): Requests · Rewrite · Exit · Settings, opening
     /// on the requests.
-    static func tabs(for mode: AppMode?) -> [AppTab] {
-        mode == .debug ? [.requests, .extensions, .exit, .settings] : [.home, .proxies, .rules, .extensions, .settings]
+    static func tabs(for mode: AppMode?, mesh: Bool) -> [AppTab] {
+        if mode == .debug {
+            return [.requests, .extensions, .exit, .settings]
+        }
+        return mesh ? [.home, .proxies, .mesh, .rules, .settings] : [.home, .proxies, .rules, .settings]
     }
 
     /// The tab the app opens on. CI screenshots open a given one: `-AnixOpsSection proxies` (debug builds only).
@@ -139,8 +146,11 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
             return .requests
         case "proxies":
             return .proxies
+        case "mesh":
+            return .mesh
         case "rules":
-            return .rules
+            // `rules:groups`: the policy groups moved from the rules to the proxies page.
+            return ProxiesSegment.launch == .groups ? .proxies : .rules
         case "extensions":
             return .extensions
         case "exit":
@@ -148,11 +158,17 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         case "settings":
             return .settings
         default:
-            return .home
+            // `-AnixOpsMesh` (screenshots, UI tests) opens the mesh page.
+            return MeshPage.Segment.launch == nil ? .home : .mesh
         }
         #else
         return .home
         #endif
+    }
+
+    /// The tab to show when `tab` is asked for in a mode: proxy mode has the extensions inside 规则.
+    static func shown(_ tab: AppTab, mode: AppMode?) -> AppTab {
+        tab == .extensions && mode != .debug ? .rules : tab
     }
 
     /// The tab's name in a mode: the extensions are "Rewrite" in debug mode, where plugins and mappings rewrite traffic.
@@ -167,11 +183,13 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .home:
-            return "活动"
+            return "概览"
         case .requests:
             return "请求"
         case .proxies:
             return "代理"
+        case .mesh:
+            return "组网"
         case .rules:
             return "规则"
         case .extensions:
@@ -191,6 +209,8 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
             return "list.bullet.rectangle"
         case .proxies:
             return "globe"
+        case .mesh:
+            return "point.3.connected.trianglepath.dotted"
         case .rules:
             return "arrow.triangle.branch"
         case .extensions:
@@ -203,13 +223,17 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// Tabs on iPhone and in a narrow iPad window; a sidebar with the same five sections on a regular-width iPad window.
+/// Tabs on iPhone and in a narrow iPad window; a sidebar with the same sections on a regular-width iPad window.
 struct RootView: View {
     var tunnel: TunnelController
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tab = AppTab.launchTab
+    @State private var proxiesSegment = ProxiesSegment.launch
+    @State private var rulesSegment = RulesSegment.launch
+    /// Shared by the tab bar (whether there is a 组网 tab, and its attention badge) and the mesh page.
+    @State private var mesh = MeshModel()
     @State private var importing = false
     @AppStorage(OnboardingView.storageKey) private var onboardingDone = false
     @AppStorage(TermsConsent.storageKey) private var acceptedTerms = ""
@@ -293,11 +317,16 @@ struct RootView: View {
             guard mode != nil else {
                 return
             }
-            let tabs = AppTab.tabs(for: mode)
-            if !tabs.contains(tab), let first = tabs.first {
+            let wanted = AppTab.shown(tab, mode: mode)
+            // The mesh tab is kept here: whether it exists is only known once the engine has answered.
+            let tabs = AppTab.tabs(for: mode, mesh: true)
+            if tabs.contains(wanted) {
+                tab = wanted
+            } else if let first = tabs.first {
                 tab = first
             }
         }
+        .modifier(MeshTabStatus(tunnel: tunnel, mesh: mesh, tab: $tab))
         .onChange(of: tunnel.loaded && tunnel.subscriptionsRead) { _, loaded in
             // Someone who already has nodes never needs the welcome screen, even after deleting them all later.
             if loaded, !tunnel.hasNoNodes {
@@ -339,6 +368,19 @@ struct RootView: View {
         )
     }
 
+    private var tabs: [AppTab] {
+        // `tab == .mesh` before the engine has answered: only a launch argument gets there (screenshots, UI tests).
+        AppTab.tabs(for: tunnel.appMode, mesh: mesh.available || tab == .mesh)
+    }
+
+    /// The mesh tab's badge while the mesh has something to say (the entry's `attention`).
+    private func badge(_ section: AppTab) -> Text? {
+        guard section == .mesh, mesh.entry.bool("attention") else {
+            return nil
+        }
+        return Text(verbatim: "!")
+    }
+
     private struct ActivityInputs: Equatable {
         let enabled: Bool
         let active: Bool
@@ -349,10 +391,11 @@ struct RootView: View {
 
     private var tabView: some View {
         TabView(selection: $tab) {
-            ForEach(AppTab.tabs(for: tunnel.appMode)) { section in
+            ForEach(tabs) { section in
                 content(section)
                     .debugConnectBar(tunnel, section: section)
                     .tabItem { Label(section.title(in: tunnel.appMode), systemImage: section.systemImage) }
+                    .badge(badge(section))
                     .tag(section)
             }
         }
@@ -361,8 +404,9 @@ struct RootView: View {
     private func splitView(_ brand: BrandPalette) -> some View {
         NavigationSplitView {
             List(selection: Binding<AppTab?>(get: { tab }, set: { tab = $0 ?? tab })) {
-                ForEach(AppTab.tabs(for: tunnel.appMode)) { section in
+                ForEach(tabs) { section in
                     Label(section.title(in: tunnel.appMode), systemImage: section.systemImage)
+                        .badge(badge(section))
                         .tag(section)
                 }
             }
@@ -375,21 +419,39 @@ struct RootView: View {
                 .id(tab)
         }
         .navigationSplitViewStyle(.balanced)
+        #if os(iOS)
+        // `.id(tab)` above drops a pushed record page without popping it.
+        .onChange(of: tab) {
+            if tunnel.recordPageOpen {
+                tunnel.leaveRecordPage()
+            }
+        }
+        #endif
     }
 
     @ViewBuilder
     private func content(_ section: AppTab) -> some View {
         switch section {
         case .home:
-            HomeView(tunnel: tunnel, tab: $tab, importing: $importing)
+            HomeView(
+                tunnel: tunnel,
+                tab: $tab,
+                importing: $importing,
+                proxiesSegment: $proxiesSegment,
+                rulesSegment: $rulesSegment
+            )
         case .requests:
             NavigationStack {
                 CaptureRequestsView(tunnel: tunnel)
             }
         case .proxies:
-            ProxiesView(tunnel: tunnel, importing: $importing)
+            ProxiesView(tunnel: tunnel, importing: $importing, segment: $proxiesSegment)
+        case .mesh:
+            NavigationStack {
+                MeshPage(tunnel: tunnel, model: mesh)
+            }
         case .rules:
-            RulesView(tunnel: tunnel)
+            RulesTabView(tunnel: tunnel, segment: $rulesSegment)
         case .extensions:
             ExtensionsView(tunnel: tunnel)
         case .exit:
@@ -399,6 +461,39 @@ struct RootView: View {
         case .settings:
             SettingsView(tunnel: tunnel)
         }
+    }
+}
+
+/// Keeps the mesh status current for the tab bar (whether there is a 组网 tab, and its badge), and leaves that tab
+/// when the engine turns out to have no mesh module. The mesh page reads the status itself while it is shown.
+private struct MeshTabStatus: ViewModifier {
+    var tunnel: TunnelController
+    var mesh: MeshModel
+    @Binding var tab: AppTab
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct PollKey: Equatable {
+        let status: NEVPNStatus
+        let polls: Bool
+    }
+
+    private var key: PollKey {
+        let wanted = tab != .mesh || !mesh.available
+        return PollKey(status: tunnel.vpnConnection, polls: scenePhase == .active && wanted && tunnel.appMode != .debug)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: mesh.available) { _, available in
+                if !available, tab == .mesh {
+                    tab = .home
+                }
+            }
+            .task(id: key) {
+                if key.polls {
+                    await mesh.poll(tunnel)
+                }
+            }
     }
 }
 

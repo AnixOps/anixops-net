@@ -306,7 +306,7 @@ private struct MacRuleSetsPage: View {
                     MacPlaceholderPage(
                         systemImage: "tray.full",
                         title: "暂无规则集",
-                        message: "订阅的规则使用规则集后，在此显示内核加载的状态。订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。"
+                        message: "订阅规则使用的规则集及其加载状态在此显示。订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，每天直连下载一次。"
                     )
                 }
             }
@@ -535,7 +535,7 @@ private struct MacRuleSetsPage: View {
         } else {
             Form {
                 Section {
-                    Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。")
+                    Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，每天直连下载一次。")
                         .foregroundStyle(.secondary)
                 }
                 if let library = tunnel.library, let routing = library.routing {
@@ -577,7 +577,7 @@ private struct MacRuleSetsPage: View {
                 Text("内置：本机和局域网地址")
             case .missing:
                 if row.name.hasPrefix("geoip-") || row.name.hasPrefix("asn-") {
-                    Text("没有这份数据，相关规则不会命中。可以在“GeoIP 与 ASN 数据”里按 URL 添加列表。")
+                    Text("缺少该数据，相关规则不会命中。请在“GeoIP 与 ASN 数据”中按 URL 添加列表。")
                 } else {
                     Text("订阅没有提供这个规则集，已跳过相关规则")
                 }

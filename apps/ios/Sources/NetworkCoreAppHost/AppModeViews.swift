@@ -75,7 +75,7 @@ struct ModeChoiceView: View {
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.brandPrimary)
-            Text("可在设置中切换，不会删除订阅、节点和插件。")
+            Text("可在设置中切换，订阅、节点和插件保留。")
                 .font(.footnote)
                 .foregroundStyle(brand.text2)
                 .frame(maxWidth: .infinity)
@@ -152,39 +152,48 @@ struct SettingsSection<Content: View, Footer: View>: View {
     }
 }
 
-/// The settings rows that pick the mode, and in debug mode the exit: an instant switch each (a segmented picker,
-/// AnixOps Design S2), with what the choice changes underneath.
+/// The settings rows that pick the mode, and in debug mode the exit: an instant switch each, with what the choice
+/// changes underneath.
 struct AppModeSection: View {
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
 
     var body: some View {
         SettingsSection(header: "使用方式") {
-            Picker("使用方式", selection: Binding(
-                get: { tunnel.appMode ?? .proxy },
-                set: { next in
-                    Task {
-                        await tunnel.setAppMode(next)
-                    }
-                }
-            )) {
-                ForEach(AppMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X6).
-            #if os(macOS)
-            .pickerStyle(.menu)
-            #else
-            .pickerStyle(.segmented)
-            #endif
-            .accessibilityIdentifier("settings.mode")
+            AppModeRows(tunnel: tunnel)
         } footer: {
-            Text(tunnel.appMode == .debug
-                ? "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。"
-                : "代理模式按订阅规则分流。切换不会删除任何数据，连接中会自动重连。")
+            Text(AppModeRows.footer(tunnel))
                 .brandChromeText()
         }
+    }
+}
+
+/// The mode picker alone: the Mac's section above, and a row of the iPhone's 通用 group.
+struct AppModeRows: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Picker("使用方式", selection: Binding(
+            get: { tunnel.appMode ?? .proxy },
+            set: { next in
+                Task {
+                    await tunnel.setAppMode(next)
+                }
+            }
+        )) {
+            ForEach(AppMode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        // A pop-up button on the Mac (macos-structure.md X6), a menu row on iPhone and iPad.
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("settings.mode")
+    }
+
+    static func footer(_ tunnel: TunnelController) -> LocalizedStringKey {
+        tunnel.appMode == .debug
+            ? "调试模式以请求为主，订阅和节点位于“出口”。连接中切换会自动重连。"
+            : "代理模式按订阅规则分流。连接中切换会自动重连。"
     }
 }
 
@@ -218,7 +227,7 @@ struct DebugExitPicker: View {
             if tunnel.hasNoNodes {
                 return "暂无节点，当前直连。导入后请求经所选节点发出。"
             }
-            return "请求经过选中的节点发出，按订阅规则分流；可以切换节点对比不同地区的出口。"
+            return "请求经所选节点发出，按订阅规则分流。切换节点可比较不同地区的出口。"
         }
     }
 }

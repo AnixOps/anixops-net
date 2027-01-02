@@ -39,8 +39,8 @@
   同样的文件扩展名表，`key=…` 整个算密钥）。改规则时两边一起改，两边测试里的用例保持一致；anix-kit 发布共享用例
   `redact/testdata/vectors.json` 后，两边测试改为读取它。
 - 设置页「崩溃报告」开关默认开启；关闭即停止记录并删除已保存的报告。报告只在本机，生成 / 复制诊断报告时附上。
-- 上传：桌面构建时设置 `ANIXOPS_CRASH_REPORT_URL` 才会在启动后发送（`CrashReports::upload`）；目前官方构建不设置，
-  没有收集端。iOS / macOS 不上传。
+- 上传：各端都不上传。`CrashReports::upload` 与编译期地址 `ANIXOPS_CRASH_REPORT_URL` 已有代码，但没有任何客户端
+  调用，设置了地址也不会发送；也没有收集端。接入前须先修改用户协议与 PRIVACY.md。
 
 ## 冷启动（CI）
 

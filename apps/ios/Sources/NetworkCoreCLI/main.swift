@@ -137,7 +137,7 @@ if let override = invocation.socket {
 } else if let group = Bundle.main.object(forInfoDictionaryKey: "AnixOpsAppGroup") as? String, !group.isEmpty {
     socket = ControlProtocol.socketPath(appGroup: group, home: homeFolder())
 } else {
-    printError("anixops: 这个构建没有 App 组标识，找不到 AnixOps Net")
+    printError("anixops: 此版本缺少应用组标识，找不到 AnixOps Net")
     finish(.software)
 }
 
@@ -164,13 +164,13 @@ do {
     if !invocation.quiet {
         switch error {
         case .notRunning:
-            printError("anixops: AnixOps Net 没有运行")
+            printError("anixops: AnixOps Net 未运行")
         case .timeout:
             printError("anixops: 等待 AnixOps Net 超时")
         case .protocolError:
-            printError("anixops: AnixOps Net 的回答无法识别，请确认工具和 App 是同一版本")
+            printError("anixops: 无法识别 AnixOps Net 的应答，请确认命令行工具与应用版本一致")
         case .pathTooLong:
-            printError("anixops: 套接字路径太长: \(socket)")
+            printError("anixops: 控制连接路径过长: \(socket)")
         case let .system(code):
             printError("anixops: 系统错误: \(String(cString: strerror(code)))")
         }

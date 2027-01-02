@@ -5,7 +5,7 @@ extension DashboardCard {
     var title: String {
         switch self {
         case .speed:
-            return String(localized: "吞吐")
+            return String(localized: "实时流量")
         case .usage:
             return String(localized: "今日流量")
         case .network:
@@ -93,6 +93,8 @@ struct DashboardGrid: View {
     let showProxies: () -> Void
     /// Opens the rules page; nil where the grid has no page to go to (the dashboard window).
     var showRules: (() -> Void)?
+    /// Opens the policy groups where they are a segment of their own (iPhone, iPad); nil opens `showProxies`.
+    var showGroups: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The request list a value was opened into (L3).
     @State private var requests: RequestQuery?
@@ -148,7 +150,7 @@ struct DashboardGrid: View {
         case .network:
             NetworkTile(model: model)
         case .groups:
-            GroupsTile(tunnel: tunnel, model: model, showProxies: showProxies)
+            GroupsTile(tunnel: tunnel, model: model, showProxies: showGroups ?? showProxies)
         case .topHosts:
             TopHostsTile(tunnel: tunnel, model: model, open: open)
         case .dns:
@@ -396,7 +398,7 @@ private struct SiteDelayList: View {
                         Spacer(minLength: 4)
                         Text("不可用")
                     }
-                    Text("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                    Text("连接期间应用自身的流量也经过 VPN，无法测量直连延迟。断开后重新测量。")
                         .font(.caption2)
                 }
                 .font(.caption)
@@ -1113,7 +1115,7 @@ struct DashboardEditSheet: View {
                         layoutStorage = next.storage
                     }
                 } footer: {
-                    Text("拖动右侧把手调整顺序，关闭的卡片不在活动页显示。")
+                    Text("拖动右侧把手调整顺序，关闭的卡片不在概览页显示。")
                         .brandChromeText()
                 }
                 Section {
@@ -1126,7 +1128,7 @@ struct DashboardEditSheet: View {
             .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
-            .navigationTitle("编辑活动")
+            .navigationTitle("编辑概览")
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

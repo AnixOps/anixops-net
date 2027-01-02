@@ -345,7 +345,7 @@ struct DnsSettingsView: View {
                 }
                 // Saved over the limit by an earlier version: the tunnel leaves the last rules out.
                 if dns.ruleDomainCount > DnsSettings.maxRuleDomains {
-                    Text("超出上限，排在后面的规则不会生效。请删除一些规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。")
+                    Text("超出上限，排在后面的规则不会生效。请删除部分规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。")
                         .foregroundStyle(brand.warning)
                 }
             }
@@ -364,7 +364,7 @@ struct DnsSettingsView: View {
             .accessibilityIdentifier("rules.fake_ip")
             .dnsRowBackground(brand.surface)
         } footer: {
-            Text("开启后，应用查询域名时立即获得 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流；局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址。更改后个别应用需重新打开。")
+            Text("查询域名时返回 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流。局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址，更改后部分应用需重新打开。")
                 .brandChromeText()
         }
     }
@@ -602,7 +602,7 @@ struct DnsSettingsView: View {
                 }
                 // Saved over the limit by an earlier version: the tunnel leaves the last rules out.
                 if dns.ruleDomainCount > DnsSettings.maxRuleDomains {
-                    Text("超出上限，排在后面的规则不会生效。请删除一些规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。")
+                    Text("超出上限，排在后面的规则不会生效。请删除部分规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。")
                         .foregroundStyle(brand.warning)
                 }
             }

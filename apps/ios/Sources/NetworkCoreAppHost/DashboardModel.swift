@@ -171,7 +171,7 @@ final class DashboardModel {
                 throughput.append(upload: next.uploadRate, download: next.downloadRate)
             }
             if tick % 3 == 0 {
-                if let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await tunnel.control(.connections)) {
+                if let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await tunnel.liveControl(.connections)) {
                     topHosts = HostTraffic.top(list)
                     routes = RouteBreakdown.make(list)
                     topApps = Array(AppTraffic.summarize(list.active + list.closed).filter { $0.bytes > 0 }.prefix(5))

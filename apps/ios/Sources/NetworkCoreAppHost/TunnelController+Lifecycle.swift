@@ -567,11 +567,11 @@ extension TunnelController {
             afterSystemExtensionApproval = next
             message = Self.systemExtensionApprovalText
         case .needsRestart:
-            message = String(localized: "网络扩展将在重启 Mac 后生效")
+            message = String(localized: "VPN 组件将在重启 Mac 后生效")
         case .notInApplications:
-            message = String(localized: "请先把 AnixOps Net 拖进“应用程序”文件夹，从那里打开后再连接")
+            message = String(localized: "请将 AnixOps Net 移入“应用程序”文件夹，从该位置打开后再连接")
         case let .failed(code):
-            message = String(localized: "无法启用网络扩展") + " (\(code))"
+            message = String(localized: "无法启用 VPN 组件") + " (\(code))"
         }
         return false
     }

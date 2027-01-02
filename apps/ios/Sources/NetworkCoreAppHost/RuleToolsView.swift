@@ -107,7 +107,7 @@ struct DataListsSection: View {
             Text("GeoIP 与 ASN 数据")
                 .brandChromeText()
         } footer: {
-            Text("客户端仅内置中国大陆的 GeoIP 列表。其他国家的 GEOIP 和 IP-ASN 规则需按 URL 添加开源列表，经代理每天下载一次。")
+            Text("仅内置中国大陆的 GeoIP 列表。其他国家的 GEOIP 和 IP-ASN 规则需按 URL 添加开源列表，经代理每天下载一次。")
                 .brandChromeText()
         }
         .task(id: tunnel.connection) {
@@ -204,7 +204,7 @@ struct DeviceNamesSection: View {
             Text("设备名")
                 .brandChromeText()
         } footer: {
-            Text("为将这台 Mac 用作网关的设备命名，DEVICE-NAME 规则按名称匹配（不区分大小写）。设备按来源 IP 识别，建议在路由器中固定其地址。")
+            Text("为以这台 Mac 作网关的设备命名，DEVICE-NAME 规则按名称匹配（不区分大小写）。设备按来源 IP 识别，建议在路由器中固定地址。")
                 .brandChromeText()
         }
     }
@@ -327,7 +327,7 @@ struct RuleTestSection: View {
                 .wholePointHeight()
                 .listRowBackground(brand.surface)
                 if answer.test.needsAddress {
-                    Text("这条规则要看目标 IP。填上域名解析到的 IP 再测；解析失败时连接会被拒绝。")
+                    Text("此规则按目标 IP 匹配。请填入域名解析到的 IP 后测试，解析失败时连接会被拒绝。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
                         .macGeometry(role: .text, name: "note", style: .caption)

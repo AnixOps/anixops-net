@@ -20,6 +20,7 @@ use crate::Language;
 
 mod draw;
 mod edit;
+mod plugin_redirects;
 
 /// The widest the page's column gets, in logical pixels.
 const COLUMN: i32 = 720;
@@ -42,6 +43,7 @@ struct State {
     results: Vec<ext::HostResult>,
     mappings: Vec<ext::Mapping>,
     redirects: Vec<ext::Redirect>,
+    plugin_redirects: Vec<ext::PluginRedirect>,
     auth: Option<ext::LanAuth>,
     share: Option<String>,
     lan: ext::LanShare,
@@ -61,6 +63,7 @@ struct Fetched {
     results: Option<Value>,
     mappings: Option<Value>,
     redirects: Option<Value>,
+    plugin_redirects: Option<Value>,
     auth: Option<Value>,
     share: Option<Value>,
     capture: Option<Value>,
@@ -81,6 +84,7 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
             results: None,
             mappings: None,
             redirects: None,
+            plugin_redirects: None,
             auth: None,
             share: None,
             capture: None,
@@ -125,6 +129,7 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
         results: ask(ext::RESULTS, json!({})),
         mappings: ask(ext::MAPPINGS, json!({})),
         redirects: ask(ext::REDIRECTS, json!({})),
+        plugin_redirects: ask(ext::PLUGIN_REDIRECTS, json!({})),
         auth: ask(ext::AUTH, json!({})),
         capture,
         share,
@@ -1072,6 +1077,9 @@ impl Inner {
         }
         if let Some(redirects) = &fetched.redirects {
             state.redirects = ext::read_redirects(redirects);
+        }
+        if let Some(redirects) = &fetched.plugin_redirects {
+            state.plugin_redirects = ext::read_plugin_redirects(redirects);
         }
         if let Some(auth) = &fetched.auth {
             state.auth = Some(ext::read_auth(auth));

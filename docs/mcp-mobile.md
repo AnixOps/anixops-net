@@ -133,7 +133,7 @@ Windows 防火墙可能拦截手机连入 `anixops-mcp pair` 的临时端口（�
 - 确认由界面实现：显示 `PhoneLinkConfirmations.current`，视图出现和消失时调用 `attach`、`detach`，用户选择后调用 `answer`。
   没有能显示确认框的视图或应用不在活动状态时，操作直接拒绝。停止监听或删除电脑时待答的问题记为未回答。
 - 首次配对时系统会询问本地网络权限，第一次连接可能失败：应用回到活动状态后自动再试一次。
-- 界面在 设置 › 高级 › 外部工具访问（`PhoneLinkAccessView.swift`），页面写明仅在应用处于前台且已连接时接受请求。确认框
+- 界面在 设置 › 外部工具访问（`PhoneLinkAccessView.swift`），页面写明仅在应用处于前台且已连接时接受请求。确认框
   （`PhoneLinkConfirmationView.swift`）在应用窗口之上的独立窗口里显示，打开的 sheet、全屏页和提示框不能遮挡它；“允许”出现
   1 秒后可点，框外点按无效，VoiceOver 退出手势和键盘 Esc 视为拒绝。「允许」不响应回车键，
   避免误触（与 Mac 端一致，按不可撤销操作对待）。

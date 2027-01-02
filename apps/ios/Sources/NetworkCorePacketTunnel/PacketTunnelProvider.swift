@@ -56,6 +56,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let mode: ProxyMode
         let dns: DnsSettings?
         let redirects: [String]
+        let pluginRedirects: [PluginRedirectEntry]
         let blockQuic: Bool
         /// The license fields of each ANX outbound by its node's origin (`OutboundLicenses`), or nil without a
         /// license state.
@@ -329,8 +330,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "AnixOps Net 未能连接")
         content.body = fatal
-            ? String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
-            : String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
+            ? String(localized: "重试无法解决此问题，已停止自动重连。请打开应用查看原因。")
+            : String(localized: "连续 5 次连接失败，已停止自动重连。请打开应用重试或更换节点。")
         content.threadIdentifier = "connection"
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "connection-stopped", content: content, trigger: nil)
@@ -458,6 +459,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if redirects.count < savedRedirects.count {
             events.record("redirects: \(savedRedirects.count - redirects.count) skipped (invalid)")
         }
+        // The allowed rules of enabled plugins; an engine before feature set 10 refuses the field.
+        let pluginRedirects = EmbeddedRuntimeSession.reportedHandshake().featureSetVersion >= 10
+            ? PluginRedirectEntry.entries(
+                fromProfileValue: tunnelProtocol.providerConfiguration?[TunnelProfileKeys.pluginRedirects] as? Data
+            )
+            : []
         let localRules = LocalRules.fromProfileValue(
             tunnelProtocol.providerConfiguration?[TunnelProfileKeys.localRules] as? Data
         )
@@ -478,7 +485,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             saved: tunnelProtocol.providerConfiguration?[TunnelProfileKeys.meshSavedNames] as? Data
         )
         let base = ReloadBase(
-            config: config, mode: mode, dns: dns, redirects: redirects, blockQuic: blockQuic,
+            config: config, mode: mode, dns: dns, redirects: redirects,
+            pluginRedirects: pluginRedirects, blockQuic: blockQuic,
             anxLicense: anxLicenseFields(library: nodeLibrary), nodeLibrary: nodeLibrary
         )
         config = Self.assemble(
@@ -487,6 +495,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         events.record("mode \(mode.rawValue)")
         if !redirects.isEmpty {
             events.record("redirects \(redirects.count)")
+        }
+        if !pluginRedirects.isEmpty {
+            events.record("plugin redirects \(pluginRedirects.reduce(0) { $0 + $1.lines.count })")
         }
         if blockQuic {
             events.record("block quic")

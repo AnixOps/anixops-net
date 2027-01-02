@@ -132,8 +132,8 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 
 ## 崩溃报告
 
-- 崩溃报告只保存在本机（去掉了地址、域名、密钥等敏感内容），由你自己决定是否导出发送。只有构建时配置了上传地址
-  （`ANIXOPS_CRASH_REPORT_URL`）的版本才会上传，**目前发布的版本都没有配置**（docs/architecture/client-health.md）。
+- 崩溃报告只保存在本机（去掉了地址、域名、密钥等敏感内容），由你自己决定是否导出发送。客户端不上传崩溃报告
+  （docs/architecture/client-health.md）。
 - `/metrics` 只监听本机 `127.0.0.1`，默认关闭。
 
 ## 手机抓包（局域网共享，macOS、Windows、Linux）

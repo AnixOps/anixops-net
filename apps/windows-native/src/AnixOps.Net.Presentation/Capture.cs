@@ -136,7 +136,22 @@ public sealed record Chunk(bool Up, long AtMs, byte[] Data);
 public sealed record ExchangeLine(long Index, string Method, string Url, int? Status);
 
 /// <summary>What the capture kept of one connection.</summary>
-public sealed record ConnectionCapture(long Id, string Network, bool Decrypted, long UpSeen, long DownSeen, IReadOnlyList<Chunk> Chunks, IReadOnlyList<ExchangeLine> Http);
+public sealed record ConnectionCapture(long Id, string Network, bool Decrypted, long UpSeen, long DownSeen, IReadOnlyList<Chunk> Chunks, IReadOnlyList<ExchangeLine> Http, bool Truncated = false);
+
+/// <summary>What capture keeps of each connection and direction (<c>capture_limit</c>), and the choices.</summary>
+public sealed record CaptureLimit(long Bytes, IReadOnlyList<long> Options)
+{
+    public const string Command = "capture_limit";
+    public const string SetCommand = "set_capture_limit";
+
+    public static CaptureLimit Read(JsonElement answer) => new(
+        J.Number(answer, "bytes"),
+        J.Items(answer, "options").Select(option => option.GetInt64()).ToList());
+
+    /// <summary><c>64 KiB</c>, <c>1 MiB</c>.</summary>
+    public static string Label(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
+}
 
 /// <summary>One saved capture session.</summary>
 public sealed record SavedSession(string Id, string? Name, long SavedAtMs, long Size, long? Requests, bool Unreadable);
@@ -271,7 +286,9 @@ public static class CaptureRead
             J.Number(up, "seen"),
             J.Number(down, "seen"),
             chunks,
-            http);
+            http,
+            // A decrypted connection keeps its requests instead of its bytes: nothing is cut off by the limit.
+            !J.Flag(capture, "decrypted") && (J.Flag(up, "truncated") || J.Flag(down, "truncated")));
     }
 
     public static IReadOnlyList<SavedSession> ReadSessions(JsonElement answer) =>

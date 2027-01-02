@@ -5,7 +5,13 @@ using System.Text.Json.Nodes;
 namespace AnixOps.Net.Presentation;
 
 /// <summary>A plugin of the library (<c>list_mitm_plugins</c>).</summary>
-public sealed record ExtPlugin(string Id, string Name, string Url, bool Enabled, string Level, IReadOnlyList<string> Hostnames, int ScriptCount);
+public sealed record ExtPlugin(string Id, string Name, string Url, bool Enabled, string Level, IReadOnlyList<string> Hostnames, int ScriptCount, int RedirectCount = 0, bool RedirectsApproved = false);
+
+/// <summary>One redirect a plugin asks for; <paramref name="Rule"/> is given back to approve it.</summary>
+public sealed record ExtRedirectLine(string Rule, string Match, string To);
+
+/// <summary>One approved redirect of an enabled plugin (<c>plugin_redirects</c>).</summary>
+public sealed record ExtPluginRedirect(string Plugin, string Match, string To, bool OverLimit);
 
 /// <summary>What a saved plugin holds (<c>mitm_plugin_details</c>).</summary>
 public sealed record ExtPluginDetails(
@@ -16,7 +22,9 @@ public sealed record ExtPluginDetails(
     long Deferred,
     IReadOnlyList<string> Scripts,
     IReadOnlyList<string> Resources,
-    string Report);
+    string Report,
+    IReadOnlyList<ExtRedirectLine> Redirects,
+    bool RedirectsApproved);
 
 /// <summary>A line of the decryption list (<c>list_decrypt_domains</c>).</summary>
 public sealed record ExtDomain(string Pattern, bool Exclude, bool Enabled);
@@ -98,6 +106,7 @@ public static class Extensions
     public const string SaveMappingCommand = "save_debug_mapping";
     public const string RemoveMappingCommand = "remove_debug_mapping";
     public const string RedirectsCommand = "traffic_redirects";
+    public const string PluginRedirectsCommand = "plugin_redirects";
     public const string AddRedirectCommand = "add_traffic_redirect";
     public const string SaveRedirectsCommand = "save_traffic_redirects";
     public const string AuthCommand = "lan_share_auth";
@@ -146,6 +155,10 @@ public static class Extensions
     public static JsonElement Thumbprint(string thumbprint) => Make(new Dictionary<string, string> { ["thumbprint"] = thumbprint });
 
     public static JsonElement QrText(string text) => Make(new Dictionary<string, string> { ["text"] = text });
+
+    /// <summary><see cref="PluginEnabled"/> with the redirect lines the person approved; none takes the approval back.</summary>
+    public static JsonElement PluginApproved(string id, bool enabled, IEnumerable<string> rules) =>
+        Make(new Dictionary<string, object> { ["id"] = id, ["enabled"] = enabled, ["approvedRedirects"] = rules.ToArray() });
 
     public static JsonElement RootImport(string certificate, string key) =>
         Make(new Dictionary<string, string> { ["certificatePem"] = certificate, ["privateKeyPem"] = key });
@@ -256,13 +269,21 @@ public static class Extensions
         Items(answer)
             .Select(item => new ExtPlugin(
                 Text(item, "id"), Text(item, "name"), Text(item, "url"), Flag(item, "enabled"), Text(item, "level"),
-                StringList(item, "hostnames"), (int)Number(item, "scriptCount")))
+                StringList(item, "hostnames"), (int)Number(item, "scriptCount"), (int)Number(item, "redirectCount"), Flag(item, "redirectsApproved")))
             .ToList();
 
     public static ExtPluginDetails ReadPluginDetails(JsonElement answer) =>
         new(StringList(answer, "excludedHostnames"), Number(answer, "supportedLines"), Number(answer, "partialLines"),
             Number(answer, "unsupportedLines"), Number(answer, "deferredLines"), StringList(answer, "scripts"),
-            StringList(answer, "resources"), Text(answer, "report"));
+            StringList(answer, "resources"), Text(answer, "report"),
+            Items(answer, "redirects").Where(item => item.ValueKind == JsonValueKind.Object)
+                .Select(item => new ExtRedirectLine(Text(item, "rule"), Text(item, "match"), Text(item, "to"))).ToList(),
+            Flag(answer, "redirectsApproved"));
+
+    public static IReadOnlyList<ExtPluginRedirect> ReadPluginRedirects(JsonElement answer) =>
+        Items(answer)
+            .Select(item => new ExtPluginRedirect(Text(item, "plugin"), Text(item, "match"), Text(item, "to"), Flag(item, "overLimit")))
+            .ToList();
 
     public static IReadOnlyList<ExtDomain> ReadDomains(JsonElement answer) =>
         Items(answer).Select(item => new ExtDomain(Text(item, "pattern"), Flag(item, "exclude"), Flag(item, "enabled", true))).ToList();

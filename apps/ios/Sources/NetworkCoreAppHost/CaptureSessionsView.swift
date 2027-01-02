@@ -158,14 +158,14 @@ struct CaptureSessionsView: View {
     }
 
     private var footerText: LocalizedStringKey {
-        "会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。隧道断开时自动保存当次抓包；打开会话后请求列表显示其内容，长按可打包导出。"
+        "会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。断开时自动保存当次抓包，打开会话后请求列表显示其内容，长按可打包导出。"
     }
 
     private var emptyText: LocalizedStringKey {
         if unavailable {
             return "这台设备上无法打开会话（钥匙串不可用）。"
         }
-        return loaded ? "暂无已保存的会话。隧道断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。" : "正在读取…"
+        return loaded ? "暂无已保存的会话。断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。" : "正在读取…"
     }
 
     private func load() async {
@@ -200,8 +200,8 @@ struct CaptureSessionsView: View {
     }
 }
 
-/// A saved session as one zip for the share sheet: it is opened in the viewer first (and shown in the lists), since
-/// the viewer exports the session it has open.
+/// A saved session as one zip for the share sheet: it is opened in the viewer first, since the viewer exports the
+/// session it has open. On the Mac it is also shown in the lists; on iOS the lists stay as they were.
 struct CaptureSessionExportFile: Transferable {
     let tunnel: TunnelController
     let session: PacketCapture.Session
@@ -217,11 +217,13 @@ struct CaptureSessionExportFile: Transferable {
     }
 
     func write() async throws -> URL {
+        #if os(iOS)
+        let data = try await CaptureViewer.shared.exportZip(session.id)
+        #else
         try await tunnel.openSavedCapture(session)
-        guard let answer = RuntimeControl.decode(
-            PacketCapture.ExportAnswer.self,
-            from: try await CaptureViewer.shared.send(.exportCapture(.zip, id: nil))
-        ) else {
+        let data = try await CaptureViewer.shared.send(.exportCapture(.zip, id: nil))
+        #endif
+        guard let answer = RuntimeControl.decode(PacketCapture.ExportAnswer.self, from: data) else {
             throw CocoaError(.fileWriteUnknown)
         }
         return try PacketCapture.write(answer)
@@ -239,7 +241,7 @@ struct SavedCaptureBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label {
                     if tunnel.viewedOnStop {
-                        Text("隧道已断开，下面是断开前抓到的内容，已加密保存 7 天，可以在 ⋯ 里打包导出。")
+                        Text("连接已断开。以下为断开前抓到的内容，已加密保存 7 天，可在 ⋯ 中打包导出。")
                             .brandChromeText()
                     } else {
                         Text("正在查看已保存的会话：\(CaptureSessionsView.title(session))")

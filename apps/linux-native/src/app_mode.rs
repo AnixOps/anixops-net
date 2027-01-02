@@ -73,6 +73,14 @@ pub fn visible(mode: AppMode, section: &str, current: bool) -> bool {
     }
 }
 
+/// The wording id of a section's name in `mode`: the extensions are "Rewrite" in debug mode.
+pub fn title(mode: AppMode, section: &sections::Section) -> &'static str {
+    match mode {
+        AppMode::Debug if section.id == sections::EXTENSIONS => "nav.rewrite",
+        _ => section.title,
+    }
+}
+
 /// The page the window opens on when the user did not ask for one.
 pub fn home(mode: AppMode) -> &'static str {
     match mode {
@@ -175,6 +183,16 @@ pub fn asks_on_start(socket_given: bool, screenshot: bool, forced: Option<bool>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_extensions_are_called_rewrite_in_debug_mode() {
+        let extensions = sections::find(sections::EXTENSIONS).expect("the extensions");
+        assert_eq!(title(AppMode::Proxy, extensions), "nav.extensions");
+        assert_eq!(title(AppMode::Debug, extensions), "nav.rewrite");
+        for language in client_strings::Language::ALL {
+            assert!(client_strings::find(language, "nav.rewrite").is_some());
+        }
+    }
 
     #[test]
     fn the_proxy_has_every_page_and_debugging_the_four_that_matter() {

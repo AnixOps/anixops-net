@@ -1095,7 +1095,10 @@
       "kind": "list",
       "page": "overview",
       "route": "home",
-      "status": "pass"
+      "status": "pass",
+      "needs": [
+       "top_hosts_card"
+      ]
      },
      {
       "locator": "overview.egress_split",
@@ -1260,7 +1263,7 @@
        "groups"
       ],
       "enabled": "conditional",
-      "route": "rules:groups",
+      "route": "proxies:groups",
       "status": "pass"
      }
     ]
@@ -1375,7 +1378,7 @@
       "kind": "choice",
       "page": "settings",
       "open": [
-       "settings.tab.advanced"
+       "settings.nav.takeover"
       ],
       "route": "settings",
       "status": "pass"
@@ -3569,7 +3572,7 @@
       "page": "rules",
       "route": "rules",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本"
       ],
@@ -3582,7 +3585,7 @@
       "enabled": "conditional",
       "route": "rules",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本"
       ],
@@ -3596,7 +3599,7 @@
       "route": "rules",
       "status": "pass",
       "open": [
-       "分流规则",
+       "我的规则",
        "添加",
        "编辑规则文本",
        "type:rules.my_rules=# x",
@@ -8406,7 +8409,7 @@
       "page": "overview",
       "open": [
        "overview.connections.open",
-       "select:requests.list"
+       "connections.row"
       ],
       "needs": [
        "connected"
@@ -8851,7 +8854,10 @@
        "persist": true
       },
       "route": "settings",
-      "status": "pass"
+      "status": "pass",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ]
    },
@@ -8986,7 +8992,10 @@
        "persist": true
       },
       "route": "settings",
-      "status": "pass"
+      "status": "pass",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ],
     "exceptions": [
@@ -9136,7 +9145,7 @@
       "kind": "text",
       "page": "settings",
       "open": [
-       "settings.tab.advanced"
+       "settings.nav.takeover"
       ],
       "route": "settings",
       "status": "pass"
@@ -9961,10 +9970,7 @@
        "persist": true
       },
       "route": "settings",
-      "status": "pass",
-      "open": [
-       "高级"
-      ]
+      "status": "pass"
      }
     ]
    },
@@ -10785,7 +10791,6 @@
        "persist": true
       },
       "open": [
-       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail"
@@ -10800,7 +10805,6 @@
        "persist": true
       },
       "open": [
-       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail"
@@ -10812,7 +10816,6 @@
       "route": "settings",
       "enabled": "conditional",
       "open": [
-       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail"
@@ -10823,7 +10826,6 @@
       "page": "settings",
       "route": "settings",
       "open": [
-       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail"
@@ -10835,7 +10837,6 @@
       "route": "settings",
       "enabled": "conditional",
       "open": [
-       "settings.tab.advanced",
        "settings.nav.computers"
       ],
       "status": "fail"

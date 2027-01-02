@@ -25,7 +25,7 @@ extension TunnelController {
             : requested
         let routed = requestedRouted && !profile.isDirect
         guard let providerBundleIdentifier = Self.tunnelBundleIdentifier() else {
-            message = String(localized: "找不到隧道扩展")
+            message = String(localized: "找不到 VPN 组件")
             return false
         }
 
@@ -71,6 +71,9 @@ extension TunnelController {
         }
         if let value = try? redirects.profileValue() {
             providerConfiguration[TunnelProfileKeys.redirects] = value
+        }
+        if let value = Self.savedPluginRedirects() {
+            providerConfiguration[TunnelProfileKeys.pluginRedirects] = value
         }
         if blockQuic {
             providerConfiguration[TunnelProfileKeys.blockQuic] = true
@@ -193,6 +196,9 @@ extension TunnelController {
         // decryption has been confirmed when that plugin decrypts anything (`DecryptionConsent.profilePlugin`).
         let plugins = texts + [Self.mappingsPlugin(debugMappings)].compactMap { $0 }
         let next = MitmProfileBundle(plugins: plugins, scripts: scripts, resources: resources)
+        // Apart from the bundle: the allowed rules apply with HTTPS decryption off too. The plugins page saves the
+        // library before it calls this.
+        let redirects = Self.savedPluginRedirects()
         return await profileWrites.run { () async -> Bool in
             let outcome: ConfigurationWrite.Outcome<NETunnelProviderManager>
             do {
@@ -204,10 +210,18 @@ extension TunnelController {
                     let carriesOldKeys = configuration[TunnelProfileKeys.mitmPlugins] != nil
                         || configuration[TunnelProfileKeys.mitmScripts] != nil
                         || configuration[TunnelProfileKeys.mitmResources] != nil
-                    guard carriesOldKeys || MitmProfileBundle.fromProfile(configuration) != next else {
+                    let redirected = configuration[TunnelProfileKeys.pluginRedirects] as? Data
+                    guard carriesOldKeys || redirected != redirects
+                        || MitmProfileBundle.fromProfile(configuration) != next
+                    else {
                         return false
                     }
                     try next.apply(to: &configuration)
+                    if let redirects {
+                        configuration[TunnelProfileKeys.pluginRedirects] = redirects
+                    } else {
+                        configuration.removeValue(forKey: TunnelProfileKeys.pluginRedirects)
+                    }
                     tunnelProtocol.providerConfiguration = configuration
                     target.protocolConfiguration = tunnelProtocol
                     return true
@@ -224,6 +238,12 @@ extension TunnelController {
             restart()
             return true
         }
+    }
+
+    /// The allowed `[Redirect]` rules of the saved, enabled plugins, as the profile carries them.
+    private static func savedPluginRedirects() -> Data? {
+        let library = (try? MitmPluginLibrary.load(from: MitmPluginLibrary.defaultURL)) ?? MitmPluginLibrary()
+        return PluginRedirectEntry.profileValue(library.pluginRedirectEntries)
     }
 
     /// The plugins, allowed scripts and downloaded bodies saved on the device, with the debug mappings' plugin
@@ -257,7 +277,7 @@ extension TunnelController {
 
     /// The plugins and mappings pages' warning for `decryptionExceedsConfig(with:)`.
     static var decryptionExceedsConfigWarning: String {
-        String(localized: "已启用的插件和调试映射合计超过 64 KB，超出隧道配置上限：连接时 HTTPS 解密将关闭，插件和映射均不生效。请停用部分插件或减小映射响应体。")
+        String(localized: "已启用的插件和调试映射超过 64 KB 配置上限，连接时关闭 HTTPS 解密，插件和映射均不生效。请停用部分插件或减小映射响应体。")
     }
 
     /// The debug mappings' plugin as the profile may carry it: one that decrypts a domain only after the HTTPS

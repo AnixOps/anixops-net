@@ -49,6 +49,10 @@ struct PluginsSection: View {
                     }
                 }
                 .listRowBackground(brand.surface)
+                if !plugin.redirects.isEmpty {
+                    PluginRedirectToggle(tunnel: tunnel, model: model, plugin: plugin)
+                        .listRowBackground(brand.surface)
+                }
             }
             .onDelete { offsets in
                 let ids = offsets.map { model.library.plugins[$0].id }
@@ -93,6 +97,7 @@ struct PluginsSection: View {
                     .brandChromeText()
             }
         }
+        .pluginRedirectReview(model, tunnel: tunnel)
         .fileImporter(isPresented: $importingFile, allowedContentTypes: PluginsModel.contentTypes) { result in
             Task { await model.importFile(result, tunnel: tunnel) }
         }
@@ -108,7 +113,7 @@ struct PluginsSection: View {
                 Task { await model.importAddress(address, tunnel: tunnel) }
             }
         } message: {
-            Text("只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。")
+            Text("仅支持 https 地址。插件脚本需逐个允许后运行。")
         }
         .task {
             #if DEBUG
@@ -164,7 +169,7 @@ struct PluginsSection: View {
             Text("脚本")
                 .brandChromeText()
         } footer: {
-            Text("脚本在隧道内的 QuickJS 中运行，可以读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的那一份；\(Self.revokeHint)")
+            Text("脚本可读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的版本；\(Self.revokeHint)")
                 .brandChromeText()
         }
         .confirmationDialog(
@@ -342,6 +347,8 @@ final class PluginsModel: ObservableObject {
     @Published private(set) var trustState = MitmTrustState.notGenerated
     @Published private(set) var note: String?
     @Published private(set) var isDownloading = false
+    /// The redirect question waiting for its answer (`pluginRedirectReview(_:tunnel:)`).
+    @Published var redirectReview: PluginRedirectReview?
 
     func load() {
         do {
@@ -384,9 +391,9 @@ final class PluginsModel: ObservableObject {
         }
         switch trustState {
         case .trusted:
-            return String(localized: "插件只解密自己 [MITM] 列出的主机，解密域名和映射另行生效；明文 HTTP 全部交给插件处理，仅支持 HTTP/1.1。使用前需先连接 VPN。")
+            return String(localized: "插件只解密自身 [MITM] 列出的主机，解密域名和映射另行生效。明文 HTTP 全部交由插件处理，仅支持 HTTP/1.1，使用前需连接 VPN。")
         case .notTrusted, .notGenerated:
-            return String(localized: "开启前请先在上面生成并信任 HTTPS 解密证书。")
+            return String(localized: "开启前请在上方生成并信任 HTTPS 解密证书。")
         }
     }
 
@@ -420,6 +427,13 @@ final class PluginsModel: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID, tunnel: TunnelController) async {
+        // Rules that redirect traffic are shown first; the plugin turns on with the answer.
+        if enabled, let plugin = library.plugins.first(where: { $0.id == id }), !plugin.redirects.isEmpty,
+           !plugin.redirectsApproved
+        {
+            redirectReview = PluginRedirectReview(plugin: plugin, enabling: true)
+            return
+        }
         var next = library
         do {
             try next.setEnabled(enabled, for: id, reserving: tunnel.debugMappings.pluginBytes)
@@ -431,6 +445,37 @@ final class PluginsModel: ObservableObject {
         if enabled {
             await fetchMissingResources(tunnel: tunnel)
         }
+    }
+
+    /// Allows the rules the user was shown, or not, and turns the plugin on when the question came from its switch.
+    func answer(_ review: PluginRedirectReview, allow: Bool, tunnel: TunnelController) async {
+        var next = library
+        next.approveRedirects(allow ? review.rules.map(\.rule) : [], for: review.id)
+        if review.enabling {
+            do {
+                try next.setEnabled(true, for: review.id, reserving: tunnel.debugMappings.pluginBytes)
+            } catch {
+                note = Self.describe(error)
+                return
+            }
+        }
+        await commit(next, tunnel: tunnel)
+        if review.enabling {
+            await fetchMissingResources(tunnel: tunnel)
+        }
+    }
+
+    /// The redirect switch of one plugin: turning it on asks with the rules shown, turning it off is at once.
+    func setRedirectsAllowed(_ allowed: Bool, for id: UUID, tunnel: TunnelController) async {
+        if allowed {
+            redirectReview = library.plugins.first { $0.id == id }.map {
+                PluginRedirectReview(plugin: $0, enabling: false)
+            }
+            return
+        }
+        var next = library
+        next.approveRedirects([], for: id)
+        await commit(next, tunnel: tunnel)
     }
 
     func remove(_ ids: [UUID], tunnel: TunnelController) async {
@@ -465,6 +510,7 @@ final class PluginsModel: ObservableObject {
             return
         }
         var next = library
+        let imported: MitmPlugin
         do {
             let plugin = try MitmPlugin(
                 text: text,
@@ -473,12 +519,17 @@ final class PluginsModel: ObservableObject {
                 inspection: MitmPluginInspector.inspect(text)
             )
             try next.add(plugin, reserving: tunnel.debugMappings.pluginBytes)
+            imported = plugin
         } catch {
             note = Self.describe(error)
             return
         }
         await commit(next, tunnel: tunnel)
         await fetchMissingResources(tunnel: tunnel)
+        // An import is on already, without its redirects until the user allows them.
+        if !imported.redirects.isEmpty, library.plugins.contains(where: { $0.id == imported.id }) {
+            redirectReview = PluginRedirectReview(plugin: imported, enabling: false)
+        }
     }
 
     /// Downloads the `[Map Local]` bodies the enabled plugins name and does not have yet. A body that fails to

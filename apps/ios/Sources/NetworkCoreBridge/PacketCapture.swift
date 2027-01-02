@@ -5,7 +5,7 @@ import Foundation
 /// helpers the request detail uses to show captured bytes: text when it is text (after undoing gzip, deflate or
 /// brotli), a hex dump otherwise.
 ///
-/// Capture is off until the app turns it on; the engine then keeps the first 64 KiB of each direction of every new
+/// Capture is off until the app turns it on; the engine then keeps the first part (`CaptureLimit`) of each direction of every new
 /// connection (the app's own bytes: plain text for plain protocols, TLS records for HTTPS) and, for connections HTTPS
 /// decryption took over, the decrypted HTTP requests and responses. Everything stays in the extension's memory under
 /// one budget (2 MiB by default) and is gone when the tunnel stops.
@@ -27,6 +27,8 @@ public enum PacketCapture {
     public struct Status: Decodable, Equatable {
         public let enabled: Bool
         public let maxTotalBytes: UInt64
+        /// What is kept of each direction of a new connection; 0 from an engine before it said.
+        public let maxConnectionBytes: UInt64
         public let usedBytes: UInt64
         public let connections: Int
         /// The session id this tunnel run's capture is saved and copied under (`saveCapture(run:)`,
@@ -40,6 +42,7 @@ public enum PacketCapture {
         enum CodingKeys: String, CodingKey {
             case enabled
             case maxTotalBytes = "max_total_bytes"
+            case maxConnectionBytes = "max_connection_bytes"
             case usedBytes = "used_bytes"
             case connections
             case runSession = "run_session"
@@ -54,10 +57,12 @@ public enum PacketCapture {
             connections: Int = 0,
             runSession: String? = nil,
             droppedExchanges: UInt64 = 0,
-            droppedBodies: UInt64 = 0
+            droppedBodies: UInt64 = 0,
+            maxConnectionBytes: UInt64 = 0
         ) {
             self.enabled = enabled
             self.maxTotalBytes = maxTotalBytes
+            self.maxConnectionBytes = maxConnectionBytes
             self.usedBytes = usedBytes
             self.connections = connections
             self.runSession = runSession
@@ -69,6 +74,7 @@ public enum PacketCapture {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             enabled = try container.decode(Bool.self, forKey: .enabled)
             maxTotalBytes = try container.decode(UInt64.self, forKey: .maxTotalBytes)
+            maxConnectionBytes = try container.decodeIfPresent(UInt64.self, forKey: .maxConnectionBytes) ?? 0
             usedBytes = try container.decode(UInt64.self, forKey: .usedBytes)
             connections = try container.decode(Int.self, forKey: .connections)
             runSession = try container.decodeIfPresent(String.self, forKey: .runSession)
@@ -200,7 +206,7 @@ public enum PacketCapture {
     public struct DirectionTotals: Decodable, Equatable {
         /// Bytes that went this way while capturing.
         public let seen: UInt64
-        /// Bytes kept (at most 64 KiB).
+        /// Bytes kept (at most the per-connection limit).
         public let captured: UInt64
         public let truncated: Bool
     }

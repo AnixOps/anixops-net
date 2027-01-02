@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "清空抓包记录？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear all capture records?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清空擷取記錄？"
+        }
+      }
+    }
+  },
+  "有抓包内容": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Has captured content"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "有擷取內容"
+        }
+      }
+    }
+  },
   "%lld 条未允许": {
     "localizations": {
       "en": {
@@ -529,18 +561,18 @@
       }
     }
   },
-  "订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次，且只在 App 运行时有效。": {
+  "订阅按各自的更新间隔更新。自动恢复最多连续重试 3 次，且只在应用运行时有效。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Subscriptions update by their own interval; recovery tries at most 3 times in a row and works only while the app is running."
+          "value": "Subscriptions update at their own intervals. Recovery tries at most 3 times in a row and works only while the app is running."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "訂閱依各自的更新間隔更新；自動復原最多連續重試 3 次，且只在 App 執行時有效。"
+          "value": "訂閱依各自的更新間隔更新。自動復原最多連續重試 3 次，且只在應用程式執行時有效。"
         }
       }
     }
@@ -561,18 +593,18 @@
       }
     }
   },
-  "连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。": {
+  "连接期间应用自身的流量也经过 VPN，无法测量直连延迟。断开后重新测量。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "While connected, the app's own traffic also goes through the tunnel, so direct latency cannot be measured. It is measured again after disconnecting."
+          "value": "While connected, the app's own traffic also goes through the VPN, and direct latency cannot be measured. It is measured again after disconnecting."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "連線期間 App 自身的流量也經過隧道，無法測得直連延遲；中斷後再測量。"
+          "value": "連線期間應用程式自身的流量也經過 VPN，無法測量直連延遲。中斷後重新測量。"
         }
       }
     }
@@ -673,18 +705,18 @@
       }
     }
   },
-  "撤销这台 Mac 对根证书的信任并从登录钥匙串删除，系统会要求输入登录密码；根证书本身保留，之后可以再次信任。": {
+  "撤销这台 Mac 对根证书的信任并将其从登录钥匙串删除，需输入登录密码。根证书本身保留，可再次信任。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Removes this Mac's trust in the root certificate and deletes it from the login keychain; macOS asks for the login password. The root certificate itself is kept, so it can be trusted again later."
+          "value": "Removes this Mac's trust in the root certificate and deletes it from the login keychain; macOS asks for the login password. The root certificate itself is kept and can be trusted again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "撤銷這台 Mac 對根憑證的信任並從登入鑰匙圈刪除，系統會要求輸入登入密碼；根憑證本身保留，之後可以再次信任。"
+          "value": "撤銷這台 Mac 對根憑證的信任並將其從登入鑰匙圈刪除，需輸入登入密碼。根憑證本身保留，可再次信任。"
         }
       }
     }
@@ -721,7 +753,7 @@
       }
     }
   },
-  "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。": {
+  "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，应用无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。": {
     "localizations": {
       "en": {
         "stringUnit": {
@@ -732,12 +764,12 @@
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "根憑證仍受這台 Mac 信任，信任設定不在目前使用者名下，App 無權更改。請在「鑰匙圈存取」的「系統」鑰匙圈中刪除它。"
+          "value": "根憑證仍受這台 Mac 信任，信任設定不在目前使用者名下，應用程式無權更改。請在「鑰匙圈存取」的「系統」鑰匙圈中刪除它。"
         }
       }
     }
   },
-  "已撤销对根证书的信任，但没能把它从登录钥匙串删除（%@），可以在“钥匙串访问”中手动删除。": {
+  "已撤销对根证书的信任，但无法将其从登录钥匙串删除（%@）。请在“钥匙串访问”中手动删除。": {
     "localizations": {
       "en": {
         "stringUnit": {
@@ -748,23 +780,23 @@
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "已撤銷對根憑證的信任，但沒能從登入鑰匙圈刪除（%@），可以在「鑰匙圈存取」中手動刪除。"
+          "value": "已撤銷對根憑證的信任，但無法將其從登入鑰匙圈刪除（%@）。請在「鑰匙圈存取」中手動刪除。"
         }
       }
     }
   },
-  "重定向…": {
+  "流量重定向…": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Redirects…"
+          "value": "Traffic redirects…"
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "重新導向…"
+          "value": "流量重新導向…"
         }
       }
     }
@@ -1041,18 +1073,18 @@
       }
     }
   },
-  "会清除应用日志，隧道日志也不再显示到现在为止的内容。": {
+  "清除应用日志，隧道日志中此前的内容也不再显示。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "This clears the app log, and the tunnel log stops showing what it holds up to now."
+          "value": "Clears the app log and hides the earlier entries of the tunnel log."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "會清除應用程式日誌，隧道日誌也不再顯示到目前為止的內容。"
+          "value": "清除應用程式日誌，隧道日誌中先前的內容也不再顯示。"
         }
       }
     }
@@ -1201,18 +1233,18 @@
       }
     }
   },
-  "有 %lld 个规则集超出引擎上限，不会生效。": {
+  "有 %lld 个规则集超出内核上限，不会生效。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "%lld rule sets are over the engine limit and will not apply."
+          "value": "%lld rule sets are over the core limit and will not apply."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "有 %lld 個規則集超出引擎上限，不會生效。"
+          "value": "有 %lld 個規則集超出核心上限，不會生效。"
         }
       }
     }
@@ -1329,18 +1361,18 @@
       }
     }
   },
-  "重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。": {
+  "重启内核会断开并按已保存的配置重新连接。网络环境变化后连接异常时，可恢复网络设置：重建与节点的连接并关闭现有连接。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Restarting the core disconnects and connects again with the saved configuration. Restoring network settings makes the core rebuild its connections to nodes and closes the open ones; use it when connections misbehave after the network changed."
+          "value": "Restarting the core disconnects and reconnects with the saved configuration. If connections misbehave after a network change, restore network settings to rebuild node connections and close open ones."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "重新啟動核心會中斷連線並依已儲存的設定重新連線。還原網路設定會讓核心重建對節點的連線並關閉現有連線，網路環境變更後連線異常時使用。"
+          "value": "重新啟動核心會中斷連線，並依已儲存的設定重新連線。網路環境變更後連線異常時，可還原網路設定：重建與節點的連線並關閉現有連線。"
         }
       }
     }
@@ -1409,18 +1441,18 @@
       }
     }
   },
-  "隧道未运行，系统代理只在连接时设置，没有需要恢复的网络设置。": {
+  "未连接。系统代理仅在连接时设置，没有需要恢复的网络设置。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The tunnel is not running. The system proxy is only set while connected, so there is nothing to restore."
+          "value": "Not connected. The system proxy is set only while connected, and there is nothing to restore."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "隧道未執行，系統代理只在連線時設定，沒有需要還原的網路設定。"
+          "value": "未連線。系統代理僅在連線時設定，沒有需要還原的網路設定。"
         }
       }
     }
@@ -2545,7 +2577,7 @@
         }
       }
     },
-    "App 会自动重新建立需要的连接。": {
+    "应用会按需自动重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2556,7 +2588,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 會自動重新建立需要的連線。"
+            "value": "應用程式會按需自動重新連線。"
           }
         }
       }
@@ -2593,18 +2625,18 @@
         }
       }
     },
-    "订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。": {
+    "订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，每天直连下载一次。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Without a subscription rule set, GEOIP,CN and GEOSITE,cn use public lists, downloaded directly by the engine once a day."
+            "value": "Without a subscription rule set, GEOIP,CN and GEOSITE,cn use public lists, downloaded directly once a day."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "訂閱無對應規則集時，GEOIP,CN 和 GEOSITE,cn 使用公開清單，由核心每天直連下載一次。"
+            "value": "訂閱無對應規則集時，GEOIP,CN 和 GEOSITE,cn 使用公開清單，每天直連下載一次。"
           }
         }
       }
@@ -3027,22 +3059,6 @@
         }
       }
     },
-    "上传、下载为该连接经隧道的字节数；目标域名仅保存在内存，断开隧道即清空。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload and download are the bytes this connection moved through the tunnel; host names are kept in memory only and cleared when the tunnel stops."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上傳、下載為該連線經隧道的位元組數；目標網域僅儲存在記憶體，斷開隧道即清空。"
-          }
-        }
-      }
-    },
     "上次下载失败：%@": {
       "localizations": {
         "en": {
@@ -3443,7 +3459,7 @@
         }
       }
     },
-    "先在 App 里导入节点": {
+    "先在应用中导入节点": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3454,7 +3470,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "先在 App 裡匯入節點"
+            "value": "先在應用程式中匯入節點"
           }
         }
       }
@@ -3535,22 +3551,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "關於"
-          }
-        }
-      }
-    },
-    "关闭后全部流量走代理页选中的节点。连接中修改会自动重连。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When off, all traffic goes through the node selected on the Proxies page. Changes while connected reconnect automatically."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "關閉後全部流量走代理頁選中的節點。連線中修改會自動重連。"
           }
         }
       }
@@ -3656,7 +3656,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picked by the engine"
+            "value": "Chosen by the core"
           }
         },
         "zh-Hant": {
@@ -4323,22 +4323,6 @@
         }
       }
     },
-    "导入新节点会替换当前节点。多节点、订阅和策略组会在内核支持后开放。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importing a new node replaces the current one. Multiple nodes, subscriptions and policy groups will open up once the core supports them."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯入新節點會替換目前節點。多節點、訂閱和策略組會在核心支援後開放。"
-          }
-        }
-      }
-    },
     "导入的节点": {
       "localizations": {
         "en": {
@@ -4371,7 +4355,7 @@
         }
       }
     },
-    "导入组件不可用，请更新 App": {
+    "导入组件不可用，请更新应用": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4382,7 +4366,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入組件不可用，請更新 App"
+            "value": "匯入元件無法使用，請更新應用程式"
           }
         }
       }
@@ -4479,22 +4463,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "匯入訂閱連結後，每個訂閱成為一個訂閱組，支援測延遲、切換節點和更新。"
-          }
-        }
-      }
-    },
-    "导入订阅链接或多个节点后，在此列出全部节点，支持测延迟和切换。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After a subscription link or several nodes are imported, all nodes are listed here for delay tests and switching."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯入訂閱連結或多個節點後，在此列出全部節點，支援測延遲和切換。"
           }
         }
       }
@@ -4819,18 +4787,18 @@
         }
       }
     },
-    "开启前请先在上面生成并信任 HTTPS 解密证书。": {
+    "开启前请在上方生成并信任 HTTPS 解密证书。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before turning this on, create and trust the HTTPS decryption certificate above."
+            "value": "Create and trust the HTTPS decryption certificate above before turning this on."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟前請先在上面產生並信任 HTTPS 解密憑證。"
+            "value": "開啟前請在上方產生並信任 HTTPS 解密憑證。"
           }
         }
       }
@@ -5075,18 +5043,18 @@
         }
       }
     },
-    "找不到隧道扩展": {
+    "找不到 VPN 组件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The tunnel extension was not found"
+            "value": "The VPN component was not found"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到隧道擴充功能"
+            "value": "找不到 VPN 元件"
           }
         }
       }
@@ -5171,22 +5139,6 @@
         }
       }
     },
-    "拖动右侧把手调整顺序，关掉的卡片不在首页显示。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drag the handles to reorder. Cards switched off do not show on Home."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拖動右側把手調整順序，關掉的卡片不在首頁顯示。"
-          }
-        }
-      }
-    },
     "按主机": {
       "localizations": {
         "en": {
@@ -5199,22 +5151,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "按主機"
-          }
-        }
-      }
-    },
-    "按域名和 IP 分流、规则集和规则测试会放在这里。当前版本按节点配置转发全部流量。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Routing by domain and IP, rule sets and rule testing will live here. This version sends all traffic through the node."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按網域和 IP 分流、規則集和規則測試會放在這裡。目前版本按節點設定轉發全部流量。"
           }
         }
       }
@@ -6323,22 +6259,6 @@
         }
       }
     },
-    "正在按订阅规则分流，节点由策略组决定；可以在“规则”页切换策略组或关闭规则。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Routing by subscription rules: policy groups choose the nodes. Switch groups or turn rules off on the Rules page."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在按訂閱規則分流，節點由策略組決定；可以在“規則”頁切換策略組或關閉規則。"
-          }
-        }
-      }
-    },
     "按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。": {
       "localizations": {
         "en": {
@@ -6511,22 +6431,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "每週自動更新"
-          }
-        }
-      }
-    },
-    "每条连接命中的规则、策略和插件标记需要内核提供数据，会在后续版本显示在这里。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The rule, policy and plugin tags each connection matches need data from the core and will show here in a later version."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每條連線命中的規則、策略和外掛標記需要核心提供資料，會在後續版本顯示在這裡。"
           }
         }
       }
@@ -7107,22 +7011,6 @@
         }
       }
     },
-    "粘贴 ss://、vless:// 链接，或导入 WireGuard 配置。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paste an ss:// or vless:// link, or import a WireGuard config."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "貼上 ss://、vless:// 連結，或匯入 WireGuard 設定。"
-          }
-        }
-      }
-    },
     "粘贴订阅链接，或 ss://、vless://、trojan://、vmess://、hysteria2://、tuic:// 等链接和订阅内容，或导入 WireGuard 配置。": {
       "localizations": {
         "en": {
@@ -7603,7 +7491,7 @@
         }
       }
     },
-    "订阅下载失败：链接可能已失效，或当前网络连不上订阅服务器。现有节点仍可使用。": {
+    "订阅下载失败：链接可能已失效，或当前网络无法访问订阅服务器。现有节点仍可使用。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7614,7 +7502,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "訂閱下載失敗：連結可能已失效，或目前網路連不上訂閱伺服器。現有節點仍可使用。"
+            "value": "訂閱下載失敗：連結可能已失效，或目前網路無法連線訂閱伺服器。現有節點仍可使用。"
           }
         }
       }
@@ -7795,7 +7683,7 @@
         }
       }
     },
-    "请先在 App 里导入节点": {
+    "请先在应用中导入节点": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7806,7 +7694,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先在 App 裡匯入節點"
+            "value": "請先在應用程式中匯入節點"
           }
         }
       }
@@ -8307,34 +8195,34 @@
         }
       }
     },
-    "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。": {
+    "重试无法解决此问题，已停止自动重连。请打开应用查看原因。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retrying cannot fix this, so automatic reconnecting has stopped. Open the app to see why."
+            "value": "Retrying cannot fix this, and automatic reconnecting has stopped. Open the app to see why."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個問題重試也無法解決，已停止自動重新連線。打開 App 查看原因。"
+            "value": "重試無法解決此問題，已停止自動重新連線。請開啟應用程式查看原因。"
           }
         }
       }
     },
-    "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。": {
+    "连续 5 次连接失败，已停止自动重连。请打开应用重试或更换节点。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 connection attempts in a row failed, so automatic reconnecting has stopped. Open the app to retry or switch to another node."
+            "value": "5 connection attempts in a row failed, and automatic reconnecting has stopped. Open the app to retry or switch to another node."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "連續 5 次沒有連上，已停止自動重新連線。打開 App 重試或換一個節點。"
+            "value": "連續 5 次連線失敗，已停止自動重新連線。請開啟應用程式重試或更換節點。"
           }
         }
       }
@@ -8371,18 +8259,18 @@
         }
       }
     },
-    "连续 5 次没有连上，已停止自动重连。可以重试，或换一个节点。": {
+    "连续 5 次连接失败，已停止自动重连。请重试或更换节点。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 connection attempts in a row failed, so automatic reconnecting has stopped. Retry, or switch to another node."
+            "value": "5 connection attempts in a row failed, and automatic reconnecting has stopped. Retry or switch to another node."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "連續 5 次沒有連上，已停止自動重新連線。可以重試，或換一個節點。"
+            "value": "連續 5 次連線失敗，已停止自動重新連線。請重試或更換節點。"
           }
         }
       }
@@ -10195,22 +10083,6 @@
         }
       }
     },
-    "连接后可用。只保存在内存里，断开隧道即清空。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Available while connected. Kept in memory only and cleared when the tunnel disconnects."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連線後可用。只儲存在記憶體裡，斷開隧道即清空。"
-          }
-        }
-      }
-    },
     "规则与 DNS": {
       "localizations": {
         "en": {
@@ -10239,22 +10111,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "規則集"
-          }
-        }
-      }
-    },
-    "导入带规则和策略组的订阅后，可以按订阅规则分流和切换策略组。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import a subscription with rules and policy groups to route by its rules and switch policy groups."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯入帶規則和策略組的訂閱後，可以按訂閱規則分流和切換策略組。"
           }
         }
       }
@@ -10611,23 +10467,23 @@
         }
       }
     },
-    "网络扩展将在重启 Mac 后生效": {
+    "VPN 组件将在重启 Mac 后生效": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The network extension takes effect after the Mac restarts"
+            "value": "The VPN component takes effect after the Mac restarts"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "網路延伸功能將在重新啟動 Mac 後生效"
+            "value": "VPN 元件將在重新啟動 Mac 後生效"
           }
         }
       }
     },
-    "请先把 AnixOps Net 拖进“应用程序”文件夹，从那里打开后再连接": {
+    "请将 AnixOps Net 移入“应用程序”文件夹，从该位置打开后再连接": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10638,23 +10494,23 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先把 AnixOps Net 拖進“應用程式”資料夾，從那裡開啟後再連線"
+            "value": "請將 AnixOps Net 移入「應用程式」資料夾，從該位置開啟後再連線"
           }
         }
       }
     },
-    "无法启用网络扩展": {
+    "无法启用 VPN 组件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not enable the network extension"
+            "value": "Could not enable the VPN component"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法啟用網路延伸功能"
+            "value": "無法啟用 VPN 元件"
           }
         }
       }
@@ -10755,7 +10611,7 @@
         }
       }
     },
-    "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。": {
+    "节点无响应、被干扰，或网络已切换。请打开应用重试或更换节点。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10766,7 +10622,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "節點無回應、受到干擾，或網路已切換。請開啟 App 重試或更換節點。"
+            "value": "節點無回應、受到干擾，或網路已切換。請開啟應用程式重試或更換節點。"
           }
         }
       }
@@ -11219,18 +11075,18 @@
         }
       }
     },
-    "值的写法不对，内核不会接受": {
+    "值无效，内核不接受": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The value is not valid; the engine would refuse it"
+            "value": "The value is not valid and the core does not accept it"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "值的寫法不對，核心不會接受"
+            "value": "值無效，核心不接受"
           }
         }
       }
@@ -11304,45 +11160,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My Rules"
+            "value": "My rules"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "我的規則"
-          }
-        }
-      }
-    },
-    "排在订阅规则前面，从上到下匹配。连接中保存会直接换上新规则，已有连接不断开。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matched top to bottom before the subscription's rules. Saving while connected swaps them in without dropping connections."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "排在訂閱規則前面，從上到下比對。連線中儲存會直接換上新規則，現有連線不中斷。"
-          }
-        }
-      }
-    },
-    "规则模式下排在预设前面，从上到下匹配。连接中保存会直接换上新规则，已有连接不断开。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In rule mode, matched top to bottom before the preset. Saving while connected swaps them in without dropping connections."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "規則模式下排在預設前面，從上到下比對。連線中儲存會直接換上新規則，現有連線不中斷。"
           }
         }
       }
@@ -11375,22 +11199,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保持不變"
-          }
-        }
-      }
-    },
-    "隧道意外退出后由系统在数秒内重新连接。手动断开时一并关闭，下次连接再开启。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The system reconnects within seconds after an unexpected tunnel exit. Disconnecting manually turns this off until the next connection."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隧道意外結束後由系統在數秒內重新連線。手動斷開時一併關閉，下次連線再開啟。"
           }
         }
       }
@@ -11443,7 +11251,7 @@
         }
       }
     },
-    "加入网络时由系统立即执行，无需打开 App。设为“断开”的网络下，手动连接也会被断开。": {
+    "加入网络时由系统立即执行，无需打开应用。设为“断开”的网络下，手动连接也会被断开。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11454,7 +11262,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "加入網路時由系統立即執行，無需開啟 App。設為「斷開」的網路下，手動連線也會被斷開。"
+            "value": "加入網路時由系統立即執行，無需開啟應用程式。設為「斷開」的網路下，手動連線也會被斷開。"
           }
         }
       }
@@ -12419,22 +12227,6 @@
         }
       }
     },
-    "写 *.example.com 包含它的所有子域名。需要先信任 HTTPS 解密证书，保存后连接中的隧道会自动重连。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "*.example.com includes all of its subdomains. Trust the HTTPS decryption certificate first; a connected tunnel reconnects after saving."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "寫 *.example.com 包含它的所有子網域。需要先信任 HTTPS 解密憑證，儲存後連線中的通道會自動重新連線。"
-          }
-        }
-      }
-    },
     "暂无域名": {
       "localizations": {
         "en": {
@@ -12979,18 +12771,18 @@
         }
       }
     },
-    "仅监听本机回环地址；连接时包含内核的连接、流量和节点健康指标。": {
+    "仅本机可访问。连接时包含内核的连接、流量和节点健康指标。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listens on the loopback address only; while connected it includes the engine's connection, traffic and node health metrics."
+            "value": "Reachable from this device only. While connected it includes the core's connection, traffic and node health metrics."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "僅監聽本機迴路位址；連線時包含核心的連線、流量和節點健康指標。"
+            "value": "僅本機可存取。連線時包含核心的連線、流量和節點健康指標。"
           }
         }
       }
@@ -13459,18 +13251,18 @@
         }
       }
     },
-    "这张图片画不出来，下面是它的十六进制。": {
+    "图片无法显示，以下为十六进制内容。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This image cannot be drawn. Its bytes are below in hex."
+            "value": "The image cannot be shown. Its hex content is below."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這張圖片畫不出來，下面是它的十六進位。"
+            "value": "圖片無法顯示，以下為十六進位內容。"
           }
         }
       }
@@ -14035,18 +13827,18 @@
         }
       }
     },
-    "仅设置系统 HTTP / HTTPS 代理，不创建默认路由；不遵守代理设置的 App 和 UDP 流量直接出去。": {
+    "仅设置系统 HTTP / HTTPS 代理，不创建默认路由。不遵守代理设置的应用和 UDP 流量直接出去。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sets only the system HTTP / HTTPS proxy, with no default route; apps that ignore the proxy and UDP traffic go out directly."
+            "value": "Sets only the system HTTP / HTTPS proxy, with no default route. Apps that ignore the proxy and UDP traffic go out directly."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "僅設定系統 HTTP / HTTPS 代理，不建立預設路由；不遵守代理設定的 App 和 UDP 流量直接出去。"
+            "value": "僅設定系統 HTTP / HTTPS 代理，不建立預設路由。不遵守代理設定的應用程式和 UDP 流量直接出去。"
           }
         }
       }
@@ -14307,18 +14099,18 @@
         }
       }
     },
-    "开启后，局域网设备将路由器和 DNS 设为上方地址，其流量经这台 Mac 按规则转发。连接时开启 IPv4 转发，断开时关闭；仅支持 IPv4。": {
+    "局域网设备将路由器和 DNS 设为上方地址后，流量经这台 Mac 按规则转发。仅支持 IPv4，连接时开启 IPv4 转发，断开时关闭。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, local network devices that set their router and DNS to the addresses above send traffic through this Mac by the rules. IPv4 forwarding is turned on when connecting and off when disconnecting; IPv4 only."
+            "value": "Local network devices that set their router and DNS to the addresses above send traffic through this Mac by the rules. IPv4 only; IPv4 forwarding is on while connected."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟後，區域網路裝置將路由器和 DNS 設為上方位址，其流量經這台 Mac 按規則轉送。連線時開啟 IPv4 轉送，中斷時關閉；僅支援 IPv4。"
+            "value": "區域網路裝置將路由器和 DNS 設為上方位址後，流量經這台 Mac 依規則轉送。僅支援 IPv4，連線時開啟 IPv4 轉送，中斷時關閉。"
           }
         }
       }
@@ -14563,22 +14355,6 @@
         }
       }
     },
-    "连接已断开，抓包停止。断开前抓到的内容已加密保存，可在 ⋯ › 已保存的会话 查看。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnected; capture stopped. What was captured is saved encrypted and available in ⋯ › Saved Sessions."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連線已斷開，擷取停止。斷開前擷取的內容已加密儲存，可在 ⋯ › 已儲存的工作階段 查看。"
-          }
-        }
-      }
-    },
     "抓到的连接 · %lld 个域名或地址": {
       "localizations": {
         "en": {
@@ -14595,98 +14371,98 @@
         }
       }
     },
-    "这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在上方。": {
+    "这些连接未解密，仅有加密的 TLS 数据，可打开查看原始字节。点“解密”将域名加入解密列表并重新连接，新连接解密后列在上方。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These connections were not decrypted; only encrypted TLS data was captured, and the raw bytes can be opened. Tap “Decrypt” to add the domain to the decryption list; the tunnel reconnects and new connections are decrypted and listed above."
+            "value": "These connections hold only encrypted TLS data, and each one shows its raw bytes. Tap “Decrypt” to add its domain to the decryption list and reconnect, and new connections appear decrypted above."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這些連線未解密，僅擷取到加密的 TLS 資料，點進去可看原始位元組。點「解密」將網域加入解密列表，隧道重新連線，新連線會被解密並列在上方。"
+            "value": "這些連線未解密，僅有加密的 TLS 資料，可開啟查看原始位元組。點「解密」將網域加入解密列表並重新連線，新連線解密後列在上方。"
           }
         }
       }
     },
-    "这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在请求中。": {
+    "这些连接未解密，仅有加密的 TLS 数据，可打开查看原始字节。点“解密”将域名加入解密列表并重新连接，新连接解密后列在请求中。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These connections were not decrypted; only encrypted TLS data was captured, and the raw bytes can be opened. Tap “Decrypt” to add the domain to the decryption list; the tunnel reconnects and new connections are decrypted and listed with the requests."
+            "value": "These connections hold only encrypted TLS data, and each one shows its raw bytes. Tap “Decrypt” to add its domain to the decryption list and reconnect, and new connections appear with the requests."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這些連線未解密，僅擷取到加密的 TLS 資料，點進去可看原始位元組。點「解密」將網域加入解密列表，隧道重新連線，新連線會被解密並列在請求中。"
+            "value": "這些連線未解密，僅有加密的 TLS 資料，可開啟查看原始位元組。點「解密」將網域加入解密列表並重新連線，新連線解密後列在請求中。"
           }
         }
       }
     },
-    "HTTPS 解密没有生效：隧道启动时找不到根证书。请在 改写 › HTTPS 解密证书 生成并信任，再重新连接。": {
+    "HTTPS 解密未生效：连接时未找到根证书。请在 改写 › HTTPS 解密证书 生成并信任，然后重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS decryption is not active: the tunnel found no root certificate when it started. Create and trust one in Rewrite › HTTPS Decryption Certificate, then reconnect."
+            "value": "HTTPS decryption is not active: no root certificate was found when connecting. Create and trust one in Rewrite › HTTPS Decryption Certificate, then reconnect."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS 解密沒有生效：隧道啟動時找不到根憑證。請在 改寫 › HTTPS 解密憑證 產生並信任，再重新連線。"
+            "value": "HTTPS 解密未生效：連線時找不到根憑證。請在 改寫 › HTTPS 解密憑證 產生並信任，然後重新連線。"
           }
         }
       }
     },
-    "HTTPS 解密没有生效：隧道读不到钥匙串里的根证书。请重新连接；仍不行就在 改写 › HTTPS 解密证书 重新生成。": {
+    "HTTPS 解密未生效：无法读取钥匙串中的根证书。请重新连接，如仍无法读取，请在 改写 › HTTPS 解密证书 重新生成。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS decryption is not active: the tunnel could not read the root certificate from the Keychain. Reconnect; if that does not help, create it again in Rewrite › HTTPS Decryption Certificate."
+            "value": "HTTPS decryption is not active: the root certificate in the Keychain could not be read. Reconnect, and if it still cannot be read, create it again in Rewrite › HTTPS Decryption Certificate."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS 解密沒有生效：隧道讀不到鑰匙圈裡的根憑證。請重新連線；仍不行就在 改寫 › HTTPS 解密憑證 重新產生。"
+            "value": "HTTPS 解密未生效：無法讀取鑰匙圈中的根憑證。請重新連線，如仍無法讀取，請在 改寫 › HTTPS 解密憑證 重新產生。"
           }
         }
       }
     },
-    "HTTPS 解密没有生效：内核没有接受解密设置。请检查已启用的插件，开发者诊断的扩展事件里有原因。": {
+    "HTTPS 解密未生效：内核未接受解密设置。请检查已启用的插件，原因记录在开发者诊断的扩展事件中。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS decryption is not active: the engine did not accept the decryption settings. Check the enabled plugins; the extension events in developer diagnostics give the reason."
+            "value": "HTTPS decryption is not active: the core did not accept the decryption settings. Check the enabled plugins; the extension events in developer diagnostics record the reason."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS 解密沒有生效：核心沒有接受解密設定。請檢查已啟用的外掛，開發者診斷的擴充事件裡有原因。"
+            "value": "HTTPS 解密未生效：核心未接受解密設定。請檢查已啟用的外掛，原因記錄在開發者診斷的擴充事件中。"
           }
         }
       }
     },
-    "已把 %@ 加入解密列表，隧道正在重新连接；之后的新连接会列出请求。": {
+    "已将 %@ 加入解密列表，正在重新连接。此后的新连接会列出请求。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %@ to the decryption list. The tunnel is reconnecting; new connections will list their requests."
+            "value": "Added %@ to the decryption list and reconnecting. New connections will list their requests."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已把 %@ 加入解密列表，隧道正在重新連線；之後的新連線會列出請求。"
+            "value": "已將 %@ 加入解密列表，正在重新連線。此後的新連線會列出請求。"
           }
         }
       }
@@ -14771,18 +14547,18 @@
         }
       }
     },
-    "已在解密列表，但没有解密出请求：可能是加入前建立的连接、App 固定了证书，或不是 443 端口的 HTTPS": {
+    "已在解密列表，但未解密出请求。可能原因：连接在加入前建立、应用固定了证书，或并非 443 端口的 HTTPS。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the decryption list, but no requests were decrypted: the connections may predate the domain, the app may pin its certificate, or it is not HTTPS on port 443"
+            "value": "In the decryption list, but no requests were decrypted. Possible causes: the connections predate the entry, the app pins its certificate, or the traffic is not HTTPS on port 443."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已在解密列表，但沒有解密出請求：可能是加入前建立的連線、App 固定了憑證，或不是 443 埠的 HTTPS"
+            "value": "已在解密列表，但未解密出請求。可能原因：連線在加入前建立、應用程式固定了憑證，或並非 443 連接埠的 HTTPS。"
           }
         }
       }
@@ -14963,18 +14739,18 @@
         }
       }
     },
-    "根据本次连接以来的解密结果自动标出，只记录域名、次数和原因，断开后清空。排除后连接原样转发。": {
+    "按本次连接以来的解密结果自动标出，只记录域名、次数和原因，断开后清空。排除的连接原样转发。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marked automatically from decryption results since this connection; only domains, counts and reasons are kept, cleared on disconnect. Excluded domains pass through untouched."
+            "value": "Marked from the decryption results of this connection; only domains, counts and reasons are kept and are cleared on disconnect. Excluded domains pass through untouched."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "根據本次連線以來的解密結果自動標出，只記錄網域、次數和原因，中斷後清空。排除後連線原樣轉送。"
+            "value": "依本次連線以來的解密結果自動標出，只記錄網域、次數和原因，中斷後清空。排除的連線原樣轉送。"
           }
         }
       }
@@ -15091,39 +14867,39 @@
         }
       }
     },
-    "域名在列表中（或在插件、映射中）、未被排除，且已信任 HTTPS 解密证书。加入后新建的连接才会解密。": {
+    "解密条件：域名在此列表、插件或映射中且未被排除，并已信任 HTTPS 解密证书。仅加入后新建的连接会解密。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A domain in this list (or in a plugin or mapping) that is not excluded, once the HTTPS decryption certificate is trusted. Only connections made after it is added are decrypted."
+            "value": "Decryption applies to domains in this list, a plugin or a mapping that are not excluded, once the certificate is trusted. Only connections made after a domain is added are decrypted."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "網域在列表中（或在外掛、對應中）、未被排除，且已信任 HTTPS 解密憑證。加入後新建的連線才會解密。"
+            "value": "解密條件：網域在此列表、外掛或對應中且未被排除，並已信任 HTTPS 解密憑證。僅加入後新建的連線會解密。"
           }
         }
       }
     },
-    "只解密 443 端口的 HTTPS；列表中域名的 HTTP/3（QUIC）连接会被拒绝，App 改用 HTTPS。": {
+    "仅解密 443 端口的 HTTPS。列表中域名的 HTTP/3（QUIC）连接会被拒绝，应用改用 HTTPS。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only HTTPS on port 443 is decrypted; HTTP/3 (QUIC) connections to listed domains are refused and the app falls back to HTTPS."
+            "value": "Only HTTPS on port 443 is decrypted. HTTP/3 (QUIC) connections to listed domains are refused, and the app falls back to HTTPS."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "只解密 443 連接埠的 HTTPS；列表中網域的 HTTP/3（QUIC）連線會被拒絕，App 改用 HTTPS。"
+            "value": "僅解密 443 連接埠的 HTTPS。列表中網域的 HTTP/3（QUIC）連線會被拒絕，應用程式改用 HTTPS。"
           }
         }
       }
     },
-    "不能解密：固定了证书的 App（常见于银行、支付和系统服务），以及只有 IP 地址、没有域名的连接。": {
+    "不能解密：固定了证书的应用（常见于银行、支付和系统服务），以及只有 IP 地址、没有域名的连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15134,7 +14910,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "不能解密：固定了憑證的 App（常見於銀行、支付和系統服務），以及只有 IP 位址、沒有網域的連線。"
+            "value": "不能解密：固定了憑證的應用程式（常見於銀行、支付和系統服務），以及只有 IP 位址、沒有網域的連線。"
           }
         }
       }
@@ -15187,7 +14963,7 @@
         }
       }
     },
-    "App 拒绝了证书：可能固定了证书，或没有信任根证书": {
+    "应用拒绝了证书：可能固定了证书，或未信任根证书": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15198,12 +14974,12 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 拒絕了憑證：可能固定了憑證，或沒有信任根憑證"
+            "value": "應用程式拒絕了憑證：可能固定了憑證，或未信任根憑證"
           }
         }
       }
     },
-    "App 在握手时断开：常见于证书固定": {
+    "应用在握手时断开：常见于证书固定": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15214,12 +14990,12 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 在交握時中斷：常見於憑證固定"
+            "value": "應用程式在交握時中斷：常見於憑證固定"
           }
         }
       }
     },
-    "与 App 的 TLS 握手失败": {
+    "与应用的 TLS 握手失败": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15230,23 +15006,23 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "與 App 的 TLS 交握失敗"
+            "value": "與應用程式的 TLS 交握失敗"
           }
         }
       }
     },
-    "App 没有在限定时间内完成握手": {
+    "应用握手超时": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The app did not finish the handshake in time"
+            "value": "The app's handshake timed out"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 沒有在限定時間內完成交握"
+            "value": "應用程式交握逾時"
           }
         }
       }
@@ -15555,18 +15331,18 @@
         }
       }
     },
-    "客户端仅内置中国大陆的 GeoIP 列表。其他国家的 GEOIP 和 IP-ASN 规则需按 URL 添加开源列表，经代理每天下载一次。": {
+    "仅内置中国大陆的 GeoIP 列表。其他国家的 GEOIP 和 IP-ASN 规则需按 URL 添加开源列表，经代理每天下载一次。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The app builds in only the mainland China GeoIP list. GEOIP rules for other countries and IP-ASN rules need an open-source list added by URL, downloaded through the proxy once a day."
+            "value": "Only the mainland China GeoIP list is built in. GEOIP rules for other countries and IP-ASN rules need an open-source list added by URL, downloaded through the proxy once a day."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 只內建中國大陸的 GeoIP 清單。其他國家的 GEOIP 和 IP-ASN 規則需按網址新增開源清單，經代理每天下載一次。"
+            "value": "僅內建中國大陸的 GeoIP 清單。其他國家的 GEOIP 和 IP-ASN 規則需依網址新增開源清單，經代理每天下載一次。"
           }
         }
       }
@@ -15656,7 +15432,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The engine did not answer. Confirm the connection."
+            "value": "The core did not respond. Check that the connection is on."
           }
         },
         "zh-Hant": {
@@ -15683,18 +15459,18 @@
         }
       }
     },
-    "这条规则要看目标 IP。填上域名解析到的 IP 再测；解析失败时连接会被拒绝。": {
+    "此规则按目标 IP 匹配。请填入域名解析到的 IP 后测试，解析失败时连接会被拒绝。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This rule needs the destination IP. Enter the IP the domain resolves to and test again; if the lookup fails, the connection is rejected."
+            "value": "This rule matches on the destination IP. Enter the IP the domain resolves to and test again; a failed lookup rejects the connection."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這條規則要看目標 IP。填上網域解析到的 IP 再測；解析失敗時連線會被拒絕。"
+            "value": "此規則依目標 IP 比對。請填入網域解析到的 IP 後測試，解析失敗時連線會被拒絕。"
           }
         }
       }
@@ -15891,7 +15667,7 @@
         }
       }
     },
-    "没有这份数据，相关规则不会命中。可以在“GeoIP 与 ASN 数据”里按 URL 添加列表。": {
+    "缺少该数据，相关规则不会命中。请在“GeoIP 与 ASN 数据”中按 URL 添加列表。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15902,7 +15678,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有這份資料，相關規則不會命中。可以在「GeoIP 與 ASN 資料」裡按網址新增清單。"
+            "value": "缺少該資料，相關規則不會命中。請在「GeoIP 與 ASN 資料」中依網址新增清單。"
           }
         }
       }
@@ -16067,18 +15843,18 @@
         }
       }
     },
-    "为将这台 Mac 用作网关的设备命名，DEVICE-NAME 规则按名称匹配（不区分大小写）。设备按来源 IP 识别，建议在路由器中固定其地址。": {
+    "为以这台 Mac 作网关的设备命名，DEVICE-NAME 规则按名称匹配（不区分大小写）。设备按来源 IP 识别，建议在路由器中固定地址。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names devices that use this Mac as their gateway; DEVICE-NAME rules match these names, ignoring case. Devices are identified by source IP; a fixed address in the router is recommended."
+            "value": "Names devices that use this Mac as their gateway, and DEVICE-NAME rules match these names, ignoring case. Devices are identified by source IP, and a fixed address in the router is recommended."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "為將這台 Mac 用作閘道的裝置取名，DEVICE-NAME 規則依名稱比對（不分大小寫）。裝置依來源 IP 辨認，建議在路由器中固定其位址。"
+            "value": "為以這台 Mac 作閘道的裝置命名，DEVICE-NAME 規則依名稱比對（不分大小寫）。裝置依來源 IP 辨認，建議在路由器中固定位址。"
           }
         }
       }
@@ -16467,34 +16243,34 @@
         }
       }
     },
-    "经该节点访问 1.1.1.1 和 www.gstatic.com 各 5 次，测握手、请求延迟、抖动和丢包。仅在点击开始时运行，不经过隧道。": {
+    "经该节点访问 1.1.1.1 和 www.gstatic.com 各 5 次，测量握手、请求延迟、抖动和丢包。仅在点击开始时运行，不经过 VPN。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reaches 1.1.1.1 and www.gstatic.com through this node 5 times each to measure handshake, request latency, jitter and loss. Runs only on start, outside the tunnel."
+            "value": "Reaches 1.1.1.1 and www.gstatic.com through this node 5 times each to measure handshake, request latency, jitter and loss. Runs only on start, outside the VPN."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "經該節點存取 1.1.1.1 和 www.gstatic.com 各 5 次，測握手、請求延遲、抖動和封包遺失。僅在點選開始時執行，不經過隧道。"
+            "value": "經該節點存取 1.1.1.1 和 www.gstatic.com 各 5 次，測量交握、請求延遲、抖動和封包遺失。僅在點選開始時執行，不經過 VPN。"
           }
         }
       }
     },
-    "经该节点访问 1.1.1.1 和 www.gstatic.com 测延迟，并从 speed.cloudflare.com 下载约 8 秒测速度（最多 200 MB，会消耗节点流量）。仅在点击开始时运行，不经过隧道。": {
+    "经该节点访问 1.1.1.1 和 www.gstatic.com 测延迟，从 speed.cloudflare.com 下载约 8 秒测速，最多 200 MB，消耗节点流量。仅在点击开始时运行，不经过 VPN。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Measures latency to 1.1.1.1 and www.gstatic.com through this node, then downloads from speed.cloudflare.com for about 8 seconds (at most 200 MB, counted against the node's traffic). Runs only on start, outside the tunnel."
+            "value": "Measures latency to 1.1.1.1 and www.gstatic.com through this node, then downloads from speed.cloudflare.com for about 8 seconds, at most 200 MB of node traffic. Runs only on start, outside the VPN."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "經該節點存取 1.1.1.1 和 www.gstatic.com 測延遲，並從 speed.cloudflare.com 下載約 8 秒測速度（最多 200 MB，會消耗節點流量）。僅在點選開始時執行，不經過隧道。"
+            "value": "經該節點存取 1.1.1.1 和 www.gstatic.com 測延遲，從 speed.cloudflare.com 下載約 8 秒測速，最多 200 MB，消耗節點流量。僅在點選開始時執行，不經過 VPN。"
           }
         }
       }
@@ -16659,7 +16435,7 @@
         }
       }
     },
-    "这条消息是压缩的，导出正文后用其他工具解开。": {
+    "此消息已压缩，可导出正文后用其他工具解压。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16670,7 +16446,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這條訊息是壓縮的，匯出正文後用其他工具解開。"
+            "value": "此訊息已壓縮，可匯出正文後用其他工具解壓縮。"
           }
         }
       }
@@ -16691,7 +16467,7 @@
         }
       }
     },
-    "这条消息不是 Protobuf，见十六进制。": {
+    "此消息不是 Protobuf，请查看十六进制。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16702,7 +16478,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這條訊息不是 Protobuf，見十六進位。"
+            "value": "此訊息不是 Protobuf，請查看十六進位。"
           }
         }
       }
@@ -16755,18 +16531,18 @@
         }
       }
     },
-    "图片太大（%lld × %lld），不在这里画出；可以导出后用其他应用查看。": {
+    "图片过大（%lld × %lld），无法显示。可导出后用其他应用查看。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The image is too large to draw here (%lld × %lld). Export it to view it in another app."
+            "value": "The image is too large to show (%lld × %lld). Export it to view it in another app."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "圖片太大（%lld × %lld），不在這裡畫出；可以匯出後用其他應用程式檢視。"
+            "value": "圖片過大（%lld × %lld），無法顯示。可匯出後用其他應用程式檢視。"
           }
         }
       }
@@ -16819,82 +16595,18 @@
         }
       }
     },
-    "HTTPS 解密证书已更换，隧道仍在用旧证书签发。请断开再连接。": {
+    "HTTPS 解密证书已更换，当前连接仍用旧证书签发。请断开后重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The HTTPS decryption certificate changed, but the tunnel still issues certificates from the old one. Disconnect and connect again."
+            "value": "The HTTPS decryption certificate changed, but this connection still issues from the old one. Disconnect and connect again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS 解密憑證已更換，通道仍在用舊憑證簽發。請斷開再連線。"
-          }
-        }
-      }
-    },
-    "连接已断开，抓包随之停止。这台设备上无法保存会话，断开前抓到的内容未保存。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnected; capture stopped. Sessions cannot be saved on this device; captured content was not saved."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連線已斷開，擷取隨之停止。這台裝置上無法儲存工作階段，斷開前擷取的內容未儲存。"
-          }
-        }
-      }
-    },
-    "连接已断开，抓包停止。抓到的内容已尝试加密保存，可在 ⋯ › 已保存的会话 确认。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnected; capture stopped. Saving the captured content encrypted was attempted; check ⋯ › Saved Sessions."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連線已斷開，擷取停止。已嘗試加密儲存擷取的內容，可在 ⋯ › 已儲存的工作階段 確認。"
-          }
-        }
-      }
-    },
-    "会话用仅保存在这台 Mac 上的密钥加密，仅系统级隧道扩展可读取，保留 7 天后自动删除。打开会话会替换当前抓包内容并停止抓包。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sessions are encrypted with a key kept only on this Mac, readable only by the system tunnel extension, and deleted after 7 days. Opening a session replaces the current capture and stops capturing."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作階段用僅保存在這台 Mac 上的金鑰加密，僅系統級的通道延伸功能可讀取，保留 7 天後自動刪除。開啟工作階段會取代目前的擷取內容並停止擷取。"
-          }
-        }
-      }
-    },
-    "这台 Mac 上无法保存会话（隧道扩展读不到会话密钥）。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sessions cannot be saved on this Mac (the tunnel extension cannot read the session key)."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "這台 Mac 上無法儲存工作階段（通道延伸功能讀不到工作階段金鑰）。"
+            "value": "HTTPS 解密憑證已更換，目前連線仍用舊憑證簽發。請中斷後重新連線。"
           }
         }
       }
@@ -16963,7 +16675,7 @@
         }
       }
     },
-    "旧证书“%@”仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。": {
+    "旧证书“%@”仍受这台 Mac 信任，信任设置不在当前用户名下，应用无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16974,23 +16686,23 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "舊憑證「%@」仍受這台 Mac 信任，信任設定不在目前使用者名下，App 無權更改。請在「鑰匙圈存取」的「系統」鑰匙圈中刪除它。"
+            "value": "舊憑證「%@」仍受這台 Mac 信任，信任設定不在目前使用者名下，應用程式無權更改。請在「鑰匙圈存取」的「系統」鑰匙圈中刪除它。"
           }
         }
       }
     },
-    "已撤销对旧证书“%@”的信任，但没能把它从钥匙串删除（%@），可以在“钥匙串访问”中手动删除。": {
+    "已撤销对旧证书“%@”的信任，但无法将其从钥匙串删除（%@）。请在“钥匙串访问”中手动删除。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Mac no longer trusts the old certificate “%@”, but it could not be removed from the keychain (%@); delete it manually in Keychain Access."
+            "value": "This Mac no longer trusts the old certificate “%@”, but it could not be removed from the keychain (%@). Delete it in Keychain Access."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已撤銷對舊憑證「%@」的信任，但沒能把它從鑰匙圈刪除（%@），可以在「鑰匙圈存取」中手動刪除。"
+            "value": "已撤銷對舊憑證「%@」的信任，但無法將其從鑰匙圈刪除（%@）。請在「鑰匙圈存取」中手動刪除。"
           }
         }
       }
@@ -17043,50 +16755,50 @@
         }
       }
     },
-    "插件只解密自己 [MITM] 列出的主机，解密域名和映射另行生效；明文 HTTP 全部交给插件处理，仅支持 HTTP/1.1。使用前需先连接 VPN。": {
+    "插件只解密自身 [MITM] 列出的主机，解密域名和映射另行生效。明文 HTTP 全部交由插件处理，仅支持 HTTP/1.1，使用前需连接 VPN。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plugins decrypt only the hosts under their own [MITM]; decrypted domains and mappings apply separately. Plain HTTP always goes through plugins, HTTP/1.1 only; connect the VPN first."
+            "value": "Plugins decrypt only the hosts under their own [MITM]; decrypted domains and mappings apply separately. All plain HTTP goes through plugins, HTTP/1.1 only, with the VPN connected."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "外掛只解密自己 [MITM] 列出的主機，解密網域和對應另行生效；明文 HTTP 全部交給外掛處理，僅支援 HTTP/1.1。使用前需先連線 VPN。"
+            "value": "外掛只解密自身 [MITM] 列出的主機，解密網域和對應另行生效。明文 HTTP 全部交由外掛處理，僅支援 HTTP/1.1，使用前需連線 VPN。"
           }
         }
       }
     },
-    "网络扩展保存的配置副本已过期。请打开 App 重新连接。": {
+    "VPN 配置副本已过期。请打开应用重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The network extension's copy of the configuration is out of date. Open the app and connect again."
+            "value": "The VPN copy of the configuration is out of date. Open the app and connect again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "網路擴充功能保存的設定副本已過期。請開啟 App 重新連線。"
+            "value": "VPN 設定副本已過期。請開啟應用程式重新連線。"
           }
         }
       }
     },
-    "网络扩展保存的配置副本已过期，自动重连没有成功。请重新连接。": {
+    "VPN 配置副本已过期，自动重连失败。请重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The network extension's copy of the configuration is out of date, and reconnecting automatically did not work. Connect again."
+            "value": "The VPN copy of the configuration is out of date, and reconnecting automatically failed. Connect again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "網路擴充功能保存的設定副本已過期，自動重新連線沒有成功。請重新連線。"
+            "value": "VPN 設定副本已過期，自動重新連線失敗。請重新連線。"
           }
         }
       }
@@ -17139,34 +16851,34 @@
         }
       }
     },
-    "规则未生效：节点、规则和已启用的插件合计超出隧道配置上限，隧道仅使用所选节点。请减少规则或停用部分插件后重新连接。": {
+    "规则未生效：节点、规则和已启用的插件合计超出配置上限，仅使用所选节点。请减少规则或停用部分插件后重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules are not in effect: nodes, rules and enabled plugins together exceed the tunnel configuration limit, and the tunnel uses only the selected node. Remove some rules or turn off some plugins, then reconnect."
+            "value": "Rules are not in effect: nodes, rules and enabled plugins exceed the configuration limit, and only the selected node is used. Remove some rules or turn off some plugins, then reconnect."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "規則未生效：節點、規則和已啟用的外掛合計超出隧道設定上限，隧道僅使用所選節點。請減少規則或停用部分外掛後重新連線。"
+            "value": "規則未生效：節點、規則和已啟用的外掛合計超出設定上限，僅使用所選節點。請減少規則或停用部分外掛後重新連線。"
           }
         }
       }
     },
-    "规则没有生效：内核没有接受分流设置，隧道只用选中的节点。开发者诊断的扩展事件里有原因。": {
+    "规则未生效：内核未接受分流设置，当前仅使用所选节点。原因记录在开发者诊断的扩展事件中。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules are not in effect: the engine did not accept the routing settings, so the tunnel uses only the selected node. The extension events in developer diagnostics give the reason."
+            "value": "Rules are not in effect: the core did not accept the routing settings, and only the selected node is used. The extension events in developer diagnostics record the reason."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "規則沒有生效：核心沒有接受分流設定，隧道只用選中的節點。開發者診斷的擴充事件裡有原因。"
+            "value": "規則未生效：核心未接受分流設定，目前僅使用所選節點。原因記錄在開發者診斷的擴充事件中。"
           }
         }
       }
@@ -17187,34 +16899,34 @@
         }
       }
     },
-    "HTTPS 解密未生效：已启用的插件和调试映射合计超出隧道配置上限。请停用部分插件或缩短映射内容后重新连接。": {
+    "HTTPS 解密未生效：已启用的插件和调试映射超出配置上限。请停用部分插件或缩短映射内容后重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS decryption is not active: enabled plugins and debug mappings together exceed the tunnel configuration limit. Turn off some plugins or shorten mapping bodies, then reconnect."
+            "value": "HTTPS decryption is not active: enabled plugins and debug mappings exceed the configuration limit. Turn off some plugins or shorten mapping bodies, then reconnect."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "HTTPS 解密未生效：已啟用的外掛和除錯對應合計超出隧道設定上限。請停用部分外掛或縮短對應內文後重新連線。"
+            "value": "HTTPS 解密未生效：已啟用的外掛和除錯對應超出設定上限。請停用部分外掛或縮短對應內文後重新連線。"
           }
         }
       }
     },
-    "有 %lld 条重定向内核无法使用，不会生效。请编辑或删除标出的条目。": {
+    "有 %lld 条重定向不受支持，不会生效。请编辑或删除标出的条目。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld redirects cannot be used by the engine and are not in effect. Edit or delete the marked entries."
+            "value": "%lld redirects are not supported and are not in effect. Edit or delete the marked entries."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "有 %lld 條重新導向核心無法使用，不會生效。請編輯或刪除標出的項目。"
+            "value": "有 %lld 條重新導向不受支援，不會生效。請編輯或刪除標出的項目。"
           }
         }
       }
@@ -17251,18 +16963,18 @@
         }
       }
     },
-    "已启用的插件和调试映射合计超过 64 KB，超出隧道配置上限：连接时 HTTPS 解密将关闭，插件和映射均不生效。请停用部分插件或减小映射响应体。": {
+    "已启用的插件和调试映射超过 64 KB 配置上限，连接时关闭 HTTPS 解密，插件和映射均不生效。请停用部分插件或减小映射响应体。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enabled plugins and debug mappings exceed 64 KB, the tunnel configuration limit: HTTPS decryption is turned off on connect and neither plugins nor mappings apply. Disable some plugins or shrink mapping response bodies."
+            "value": "Enabled plugins and debug mappings exceed the 64 KB configuration limit: HTTPS decryption is off on connect and neither applies. Turn off some plugins or shrink mapping response bodies."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已啟用的外掛和除錯對應合計超過 64 KB，超出通道設定上限：連線時 HTTPS 解密將關閉，外掛和對應均不生效。請停用部分外掛或縮小對應回應內文。"
+            "value": "已啟用的外掛和除錯對應超過 64 KB 設定上限，連線時關閉 HTTPS 解密，外掛和對應均不生效。請停用部分外掛或縮小對應回應內文。"
           }
         }
       }
@@ -17331,7 +17043,7 @@
         }
       }
     },
-    "超出上限，排在后面的规则不会生效。请删除一些规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。": {
+    "超出上限，排在后面的规则不会生效。请删除部分规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17342,28 +17054,12 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "超出上限，排在後面的規則不會生效。請刪除一些規則，較長的列表改用 RULE-SET 或 GEOSITE 規則集。"
+            "value": "超出上限，排在後面的規則不會生效。請刪除部分規則，較長的清單改用 RULE-SET 或 GEOSITE 規則集。"
           }
         }
       }
     },
-    "启用的插件合计超过 8 MB，请先停用一些插件": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enabled plugins exceed 8 MB in total. Turn some off first."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "啟用的外掛合計超過 8 MB，請先停用一些外掛"
-          }
-        }
-      }
-    },
-    "只支持 HTTPS 订阅链接：系统不允许 App 用不加密的 http:// 下载订阅。请向服务商索取 https:// 链接。": {
+    "仅支持 HTTPS 订阅链接，系统不允许应用经 http:// 下载订阅。请向服务商索取 https:// 链接。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17374,7 +17070,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "只支援 HTTPS 訂閱連結：系統不允許 App 用未加密的 http:// 下載訂閱。請向服務商索取 https:// 連結。"
+            "value": "僅支援 HTTPS 訂閱連結，系統不允許應用程式經 http:// 下載訂閱。請向服務商索取 https:// 連結。"
           }
         }
       }
@@ -17683,18 +17379,18 @@
         }
       }
     },
-    "可在设置中切换，不会删除订阅、节点和插件。": {
+    "可在设置中切换，订阅、节点和插件保留。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can be changed later in Settings; subscriptions, nodes and plugins are kept."
+            "value": "Can be changed in Settings. Subscriptions, nodes and plugins are kept."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "可在設定中切換，不會刪除訂閱、節點和外掛。"
+            "value": "可在設定中切換，訂閱、節點和外掛會保留。"
           }
         }
       }
@@ -17715,34 +17411,34 @@
         }
       }
     },
-    "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。": {
+    "调试模式以请求为主，订阅和节点位于“出口”。连接中切换会自动重连。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Debug mode puts requests first and keeps subscriptions and nodes under “Exit”. Switching deletes nothing; a connection reconnects automatically."
+            "value": "Debug mode puts requests first and keeps subscriptions and nodes under “Exit”. Switching while connected reconnects automatically."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "除錯模式把請求放在首位，訂閱和節點收進「出口」。切換不會刪除任何資料，連線中會自動重新連線。"
+            "value": "除錯模式以請求為主，訂閱和節點位於「出口」。連線中切換會自動重新連線。"
           }
         }
       }
     },
-    "代理模式按订阅规则分流。切换不会删除任何数据，连接中会自动重连。": {
+    "代理模式按订阅规则分流。连接中切换会自动重连。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proxy mode routes traffic by the subscription's rules. Switching deletes nothing; a connection reconnects automatically."
+            "value": "Proxy mode routes by the subscription's rules. Switching while connected reconnects automatically."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理模式按訂閱規則分流。切換不會刪除任何資料，連線中會自動重新連線。"
+            "value": "代理模式依訂閱規則分流。連線中切換會自動重新連線。"
           }
         }
       }
@@ -17779,18 +17475,18 @@
         }
       }
     },
-    "请求经过选中的节点发出，按订阅规则分流；可以切换节点对比不同地区的出口。": {
+    "请求经所选节点发出，按订阅规则分流。切换节点可比较不同地区的出口。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Requests leave through the selected node and are routed by the subscription's rules. Switch nodes to compare exits in different regions."
+            "value": "Requests leave through the selected node and follow the subscription's rules. Switch nodes to compare exits in different regions."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請求經過選中的節點發出，按訂閱規則分流；可以切換節點比較不同地區的出口。"
+            "value": "請求經所選節點發出，依訂閱規則分流。切換節點可比較不同地區的出口。"
           }
         }
       }
@@ -17811,18 +17507,18 @@
         }
       }
     },
-    "开启后拒绝 UDP 443 端口的 QUIC（HTTP/3）流量，浏览器和应用改用 TCP；直连和全局模式下同样生效。": {
+    "拒绝 UDP 443 端口的 QUIC（HTTP/3）流量，浏览器和应用改用 TCP。直连和全局模式下同样生效。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, QUIC (HTTP/3) traffic to UDP port 443 is refused and browsers and apps switch to TCP; this also applies in Direct and Global mode."
+            "value": "Refuses QUIC (HTTP/3) traffic to UDP port 443, and browsers and apps switch to TCP. This also applies in Direct and Global mode."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟後拒絕 UDP 443 連接埠的 QUIC（HTTP/3）流量，瀏覽器和應用程式改用 TCP；直連和全域模式下同樣生效。"
+            "value": "拒絕 UDP 443 連接埠的 QUIC（HTTP/3）流量，瀏覽器和應用程式改用 TCP。直連和全域模式下同樣生效。"
           }
         }
       }
@@ -17839,22 +17535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜尋或運算式，如 status:4xx"
-          }
-        }
-      }
-    },
-    "正在查看已保存的会话，抓包已停止": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Viewing a saved session; capture has stopped"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在檢視已儲存的工作階段，擷取已停止"
           }
         }
       }
@@ -17987,18 +17667,18 @@
         }
       }
     },
-    "当前内核不支持请求列表，请在右上角查看全部连接。": {
+    "当前版本不支持请求列表，请在右上角查看全部连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This engine version has no request list. See all connections at the top right."
+            "value": "This version has no request list. See all connections at the top right."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前核心不支援請求列表，請在右上角查看全部連線。"
+            "value": "目前版本不支援請求列表，請在右上角查看全部連線。"
           }
         }
       }
@@ -18047,6 +17727,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有符合的請求"
+          }
+        }
+      }
+    },
+    "暂无请求。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 中安装并信任根证书，再为域名启用解密。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No requests. HTTPS requests need the root certificate installed and trusted in Rules › Extensions › HTTPS Decryption Certificate, then decryption turned on for the domains."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無請求。HTTPS 請求需先在 規則 › 擴充功能 › HTTPS 解密憑證 中安裝並信任根憑證，再為網域啟用解密。"
           }
         }
       }
@@ -18147,22 +17843,6 @@
         }
       }
     },
-    "当前未保存的抓包内容会被替换，抓包会停止。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The current unsaved capture is replaced and capture stops."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前未儲存的擷取內容會被取代，擷取會停止。"
-          }
-        }
-      }
-    },
     "删除后无法恢复。": {
       "localizations": {
         "en": {
@@ -18191,22 +17871,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法讀取（金鑰不符或檔案損毀）"
-          }
-        }
-      }
-    },
-    "会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。打开会话会替换当前抓包内容并停止抓包。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sessions are encrypted with a key kept only in this device's keychain and deleted automatically after 7 days. Opening a session replaces the current capture and stops capturing."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作階段用僅保存在本機鑰匙圈中的金鑰加密，保留 7 天後自動刪除。開啟工作階段會取代目前的擷取內容並停止擷取。"
           }
         }
       }
@@ -18243,22 +17907,6 @@
         }
       }
     },
-    "暂无已保存的会话。可在请求列表右上角“更多”中保存当前抓包。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No saved sessions. Save the current capture from “More” at the top right of the request list."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暫無已儲存的工作階段。可在請求列表右上角「更多」中儲存目前擷取。"
-          }
-        }
-      }
-    },
     "无法打开这个会话": {
       "localizations": {
         "en": {
@@ -18291,18 +17939,18 @@
         }
       }
     },
-    "这个请求已被更新的抓包挤出（抓包内存有上限），或抓包已清空。": {
+    "此请求已不在抓包中：抓包已清空或已被新请求覆盖。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This request was pushed out by newer captures (capture memory is limited), or the capture was cleared."
+            "value": "This request is no longer in the capture: the capture was cleared or newer requests replaced it."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個請求已被較新的擷取擠出（擷取記憶體有上限），或擷取已清空。"
+            "value": "此請求已不在擷取中：擷取已清空或已被新請求覆蓋。"
           }
         }
       }
@@ -18339,34 +17987,34 @@
         }
       }
     },
-    "只读查看：消息原样转发，不能改写。每个请求保留最近 512 条、每条前 4 KiB。": {
+    "只读查看，消息原样转发，不能改写。每个请求保留最近 512 条，每条保留前 4 KiB。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read-only: messages are forwarded as they are and cannot be rewritten. Each request keeps the latest 512 messages, the first 4 KiB of each."
+            "value": "Read-only: messages are forwarded unchanged. Each request keeps the latest 512 messages and the first 4 KiB of each."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "唯讀檢視：訊息原樣轉發，不能改寫。每個請求保留最近 512 則、每則前 4 KiB。"
+            "value": "唯讀檢視，訊息原樣轉發，不能改寫。每個請求保留最近 512 則，每則保留前 4 KiB。"
           }
         }
       }
     },
-    "事件原样逐条转发给 App。每个请求保留最近 512 条、每条前 4 KiB。": {
+    "事件原样逐条转发给应用。每个请求保留最近 512 条，每条保留前 4 KiB。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Events are forwarded to the app one by one as they are. Each request keeps the latest 512, the first 4 KiB of each."
+            "value": "Events are forwarded to the app unchanged, one by one. Each request keeps the latest 512 and the first 4 KiB of each."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "事件原樣逐條轉發給 App。每個請求保留最近 512 則、每則前 4 KiB。"
+            "value": "事件原樣逐條轉發給應用程式。每個請求保留最近 512 則，每則保留前 4 KiB。"
           }
         }
       }
@@ -18531,18 +18179,18 @@
         }
       }
     },
-    "这个连接的抓包内容已被更新的连接挤出（抓包内存有上限），或抓包已清空。": {
+    "此连接已不在抓包中：抓包已清空或已被新连接覆盖。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This connection's capture was pushed out by newer connections (capture memory is limited), or the capture was cleared."
+            "value": "This connection is no longer in the capture: the capture was cleared or newer connections replaced it."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個連線的擷取內容已被較新的連線擠出（擷取記憶體有上限），或擷取已清空。"
+            "value": "此連線已不在擷取中：擷取已清空或已被新連線覆蓋。"
           }
         }
       }
@@ -18691,22 +18339,6 @@
         }
       }
     },
-    "每个方向保留前 64 KiB。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The first 64 KiB in each direction is kept."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每個方向保留前 64 KiB。"
-          }
-        }
-      }
-    },
     "HTTP 请求": {
       "localizations": {
         "en": {
@@ -18783,22 +18415,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫無資料"
-          }
-        }
-      }
-    },
-    "pcapng 可用 Wireshark 打开，HAR 可导入浏览器开发者工具或其他抓包工具。导出内容可能包含账号、Cookie 等敏感信息，请只发给信任的人。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open pcapng with Wireshark; import HAR into browser developer tools or other capture tools. Exports may contain accounts, cookies and other sensitive data; send them only to trusted people."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pcapng 可用 Wireshark 開啟，HAR 可匯入瀏覽器開發者工具或其他抓包工具。匯出內容可能包含帳號、Cookie 等敏感資訊，請只傳給信任的人。"
           }
         }
       }
@@ -18947,18 +18563,18 @@
         }
       }
     },
-    "站点标识为本机按主机名生成的字母，不联网获取图标。上传、下载为该连接经隧道的字节数；目标域名只保存在内存中，下次连接或退出 App 时清空。": {
+    "站点标识为本机按主机名生成的字母，不联网获取图标。上传、下载为该连接经 VPN 的字节数，目标域名不写入存储，下次连接或退出应用时清空。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Site badges are letters generated on this device from the host name; no icons are fetched. Upload and download are the bytes each connection moved through the tunnel; target names are kept only in memory and cleared on the next connection or when the app quits."
+            "value": "Site badges are letters generated on this device from the host name, and no icons are fetched. Upload and download are each connection's bytes through the VPN; host names are not written to storage and are cleared on the next connection or when the app quits."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "站點標識為本機按主機名稱產生的字母，不連網取得圖示。上傳、下載為該連線經隧道的位元組數；目標網域只儲存在記憶體中，下次連線或結束 App 時清空。"
+            "value": "站點標識為本機依主機名稱產生的字母，不連網取得圖示。上傳、下載為該連線經 VPN 的位元組數，目標網域不寫入儲存空間，下次連線或結束應用程式時清空。"
           }
         }
       }
@@ -18995,34 +18611,34 @@
         }
       }
     },
-    "此连接建立时未抓包。在请求列表右上角“更多”中开始抓包后，新连接可查看和导出内容。": {
+    "建立此连接时未抓包。在请求列表右上角“更多”中开始抓包后，可查看和导出新连接的内容。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Capture was off when this connection opened. After capture starts from “More” at the top right of the request list, new connections' content can be viewed and exported."
+            "value": "Capture was off when this connection opened. Start capture from “More” at the top right of the request list to view and export new connections."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此連線建立時未擷取。在請求列表右上角「更多」中開始擷取後，新連線可檢視和匯出內容。"
+            "value": "建立此連線時未擷取。在請求列表右上角「更多」中開始擷取後，可檢視和匯出新連線的內容。"
           }
         }
       }
     },
-    "开启后，应用查询域名时立即获得 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流；局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址。更改后个别应用需重新打开。": {
+    "查询域名时返回 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流。局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址，更改后部分应用需重新打开。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, apps that look up a domain get a temporary address in 198.18.0.0/15 (fc00::/18 for IPv6), turned back into the domain on connecting and routed by the rules; local network, NTP, STUN, Apple push and connectivity-check domains still get real addresses. After a change, some apps may need to be reopened."
+            "value": "Lookups return a temporary address in 198.18.0.0/15 (fc00::/18 for IPv6), turned back into the domain on connecting and routed by the rules. Local, NTP, STUN, Apple push and connectivity-check domains get real addresses; some apps may need reopening after a change."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟後，應用程式查詢網域時立即取得 198.18.0.0/15（IPv6 為 fc00::/18）內的臨時位址，連線時還原為網域並按規則分流；區域網路、NTP、STUN、Apple 推播和連網偵測等網域仍回傳真實位址。變更後個別應用程式需重新開啟。"
+            "value": "查詢網域時回傳 198.18.0.0/15（IPv6 為 fc00::/18）內的臨時位址，連線時還原為網域並依規則分流。區域網路、NTP、STUN、Apple 推播和連網偵測等網域仍回傳真實位址，變更後部分應用程式需重新開啟。"
           }
         }
       }
@@ -19347,22 +18963,6 @@
         }
       }
     },
-    "本地规则": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local Rules"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本機規則"
-          }
-        }
-      }
-    },
     "分流规则": {
       "localizations": {
         "en": {
@@ -19416,7 +19016,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear My Rules"
+            "value": "Clear My rules"
           }
         },
         "zh-Hant": {
@@ -19427,34 +19027,34 @@
         }
       }
     },
-    "从上到下匹配，先匹配先生效，全部排在订阅规则前面。“代理”指订阅的第一个策略组。": {
+    "从上到下匹配，首条匹配生效，全部排在订阅规则前面。“代理”指订阅的第一个策略组。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matched top to bottom; the first match wins, and all come before the subscription's rules. “Proxy” refers to the subscription's first policy group."
+            "value": "Matched top to bottom, and the first match wins, ahead of the subscription's rules. “Proxy” is the subscription's first policy group."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從上到下比對，先符合先生效，全部排在訂閱規則前面。「代理」指訂閱的第一個策略組。"
+            "value": "從上到下比對，首條符合者生效，全部排在訂閱規則前面。「代理」指訂閱的第一個策略組。"
           }
         }
       }
     },
-    "从上到下匹配，先匹配先生效：自定规则、规则集，其余走代理。“代理”指当前选中的节点。": {
+    "从上到下匹配，首条匹配生效：自定规则、规则集，其余走代理。“代理”指当前选中的节点。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matched top to bottom; the first match wins: custom rules, rule sets, then everything else through the proxy. “Proxy” refers to the selected node."
+            "value": "Matched top to bottom, first match wins: custom rules, then rule sets, and everything else through the proxy. “Proxy” is the selected node."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從上到下比對，先符合先生效：自訂規則、規則集，其餘走代理。「代理」指目前選中的節點。"
+            "value": "從上到下比對，首條符合者生效：自訂規則、規則集，其餘走代理。「代理」指目前選中的節點。"
           }
         }
       }
@@ -19555,18 +19155,18 @@
         }
       }
     },
-    "填任意常见格式规则列表的 https 链接，由内核经代理下载，每天自动更新。": {
+    "填写任意常见格式规则列表的 https 链接，经代理下载，每天自动更新。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the https link of a rule list in any common format. The engine downloads it through the proxy and updates it daily."
+            "value": "Enter the https link of a rule list in any common format. It is downloaded through the proxy and updated daily."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "填任意常見格式規則列表的 https 連結，由核心經代理下載，每天自動更新。"
+            "value": "填寫任意常見格式規則清單的 https 連結，經代理下載，每天自動更新。"
           }
         }
       }
@@ -19875,18 +19475,18 @@
         }
       }
     },
-    "规则值无效，内核不予接受。": {
+    "规则值无效，内核不接受。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The rule value is invalid and the engine does not accept it."
+            "value": "The rule value is not valid and the core does not accept it."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "規則值無效，核心不予接受。"
+            "value": "規則值無效，核心不接受。"
           }
         }
       }
@@ -20019,18 +19619,34 @@
         }
       }
     },
-    "从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。": {
+    "首条匹配生效，Map Remote 以 307 重定向发往新地址。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 安装并信任根证书。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The first match from the top applies; Map Remote sends a 307 redirect to the new address. HTTPS requests need the root certificate installed and trusted in Extensions › HTTPS Decryption Certificate."
+            "value": "The first match applies, and Map Remote redirects with 307. HTTPS requests need the root certificate installed and trusted in Rules › Extensions › HTTPS Decryption Certificate."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從上到下第一條符合的生效；Map Remote 用 307 重新導向發往新位址。HTTPS 請求需先在 擴充功能 › HTTPS 解密憑證 中安裝並信任根憑證。"
+            "value": "首條符合者生效，Map Remote 以 307 重新導向發往新位址。HTTPS 請求需先在 規則 › 擴充功能 › HTTPS 解密憑證 安裝並信任根憑證。"
+          }
+        }
+      }
+    },
+    "首条匹配生效，Map Remote 以 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 安装并信任根证书。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first match applies, and Map Remote redirects with 307. HTTPS requests need the root certificate installed and trusted in Extensions › HTTPS Decryption Certificate."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首條符合者生效，Map Remote 以 307 重新導向發往新位址。HTTPS 請求需先在 擴充功能 › HTTPS 解密憑證 安裝並信任根憑證。"
           }
         }
       }
@@ -20499,18 +20115,18 @@
         }
       }
     },
-    "只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。": {
+    "仅支持 https 地址。插件脚本需逐个允许后运行。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only https addresses are supported. Scripts in a plugin do not run automatically and must be allowed one by one."
+            "value": "Only https addresses are supported. Scripts in a plugin run only after each is allowed."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "只支援 https 位址。外掛裡的腳本不會自動執行，需要逐一允許。"
+            "value": "僅支援 https 位址。外掛指令碼需逐個允許後執行。"
           }
         }
       }
@@ -20739,34 +20355,34 @@
         }
       }
     },
-    "按订阅规则和策略组分流；订阅无规则时按下方分流规则。切换立即生效，已有连接重新建立。": {
+    "按订阅规则和策略组分流；订阅无规则时按下方我的规则。切换立即生效，已有连接重新建立。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Routes by the subscription's rules and policy groups, or by the routing rules below when it has none. Switching takes effect at once and open connections reconnect."
+            "value": "Routes by the subscription's rules and policy groups, or by My rules below when it has none. Switching takes effect at once and open connections reconnect."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "按訂閱規則和策略組分流；訂閱無規則時按下方分流規則。切換立即生效，已有連線重新建立。"
+            "value": "按訂閱規則和策略組分流；訂閱無規則時按下方我的規則。切換立即生效，已有連線重新建立。"
           }
         }
       }
     },
-    "重定向": {
+    "流量重定向": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Redirects"
+            "value": "Traffic redirects"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新導向"
+            "value": "流量重新導向"
           }
         }
       }
@@ -20787,18 +20403,18 @@
         }
       }
     },
-    "命中的 TCP 连接和 UDP 流改发到新地址，App 看到的仍是原地址。从上到下第一条命中的生效；域名只能匹配 TCP（按 TLS 名称或 HTTP Host）。": {
+    "命中的 TCP 连接和 UDP 流改发到新地址，应用看到的仍是原地址。从上到下首条命中生效，域名仅匹配 TCP（按 TLS 名称或 HTTP Host）。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matching TCP connections and UDP flows are sent to the new address while the app still sees the original one. The first match from the top applies; domains match TCP only (by TLS name or HTTP Host)."
+            "value": "Matching TCP connections and UDP flows go to the new address while the app still sees the original. The first match from the top applies, and domains match TCP only (by TLS name or HTTP Host)."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "符合的 TCP 連線和 UDP 流改發到新位址，App 看到的仍是原位址。從上到下第一條符合的生效；網域只能比對 TCP（按 TLS 名稱或 HTTP Host）。"
+            "value": "符合的 TCP 連線和 UDP 流改發到新位址，應用程式看到的仍是原位址。從上到下首條符合者生效，網域僅比對 TCP（依 TLS 名稱或 HTTP Host）。"
           }
         }
       }
@@ -21027,18 +20643,18 @@
         }
       }
     },
-    "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流；带规则和策略组的订阅按订阅规则分流。": {
+    "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流，含规则和策略组的订阅按订阅规则分流。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After a subscription or nodes are imported, choose rule, global or direct mode here. Rule mode routes by custom rules; subscriptions with rules and policy groups route by their own rules."
+            "value": "After importing a subscription or nodes, choose rule, global or direct mode here. Rule mode uses custom rules, and subscriptions with rules and policy groups use their own."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入訂閱或節點後，可在此選擇規則、全域或直連模式。規則模式按自訂規則分流；帶規則和策略組的訂閱按訂閱規則分流。"
+            "value": "匯入訂閱或節點後，可在此選擇規則、全域或直連模式。規則模式依自訂規則分流，含規則和策略組的訂閱依訂閱規則分流。"
           }
         }
       }
@@ -21539,18 +21155,18 @@
         }
       }
     },
-    "没有找到局域网地址，确认 Mac 连着 Wi-Fi 或有线局域网。": {
+    "未找到局域网地址。请确认 Mac 已连接 Wi-Fi 或有线局域网。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No local network address found. Check that the Mac is on Wi-Fi or a wired local network."
+            "value": "No local network address was found. Check that the Mac is on Wi-Fi or a wired local network."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有找到區域網路位址，確認 Mac 連著 Wi-Fi 或有線區域網路。"
+            "value": "找不到區域網路位址。請確認 Mac 已連上 Wi-Fi 或有線區域網路。"
           }
         }
       }
@@ -21603,6 +21219,70 @@
         }
       }
     },
+  "开启抓包": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture traffic"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "開啟擷取"
+        }
+      }
+    }
+  },
+  "抓包记录": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capture Records"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取記錄"
+        }
+      }
+    }
+  },
+  "抓包中": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capturing"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "抓包中"
+        }
+      }
+    }
+  },
+  "抓包中 · %lld": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Capturing · %lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "擷取中 · %lld"
+        }
+      }
+    }
+  },
     "HTTPS 解密已开启": {
       "localizations": {
         "en": {
@@ -21667,18 +21347,18 @@
         }
       }
     },
-    "手机抓包未开启：端口可能被占用，或网络扩展版本过旧。": {
+    "手机抓包未开启：端口可能被占用，或 VPN 组件版本过旧。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phone capture did not turn on: the port may be in use, or the network extension is too old."
+            "value": "Phone capture did not turn on: the port may be in use, or the VPN component is too old."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "手機擷取未開啟：連接埠可能被佔用，或網路延伸功能版本過舊。"
+            "value": "手機擷取未開啟：連接埠可能被佔用，或 VPN 元件版本過舊。"
           }
         }
       }
@@ -22067,18 +21747,18 @@
         }
       }
     },
-    "脚本在隧道内的 QuickJS 中运行，可以读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的那一份；%@": {
+    "脚本可读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的版本；%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scripts run in QuickJS inside the tunnel; they can read and change requests and responses for their plugin's [MITM] hosts and cannot go online by themselves. Only the copy downloaded when allowed runs; %@"
+            "value": "Scripts can read and change requests and responses for their plugin's [MITM] hosts and cannot go online by themselves. Only the copy downloaded when allowed runs; %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "腳本在隧道內的 QuickJS 中執行，可以讀取和修改所在外掛 [MITM] 主機的請求和回應，不能自行連網。只執行允許時下載的那一份；%@"
+            "value": "指令碼可讀取和修改所在外掛 [MITM] 主機的請求和回應，不能自行連網。只執行允許時下載的版本；%@"
           }
         }
       }
@@ -22323,7 +22003,7 @@
         }
       }
     },
-    "设置页提供 iPhone 和 Android 的步骤及根证书下载。设好代理后，在手机上打开 http://%@ 检查。": {
+    "设置页提供 iPhone 和 Android 的步骤及根证书下载。设置代理后，在手机上打开 http://%@ 检查。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22334,7 +22014,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定頁提供 iPhone 和 Android 的步驟及根憑證下載。設好代理後，在手機上開啟 http://%@ 檢查。"
+            "value": "設定頁提供 iPhone 和 Android 的步驟及根憑證下載。設定代理後，在手機上開啟 http://%@ 檢查。"
           }
         }
       }
@@ -22499,18 +22179,18 @@
         }
       }
     },
-    "仍有错误，暂无法保存。离开后，未保存的修改将丢失。": {
+    "存在错误，无法保存。离开后，未保存的修改将丢失。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Errors remain; the rules cannot be saved yet. Unsaved changes are lost on leaving."
+            "value": "The rules have errors and cannot be saved. Unsaved changes are lost on leaving."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "仍有錯誤，暫無法儲存。離開後，未儲存的修改將遺失。"
+            "value": "存在錯誤，無法儲存。離開後，未儲存的修改將遺失。"
           }
         }
       }
@@ -22579,18 +22259,18 @@
         }
       }
     },
-    "隧道没有连接。断开前抓到的内容已加密保存，可以打开查看和导出。": {
+    "未连接。断开前抓到的内容已加密保存，可打开查看和导出。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The tunnel is not connected. What was captured before it disconnected is saved encrypted; open it to view and export."
+            "value": "Not connected. What was captured before disconnecting is saved encrypted and can be opened and exported."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "隧道沒有連線。中斷前抓到的內容已加密儲存，可以開啟檢視和匯出。"
+            "value": "未連線。中斷前擷取的內容已加密儲存，可開啟檢視和匯出。"
           }
         }
       }
@@ -22659,18 +22339,18 @@
         }
       }
     },
-    "会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。隧道断开时自动保存当次抓包；打开会话后请求列表显示其内容，长按可打包导出。": {
+    "会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。断开时自动保存当次抓包，打开会话后请求列表显示其内容，长按可打包导出。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sessions are encrypted with a key kept only in this device's keychain and deleted after 7 days. The capture of each tunnel run is saved automatically on disconnect; an open session shows in the request list, and touch and hold exports it as a zip."
+            "value": "Sessions are encrypted with a key kept only in the device keychain and deleted after 7 days. Captures save on disconnect, and an open session shows in the request list; touch and hold exports a zip."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "工作階段用僅保存在本機鑰匙圈中的金鑰加密，保留 7 天後自動刪除。通道中斷時自動儲存當次擷取；開啟工作階段後請求列表顯示其內容，長按可打包匯出。"
+            "value": "工作階段用僅保存在本機鑰匙圈中的金鑰加密，保留 7 天後自動刪除。中斷時自動儲存當次擷取，開啟工作階段後請求列表顯示其內容，長按可打包匯出。"
           }
         }
       }
@@ -22691,18 +22371,18 @@
         }
       }
     },
-    "暂无已保存的会话。隧道断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。": {
+    "暂无已保存的会话。断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No saved sessions. The capture is saved automatically when the tunnel disconnects, and can also be saved from More at the top right of the request list."
+            "value": "No saved sessions. The capture is saved on disconnect, or from More at the top right of the request list."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "暫無已儲存的工作階段。通道中斷時自動儲存當次擷取，也可在請求列表右上角「更多」中儲存。"
+            "value": "暫無已儲存的工作階段。中斷時自動儲存當次擷取，也可在請求列表右上角「更多」中儲存。"
           }
         }
       }
@@ -22723,18 +22403,18 @@
         }
       }
     },
-    "隧道已断开，下面是断开前抓到的内容，已加密保存 7 天，可以在 ⋯ 里打包导出。": {
+    "连接已断开。以下为断开前抓到的内容，已加密保存 7 天，可在 ⋯ 中打包导出。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The tunnel disconnected. Below is what was captured before that, saved encrypted for 7 days; export it as a zip from ⋯."
+            "value": "Disconnected. Below is the earlier capture, saved encrypted for 7 days and exportable as a zip from ⋯."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "隧道已中斷，下面是中斷前抓到的內容，已加密儲存 7 天，可以在 ⋯ 裡打包匯出。"
+            "value": "連線已中斷。以下為中斷前擷取的內容，已加密儲存 7 天，可在 ⋯ 中打包匯出。"
           }
         }
       }
@@ -22819,18 +22499,18 @@
         }
       }
     },
-    "隧道已断开。断开前的抓包会自动保存，可以在请求页右上角 ⋯ › 已保存的会话 查看和导出。": {
+    "连接已断开。断开前的抓包已自动保存，可在请求页右上角 ⋯ › 已保存的会话 查看和导出。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The tunnel disconnected. The capture from before that is saved automatically; view and export it from ⋯ › Saved Sessions at the top right of the Requests page."
+            "value": "Disconnected. The earlier capture is saved automatically and can be viewed and exported from ⋯ › Saved Sessions at the top right of the Requests page."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "隧道已中斷。中斷前的抓包會自動儲存，可以在請求頁右上角 ⋯ › 已儲存的工作階段 檢視和匯出。"
+            "value": "連線已中斷。中斷前的擷取已自動儲存，可在請求頁右上角 ⋯ › 已儲存的工作階段 檢視和匯出。"
           }
         }
       }
@@ -23011,18 +22691,18 @@
         }
       }
     },
-    "用随机数生成，只保存在这台 Mac 的钥匙串里。重新生成后，已经设置过的手机要重新填写。": {
+    "随机生成，仅保存在这台 Mac 的钥匙串中。重新生成后，已设置的手机需重新填写。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Randomly generated and kept only in this Mac's keychain. After making new ones, phones set up before must enter them again."
+            "value": "Randomly generated and kept only in this Mac's keychain. After regenerating, phones set up before need the new values."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "以隨機數產生，只儲存在這台 Mac 的鑰匙圈裡。重新產生後，已經設定過的手機要重新填寫。"
+            "value": "隨機產生，僅儲存在這台 Mac 的鑰匙圈中。重新產生後，已設定的手機需重新填寫。"
           }
         }
       }
@@ -23091,7 +22771,7 @@
         }
       }
     },
-    "手机抓包没有用新的设置重新开启，请关闭后再打开。": {
+    "手机抓包未按新设置重新开启，请关闭后重新打开。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -23102,7 +22782,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "手機抓包沒有用新的設定重新開啟，請關閉後再開啟。"
+            "value": "手機擷取未依新設定重新開啟，請關閉後重新開啟。"
           }
         }
       }
@@ -24073,18 +23753,18 @@
         }
       }
     },
-    "当前内核不支持此操作。": {
+    "当前版本不支持此操作。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The current engine does not support this operation."
+            "value": "This version does not support this operation."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前核心不支援此操作。"
+            "value": "目前版本不支援此操作。"
           }
         }
       }
@@ -24121,18 +23801,18 @@
         }
       }
     },
-    "操作未完成：组网引擎未运行。": {
+    "操作未完成：组网未运行。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Operation not completed: the mesh engine is not running."
+            "value": "Operation not completed: mesh networking is not running."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "操作未完成：組網引擎未執行。"
+            "value": "操作未完成：組網未執行。"
           }
         }
       }
@@ -26379,7 +26059,7 @@
     "正在保存": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Saving" } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在儲存" } } } },
     "演示模式下无法更改。请连接核心服务后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Changes are unavailable in demo mode. Connect to the core service and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "展示模式下無法變更。請連線至核心服務後再試。" } } } },
     "正在保存网络更改。请稍候。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Network changes are being saved. Wait for saving to finish." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在儲存網路變更。請稍候。" } } } },
-    "当前内核不支持编辑网络。请更新应用后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The installed core does not support network editing. Update the app and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "目前的核心不支援編輯網路。請更新應用程式後再試。" } } } },
+    "当前版本不支持编辑网络。请更新应用后重试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The installed core does not support network editing. Update the app and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "目前版本不支援編輯網路。請更新應用程式後重試。" } } } },
     "此网络由设备配置管理。请在管理端修改。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This network is managed by a device configuration. Edit it on the management console." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "此網路由裝置設定管理。請在管理端修改。" } } } },
     "网络设置已变更。请重新打开编辑窗口后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Network settings changed. Reopen the editor and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "網路設定已變更。請重新開啟編輯視窗後再試。" } } } },
     "网络配置无效。请核对虚拟地址、对端和加密模式后再试。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The network configuration is invalid. Check the virtual address, peers, and encryption mode and try again." } }, "zh-Hant": { "stringUnit": { "state": "translated", "value": "網路設定無效。請核對虛擬位址、對端和加密模式後再試。" } } } },
@@ -28404,18 +28084,18 @@
         }
       }
     },
-    "吞吐": {
+    "实时流量": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Throughput"
+            "value": "Live traffic"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "吞吐"
+            "value": "即時流量"
           }
         }
       }
@@ -28564,34 +28244,34 @@
         }
       }
     },
-    "拖动右侧把手调整顺序，关闭的卡片不在活动页显示。": {
+    "拖动右侧把手调整顺序，关闭的卡片不在概览页显示。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag the handle on the right to reorder. Cards that are turned off are not shown on the activity page."
+            "value": "Drag the handle on the right to reorder. Cards that are turned off are not shown on the Overview page."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖動右側把手調整順序，關閉的卡片不會顯示在活動頁。"
+            "value": "拖動右側把手調整順序，關閉的卡片不會顯示在概覽頁。"
           }
         }
       }
     },
-    "编辑活动": {
+    "编辑概览": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit Activity"
+            "value": "Edit Overview"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "編輯活動"
+            "value": "編輯概覽"
           }
         }
       }
@@ -29684,18 +29364,18 @@
         }
       }
     },
-    "订阅的规则使用规则集后，在此显示内核加载的状态。订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。" : {
+    "订阅规则使用的规则集及其加载状态在此显示。订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，每天直连下载一次。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rule sets that the subscription's rules use appear here with their load status. Without a matching rule set, GEOIP,CN and GEOSITE,cn use public lists that the engine downloads directly once a day."
+            "value" : "Rule sets used by the subscription's rules appear here with their load status. Without a matching rule set, GEOIP,CN and GEOSITE,cn use public lists, downloaded directly once a day."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "訂閱的規則使用規則集後，在此顯示核心載入的狀態。訂閱無對應規則集時，GEOIP,CN 和 GEOSITE,cn 使用公開清單，由核心每天直連下載一次。"
+            "value" : "訂閱規則使用的規則集及其載入狀態在此顯示。訂閱無對應規則集時，GEOIP,CN 和 GEOSITE,cn 使用公開清單，每天直連下載一次。"
           }
         }
       }
@@ -29897,7 +29577,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Domains that match no rule are resolved by the default servers. Double-click a server to edit it; its context menu sets it as default, adds it to the default race (up to 4 queried at once) or sets it as fallback."
+            "value" : "Domains that match no rule go to the default servers. Double-click a server to edit it, or use its menu to set it as default, add it to the race (up to 4 at once) or set it as fallback."
           }
         },
         "zh-Hant" : {
@@ -31140,34 +30820,34 @@
       }
     }
   },
-  "当前内核不支持双向路径": {
+  "当前版本不支持双向路径": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The current kernel does not support bidirectional paths"
+          "value": "This version does not support bidirectional paths"
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "目前核心不支援雙向路徑"
+          "value": "目前版本不支援雙向路徑"
         }
       }
     }
   },
-  "对端看到的来源是最后一个途经点的组网虚拟地址。对端的日志和按地址设置的访问规则都以该地址为准，单凭对端日志无法区分使用同一途经点的成员。": {
+  "对端看到的来源是最后一个途经点的组网虚拟地址，其日志和访问规则以该地址为准。仅凭对端日志无法区分使用同一途经点的成员。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The peer sees the virtual address of the last waypoint as the source. The peer's logs and address-based access rules use that address, so its logs alone cannot tell members that share a waypoint apart."
+          "value": "The peer sees the virtual address of the last waypoint as the source, and its logs and access rules use that address. Its logs alone cannot tell apart members that share a waypoint."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "對端看到的來源是最後一個途經點的組網虛擬位址。對端的日誌和依位址設定的存取規則都以該位址為準，單憑對端日誌無法區分使用同一途經點的成員。"
+          "value": "對端看到的來源是最後一個途經點的組網虛擬位址，其日誌和存取規則以該位址為準。僅憑對端日誌無法區分使用同一途經點的成員。"
         }
       }
     }
@@ -31204,18 +30884,18 @@
       }
     }
   },
-  "超过路径 MTU 的包会被丢弃，IPv4 即使允许分片也一样。请按提示的 MTU 减小报文。": {
+  "超过路径 MTU 的包（含允许分片的 IPv4 包）会被丢弃。请按提示的 MTU 减小报文。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Packets larger than the path MTU are dropped, even for IPv4 where fragmentation is allowed. Reduce the packet size to the MTU reported."
+          "value": "Packets larger than the path MTU are dropped, including IPv4 packets that allow fragmentation. Reduce the packet size to the MTU reported."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "超過路徑 MTU 的封包會被丟棄，IPv4 即使允許分片也一樣。請依提示的 MTU 縮小封包。"
+          "value": "超過路徑 MTU 的封包（含允許分片的 IPv4 封包）會被丟棄。請依提示的 MTU 縮小封包。"
         }
       }
     }
@@ -31364,18 +31044,18 @@
       }
     }
   },
-  "当前内核不支持双向路径，路径未保存。": {
+  "当前版本不支持双向路径，路径未保存。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The current kernel does not support bidirectional paths. The paths were not saved."
+          "value": "This version does not support bidirectional paths. The paths were not saved."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "目前核心不支援雙向路徑，路徑未儲存。"
+          "value": "目前版本不支援雙向路徑，路徑未儲存。"
         }
       }
     }
@@ -31780,23 +31460,23 @@
       }
     }
   },
-  "当前内核不支持双向途经点，设置未保存。": {
+  "当前版本不支持双向途经点，设置未保存。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The current kernel does not support bidirectional waypoints. The setting was not saved."
+          "value": "This version does not support bidirectional waypoints. The setting was not saved."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "目前核心不支援雙向途經點，設定未儲存。"
+          "value": "目前版本不支援雙向途經點，設定未儲存。"
         }
       }
     }
   },
-  "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。请重试刚才的操作。": {
+  "订阅与节点改动未能保存到钥匙串，退出应用后将丢失。请重试刚才的操作。": {
     "localizations": {
       "en": {
         "stringUnit": {
@@ -31807,39 +31487,39 @@
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束 App 後將遺失。請重試剛才的操作。"
+          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束應用程式後將遺失。請重試剛才的操作。"
         }
       }
     }
   },
-  "订阅与节点改动未能保存到钥匙串，运行中的连接不变，退出 App 后改动将丢失。请重试刚才的操作。": {
+  "订阅与节点改动未能保存到钥匙串，退出应用后将丢失，当前连接不受影响。请重试刚才的操作。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits; the running connection is unchanged. Try the last action again."
+          "value": "Changes to subscriptions and nodes could not be saved to the keychain and will be lost when the app quits; the current connection is unaffected. Try the last action again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "訂閱與節點變更未能儲存到鑰匙圈，執行中的連線不變，結束 App 後變更將遺失。請重試剛才的操作。"
+          "value": "訂閱與節點變更未能儲存到鑰匙圈，結束應用程式後將遺失，目前連線不受影響。請重試剛才的操作。"
         }
       }
     }
   },
-  "隧道已停止，自动重连未能关闭，系统可能重新连接。如已重新连接，请在 App 内断开。": {
+  "已断开，但自动重连未能关闭，系统可能重新连接。如已重新连接，请在应用内断开。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "The tunnel is stopped, but automatic reconnect could not be turned off and the system may connect again. If it reconnects, disconnect in the app."
+          "value": "Disconnected, but automatic reconnect could not be turned off and the system may connect again. If it does, disconnect in the app."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "通道已停止，自動重新連線未能關閉，系統可能重新連線。如已重新連線，請在 App 內中斷連線。"
+          "value": "已中斷，但自動重新連線未能關閉，系統可能重新連線。如已重新連線，請在應用程式內中斷。"
         }
       }
     }
@@ -32496,6 +32176,310 @@
         "stringUnit": {
           "state": "translated",
           "value": "僅儲存於此手機，最多 200 筆。"
+        }
+      }
+    }
+  },
+  "分流": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Routing"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "分流"
+        }
+      }
+    }
+  },
+  "按网络连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect by network"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "依網路連線"
+        }
+      }
+    }
+  },
+  "按订阅规则分流，节点由策略组决定。可在“策略组”中切换成员，或在“规则”页关闭规则。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Routing by the subscription rules; policy groups choose the nodes. Switch members under Policy groups, or turn rules off on the Rules tab."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "按訂閱規則分流，節點由策略組決定。可在「策略組」中切換成員，或在「規則」頁關閉規則。"
+        }
+      }
+    }
+  },
+  "单连接保留上限": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Limit per connection"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "單一連線保留上限"
+        }
+      }
+    }
+  },
+  "超出单连接保留上限的数据未保留。上限可在“抓包”菜单调整。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Data beyond the per-connection limit was not kept. The limit can be raised in the capture menu."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超出單一連線保留上限的資料未保留。上限可在「擷取封包」選單調整。"
+        }
+      }
+    }
+  },
+  "每个方向按单连接保留上限保留开头部分。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The first part of each direction is kept, up to the limit per connection."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "每個方向按單一連線保留上限保留開頭部分。"
+        }
+      }
+    }
+  },
+  "允许插件“%@”重定向流量？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow plugin \"%@\" to redirect traffic?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許外掛「%@」重新導向流量？"
+        }
+      }
+    }
+  },
+  "允许后，匹配以下条件的连接将改发至新目标。未获允许时，插件的其他部分仍然生效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Once allowed, matching connections are sent to the new destinations. Without permission, the rest of the plugin still works."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許後，符合以下條件的連線將改傳至新目標。未獲允許時，外掛的其他部分仍然生效。"
+        }
+      }
+    }
+  },
+  "允许重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Allow redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "允許重新導向"
+        }
+      }
+    }
+  },
+  "启用但不重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Turn on without redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "啟用但不重新導向"
+        }
+      }
+    }
+  },
+  "不重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Do not redirect"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不重新導向"
+        }
+      }
+    }
+  },
+  "重定向的流量": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirected traffic"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新導向的流量"
+        }
+      }
+    }
+  },
+  "应用此插件的重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Apply this plugin’s redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "套用此外掛的重新導向"
+        }
+      }
+    }
+  },
+  "插件提供": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "From plugins"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "外掛提供"
+        }
+      }
+    }
+  },
+  "插件“%@”": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Plugin \"%@\""
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "外掛「%@」"
+        }
+      }
+    }
+  },
+  "超出 256 条上限，未生效": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Over the limit of 256 lines; not applied"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "超出 256 條上限，未生效"
+        }
+      }
+    }
+  },
+  "重定向来源": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirected by"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新導向來源"
+        }
+      }
+    }
+  },
+  "显示全部 %lld 条": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Show all %lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "顯示全部 %lld 條"
+        }
+      }
+    }
+  },
+  "显示全部条目后才能允许重定向。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirects can be allowed after every entry is shown."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "顯示全部條目後才能允許重新導向。"
         }
       }
     }

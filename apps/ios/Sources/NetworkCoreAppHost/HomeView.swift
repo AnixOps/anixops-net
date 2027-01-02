@@ -2,28 +2,26 @@ import NetworkCoreBridge
 import NetworkExtension
 import SwiftUI
 
-/// Home: the connect card answers "am I connected, through which node, in which mode"; below it a dashboard of
-/// cards the user can reorder and hide. Once the connect card scrolls away a compact switch takes its place in
-/// the top bar.
+/// Home: the connect card answers "am I connected, and for how long"; the rows under it name the node, the routing
+/// mode and the subscription; below them a dashboard of cards the user can reorder and hide. Once the connect card
+/// scrolls away a compact switch takes its place in the navigation bar.
 struct HomeView: View {
     var tunnel: TunnelController
     @Binding var tab: AppTab
     @Binding var importing: Bool
+    @Binding var proxiesSegment: ProxiesSegment
+    @Binding var rulesSegment: RulesSegment
     @Environment(\.brand) private var brand
     @State private var dashboard = DashboardModel()
-    @State private var mesh = MeshModel()
     @AppStorage(DashboardLayout.storageKey) private var layoutStorage = ""
     @State private var heroVisible = true
     @State private var editing = false
     @State private var picking = false
-    /// The mesh page, pushed at launch for CI screenshots (`-AnixOpsMesh`, debug builds only).
-    @State private var showsMesh = MeshPage.Segment.launch != nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The top bar's round buttons grow with Dynamic Type.
-    @ScaledMetric(relativeTo: .body) private var headerButton: CGFloat = 40
 
     private static let scrollSpace = homeScrollSpace
-    private static let headerHeight: CGFloat = 52
+    /// The height of the collapsed navigation bar, under which the connect card scrolls away.
+    private static let barHeight: CGFloat = 44
 
     private var phase: ConnectPhase {
         ConnectPhase(status: tunnel.connection, hasNode: tunnel.canConnect)
@@ -43,7 +41,7 @@ struct HomeView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 12) {
-                        ConnectCard(tunnel: tunnel, phase: phase, importing: $importing, picking: $picking)
+                        ConnectCard(tunnel: tunnel, phase: phase, importing: $importing)
                             .background(
                                 GeometryReader { proxy in
                                     Color.clear.preference(
@@ -57,24 +55,22 @@ struct HomeView: View {
                                 tunnel.clearMessage()
                             }
                         }
-                        // 组网: only when the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
-                        if mesh.available {
-                            MeshEntryCard(tunnel: tunnel, model: mesh)
+                        // 节点, 分流模式 and 订阅 (清单 H7).
+                        OverviewRows(tunnel: tunnel, phase: phase, picking: $picking, showSubscription: showNodes)
+                        if tunnel.appMode != .debug {
+                            CaptureRecordsCard(tunnel: tunnel)
                         }
                         // Network, profile, mode, node and exit as plain values (live-data L6).
                         ActivityContextLine(tunnel: tunnel, model: dashboard, showsTakeover: true)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
-                        // 订阅概况 (清单 H7): what is left of the traffic, when it expires, and the update.
-                        if tunnel.appMode != .debug, let group = tunnel.subscriptions.active {
-                            SubscriptionCard(tunnel: tunnel, group: group)
-                        }
                         DashboardGrid(
                             tunnel: tunnel,
                             model: dashboard,
                             layout: DashboardLayout(storage: layoutStorage),
-                            showProxies: { tab = nodesTab },
-                            showRules: { tab = .rules }
+                            showProxies: showNodes,
+                            showRules: showRules,
+                            showGroups: showGroups
                         )
                     }
                     .coordinateSpace(name: homeContentSpace)
@@ -105,31 +101,26 @@ struct HomeView: View {
             }
             .onPreferenceChange(HeroBottomKey.self) { bottom in
                 // The card counts as gone once its bottom edge passes under the top bar.
-                let visible = bottom > Self.headerHeight + 12
+                let visible = bottom > Self.barHeight + 12
                 if visible != heroVisible {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: BrandMotion.standard)) {
                         heroVisible = visible
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                header
-            }
             .background(brand.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .brandBars(brand)
-            .navigationDestination(isPresented: $showsMesh) {
-                MeshPage(tunnel: tunnel, model: mesh)
+            .navigationTitle("概览")
+            .toolbar {
+                homeToolbar
             }
+            .brandBars(brand)
             .sheet(isPresented: $editing) {
                 DashboardEditSheet(layoutStorage: $layoutStorage)
                     .brandSheet()
             }
             .sheet(isPresented: $picking) {
-                NodePickerSheet(tunnel: tunnel) {
-                    tab = nodesTab
-                }
-                .brandSheet()
+                NodePickerSheet(tunnel: tunnel, showProxies: showNodes, showGroups: showGroups)
+                    .brandSheet()
             }
             .task(id: tunnel.connection) {
                 #if DEBUG
@@ -154,9 +145,6 @@ struct HomeView: View {
                     return
                 }
                 await dashboard.testSiteDelays(tunnel)
-            }
-            .task(id: tunnel.vpnConnection) {
-                await mesh.poll(tunnel)
             }
             .onAppear {
                 dashboard.startNetworkMonitor()
@@ -199,94 +187,206 @@ struct HomeView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Wordmark()
-            Spacer(minLength: 8)
-            if !heroVisible, phase != .unconfigured {
+    @ToolbarContentBuilder
+    private var homeToolbar: some ToolbarContent {
+        if !heroVisible, phase != .unconfigured {
+            ToolbarItem(placement: .topBarLeading) {
                 CompactConnectButton(tunnel: tunnel, phase: phase)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            }
-            Button {
-                editing = true
-            } label: {
-                Image(systemName: "square.grid.2x2")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(brand.primary)
-                    .frame(width: headerButton, height: headerButton)
-                    .brandGlass(Circle(), fallback: brand.raised)
-            }
-            .accessibilityLabel("编辑活动")
-            // Importing nodes is a proxy-mode action; debug mode imports them under Settings › Exit.
-            if tunnel.appMode != .debug {
-                importButton
             }
         }
-        .frame(minHeight: Self.headerHeight)
-        .padding(.horizontal, 16)
-        .background(brand.bg)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(brand.border)
-                .frame(height: 1)
-                .opacity(heroVisible ? 0 : 1)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("编辑") {
+                editing = true
+            }
+            .accessibilityLabel("编辑概览")
+        }
+        // Importing nodes is a proxy-mode action; debug mode imports them under Settings › Exit.
+        if tunnel.appMode != .debug {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    importing = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("导入节点")
+            }
         }
     }
 
-    private var importButton: some View {
-        Button {
-            importing = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(brand.primary)
-                .frame(width: headerButton, height: headerButton)
-                .brandGlass(Circle(), fallback: brand.raised)
-        }
-        .accessibilityLabel("导入节点")
+    /// The nodes: their own tab, or the exit in debug mode.
+    private func showNodes() {
+        proxiesSegment = .nodes
+        tab = nodesTab
+    }
+
+    private func showGroups() {
+        proxiesSegment = .groups
+        tab = nodesTab
+    }
+
+    private func showRules() {
+        rulesSegment = .rules
+        tab = .rules
     }
 }
 
-/// The active subscription on the home page: its name and update button over the usage, expiry and last update
-/// that the subscription's rows on the proxies page show too.
-private struct SubscriptionCard: View {
+/// The grouped rows under the connect card: the node in use (opens the picker), the routing mode and the
+/// subscription with its usage and update.
+private struct OverviewRows: View {
     var tunnel: TunnelController
-    let group: SubscriptionGroup
+    let phase: ConnectPhase
+    /// Opens the node picker.
+    @Binding var picking: Bool
+    let showSubscription: () -> Void
     @Environment(\.brand) private var brand
 
-    private var updating: Bool {
-        tunnel.updatingGroups.contains(group.id)
+    /// The rule mode needs a node list (subscription rules or the local rules); a single pasted node offers global
+    /// and direct only.
+    private var modes: [ProxyMode] {
+        tunnel.library == nil ? [.global, .direct] : ProxyMode.allCases
+    }
+
+    /// The direct profile (debug mode without a node) has no rules or node to switch between.
+    private var showsMode: Bool {
+        phase != .unconfigured && !tunnel.runsDirectProfile
+    }
+
+    private var subscription: SubscriptionGroup? {
+        tunnel.appMode == .debug ? nil : tunnel.subscriptions.active
+    }
+
+    private var isEmpty: Bool {
+        !tunnel.runsDirectProfile && tunnel.nodeName == nil && !showsMode && subscription == nil
     }
 
     var body: some View {
-        BrandCard {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("订阅")
-                        .font(.callout)
-                        .foregroundStyle(brand.text2)
-                    Text(verbatim: group.name)
-                        .font(.headline)
-                        .foregroundStyle(brand.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Button("更新") {
-                        Task {
-                            _ = await tunnel.refreshSubscription(group.id)
-                        }
+        if !isEmpty {
+            BrandCard(padding: 0) {
+                VStack(spacing: 0) {
+                    nodeRow
+                    if showsMode {
+                        Divider().padding(.leading, 16)
+                        modeRow
                     }
-                    .buttonStyle(.borderless)
-                    .font(.subheadline.weight(.semibold))
-                    .disabled(!group.isUpdatable || updating)
-                    .accessibilityLabel("更新订阅")
-                    .accessibilityIdentifier("overview.subscription_update")
+                    if let subscription {
+                        Divider().padding(.leading, 16)
+                        subscriptionRow(subscription)
+                    }
                 }
-                SubscriptionGroupSummary(group: group, updating: updating)
             }
         }
+    }
+
+    @ViewBuilder
+    private var nodeRow: some View {
+        if tunnel.runsDirectProfile {
+            // Nothing to pick here, the exit is in Settings.
+            row {
+                Text("出口 · 直连")
+                    .foregroundStyle(brand.text)
+                Spacer(minLength: 0)
+            }
+        } else if let name = tunnel.nodeName {
+            Button {
+                picking = true
+            } label: {
+                row {
+                    Text("节点")
+                        .foregroundStyle(brand.text)
+                    Spacer(minLength: 8)
+                    Text(name)
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                    chevron
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("当前节点 \(name)"))
+            .accessibilityHint(Text("选择其他节点"))
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(brand.text2)
+            .accessibilityHidden(true)
+    }
+
+    private var modeRow: some View {
+        row {
+            Text("分流模式")
+                .foregroundStyle(brand.text)
+                .accessibilityHidden(true)
+            Spacer(minLength: 8)
+            modePicker
+        }
+    }
+
+    private var modePicker: some View {
+        let selection = Binding<ProxyMode>(
+            get: { tunnel.mode },
+            set: { mode in
+                Task {
+                    await tunnel.setMode(mode)
+                }
+            }
+        )
+        return Picker("分流模式", selection: selection) {
+            ForEach(modes) { mode in
+                Text(ProxyModeText.title(mode)).tag(mode)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .accessibilityIdentifier("overview.routing_mode")
+    }
+
+    private func subscriptionRow(_ group: SubscriptionGroup) -> some View {
+        let updating = tunnel.updatingGroups.contains(group.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button(action: showSubscription) {
+                    HStack(spacing: 8) {
+                        Text("订阅")
+                            .foregroundStyle(brand.text)
+                        Text(verbatim: group.name)
+                            .foregroundStyle(brand.text2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                    }
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button("更新") {
+                    Task {
+                        _ = await tunnel.refreshSubscription(group.id)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.subheadline.weight(.semibold))
+                .disabled(!group.isUpdatable || updating)
+                .accessibilityLabel("更新订阅")
+                .accessibilityIdentifier("overview.subscription_update")
+            }
+            SubscriptionGroupSummary(group: group, updating: updating)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overview.subscription")
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            content()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(minHeight: 48)
     }
 }
 
@@ -299,102 +399,76 @@ private struct HeroBottomKey: PreferenceKey {
     }
 }
 
-/// The hero card: the route-line connect button, status, elapsed time, current node and the mode switch.
+/// The hero card: the connection's state, how long it has run, and the connect switch.
 private struct ConnectCard: View {
     var tunnel: TunnelController
     let phase: ConnectPhase
     @Binding var importing: Bool
-    /// Opens the node picker.
-    @Binding var picking: Bool
     @Environment(\.brand) private var brand
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Side by side normally; at the accessibility text sizes the status goes under the button so the node name
-    /// and elapsed time keep a full line.
+    /// Side by side normally; at the accessibility text sizes the switch goes under the status so the elapsed time
+    /// keeps a full line.
     private var heroLayout: AnyLayout {
         typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 16))
     }
 
-    /// The rule mode needs a node list (subscription rules or the local rules); a single pasted node offers global
-    /// and direct only.
-    private var modes: [ProxyMode] {
-        tunnel.library == nil ? [.global, .direct] : ProxyMode.allCases
+    private var switchIsOn: Bool {
+        phase == .on || phase == .connecting || phase == .reasserting
     }
 
-    /// The round connect switch. A property of its own keeps `body` small enough for the type checker.
-    private var connectButton: some View {
-        let ring: Color = phase == .on ? Brand.sky : Brand.lineRuleStrong
-        let button = Button(action: tap) {
-            RouteLineMark(phase: phase, size: 60)
-                .frame(width: 92, height: 92)
-                .background(Brand.lineFill, in: Circle())
-                .overlay(Circle().strokeBorder(ring, lineWidth: 1.5))
-                .contentShape(Circle())
+    /// Without a node the switch opens the import page instead (docs/ui-ux.md, 入口不变量 3).
+    private var switchBinding: Binding<Bool> {
+        Binding(
+            get: { switchIsOn },
+            set: { on in
+                if phase == .unconfigured {
+                    importing = true
+                } else if on != switchIsOn {
+                    tunnel.toggle()
+                }
+            }
+        )
+    }
+
+    /// A property of its own keeps `body` small enough for the type checker.
+    private var connectSwitch: some View {
+        let toggle = Toggle(isOn: switchBinding) {
+            Text("连接")
         }
-        return button
-            .buttonStyle(PressableStyle())
+        return toggle
+            .toggleStyle(.switch)
+            .labelsHidden()
+            // The card is dark in both appearances: the off track must show on it.
+            .environment(\.colorScheme, .dark)
             .disabled(phase == .disconnecting)
-            .accessibilityLabel(phase.accessibilityLabel)
+            .accessibilityLabel(Text("连接"))
             .accessibilityIdentifier("connect-switch")
             .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
             .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
     }
 
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(phase.title)
+                .font(BrandFont.title)
+                .contentTransition(.opacity)
+                .accessibilityIdentifier("overview.state")
+            subtitle
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Brand.lineMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : .easeInOut(duration: BrandMotion.standard), value: phase)
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
-            heroLayout {
-                connectButton
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(phase.title)
-                        .font(BrandFont.title)
-                        .contentTransition(.opacity)
-                        .accessibilityIdentifier("overview.state")
-                    subtitle
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(Brand.lineMuted)
-                    if tunnel.runsDirectProfile {
-                        // Debug mode without a node: nothing to pick here, the exit is in Settings.
-                        Text("出口 · 直连")
-                            .font(.footnote)
-                            .foregroundStyle(Brand.line)
-                            .frame(minHeight: 28)
-                    } else if let name = tunnel.nodeName {
-                        Button {
-                            picking = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(ProtocolBadge.abbreviation(for: tunnel.outboundKind))
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(Brand.lineFill2, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
-                                Text(name)
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .accessibilityHidden(true)
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(Brand.line)
-                            .frame(minHeight: 28)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("当前节点 \(name)"))
-                        .accessibilityHint(Text("选择其他节点"))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(reduceMotion ? nil : .easeInOut(duration: BrandMotion.standard), value: phase)
-            }
-
-            // The direct profile has no rules or node to switch between.
-            if phase != .unconfigured, !tunnel.runsDirectProfile {
-                modePicker
-            }
+        heroLayout {
+            status
+            connectSwitch
         }
         .foregroundStyle(Brand.line)
         .padding(16)
@@ -405,35 +479,6 @@ private struct ConnectCard: View {
             RoundedRectangle(cornerRadius: BrandRadius.hero, style: .continuous)
                 .strokeBorder(Brand.lineEdge, lineWidth: 1)
         )
-    }
-
-    private var modePicker: some View {
-        HStack(spacing: 4) {
-            ForEach(modes) { mode in
-                let selected = tunnel.mode == mode
-                Button {
-                    Task {
-                        await tunnel.setMode(mode)
-                    }
-                } label: {
-                    Text(ProxyModeText.title(mode))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .foregroundStyle(selected ? Brand.slate : Brand.lineMuted)
-                        .background(selected ? Brand.line : Color.clear, in: Capsule())
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Brand.lineFill, in: Capsule())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("分流模式")
-        .accessibilityIdentifier("overview.routing_mode")
     }
 
     @ViewBuilder
@@ -461,14 +506,6 @@ private struct ConnectCard: View {
             Text("网络已切换，马上恢复")
         case .disconnecting:
             Text(" ")
-        }
-    }
-
-    private func tap() {
-        if phase == .unconfigured {
-            importing = true
-        } else {
-            tunnel.toggle()
         }
     }
 }

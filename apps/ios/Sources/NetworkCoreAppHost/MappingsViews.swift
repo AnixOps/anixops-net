@@ -47,6 +47,16 @@ struct MappingsView: View {
         tunnel.debugMappings
     }
 
+    /// Where the certificate page is: on iOS in proxy mode 扩展 is a segment of the 规则 tab.
+    private var certificateHint: LocalizedStringKey {
+        #if os(iOS)
+        if tunnel.appMode != .debug {
+            return "首条匹配生效，Map Remote 以 307 重定向发往新地址。HTTPS 请求需先在 规则 › 扩展 › HTTPS 解密证书 安装并信任根证书。"
+        }
+        #endif
+        return "首条匹配生效，Map Remote 以 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 安装并信任根证书。"
+    }
+
     var body: some View {
         GroupedForm {
             Section {
@@ -89,7 +99,7 @@ struct MappingsView: View {
                         Text(TunnelController.decryptionExceedsConfigWarning)
                             .foregroundStyle(brand.warning)
                     }
-                    Text("从上到下第一条匹配的生效；Map Remote 用 307 重定向发往新地址。HTTPS 请求需先在 扩展 › HTTPS 解密证书 中安装并信任根证书。")
+                    Text(certificateHint)
                         .brandChromeText()
                 }
             }
@@ -638,7 +648,7 @@ struct DecryptHostsView: View {
             Text("解密失败")
                 .brandChromeText()
         } footer: {
-            Text("根据本次连接以来的解密结果自动标出，只记录域名、次数和原因，断开后清空。排除后连接原样转发。")
+            Text("按本次连接以来的解密结果自动标出，只记录域名、次数和原因，断开后清空。排除的连接原样转发。")
                 .brandChromeText()
         }
         .listRowBackground(brand.surface)
@@ -768,9 +778,9 @@ struct DecryptHostsView: View {
                 Text("哪些 HTTPS 能解密")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
-                Text("域名在列表中（或在插件、映射中）、未被排除，且已信任 HTTPS 解密证书。加入后新建的连接才会解密。")
-                Text("只解密 443 端口的 HTTPS；列表中域名的 HTTP/3（QUIC）连接会被拒绝，App 改用 HTTPS。")
-                Text("不能解密：固定了证书的 App（常见于银行、支付和系统服务），以及只有 IP 地址、没有域名的连接。")
+                Text("解密条件：域名在此列表、插件或映射中且未被排除，并已信任 HTTPS 解密证书。仅加入后新建的连接会解密。")
+                Text("仅解密 443 端口的 HTTPS。列表中域名的 HTTP/3（QUIC）连接会被拒绝，应用改用 HTTPS。")
+                Text("不能解密：固定了证书的应用（常见于银行、支付和系统服务），以及只有 IP 地址、没有域名的连接。")
             }
             .font(.footnote)
             .foregroundStyle(brand.text2)
@@ -856,13 +866,13 @@ struct DecryptHostsView: View {
     static func reason(_ failure: RuntimeControl.MitmHosts.Failure?) -> LocalizedStringKey {
         switch failure {
         case .clientRejectedCertificate:
-            "App 拒绝了证书：可能固定了证书，或没有信任根证书"
+            "应用拒绝了证书：可能固定了证书，或未信任根证书"
         case .clientClosed:
-            "App 在握手时断开：常见于证书固定"
+            "应用在握手时断开：常见于证书固定"
         case .clientHandshakeFailed:
-            "与 App 的 TLS 握手失败"
+            "与应用的 TLS 握手失败"
         case .clientTimeout:
-            "App 没有在限定时间内完成握手"
+            "应用握手超时"
         case .originTls:
             "源站 TLS 握手失败，例如它的证书与域名不符"
         case .originUnreachable:
