@@ -16,8 +16,9 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use client_mesh_device::{
-    Effect, EngineRefused, EnrollFailure, Link, NativeCall, NativeDeviceReportNetwork, Phase,
-    Request, Response, Row, Session, Ticket, Unreachable, MAX_ANSWER,
+    Effect, EngineRefused, EnrollFailure, Error as Refusal, Link, NativeCall,
+    NativeDeviceReportNetwork, Phase, Request, Response, Row, Session, Ticket, Unreachable,
+    MAX_ANSWER,
 };
 use serde_json::{json, Map, Value};
 
@@ -138,7 +139,8 @@ impl Device {
         outcome
     }
 
-    /// Enrolls with a one-time credential; the request goes out with the next [`Backend::device_poll`].
+    /// Enrolls with a one-time credential; the request goes out with the next [`Backend::device_poll`]. What was
+    /// typed can be refused (`Ok(Some(_))`), which changes nothing.
     pub(super) fn enroll(
         &mut self,
         dir: &Path,
@@ -146,21 +148,24 @@ impl Device {
         control: &str,
         credential: &str,
         latencies: &BTreeMap<String, f64>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<Refusal>, String> {
         let mut key = [0u8; 32];
         getrandom::getrandom(&mut key)
             .map_err(|_| "the device key could not be generated".to_string())?;
-        let effects = self
+        let effects = match self
             .load(dir, features)?
             .enroll(control, credential, latencies, key)
-            .map_err(|error| error.to_string())?;
+        {
+            Ok(effects) => effects,
+            Err(refused) => return Ok(Some(refused)),
+        };
         if let Err(error) = self.perform(dir, effects) {
             // The identity was not kept: the credential is not sent (`Session::enroll`).
             let undo = self.load(dir, features)?.leave();
             let _ = self.perform(dir, undo);
             return Err(error);
         }
-        Ok(())
+        Ok(None)
     }
 
     pub(super) fn leave(&mut self, dir: &Path, features: &[&str]) -> Result<(), String> {
@@ -641,10 +646,29 @@ impl Backend {
     /// `mesh_device`: where this device stands with Control, without any credential, token or key.
     pub(crate) fn mesh_device_status(&mut self) -> Result<Value, String> {
         let dir = self.data_dir();
-        let status = self
+        // The status is taken out first, so that the session is not borrowed while the error is looked at.
+        let loaded = self
             .mesh_device
-            .load(&dir, engine_embedded::MESH_CONFIG_FEATURES)?
-            .status();
+            .load(&dir, engine_embedded::MESH_CONFIG_FEATURES)
+            .map(|session| session.status());
+        let status = match loaded {
+            Ok(status) => status,
+            // A saved state that cannot be read: the window says so and offers to start over.
+            Err(_) if self.mesh_device.unreadable.is_some() => {
+                return Ok(json!({
+                    "ok": true,
+                    "supported": true,
+                    "phase": "unreadable",
+                    "failure": null,
+                    "link": "pending",
+                    "control": null,
+                    "deviceId": null,
+                    "networks": [],
+                    "fault": null,
+                }));
+            }
+            Err(error) => return Err(error),
+        };
         let (phase, failure) = phase_words(status.phase);
         Ok(json!({
             "ok": true,
@@ -667,8 +691,12 @@ impl Backend {
     ) -> Result<Value, String> {
         let dir = self.data_dir();
         let features = engine_embedded::MESH_CONFIG_FEATURES;
-        self.mesh_device
+        let refused = self
+            .mesh_device
             .enroll(&dir, features, control, credential, latencies)?;
+        if let Some(refused) = refused {
+            return Ok(json!({ "ok": false, "error": { "code": refusal_word(refused) } }));
+        }
         self.mesh_device_status()
     }
 
@@ -683,6 +711,17 @@ impl Backend {
         let dir = self.data_dir();
         self.mesh_device.reset(&dir)?;
         self.mesh_device_status()
+    }
+}
+
+/// `mesh.managed.error.<code>` words these.
+fn refusal_word(refused: Refusal) -> &'static str {
+    match refused {
+        Refusal::ControlUrl => "control_url",
+        Refusal::Credential => "credential",
+        Refusal::Enrolled => "enrolled",
+        Refusal::Unsupported => "unsupported",
+        _ => "other",
     }
 }
 

@@ -1067,7 +1067,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring", "monitors"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "bidirectional", "bidirectional-empty", "joining", "offline", "edit", "edit-no-listen", "acquiring", "monitors", .. MeshManagedDemo.Variants];
 
     public static JsonElement EditForm { get; } = Parse(
         """{"name":"office","fieldEdits":true,"peers":"udp://192.0.2.10:11010","address":"192.0.2.5/24","listen":"11010","standard":false}""");
@@ -1089,6 +1089,11 @@ public static class MeshDemo
     {
         if (variant is null || !Variants.Contains(variant))
         {
+            return Parse(Base.Value);
+        }
+        if (MeshManagedDemo.Answer(variant) is not null)
+        {
+            // The network is the plain one; only 受管接入 differs.
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();

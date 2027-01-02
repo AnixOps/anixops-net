@@ -85,6 +85,14 @@ impl Inner {
             false,
             Inner::open_add,
         ));
+        if self.managed.shown.get() {
+            items.push(item(
+                words.get("mesh.managed.title"),
+                false,
+                false,
+                Inner::open_managed,
+            ));
+        }
         items.push(item(
             words.get("mesh.network.remove"),
             true,

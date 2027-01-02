@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -185,9 +186,16 @@ fun MeshScreen(
     // The region request screen (kernel 0.4): pushed from the 地区 row; [regionForm] opens it on the request form.
     var region by rememberSaveable { mutableStateOf(initialRegion) }
     var regionForm by rememberSaveable { mutableStateOf(initialRegion) }
+    var managing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { actions.pollManaged() }
+    val managed = state.managed
     val edit = state.edit
     if (edit?.draft != null) {
         MeshEditNetworkScreen(edit, actions, modifier)
+        return
+    }
+    if (managing && managed != null) {
+        MeshManagedScreen(managed, state.managedRefusal, state.busy, actions, onBack = { managing = false }, modifier = modifier)
         return
     }
     val regionPanel = page?.region
@@ -241,7 +249,13 @@ fun MeshScreen(
     Page(
         stringResource(R.string.mesh_title), modifier, onBack = close, backEnabled = edit?.pending != true,
         action = if (network == null && edit?.loading != true) null else ({
-            MeshNetworkMenu(state, actions, add = { adding = true }, remove = { removing = network?.let { it.name ?: it.id } })
+            MeshNetworkMenu(
+                state,
+                actions,
+                add = { adding = true },
+                remove = { removing = network?.let { it.name ?: it.id } },
+                manage = { managing = true },
+            )
         }),
     ) {
         if (edit?.loading == true && edit.slow) Note(stringResource(R.string.mesh_edit_loading))
@@ -288,6 +302,15 @@ fun MeshScreen(
                     .heightIn(min = 48.dp)
                     .testTag(MESH_ADD_TAG),
             ) { Text(stringResource(R.string.mesh_add_network)) }
+            if (managed != null) {
+                TextButton(
+                    onClick = { managing = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(MESH_MANAGED_TAG),
+                ) { Text(stringResource(R.string.mesh_managed_title)) }
+            }
             return@Page
         }
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -336,7 +359,7 @@ fun MeshScreen(
 }
 
 @Composable
-private fun MeshNetworkMenu(state: MeshState, actions: MeshActions, add: () -> Unit, remove: () -> Unit) {
+private fun MeshNetworkMenu(state: MeshState, actions: MeshActions, add: () -> Unit, remove: () -> Unit, manage: () -> Unit) {
     val edit = state.edit
     if (edit?.loading == true && edit.progress) {
         val loading = stringResource(R.string.mesh_edit_loading)
@@ -350,6 +373,7 @@ private fun MeshNetworkMenu(state: MeshState, actions: MeshActions, add: () -> U
             TaggedMenuItem(R.string.mesh_edit_network, close, MESH_EDIT_TAG) { actions.openNetworkEdit(network) }
         }
         TaggedMenuItem(R.string.mesh_add_network, close, MESH_ADD_TAG, add)
+        if (state.managed != null) TaggedMenuItem(R.string.mesh_managed_title, close, MESH_MANAGED_TAG, manage)
         RowDivider()
         DropdownMenuItem(
             modifier = Modifier.testTag(MESH_REMOVE_TAG),

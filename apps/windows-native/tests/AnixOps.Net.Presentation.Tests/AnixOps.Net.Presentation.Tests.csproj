@@ -19,5 +19,6 @@
   <ItemGroup>
     <None Include="..\..\..\..\crates\client-view\fixtures\cases.json" Link="fixtures\view\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\crates\client-view\fixtures\mesh_direct.json" Link="fixtures\view\mesh_direct.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\crates\client-view\fixtures\mesh_managed.json" Link="fixtures\view\mesh_managed.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -56,6 +56,7 @@ mod inner_columns;
 mod inner_forms;
 mod inner_head;
 mod inner_tables;
+mod managed;
 mod network;
 mod rows;
 mod scan;
@@ -319,6 +320,9 @@ struct Inner {
     /// The menu of the network, and the button that adds a network where there is none.
     more: network::NetworkMenu,
     add_button: gtk::Button,
+    /// 受管接入: whether its entry is there, and the button where there is no network.
+    managed: managed::Entry,
+    managed_button: gtk::Button,
     /// All the custom paths are shown, not the first few.
     custom_all: Cell<bool>,
     /// All the grants of the waypoint setting are shown, not the first few.
@@ -710,7 +714,15 @@ impl MeshPage {
         let message = adw::StatusPage::new();
         message.set_widget_name("mesh-message");
         message.set_icon_name(Some("network-workgroup-symbolic"));
-        message.set_child(Some(&add_button));
+        let managed_button = gtk::Button::with_label(words.get("mesh.managed.title").as_str());
+        managed_button.set_widget_name("mesh-managed");
+        managed_button.add_css_class("pill");
+        managed_button.set_halign(gtk::Align::Center);
+        managed_button.set_visible(false);
+        let empty_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        empty_actions.append(&add_button);
+        empty_actions.append(&managed_button);
+        message.set_child(Some(&empty_actions));
         // Before the first answer, the list is skeleton rows (F5).
         let waiting = gtk::Box::new(gtk::Orientation::Vertical, 0);
         waiting.append(&skeleton_list(words.get("mesh.state.joining").as_str()));
@@ -829,6 +841,8 @@ impl MeshPage {
             banner_generation: Cell::new(0),
             more,
             add_button,
+            managed: Default::default(),
+            managed_button,
             custom_all: Cell::new(false),
             grants_all: Cell::new(false),
             scroll_wanted: RefCell::new(None),
@@ -877,6 +891,7 @@ impl MeshPage {
         inner.connect_views();
         inner.connect_detail();
         inner.connect_network_menu();
+        inner.connect_managed();
         inner.sync_bar();
         Self { inner }
     }
@@ -901,7 +916,7 @@ impl MeshPage {
             .insert(format!("g:{}", crate::mesh::MONITORS_KEY), true);
     }
 
-    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
+    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`, `managed`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
         self.inner.dialog_wanted.set(Some(name));
@@ -963,6 +978,12 @@ impl MeshPage {
         inner.refusal.set_visible(shown.refusal.is_some());
         inner.draw_notices(&shown.notices);
         inner.more.set_visible(shown.kind == PageKind::Network);
+        inner.managed_button.set_visible(
+            inner.managed.shown.get() && shown.kind == PageKind::NoNetwork && shown.demo.is_none(),
+        );
+        if matches!(shown.kind, PageKind::Network | PageKind::NoNetwork) {
+            inner.look_for_managed(shown.demo.is_some());
+        }
         inner
             .add_button
             .set_visible(shown.kind == PageKind::NoNetwork && shown.demo.is_none());

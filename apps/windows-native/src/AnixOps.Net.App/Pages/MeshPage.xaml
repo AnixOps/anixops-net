@@ -300,6 +300,15 @@
                                 <FontIcon Glyph="&#xE710;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem
+                            x:Name="MoreManaged"
+                            AutomationProperties.AutomationId="Mesh.More.Managed"
+                            Click="OnManagedAccess"
+                            Visibility="Collapsed">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE72E;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutSeparator x:Name="MoreSeparator" />
                         <MenuFlyoutItem
                             x:Name="MoreRemove"
@@ -367,6 +376,12 @@
                         AutomationProperties.AutomationId="Mesh.Add"
                         Click="OnAddNetwork"
                         Style="{StaticResource AccentButtonStyle}"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="ManagedButton"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="Mesh.Managed"
+                        Click="OnManagedAccess"
                         Visibility="Collapsed" />
 
                     <!-- The network: name and state, the join switch, and what identifies this device. -->

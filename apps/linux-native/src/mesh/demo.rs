@@ -10,7 +10,7 @@ const BASE: &str =
 /// `bidirectional-empty` is the same with no grant (the empty list).
 /// `monitors` adds one monitor instance (the group 「监测节点」, folded) and `monitors-open` the same with the group
 /// unfolded.
-pub const VARIANTS: [&str; 14] = [
+pub const VARIANTS: [&str; 19] = [
     "pending",
     "rejected",
     "joining",
@@ -25,7 +25,38 @@ pub const VARIANTS: [&str; 14] = [
     "acquiring",
     "monitors",
     "monitors-open",
+    "managed-join",
+    "managed-off",
+    "managed-pending",
+    "managed-active",
+    "managed-failed",
 ];
+
+/// The shared samples of `view.mesh_managed`.
+const MANAGED: &str = include_str!("../../../../crates/client-view/fixtures/mesh_managed.json");
+
+/// What `view.mesh_managed` answers for a `managed-*` variant (`--mesh-dialog managed`): the first shared sample in
+/// that state. The network is the plain one; only the dialog differs.
+pub fn managed_answer(variant: &str) -> Option<Value> {
+    let state = match variant {
+        "managed-join" => None,
+        "managed-off" => Some("mesh.native.state.not_joined"),
+        "managed-pending" => Some("mesh.native.state.preparing"),
+        "managed-active" => Some("mesh.native.state.active"),
+        "managed-failed" => Some("mesh.native.state.failed"),
+        _ => return None,
+    };
+    let cases: Vec<Value> = serde_json::from_str(MANAGED).ok()?;
+    cases
+        .into_iter()
+        .map(|mut case| case["answer"].take())
+        .find(|answer| match state {
+            None => answer["phase"] == "idle",
+            Some(state) => answer["networks"][0]["lines"]
+                .as_array()
+                .is_some_and(|lines| lines.iter().any(|line| line == state)),
+        })
+}
 
 /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
 /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
@@ -48,6 +79,9 @@ pub fn status(language: Language, variant: Option<&str>) -> Value {
     let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
         return root;
     };
+    if managed_answer(variant).is_some() {
+        return root;
+    }
     if matches!(variant, "monitors" | "monitors-open") {
         // No virtual address and reachable only through a relay: what the shared layer takes for a monitor instance.
         // The shared demo file has none, so that the Apple clients' pictures stay as they are.
@@ -168,6 +202,11 @@ pub fn answer(command: &str) -> Value {
 
 /// 截图沿用编辑表单的预填和校验路径。
 pub fn form_answer(command: &str, variant: Option<&str>) -> Value {
+    if command == "view.mesh_managed" {
+        if let Some(shown) = variant.and_then(managed_answer) {
+            return shown;
+        }
+    }
     let mut result = answer(command);
     if command == "mesh_network_form" {
         match variant {

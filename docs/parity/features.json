@@ -11512,6 +11512,76 @@
     "applicable": false,
     "reason": "Android 没有本地代理模式，代理与组网始终共用同一个系统隧道。"
    }
+  },
+  {
+   "id": "M6",
+   "title": "组网受管接入：用入网凭据加入与退出，各受管网络的原生协议开关",
+   "core_commands": [
+    "mesh_device",
+    "mesh_device_enroll",
+    "mesh_device_leave",
+    "set_mesh_native"
+   ],
+   "windows": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "Mesh.More.Managed",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "mesh.managed.title",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "mesh-managed",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "mesh-managed",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.5.0",
+    "entries": [
+     {
+      "locator": "mesh-managed",
+      "kind": "button",
+      "page": "mesh",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
+   }
   }
  ],
  "platform_exceptions": [

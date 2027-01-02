@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 use crate::capture::compare_text;
 
 pub mod bidirectional;
+pub mod managed;
 pub mod monitor;
 pub mod native;
 mod notice_list;

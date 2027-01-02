@@ -639,6 +639,27 @@ class ScreenshotTest {
     fun meshMembersTabletLightZh() = captureMesh("mesh-members-tablet-light-zh", TABLET, "zh-rCN", dark = false, MeshTab.Members)
 
     @Test
+    fun meshManagedJoinPhoneLightZh() = captureMeshManaged("mesh-managed-join-phone-light-zh", dark = false, "join")
+
+    @Test
+    fun meshManagedJoinPhoneDarkZh() = captureMeshManaged("mesh-managed-join-phone-dark-zh", dark = true, "join")
+
+    @Test
+    fun meshManagedOffPhoneLightZh() = captureMeshManaged("mesh-managed-off-phone-light-zh", dark = false, "off")
+
+    @Test
+    fun meshManagedPendingPhoneLightZh() = captureMeshManaged("mesh-managed-pending-phone-light-zh", dark = false, "pending")
+
+    @Test
+    fun meshManagedActivePhoneLightZh() = captureMeshManaged("mesh-managed-active-phone-light-zh", dark = false, "active")
+
+    @Test
+    fun meshManagedActivePhoneDarkZh() = captureMeshManaged("mesh-managed-active-phone-dark-zh", dark = true, "active")
+
+    @Test
+    fun meshManagedFailedPhoneLightZh() = captureMeshManaged("mesh-managed-failed-phone-light-zh", dark = false, "failed")
+
+    @Test
     fun meshRegionPhoneLightZh() = captureMeshRegion("mesh-region-phone-light-zh", "zh-rCN", dark = false, MeshFixtures.state)
 
     @Test
@@ -763,6 +784,17 @@ class ScreenshotTest {
         }) {
             AnixTheme {
                 Surface { MeshEditNetworkScreen(editor, MeshActions()) }
+            }
+        }
+    }
+
+    // 受管接入 in one state of the shared samples (MeshFixtures.managed); the enrolment form is sent with a button.
+    private fun captureMeshManaged(name: String, dark: Boolean, state: String) {
+        RuntimeEnvironment.setQualifiers("zh-rCN-$PHONE-${if (dark) "night" else "notnight"}-xhdpi")
+        val view = MeshFixtures.managed(state)
+        shoot(name, "zh-rCN", dark, form = view.canJoin) {
+            AnixTheme {
+                Surface { MeshManagedScreen(view, refusal = null, busy = false, actions = MeshActions(), onBack = {}) }
             }
         }
     }

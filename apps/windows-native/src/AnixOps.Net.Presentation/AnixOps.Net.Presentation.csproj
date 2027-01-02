@@ -12,5 +12,6 @@
     <EmbeddedResource Include="..\..\..\..\crates\client-strings\catalogue.json" LogicalName="catalogue.json" Link="catalogue.json" />
     <!-- The made-up mesh the demo mode shows (the demo-mesh option): the same snapshot the Apple clients' demo uses. -->
     <EmbeddedResource Include="mesh-demo.json" LogicalName="mesh-demo.json" />
+    <EmbeddedResource Include="..\..\..\..\crates\client-view\fixtures\mesh_managed.json" LogicalName="mesh_managed.json" Link="mesh_managed.json" />
   </ItemGroup>
 </Project>
