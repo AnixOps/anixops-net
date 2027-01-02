@@ -2577,18 +2577,18 @@
         }
       }
     },
-    "应用会自动重新建立所需的连接。": {
+    "应用会按需自动重新连接。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The app opens the connections it needs again."
+            "value": "Apps reconnect on their own when they need to."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "應用程式會自動重新建立所需的連線。"
+            "value": "應用程式會按需自動重新連線。"
           }
         }
       }

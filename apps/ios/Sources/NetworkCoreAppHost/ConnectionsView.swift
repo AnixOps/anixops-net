@@ -316,7 +316,7 @@ struct ConnectionsView: View {
                 }
             }
         } message: {
-            Text("应用会自动重新建立所需的连接。")
+            Text("应用会按需自动重新连接。")
         }
         .task(id: ListSource(connection: tunnel.connection, viewed: tunnel.viewedCapture?.id)) {
             while !Task.isCancelled {
