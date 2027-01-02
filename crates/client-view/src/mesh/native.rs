@@ -44,6 +44,8 @@ enum Stage {
 }
 
 /// 开关只对受管网络、`preparing` 或 `active`、且本机引擎有此能力时显示。
+/// 引擎一旦进入 `active`，只有显式的 `off` 能使它离开（内核规范 §13.9），所以面板还原后下发 `preparing` 时，
+/// 仍按引擎的实际状态算 `active`，不得显示成使用兼容协议。
 fn stage(args: &Value) -> Option<Stage> {
     let listed = args["features"]
         .as_array()
@@ -51,8 +53,13 @@ fn stage(args: &Value) -> Option<Stage> {
     if args["kind"].as_str() != Some("managed") || !listed {
         return None;
     }
+    let entered = matches!(
+        args["status"]["state"].as_str(),
+        Some("active" | "failed" | "left")
+    );
     match args["configured"].as_str() {
-        Some("preparing") => Some(Stage::Preparing),
+        Some("preparing") if !entered => Some(Stage::Preparing),
+        Some("preparing") => Some(Stage::Active),
         Some("active") => Some(Stage::Active),
         _ => None,
     }
@@ -84,17 +91,20 @@ fn ready(status: &Value) -> bool {
         && status["graph"]["expired"] == false
 }
 
-fn state(stage: Stage, on: bool, status: &Value) -> &'static str {
-    let kernel = status["state"].as_str();
-    match (stage, on) {
-        (Stage::Preparing, false) => "not_joined",
-        (Stage::Active, false) => "left",
-        _ if kernel == Some("failed") => "failed",
-        (Stage::Preparing, true) if ready(status) => "ready",
-        (Stage::Preparing, true) => "preparing",
-        (Stage::Active, true) if kernel == Some("active") => "active",
-        (Stage::Active, true) => "switching",
-    }
+/// 当前状态的编号。已切换的网络没有引擎状态（引擎未运行）时不给状态，以免一直显示「正在切换」。
+fn state(stage: Stage, on: bool, status: &Value) -> Option<&'static str> {
+    Some(match (stage, on, status["state"].as_str()) {
+        (Stage::Preparing, false, _) => "not_joined",
+        (Stage::Preparing, true, _) if ready(status) => "ready",
+        (Stage::Preparing, true, _) => "preparing",
+        // 已关闭开关而引擎仍在原生平面上，尚未退出。
+        (Stage::Active, false, Some("active")) => "switching",
+        (Stage::Active, false, _) => "left",
+        (Stage::Active, true, None) => return None,
+        (Stage::Active, true, Some("active")) => "active",
+        (Stage::Active, true, Some("failed")) => "failed",
+        (Stage::Active, true, Some(_)) => "switching",
+    })
 }
 
 /// 该网络现在走哪个协议：以引擎的实际状态为准。没有状态时，已切换的网络仍算原生协议（不回落）。
@@ -152,7 +162,7 @@ pub fn view(args: &Value) -> Value {
         "checked": on,
         "available": stage.is_some() && reason.is_none(),
         "reason": reason,
-        "state": stage.map(|stage| state(stage, on, status)),
+        "state": stage.and_then(|stage| state(stage, on, status)),
         "note": stage.map(|stage| match stage {
             Stage::Preparing => "preparing",
             Stage::Active => "active",
@@ -160,7 +170,8 @@ pub fn view(args: &Value) -> Value {
         // 只有 `active` 时关闭会使本机退出网络，须先确认。
         "confirm": (stage == Some(Stage::Active) && on).then_some("leave"),
         "protocol": protocol,
-        "failure": failure(status),
+        // 未参加或已退出的设备不等待证书或网络图，不显示引擎的失败。
+        "failure": if stage.is_some() && !on { Value::Null } else { failure(status) },
         "peers": if protocol == "native" { peers(status) } else { Vec::new() },
     })
 }
