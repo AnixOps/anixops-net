@@ -609,6 +609,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-mesh-device"
+version = "1.4.1"
+dependencies = [
+ "outbound-mesh",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "client-service"
 version = "1.4.1"
 dependencies = [
