@@ -49,6 +49,33 @@ pub(crate) async fn ask(
         .unwrap_or_else(|_| Err("the question was stopped".to_owned()))
 }
 
+/// Runs `job` on a thread of its own and hands its answer to `done` on the interface's thread; `lost` is the error
+/// when the job did not finish. Not generic, so every caller shares one copy of the thread and future code.
+pub(crate) fn in_background(
+    job: Box<dyn FnOnce() -> Result<Value, String> + Send>,
+    lost: &'static str,
+    done: Box<dyn FnOnce(Result<Value, String>)>,
+) {
+    let task = gio::spawn_blocking(job);
+    glib::spawn_future_local(async move {
+        done(task.await.unwrap_or_else(|_| Err(lost.to_owned())));
+    });
+}
+
+/// [`in_background`] for one command of the daemon.
+pub(crate) fn ask_then(
+    link: &Arc<CoreLink>,
+    command: &'static str,
+    args: Value,
+    patience: Duration,
+    lost: &'static str,
+    done: Box<dyn FnOnce(Result<Value, String>)>,
+) {
+    let link = Arc::clone(link);
+    let job = Box::new(move || link.ask(command, args, patience));
+    in_background(job, lost, done);
+}
+
 /// The offset of the local time zone from UTC, in seconds.
 pub(crate) fn local_offset() -> i64 {
     glib::DateTime::now_local()
@@ -249,7 +276,8 @@ impl ActivityPage {
         // ---- the capture
         let switch = gtk::Switch::new();
         switch.update_property(&[gtk::accessible::Property::Label(text("activity.capture"))]);
-        let capture_row = control_row_named(text("activity.capture"), &switch, false, false);
+        let capture_row =
+            control_row_named(text("activity.capture"), switch.upcast_ref(), false, false);
         capture_row.set_activatable(true);
         capture_row.connect_activate({
             let switch = switch.clone();

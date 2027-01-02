@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use client_window::CoreLink;
-use gtk::{gio, glib};
+use serde_json::Value;
 
+use crate::activity_page::in_background;
 use crate::environments as env;
 use crate::Language;
 
@@ -16,6 +17,8 @@ const ASK_PATIENCE: Duration = Duration::from_secs(10);
 const CHANGE_PATIENCE: Duration = Duration::from_secs(120);
 const CANCEL: &str = "cancel";
 const CONFIRM: &str = "confirm";
+/// The error of a question that did not finish.
+const LOST: &str = "the question did not finish";
 
 /// Asks the core what would match the connection to `target`, then shows the form over the window of `parent`.
 pub fn open(
@@ -30,20 +33,20 @@ pub fn open(
         return;
     };
     let asked = Arc::clone(&link);
-    let task = gio::spawn_blocking(move || {
+    // Both answers in one: the draft first, then the list.
+    let job = move || {
         let draft = asked.ask(env::DRAFT, env::draft(&target, &network), ASK_PATIENCE)?;
         let list = asked.ask(env::LIST, serde_json::json!({}), ASK_PATIENCE)?;
-        Ok::<_, String>((env::read_matching(&draft), env::read(&list)))
-    });
-    glib::spawn_future_local(async move {
-        match task.await {
-            Ok(Ok((matching, environments))) => {
-                show(&window, language, link, matching, &environments);
-            }
-            Ok(Err(problem)) => refused(&window, language, &problem),
-            Err(_) => refused(&window, language, "the question did not finish"),
+        Ok(Value::Array(vec![draft, list]))
+    };
+    let answered = move |answer: Result<Value, String>| match answer {
+        Ok(both) => {
+            let (matching, environments) = (env::read_matching(&both[0]), env::read(&both[1]));
+            show(&window, language, link, matching, &environments);
         }
-    });
+        Err(problem) => refused(&window, language, &problem),
+    };
+    in_background(Box::new(job), LOST, Box::new(answered));
 }
 
 fn refused(window: &gtk::Window, language: Language, problem: &str) {
@@ -169,23 +172,19 @@ fn show(
             };
             let to = target.text().trim().to_owned();
             let (link, matching, active) = (Arc::clone(&link), matching.clone(), active.clone());
-            let task = gio::spawn_blocking(move || {
-                env::redirect_connection(
-                    |command, args| link.ask(command, args, CHANGE_PATIENCE),
-                    &choice,
-                    active.as_deref(),
-                    &matching,
-                    &to,
-                )
-            });
+            let job = move || {
+                let ask =
+                    |command: &'static str, args: Value| link.ask(command, args, CHANGE_PATIENCE);
+                env::redirect_connection(ask, &choice, active.as_deref(), &matching, &to)
+                    .map(|()| Value::Null)
+            };
             let window = window.clone();
-            glib::spawn_future_local(async move {
-                match task.await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(problem)) => refused(&window, language, &problem),
-                    Err(_) => refused(&window, language, "the question did not finish"),
+            let answered = move |answer: Result<Value, String>| {
+                if let Err(problem) = answer {
+                    refused(&window, language, &problem);
                 }
-            });
+            };
+            in_background(Box::new(job), LOST, Box::new(answered));
         }
     });
     dialog.present(Some(window));

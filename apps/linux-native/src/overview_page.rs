@@ -129,14 +129,14 @@ pub(crate) fn control_row(
     control: &impl IsA<gtk::Widget>,
     separated: bool,
 ) -> gtk::ListBoxRow {
-    control_row_named(title, control, separated, true)
+    control_row_named(title, control.upcast_ref(), separated, true)
 }
 
 /// [`control_row`] where `named` says whether the row carries the name for a screen reader. A row around a switch or
 /// a button of the same name is not named, and its title is presentation: one control of that name is left.
 pub(crate) fn control_row_named(
     title: &str,
-    control: &impl IsA<gtk::Widget>,
+    control: &gtk::Widget,
     separated: bool,
     named: bool,
 ) -> gtk::ListBoxRow {
@@ -404,8 +404,8 @@ impl OverviewPage {
                 let decrypt = decrypt.clone();
                 crate::extensions_page::confirm_decrypt(
                     language,
-                    &decrypt.clone(),
-                    move |accepted| {
+                    decrypt.clone().upcast_ref(),
+                    Box::new(move |accepted| {
                         if accepted {
                             changed(Change::Decrypt(true));
                         } else {
@@ -415,7 +415,7 @@ impl OverviewPage {
                             }
                             syncing.set(false);
                         }
-                    },
+                    }),
                 );
             }
         });

@@ -426,13 +426,13 @@ fn clear(list: &gtk::ListBox) {
 
 /// A dialog that asks to confirm; Cancel is the answer that is ready.
 fn ask(
-    parent: &impl IsA<gtk::Widget>,
+    parent: &gtk::Widget,
     heading: &str,
     body: Option<&str>,
     confirm: &str,
     cancel: &str,
     destructive: bool,
-    done: impl Fn(bool) + 'static,
+    done: Box<dyn Fn(bool)>,
 ) {
     let question = adw::AlertDialog::new(Some(heading), body);
     question.add_response(CANCEL, cancel);
@@ -452,11 +452,7 @@ fn ask(
 }
 
 /// Asks the person to turn HTTPS decryption on (G3). `done` is told whether they agreed.
-pub fn confirm_decrypt(
-    language: Language,
-    parent: &impl IsA<gtk::Widget>,
-    done: impl Fn(bool) + 'static,
-) {
+pub fn confirm_decrypt(language: Language, parent: &gtk::Widget, done: Box<dyn Fn(bool)>) {
     ask(
         parent,
         text(language, "extensions.consent.title"),
@@ -514,12 +510,12 @@ fn area_text(view: &gtk::TextView) -> String {
 
 /// A form in a dialog: `body` holds the fields, `submit` is called when it is confirmed.
 fn form(
-    parent: &impl IsA<gtk::Widget>,
+    parent: &gtk::Widget,
     language: Language,
     heading: &str,
     body: &gtk::Box,
     confirm: &str,
-    submit: impl Fn() + 'static,
+    submit: Box<dyn Fn()>,
 ) {
     body.set_width_request(380);
     let dialog = adw::AlertDialog::new(Some(heading), None);
@@ -820,17 +816,22 @@ impl Inner {
                 // Turned on by the person: ask first, and put the switch back when they decline.
                 let switch = switch.clone();
                 let page = Rc::clone(&me);
-                confirm_decrypt(me.language, &me.root, move |accepted| {
-                    if accepted {
-                        page.act(ext::ENABLE, json!({}));
-                    } else {
-                        page.syncing.set(true);
-                        if switch.is_active() {
-                            switch.set_active(false);
+                let root = me.root.upcast_ref();
+                confirm_decrypt(
+                    me.language,
+                    root,
+                    Box::new(move |accepted| {
+                        if accepted {
+                            page.act(ext::ENABLE, json!({}));
+                        } else {
+                            page.syncing.set(true);
+                            if switch.is_active() {
+                                switch.set_active(false);
+                            }
+                            page.syncing.set(false);
                         }
-                        page.syncing.set(false);
-                    }
-                });
+                    }),
+                );
             }
         });
         me.lan_share.connect_active_notify({
@@ -925,17 +926,17 @@ impl Inner {
                 let Some(me) = me.upgrade() else { return };
                 let page = Rc::clone(&me);
                 ask(
-                    button,
+                    button.upcast_ref(),
                     me.t("extensions.lan_auth.regenerate_title"),
                     Some(me.t("extensions.lan_auth.regenerate_body")),
                     me.t("extensions.confirm.regenerate"),
                     me.t("extensions.confirm.cancel"),
                     false,
-                    move |yes| {
+                    Box::new(move |yes| {
                         if yes {
                             page.act(ext::REGENERATE_AUTH, json!({}));
                         }
-                    },
+                    }),
                 );
             }
         });
@@ -951,7 +952,7 @@ impl Inner {
             let me = Rc::downgrade(me);
             move |button| {
                 if let Some(me) = me.upgrade() {
-                    me.edit_domain(button, None);
+                    me.edit_domain(button.upcast_ref(), None);
                 }
             }
         });
@@ -959,7 +960,7 @@ impl Inner {
             let me = Rc::downgrade(me);
             move |button| {
                 if let Some(me) = me.upgrade() {
-                    me.edit_redirect(button, None);
+                    me.edit_redirect(button.upcast_ref(), None);
                 }
             }
         });
@@ -983,7 +984,7 @@ impl Inner {
                 let act: Box<dyn Fn()> = Box::new(move || {
                     if let Some(me) = me.upgrade() {
                         let parent = me.mapping_add.clone();
-                        me.edit_mapping(&parent, ext::Mapping::new(kind));
+                        me.edit_mapping(parent.upcast_ref(), ext::Mapping::new(kind));
                     }
                 });
                 (label, act)
@@ -1033,13 +1034,8 @@ impl Inner {
     fn act_saying(self: &Rc<Self>, command: &'static str, args: Value, done: Option<String>) {
         self.changing.set(self.changing.get() + 1);
         self.say(None);
-        let link = Arc::clone(&self.link);
-        let task = gio::spawn_blocking(move || link.ask(command, args, CHANGE_PATIENCE));
         let me = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let answer = task
-                .await
-                .unwrap_or_else(|_| Err("the question did not finish".to_owned()));
+        let answered = move |answer: Result<Value, String>| {
             me.changing.set(me.changing.get().saturating_sub(1));
             match answer {
                 Err(problem) => me.say(Some(&problem)),
@@ -1051,7 +1047,15 @@ impl Inner {
                 }
             }
             me.refresh();
-        });
+        };
+        crate::activity_page::ask_then(
+            &self.link,
+            command,
+            args,
+            CHANGE_PATIENCE,
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     /// A new port while the share is on starts it again there; while it is off the port is only kept for the switch.

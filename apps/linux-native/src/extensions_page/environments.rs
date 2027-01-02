@@ -120,7 +120,7 @@ impl Inner {
             let me = Rc::downgrade(me);
             move |button| {
                 if let Some(me) = me.upgrade() {
-                    me.edit_environment_entry(button, None);
+                    me.edit_environment_entry(button.upcast_ref(), None);
                 }
             }
         });
@@ -347,7 +347,7 @@ impl Inner {
                 self.t("extensions.menu.edit").to_owned(),
                 Box::new(move || {
                     if let Some(me) = me.upgrade() {
-                        me.edit_environment_entry(&line, Some(redirect.clone()));
+                        me.edit_environment_entry(line.upcast_ref(), Some(redirect.clone()));
                     }
                 }),
             ));
@@ -364,7 +364,7 @@ impl Inner {
                         let mut rest = environment.entries.clone();
                         rest.retain(|entry| entry.redirect.id != redirect.id);
                         me.confirm_removal(
-                            &line,
+                            line.upcast_ref(),
                             format(
                                 me.language,
                                 "extensions.redirect.remove_title",
@@ -390,13 +390,8 @@ impl Inner {
         let testing = self.t("environment.probing").to_owned();
         self.state.borrow_mut().probes.insert(id.clone(), testing);
         self.draw();
-        let link = Arc::clone(&self.link);
-        let task = gio::spawn_blocking(move || link.ask(env::PROBE, args, ASK_PATIENCE));
         let me = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let answer = task
-                .await
-                .unwrap_or_else(|_| Err("the question did not finish".to_owned()));
+        let answered = move |answer: Result<Value, String>| {
             let sentence = match answer {
                 Ok(answer) => env::probe_sentence(me.language, &answer),
                 Err(problem) => {
@@ -409,7 +404,15 @@ impl Inner {
                 None => me.state.borrow_mut().probes.remove(&id),
             };
             me.draw();
-        });
+        };
+        crate::activity_page::ask_then(
+            &self.link,
+            env::PROBE,
+            args,
+            ASK_PATIENCE,
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     fn new_environment(self: &Rc<Self>, parent: &impl IsA<gtk::Widget>) {
@@ -419,19 +422,19 @@ impl Inner {
         body.append(&note(self.t("environment.note")));
         let me = Rc::clone(self);
         form(
-            parent,
+            parent.upcast_ref(),
             self.language,
             self.t("environment.new_title"),
             &body,
             self.t("environment.confirm_new"),
-            move || {
+            Box::new(move || {
                 let name = name.text().trim().to_owned();
                 if name.is_empty() {
                     me.say(Some(me.t("environment.name")));
                     return;
                 }
                 me.create_environment(name);
-            },
+            }),
         );
     }
 
@@ -440,23 +443,23 @@ impl Inner {
         self.changing.set(self.changing.get() + 1);
         self.say(None);
         let link = Arc::clone(&self.link);
-        let task = gio::spawn_blocking(move || {
-            env::create_in_use(
-                |command, args| link.ask(command, args, CHANGE_PATIENCE),
-                &name,
-            )
-        });
+        let job = move || {
+            let ask = |command: &'static str, args: Value| link.ask(command, args, CHANGE_PATIENCE);
+            env::create_in_use(ask, &name).map(|()| Value::Null)
+        };
         let me = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let answer = task
-                .await
-                .unwrap_or_else(|_| Err("the question did not finish".to_owned()));
+        let answered = move |answer: Result<Value, String>| {
             me.changing.set(me.changing.get().saturating_sub(1));
             if let Err(problem) = answer {
                 me.say(Some(&problem));
             }
             me.refresh();
-        });
+        };
+        crate::activity_page::in_background(
+            Box::new(job),
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     fn rename_environment(self: &Rc<Self>) {
@@ -468,19 +471,19 @@ impl Inner {
         body.append(&name_box);
         let me = Rc::clone(self);
         form(
-            &self.environment_widgets.picker_more,
+            self.environment_widgets.picker_more.upcast_ref(),
             self.language,
             self.t("environment.rename_title"),
             &body,
             self.t("extensions.confirm.save"),
-            move || {
+            Box::new(move || {
                 let name = name.text().trim().to_owned();
                 if name.is_empty() {
                     me.say(Some(me.t("environment.name")));
                 } else {
                     me.act(env::RENAME, env::rename(&environment.id, &name));
                 }
-            },
+            }),
         );
     }
 
@@ -489,7 +492,7 @@ impl Inner {
             return;
         };
         self.confirm_removal(
-            &self.environment_widgets.picker_more,
+            self.environment_widgets.picker_more.upcast_ref(),
             format(
                 self.language,
                 "environment.remove_title",
@@ -506,7 +509,7 @@ impl Inner {
     #[allow(clippy::too_many_arguments)]
     fn confirm_removal(
         self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
+        parent: &gtk::Widget,
         heading: String,
         body: Option<&str>,
         name: String,
@@ -522,18 +525,18 @@ impl Inner {
             self.t("extensions.confirm.delete"),
             self.t("extensions.confirm.cancel"),
             true,
-            move |yes| {
+            Box::new(move |yes| {
                 if yes {
                     me.act_saying(command, args.clone(), Some(done.clone()));
                 }
-            },
+            }),
         );
     }
 
     /// The redirect editor, saving into the environment in use.
     fn edit_environment_entry(
         self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
+        parent: &gtk::Widget,
         redirect: Option<ext::Redirect>,
     ) {
         if let Some(environment) = self.active_environment() {

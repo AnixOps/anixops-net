@@ -300,17 +300,20 @@ impl Inner {
         }
         this.show_update(UpdateState::Checking);
         let link = Arc::clone(&this.link);
-        let task =
-            gio::spawn_blocking(move || link.ask(settings_update::CHECK, json!({}), UPDATE_CHECK));
         let this = Rc::clone(this);
-        glib::spawn_future_local(async move {
-            let result = task
-                .await
-                .unwrap_or_else(|_| Err("update.unreachable: closed".to_owned()));
+        let answered = move |result: Result<Value, String>| {
             if !this.closed.get() {
                 this.show_update(settings_update::state_of(&result, this.deb));
             }
-        });
+        };
+        crate::activity_page::ask_then(
+            &link,
+            settings_update::CHECK,
+            json!({}),
+            UPDATE_CHECK,
+            "update.unreachable: closed",
+            Box::new(answered),
+        );
     }
 
     /// Puts a state of the check on the update group: the line that says it, and the rows that belong to it.
@@ -395,10 +398,8 @@ impl Inner {
     ) {
         this.epoch.set(this.epoch.get() + 1);
         let link = Arc::clone(&this.link);
-        let task = gio::spawn_blocking(move || link.ask(command, args, CHANGE));
         let this = Rc::clone(this);
-        glib::spawn_future_local(async move {
-            let result = task.await.unwrap_or_else(|_| Err("closed".to_owned()));
+        let answered = move |result: Result<Value, String>| {
             match &result {
                 Ok(_) => this.say(&this.widgets.notice, ""),
                 Err(problem) => this.fail(problem),
@@ -407,7 +408,8 @@ impl Inner {
             // A change moves the epoch again, so that what was asked before it is not drawn.
             this.epoch.set(this.epoch.get() + 1);
             Inner::refresh(&this);
-        });
+        };
+        crate::activity_page::ask_then(&link, command, args, CHANGE, "closed", Box::new(answered));
     }
 
     /// Asks the core for everything the window shows, unless a question is still out.

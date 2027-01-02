@@ -336,7 +336,10 @@ impl Inner {
                             self.t("extensions.menu.edit").to_owned(),
                             Box::new(move || {
                                 if let Some(me) = for_edit.0.upgrade() {
-                                    me.edit_domain(&for_edit.2, Some(for_edit.1.clone()));
+                                    me.edit_domain(
+                                        for_edit.2.upcast_ref(),
+                                        Some(for_edit.1.clone()),
+                                    );
                                 }
                             }) as Box<dyn Fn()>,
                         ),
@@ -434,7 +437,7 @@ impl Inner {
                             self.t("extensions.menu.edit").to_owned(),
                             Box::new(move || {
                                 if let Some(me) = for_edit.0.upgrade() {
-                                    me.edit_mapping(&for_edit.2, for_edit.1.clone());
+                                    me.edit_mapping(for_edit.2.upcast_ref(), for_edit.1.clone());
                                 }
                             }) as Box<dyn Fn()>,
                         ),
@@ -499,7 +502,7 @@ impl Inner {
                         self.t("extensions.menu.edit").to_owned(),
                         Box::new(move || {
                             if let Some(me) = me.upgrade() {
-                                me.edit_redirect(&line, Some(entry.clone()));
+                                me.edit_redirect(line.upcast_ref(), Some(entry.clone()));
                             }
                         }) as Box<dyn Fn()>,
                     ));
