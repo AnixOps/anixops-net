@@ -11,6 +11,7 @@ use client_sync::{kind, Base};
 use client_sync_host::mapping::{setting_items, Item, Settings, Snapshot};
 use client_sync_host::rules::RulesText;
 use desktop_dns::custom::DnsText;
+use desktop_mitm::plugins::synced;
 
 use super::super::state::SavedSource;
 use super::super::{Backend, PASTED_LOCATION};
@@ -56,7 +57,31 @@ impl Backend {
         self.snapshot_sources(&mut snapshot);
         self.snapshot_rules(base, &mut snapshot);
         self.snapshot_settings(&mut snapshot);
+        self.snapshot_plugins(&mut snapshot);
         snapshot
+    }
+
+    /// Without a library, which is not the same as an emptied one, its plugins leave the base: they are not taken
+    /// for removed by the user and arrive again.
+    pub(super) fn forget_lost_plugins(&self, base: &mut Base) {
+        if !synced::is_missing(&self.plugins_dir()) {
+            return;
+        }
+        let lost = base
+            .records()
+            .filter(|r| r.kind == kind::PLUGIN && !r.deleted);
+        let lost: Vec<String> = lost.map(|r| r.id.clone()).collect();
+        base.forget(&lost);
+    }
+
+    fn snapshot_plugins(&self, snapshot: &mut Snapshot) {
+        let Ok(addresses) = synced::addresses(&self.plugins_dir()) else {
+            snapshot.not_loaded.insert(kind::PLUGIN);
+            return;
+        };
+        for url in addresses {
+            snapshot.add(Item::plugin(&url));
+        }
     }
 
     fn snapshot_sources(&self, snapshot: &mut Snapshot) {

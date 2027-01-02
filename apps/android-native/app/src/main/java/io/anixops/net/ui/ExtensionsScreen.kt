@@ -671,7 +671,8 @@ private fun PluginLine(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 when (plugin.level) {
-                    "full" -> Unit
+                    // Empty: added by sync and not downloaded yet, so nothing is known about it.
+                    "full", "" -> Unit
                     "partial" -> Text(
                         stringResource(R.string.plugin_partial),
                         style = MaterialTheme.typography.labelMedium,

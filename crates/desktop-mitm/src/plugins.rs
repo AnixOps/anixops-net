@@ -10,8 +10,12 @@
 //! runs. Importing it again keeps it on only when its text and every script
 //! are byte for byte what the user turned on; anything else turns it off for
 //! another look. Plugins saved by earlier versions keep their switch.
+//!
+//! A plugin may also be here with nothing downloaded yet ([`synced`]); it
+//! cannot be turned on until its address is imported.
 
 pub mod redirects;
+pub mod synced;
 
 use engine_embedded::mitm::inspect::{inspect_plugin_json, MAX_PLUGIN_LEN};
 use serde::{Deserialize, Serialize};
@@ -20,7 +24,9 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// Largest script or data file a plugin may name.
@@ -28,6 +34,18 @@ const MAX_RESOURCE_LEN: usize = 4 * 1024 * 1024;
 const LIBRARY_FILE: &str = "plugins.json";
 const STORE_FILE: &str = "script-store.json";
 const KIND_SCRIPT: &str = "script";
+const NOT_DOWNLOADED: &str =
+    "This plugin has not been downloaded yet. Import its address again to review it.";
+
+/// Held over every change of the library, which is read, changed and written back whole.
+static LIBRARY: Mutex<()> = Mutex::new(());
+pub type LibraryLock = MutexGuard<'static, ()>;
+
+/// Keeps the library from changing while held. Every function here that changes it takes the lock itself, except
+/// [`synced::apply`], whose caller holds it.
+pub fn lock() -> LibraryLock {
+    LIBRARY.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Library {
@@ -71,6 +89,8 @@ pub struct PluginSummary {
     /// `[Redirect]` lines the plugin asks for, and whether the user approved exactly these.
     pub redirect_count: usize,
     pub redirects_approved: bool,
+    /// False for a plugin sync added by its address: nothing of it is here until that address is imported.
+    pub downloaded: bool,
     /// Set by an import that replaced a plugin which was on: what the engine runs changed even when the new one
     /// is off. Not part of the list the window shows.
     #[serde(skip)]
@@ -90,7 +110,14 @@ impl StoredPlugin {
             level: self.level.clone(),
             hostnames: self.hostnames.clone(),
             script_count: self.scripts.len(),
+            downloaded: !self.text.is_empty(),
             replaced_one_on: false,
+        }
+    }
+
+    fn delete_files(&self, directory: &Path) {
+        for file in self.scripts.values().chain(self.resources.values()) {
+            let _ = fs::remove_file(directory.join(file));
         }
     }
 }
@@ -175,7 +202,10 @@ fn save(
 ) -> Result<PluginSummary, String> {
     let text = String::from_utf8(text).map_err(|_| "Plugin text is not UTF-8.".to_string())?;
 
+    // Every file is downloaded before the folder is touched, so a file that fails to download changes nothing.
+    let downloads = fetch_files(description, fetch)?;
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let _held = lock();
     let mut library = read_library(directory)?;
     let existing = library
         .plugins
@@ -194,30 +224,6 @@ fn save(
                 .collect();
             (existing.text.clone(), bodies)
         });
-
-    // Every file is downloaded before the folder is touched, so a file that fails to download changes nothing.
-    let mut downloads: Vec<(String, bool, Vec<u8>)> = Vec::new();
-    let listed = description["resources"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    for resource in &listed {
-        let Some(resource_url) = resource["url"].as_str() else {
-            continue;
-        };
-        if downloads.iter().any(|(known, _, _)| known == resource_url) {
-            continue;
-        }
-        if !is_https(resource_url) {
-            return Err(format!(
-                "Plugin names a file that is not served over https: {resource_url}"
-            ));
-        }
-        let script = resource["kind"].as_str() == Some(KIND_SCRIPT);
-        let body = fetch(resource_url, MAX_RESOURCE_LEN)
-            .map_err(|error| format!("{resource_url} could not be downloaded: {error}"))?;
-        downloads.push((resource_url.to_string(), script, body));
-    }
 
     let replaced_one_on = previous.is_some();
     let script_count = downloads.iter().filter(|(_, script, _)| *script).count();
@@ -323,6 +329,32 @@ fn save(
     Ok(summary)
 }
 
+/// The script and data files the plugin names: address, whether it is a script, and content.
+fn fetch_files(
+    description: &Value,
+    fetch: impl Fn(&str, usize) -> Result<Vec<u8>, String>,
+) -> Result<Vec<(String, bool, Vec<u8>)>, String> {
+    let mut downloads: Vec<(String, bool, Vec<u8>)> = Vec::new();
+    for resource in description["resources"].as_array().into_iter().flatten() {
+        let Some(resource_url) = resource["url"].as_str() else {
+            continue;
+        };
+        if downloads.iter().any(|(known, _, _)| known == resource_url) {
+            continue;
+        }
+        if !is_https(resource_url) {
+            return Err(format!(
+                "Plugin names a file that is not served over https: {resource_url}"
+            ));
+        }
+        let script = resource["kind"].as_str() == Some(KIND_SCRIPT);
+        let body = fetch(resource_url, MAX_RESOURCE_LEN)
+            .map_err(|error| format!("{resource_url} could not be downloaded: {error}"))?;
+        downloads.push((resource_url.to_string(), script, body));
+    }
+    Ok(downloads)
+}
+
 /// What a saved plugin holds, for the plugin inspector.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -352,6 +384,9 @@ pub fn details(directory: &Path, id: &str) -> Result<PluginDetails, String> {
         .iter()
         .find(|plugin| plugin.id == id)
         .ok_or("This plugin is no longer in the list.")?;
+    if plugin.text.is_empty() {
+        return Err(NOT_DOWNLOADED.to_string());
+    }
     let description: Value = inspect_plugin_json(plugin.text.as_bytes())
         .and_then(|json| serde_json::from_slice(&json).ok())
         .ok_or("The saved plugin text can no longer be read.")?;
@@ -400,26 +435,30 @@ pub fn details(directory: &Path, id: &str) -> Result<PluginDetails, String> {
 }
 
 pub fn set_enabled(directory: &Path, id: &str, enabled: bool) -> Result<(), String> {
+    let _held = lock();
     let mut library = read_library(directory)?;
     let plugin = library
         .plugins
         .iter_mut()
         .find(|plugin| plugin.id == id)
         .ok_or("This plugin is no longer in the list.")?;
+    // Nothing of it was seen here.
+    if enabled && plugin.text.is_empty() {
+        return Err(NOT_DOWNLOADED.to_string());
+    }
     plugin.enabled = enabled;
     write_library(directory, &library)
 }
 
 pub fn remove(directory: &Path, id: &str) -> Result<(), String> {
+    let _held = lock();
     let mut library = read_library(directory)?;
     let Some(index) = library.plugins.iter().position(|plugin| plugin.id == id) else {
         return Ok(());
     };
     let plugin = library.plugins.remove(index);
     write_library(directory, &library)?;
-    for file in plugin.scripts.values().chain(plugin.resources.values()) {
-        let _ = fs::remove_file(directory.join(file));
-    }
+    plugin.delete_files(directory);
     Ok(())
 }
 
@@ -520,22 +559,29 @@ fn read_library(directory: &Path) -> Result<Library, String> {
     }
 }
 
-/// Writes `name` in `directory` whole or not at all: a failed write never leaves part of a script behind.
+/// Writes `name` in `directory` whole or not at all, and durably: a failed write never leaves part of a script
+/// behind, and a power loss never leaves a shorter library, which sync would take for removals.
 fn write_file(directory: &Path, name: &str, contents: &[u8]) -> Result<(), String> {
     let temporary = directory.join(format!("{name}.tmp"));
-    fs::write(&temporary, contents).map_err(|error| error.to_string())?;
-    fs::rename(&temporary, directory.join(name)).map_err(|error| {
+    let written = fs::File::create(&temporary)
+        .and_then(|mut file| file.write_all(contents).and_then(|()| file.sync_all()))
+        .and_then(|()| fs::rename(&temporary, directory.join(name)));
+    written.map_err(|error| {
         let _ = fs::remove_file(&temporary);
         error.to_string()
-    })
+    })?;
+    // Folders cannot be opened and flushed this way elsewhere.
+    #[cfg(unix)]
+    fs::File::open(directory)
+        .and_then(|folder| folder.sync_all())
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 fn write_library(directory: &Path, library: &Library) -> Result<(), String> {
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     let bytes = serde_json::to_vec_pretty(library).map_err(|error| error.to_string())?;
-    let temporary = directory.join(format!("{LIBRARY_FILE}.tmp"));
-    fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&temporary, directory.join(LIBRARY_FILE)).map_err(|error| error.to_string())
+    write_file(directory, LIBRARY_FILE, &bytes)
 }
 
 #[cfg(test)]

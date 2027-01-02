@@ -7,6 +7,7 @@ use client_sync_host::mapping::{managed, Snapshot};
 use client_sync_webdav::{
     Deletions, Engine, HostError, LocalStore, MemoryStorage, Outcome, Warning,
 };
+use desktop_mitm::plugins;
 
 use super::{SyncHost, SyncKeys};
 use crate::backend::state::Store;
@@ -872,4 +873,194 @@ fn only_as_many_synced_rules_as_the_limits_leave_room_for_are_added() {
     assert_eq!(refused, BTreeSet::from(expected));
     let rules = second.rules();
     assert!(rules.contains("/x.list") && rules.contains("DOMAIN,a.test,"));
+}
+
+const PLUGIN: &str = "#!name = synced\n[MITM]\nhostname = a.example\n";
+const PLUGIN_URL: &str = "https://plugins.example/a.plugin?token=secret";
+const OTHER_URL: &str = "https://plugins.example/b.plugin";
+
+impl Device {
+    fn plugins_dir(&self) -> std::path::PathBuf {
+        self.backend.lock().unwrap().plugins_dir()
+    }
+
+    /// Imports the plugin at `url` and turns it on, as after the user's review.
+    fn turn_on(&self, url: &str) -> String {
+        let fetch = |_: &str, _: usize| Ok(PLUGIN.as_bytes().to_vec());
+        let directory = self.plugins_dir();
+        let id = plugins::import(&directory, url, fetch).unwrap().id;
+        plugins::set_enabled(&directory, &id, true).unwrap();
+        id
+    }
+
+    fn plugins(&self) -> Vec<(String, bool)> {
+        let listed = plugins::list(&self.plugins_dir()).unwrap();
+        let mut listed: Vec<_> = listed.into_iter().map(|p| (p.url, p.enabled)).collect();
+        listed.sort();
+        listed
+    }
+}
+
+#[test]
+fn a_synced_plugin_arrives_off_and_only_its_address_travels() {
+    let storage = MemoryStorage::new();
+    let first = &mut Device::new("sync-plugin-first", "");
+    let second = &mut Device::new("sync-plugin-second", "");
+    first.turn_on(PLUGIN_URL);
+    first.turn_on(OTHER_URL);
+    let replica = records(first.backend.lock().unwrap().sync_snapshot(None));
+    let record = replica
+        .get(&record_id(kind::PLUGIN, &[PLUGIN_URL]))
+        .unwrap();
+    assert_eq!(record.payload, serde_json::json!({ "url": PLUGIN_URL }));
+
+    first.sync(&storage, true, 1_000);
+    second.sync(&storage, true, 2_000);
+    let off = |url: &str| (url.to_string(), false);
+    assert_eq!(second.plugins(), [off(PLUGIN_URL), off(OTHER_URL)]);
+    // Nothing of it can run before it is downloaded and looked at here.
+    let directory = second.plugins_dir();
+    for plugin in plugins::list(&directory).unwrap() {
+        assert!(plugins::set_enabled(&directory, &plugin.id, true).is_err());
+    }
+
+    // What the second device reviewed stays as it is; a removal reaches it.
+    let id = second.turn_on(PLUGIN_URL);
+    second.sync(&storage, false, 3_000);
+    let on = (PLUGIN_URL.to_string(), true);
+    assert_eq!(second.plugins(), [on.clone(), off(OTHER_URL)]);
+    assert!(plugins::details(&second.plugins_dir(), &id).is_ok());
+    // A removal takes even a plugin that is on.
+    let directory = first.plugins_dir();
+    let listed = plugins::list(&directory).unwrap();
+    let removed = listed.into_iter().find(|p| p.url == PLUGIN_URL).unwrap();
+    plugins::remove(&directory, &removed.id).unwrap();
+    first.sync(&storage, false, 4_000);
+    second.sync(&storage, false, 5_000);
+    assert_eq!(second.plugins(), [off(OTHER_URL)]);
+}
+
+#[test]
+fn a_damaged_or_missing_library_is_never_synced_as_removals() {
+    let storage = MemoryStorage::new();
+    let first = &mut Device::new("sync-lost-first", "");
+    let second = &mut Device::new("sync-lost-second", "");
+    first.turn_on(PLUGIN_URL);
+    first.turn_on(OTHER_URL);
+    first.sync(&storage, true, 1_000);
+    second.sync(&storage, true, 2_000);
+    let off = |url: &str| (url.to_string(), false);
+    let both = [off(PLUGIN_URL), off(OTHER_URL)];
+    let library = first.plugins_dir().join("plugins.json");
+
+    fs::write(&library, b"{").unwrap();
+    first.sync(&storage, false, 3_000);
+    second.sync(&storage, false, 4_000);
+    assert_eq!(second.plugins(), both);
+
+    fs::remove_file(&library).unwrap();
+    first.sync(&storage, false, 5_000);
+    second.sync(&storage, false, 6_000);
+    assert_eq!(second.plugins(), both);
+    // They come back as added by sync: off, to be downloaded again.
+    assert_eq!(first.plugins(), both);
+}
+
+/// A plugin record as another writer could send it.
+fn plugin_record(key: &str, payload: serde_json::Value) -> Record {
+    serde_json::from_value(serde_json::json!({
+        "id": record_id(kind::PLUGIN, &[key]),
+        "kind": kind::PLUGIN,
+        "clock": { "ms": 1_000, "counter": 0, "device": "other" },
+        "payload": payload,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn only_the_address_of_a_plugin_record_is_taken() {
+    let (mut backend, dir) = backend("sync-plugin-records");
+    let http = "http://plugins.example/c.plugin";
+    let extra = plugin_record(
+        PLUGIN_URL,
+        serde_json::json!({ "url": PLUGIN_URL, "enabled": true }),
+    );
+    let plain = plugin_record(http, serde_json::json!({ "url": http }));
+    let mismatched = plugin_record("other", serde_json::json!({ "url": OTHER_URL }));
+    let records = [&extra, &plain, &mismatched];
+    let applied = backend.apply_synced(&records, None);
+    assert_eq!(applied, BTreeSet::from([extra.id.clone()]));
+    let listed = plugins::list(&backend.plugins_dir()).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].enabled && !listed[0].downloaded);
+
+    // What was not applied is not taken for removed here.
+    let mut replica = Document::new();
+    for record in records {
+        replica.insert(record.clone());
+    }
+    let base = Base::new().next(&replica, &applied, &managed());
+    let local = backend.sync_snapshot(None).into_local_set();
+    let mut clock = Clock::new("here");
+    match diff(&local, &base, &replica, &managed(), &mut clock, 2_000) {
+        DiffOutcome::Changes(changes) => assert!(changes.tombstones.is_empty()),
+        other => panic!("nothing is to be removed: {other:?}"),
+    }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_base_from_before_plugins_were_synced_removes_none() {
+    let (backend, dir) = backend("sync-plugin-upgrade");
+    let fetch = |_: &str, _: usize| Ok(PLUGIN.as_bytes().to_vec());
+    plugins::import(&backend.plugins_dir(), PLUGIN_URL, fetch).unwrap();
+    let mut clock = Clock::new("here");
+    let mut replica = Document::new();
+    let mut base = Base::new();
+    let before = backend.sync_snapshot(None).into_local_set();
+    let before = before.not_loaded(kind::PLUGIN);
+    let DiffOutcome::Changes(changes) =
+        diff(&before, &base, &replica, &managed(), &mut clock, 1_000)
+    else {
+        panic!("nothing was removed");
+    };
+    changes.apply_to(&mut replica);
+    base.record_local(&changes, &managed());
+    // Another device's plugin, already in the replica.
+    replica.insert(plugin_record(
+        OTHER_URL,
+        serde_json::json!({ "url": OTHER_URL }),
+    ));
+
+    let local = backend.sync_snapshot(None).into_local_set();
+    let DiffOutcome::Changes(changes) =
+        diff(&local, &base, &replica, &managed(), &mut clock, 2_000)
+    else {
+        panic!("nothing was removed");
+    };
+    assert!(changes.tombstones.is_empty() && changes.lost_to_deletion.is_empty());
+    // Found here, not added by the user: any other version of it wins.
+    assert_eq!(changes.upserts.len(), 1);
+    assert_eq!(changes.upserts[0].clock.ms, 0);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_plugin_without_an_address_stays_and_a_damaged_library_deletes_nothing() {
+    let (backend, dir) = backend("sync-plugin-damaged");
+    let directory = backend.plugins_dir();
+    let fetch = |_: &str, _: usize| Err("not found".to_string());
+    plugins::import_text(&directory, "a.plugin", PLUGIN, fetch).unwrap();
+    let snapshot = backend.sync_snapshot(None);
+    assert!(snapshot
+        .items
+        .values()
+        .all(|item| item.kind != kind::PLUGIN));
+
+    fs::write(directory.join("plugins.json"), b"{").unwrap();
+    assert!(backend
+        .sync_snapshot(None)
+        .not_loaded
+        .contains(kind::PLUGIN));
+    let _ = fs::remove_dir_all(dir);
 }

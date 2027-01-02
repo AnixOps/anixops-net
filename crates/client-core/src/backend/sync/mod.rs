@@ -1,10 +1,10 @@
 //! Configuration sync (`docs/architecture/cloud-sync.md`): the [`LocalStore`] of the clients built on this crate
 //! (the Windows and Linux services and the Android app).
 //!
-//! What is mapped to records: subscription links, pasted links, node edits, the user's own rules and the settings
-//! that mean the same everywhere (`snapshot`). Everything else stays on the device: device keys, mesh networks and
-//! keys, the decryption root, licences, and all runtime state. Imported plugins and scripts are not mapped yet, so
-//! their records are carried along untouched.
+//! What is mapped to records: subscription links, pasted links, node edits, the user's own rules, the settings
+//! that mean the same everywhere and the addresses of imported plugins (`snapshot`). Everything else stays on the
+//! device: device keys, mesh networks and keys, the decryption root, plugin content, switches and approvals,
+//! licences, and all runtime state.
 //!
 //! The replica, the base and the sync state are kept in `sync/` under the client's data folder, which a platform
 //! leaves out of system backups. The data key goes to the platform's key store ([`SyncKeys`]).
@@ -26,6 +26,7 @@ use client_sync::{Base, Clock, DataKey, Document, LocalSet, Managed, Record};
 use client_sync_host::mapping;
 use client_sync_host::service::DeviceStore;
 use client_sync_webdav::{HostError, LocalStore, SyncState};
+use desktop_mitm::plugins;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -61,11 +62,11 @@ struct ReplicaFile {
     clock: Clock,
 }
 
-/// The client as the sync engine sees it. While frozen it holds the backend's lock, so no command changes the
-/// configuration between the engine's reading and applying it.
+/// The client as the sync engine sees it. While frozen it holds the backend's lock and the plugin library's, so no
+/// command changes the configuration between the engine's reading and applying it.
 pub struct SyncHost<'a> {
     backend: &'a Mutex<Backend>,
-    frozen: Option<MutexGuard<'a, Backend>>,
+    frozen: Option<(MutexGuard<'a, Backend>, plugins::LibraryLock)>,
     store: Store,
     keys: &'a mut dyn SyncKeys,
     /// Calls for one device must not run at the same time: held as long as this host.
@@ -96,7 +97,7 @@ impl<'a> SyncHost<'a> {
 
     fn with_backend<R>(&mut self, f: impl FnOnce(&mut Backend) -> R) -> R {
         match &mut self.frozen {
-            Some(backend) => f(backend),
+            Some((backend, _)) => f(backend),
             None => f(&mut lock(self.backend)),
         }
     }
@@ -196,7 +197,8 @@ impl LocalStore for SyncHost<'_> {
         // What the engine compares and applies must be what is on disk, and a base is only ever kept beside a
         // settings file ([`drop_orphaned_base`]). This also fails while settings are blocked.
         backend.save().map_err(|_| BLOCKED)?;
-        self.frozen = Some(backend);
+        // Taken after the backend, as everywhere: nothing holds the library while it waits for the backend.
+        self.frozen = Some((backend, plugins::lock()));
         Ok(())
     }
 
@@ -250,7 +252,11 @@ impl LocalStore for SyncHost<'_> {
     }
 
     fn load_base(&mut self) -> Result<Option<Base>, HostError> {
-        self.read_parsed(BASE_FILE)
+        let mut base: Option<Base> = self.read_parsed(BASE_FILE)?;
+        if let Some(base) = &mut base {
+            self.with_backend(|backend| backend.forget_lost_plugins(base));
+        }
+        Ok(base)
     }
 
     fn save_base(&mut self, base: &Base) -> Result<(), HostError> {
