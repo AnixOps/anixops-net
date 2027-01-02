@@ -1,6 +1,6 @@
 # 苹果端接入配置同步的设计
 
-状态：设计（代码完成了第 9 节的第 2 步 `client-sync-host`、第 3 步 `client-sync-ffi` 和第 4 步 `AnixOpsSync` 打包；目前只映射三个开关，尚无应用链接；体积待夜间运行打印后回填，链接未实测）。记录、合并、加密、WebDAV 流程与各项约定以
+状态：设计（代码完成了第 9 节的第 2 步 `client-sync-host`、第 3 步 `client-sync-ffi` 和第 4 步 `AnixOpsSync` 打包；除节点编辑外的记录都已映射，尚无应用链接；体积待夜间运行打印后回填，链接未实测）。记录、合并、加密、WebDAV 流程与各项约定以
 [cloud-sync.md](cloud-sync.md) 为准，本页只回答 iOS 与原生 macOS 应用怎样接上。C ABI 的打包方式沿用
 [apple-client-view.md](apple-client-view.md)。
 
@@ -56,7 +56,7 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 | `local_changed(handle)` | 本机配置变了（代替桌面的每 5 秒比较；之后仍是安静 10 秒、最迟 60 秒再同步） |
 | `stop(handle)`、`free(text)` | 停止：所有等待中的请求按宿主错误结束，之后句柄失效 |
 
-请求只有四类：`snapshot`（读配置）、`apply`（应用改动）、`secret.load` / `secret.store` / `secret.delete`
+请求只有五类：`snapshot`（读配置）、`check`（应用要收下哪些规则）、`apply`（应用改动）、`secret.load` / `secret.store` / `secret.delete`
 （按名字存取数据密钥和 WebDAV 密码）。Swift 回复不了时回错误，本次操作失败，下一轮再做。
 没有回复的请求会让工作线程一直等，所以应用退到后台或系统收回后台时间时调用 `stop`。
 
@@ -66,19 +66,25 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 
 ```json
 {"revision": 41,
- "sources": [{"id": "…", "url": "https://…", "name": null, "intervalHours": null,
-              "edits": {"changed": {}, "removed": []}, "downloaded": true}],
- "rules": [{"kind": "DOMAIN-SUFFIX", "value": "example.com", "policy": "PROXY",
-            "noResolve": false, "enabled": true, "text": null}],
+ "sources": [{"id": "…", "url": "https://…", "name": null, "intervalHours": null}],
+ "pastedSources": [{"id": "…", "content": "…", "name": null, "replaces": []}],
+ "rules": {"kinds": ["DOMAIN-SUFFIX"],
+           "list": [{"kind": "DOMAIN-SUFFIX", "value": "example.com", "policy": "PROXY",
+                     "noResolve": false, "enabled": true, "text": null}]},
  "dns": {"preset": "system", "settings": {}, "texts": null},
  "switches": {"blockQuic": false, "autoUpdate": true, "autoSelectFastest": false},
- "notLoaded": []}
+ "plugins": ["https://…"],
+ "notLoaded": [], "unsaved": []}
 ```
+
+完整字段见 `crates/client-sync-ffi/include/anixops_sync.h`。节点编辑的 `edits`、`downloaded` 随第 9 步剩下的部分加入。
 
 - 读不出的部分写进 `notLoaded`（记录类型名），绝不写成空：订阅组未读出（`subscriptionsRead` 为假、设备重启后还没输入过密码时）时
   标 `source`、`pasted-source`、`node-edit`；规则或 DNS 文件解析失败时标 `rule` 或 `setting`。现在启动时的
   `try? load` 会把读失败变成空值，快照不能用那份内存值。
-- 规则和 DNS 文件从未保存过是空；基线里有该类记录而文件不见了，按读不出处理。
+- 省略某个部分即读不出。规则和 DNS 文件从未保存过或丢失是空，同时在 `unsaved` 里列出类型名。Rust 读基线时忘掉
+  这些类型的记录（`setting` 只忘 DNS 两项），下一次应用把它们补回来，缺失不算删除；读基线之后才丢失的，本轮按
+  读不出处理。
 
 **应用**：Rust 把记录换算成对本机的操作（增删改订阅、某组的全部节点编辑、完整的有序规则列表、DNS、开关），带上
 快照的 `revision`。Swift 在主执行器上核对 `revision`，不一致（用户在中间改过）就回错误、什么也不改；一致则写入。
@@ -166,7 +172,7 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 
 1. 本文档。
 2. 抽出 `client-sync-host`（纯移动，`client-core` 行为与测试不变）。
-3. `client-sync-ffi` 与 Linux 测试。副本与基线的加密文件（§6 的文件部分）已在这里实现；快照和应用只有开关
+3. `client-sync-ffi` 与 Linux 测试（下述只含开关的范围之后已扩大，见第 9、10 步）。副本与基线的加密文件（§6 的文件部分）已在这里实现；快照和应用只有开关
    `block-quic`、`auto-update-subscriptions`、`auto-select-fastest`（不需要新的 Apple 数据模型），其余记录不在
    `managed` 里，原样带着走；第 9、10 步逐类加入。请求与回复的 JSON 见 `crates/client-sync-ffi/include/anixops_sync.h`。
 4. `AnixOpsSync` 打包、隔离检查、体积实测：`build-sync-xcframework.sh`，夜间与发版的 “iOS and macOS Release compile”
@@ -177,8 +183,11 @@ panic 转成错误信封，不得设 `panic = "abort"`。
 6. 钥匙串与加密文件。
 7. Apple 数据模型：节点编辑覆盖层与停放。
 8. 订阅的用户名称与间隔、尚未下载、粘贴原文。
-9. 订阅与节点编辑的快照和应用（先有节点标识一致性样例）。
-10. 规则（桌面与 Android 的停用状态已完成）、DNS 预设与原文、开关。
+9. 订阅与节点编辑的快照和应用（先有节点标识一致性样例）。订阅、粘贴链接和插件地址的 Rust 一侧已完成；节点编辑
+   未映射（记录原样带着走），随它把校验与应用移出 `client-core`。
+10. 规则（桌面与 Android 的停用状态已完成）、DNS 预设与原文、开关：Rust 一侧已完成。Swift 一侧（数据模型、
+    快照与应用）随第 7、8、11 步。规则列表超过其他端上限（1000 条、20 个规则订阅）或有一条其他端读不出时，
+    本机整类不同步；界面要说明。
 11. 两个应用启动服务（默认关，没有入口）。应用须在开关所在的偏好存储里保存“配置已初始化”标记（同步关闭时随配置写入，
     `sync_status` 为已开启时缺失了也不补写）；标记缺失时快照把 `setting` 记入 `notLoaded`，偏好被重置后不会把默认值
     当作用户的选择推送出去。某部分从读不出变为可读时调用 `local_changed`。

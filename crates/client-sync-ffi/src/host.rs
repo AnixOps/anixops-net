@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use client_sync::{Base, Clock, DataKey, Document, LocalSet, Managed, Record};
+use client_sync::{kind, Base, Clock, DataKey, Document, LocalSet, Managed, Record};
 use client_sync_host::mapping::Snapshot;
 use client_sync_host::service::{DeviceStore, Host};
 use client_sync_host::SyncKeys;
@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 
 use crate::exchange::{lock, Exchange};
 use crate::files::Files;
-use crate::records::{self, AppSnapshot};
+use crate::records::{self, AppSnapshot, RuleEntry};
 
 const STATE_FILE: &str = "sync/state.json";
 /// The replica and the clock together, sealed.
@@ -179,6 +179,33 @@ impl AppHost {
         }
     }
 
+    /// The applied base; `None` when there is none or it is damaged, as the engine then joins anew. A file that
+    /// cannot be read now is an error.
+    fn base(&self) -> Result<Option<Base>, HostError> {
+        self.read_parsed(BASE_FILE)
+    }
+
+    /// The identifiers of the `rules` the app would not take: each is checked before the list is put together,
+    /// so that one it refuses does not hold back the others. Without an answer none is taken.
+    fn refused(&self, rules: Vec<(String, RuleEntry)>) -> BTreeSet<String> {
+        if rules.is_empty() {
+            return BTreeSet::new();
+        }
+        let (ids, rows): (Vec<String>, Vec<RuleEntry>) = rules.into_iter().unzip();
+        let reply = self.exchange.ask(json!({ "type": "check", "rules": rows }));
+        let reply = reply.ok().and_then(|reply| {
+            let list = reply.get("refused")?.clone();
+            serde_json::from_value::<Vec<usize>>(list).ok()
+        });
+        match reply {
+            Some(refused) => refused
+                .into_iter()
+                .filter_map(|index| ids.get(index).cloned())
+                .collect(),
+            None => ids.into_iter().collect(),
+        }
+    }
+
     fn remove(&self, file: &str) -> Result<(), HostError> {
         self.files.remove(file).map_err(|_| UNSAVED)
     }
@@ -190,6 +217,9 @@ impl Host for AppHost {
             host: self,
             keys,
             read: None,
+            lost: BTreeSet::new(),
+            forgotten: BTreeSet::new(),
+            rejected: Vec::new(),
         })
     }
 
@@ -199,7 +229,11 @@ impl Host for AppHost {
             .fresh()
             .or_else(|| self.fetch().ok())
             .or_else(|| lock(&self.cache).snapshot.clone());
-        snapshot.map_or_else(records::unread, |snapshot| snapshot.records())
+        let (Some(snapshot), Ok(base)) = (snapshot, self.base()) else {
+            return records::unread();
+        };
+        let base = base.as_ref();
+        snapshot.records(base, &snapshot.lost(base))
     }
 
     /// The system's certificate check is a later step (`cloud-sync-apple.md` §9, step 5).
@@ -227,6 +261,20 @@ struct Device<'a> {
     keys: &'a mut dyn SyncKeys,
     /// The snapshot the engine compared last.
     read: Option<AppSnapshot>,
+    /// The kinds of `read` that were lost ([`AppSnapshot::lost`]), for applying against it.
+    lost: BTreeSet<&'static str>,
+    /// What [`LocalStore::load_base`] took out of the base, which the engine saves only after reading.
+    forgotten: BTreeSet<&'static str>,
+    /// The rule records the last apply left out.
+    rejected: Vec<String>,
+}
+
+fn apply_request(revision: u64, changes: &records::Changes) -> Option<Value> {
+    let mut request = serde_json::to_value(changes).ok()?;
+    let object = request.as_object_mut()?;
+    object.insert("type".to_string(), json!("apply"));
+    object.insert("revision".to_string(), json!(revision));
+    Some(request)
 }
 
 impl DeviceStore for Device<'_> {
@@ -262,27 +310,56 @@ impl LocalStore for Device<'_> {
 
     fn read_local(&mut self) -> Result<LocalSet, HostError> {
         let snapshot = self.host.fetch()?;
-        let local = snapshot.records().into_local_set();
+        let mut base = self.host.base()?;
+        if let Some(base) = &mut base {
+            records::forget(base, &self.forgotten);
+        }
+        self.lost = snapshot.lost(base.as_ref());
+        let local = snapshot.records(base.as_ref(), &self.lost).into_local_set();
         self.read = Some(snapshot);
         Ok(local)
     }
 
     /// What was applied is told by reading the configuration back, also after the app refused or failed in part.
     fn apply(&mut self, records: &[&Record]) -> BTreeSet<String> {
-        let Some(read) = &self.read else {
+        self.rejected.clear();
+        // A base that cannot be read now changes nothing, and the round tries again.
+        let (Some(read), Ok(base)) = (&self.read, self.host.base()) else {
             return BTreeSet::new();
         };
-        let changes = read.changes(records);
-        if changes == records::Changes::default() {
-            return read.records().reflected(records);
+        let base = base.as_ref();
+        let to_check = read.rules_to_check(records, base, &self.lost);
+        let refused = self.host.refused(to_check);
+        let changes = read.changes(records, base, &refused, &self.lost);
+        let now = if changes.nothing() {
+            read.clone()
+        } else {
+            let Some(request) = apply_request(read.revision, &changes) else {
+                return BTreeSet::new();
+            };
+            // A refusal shows in what is read back.
+            let _ = self.host.exchange.ask(request);
+            let Ok(now) = self.host.fetch() else {
+                return BTreeSet::new();
+            };
+            now
+        };
+        let mut applied = now.records(base, &self.lost).reflected(records);
+        if !now.rules_held(&changes) {
+            for record in records.iter().filter(|record| record.kind == kind::RULE) {
+                applied.remove(&record.id);
+            }
         }
-        let request = json!({ "type": "apply", "revision": read.revision, "switches": changes });
-        // A refusal shows in what is read back.
-        let _ = self.host.exchange.ask(request);
-        match self.host.fetch() {
-            Ok(now) => now.records().reflected(records),
-            Err(_) => BTreeSet::new(),
-        }
+        let left_out = changes.rules_left_out().iter();
+        self.rejected = left_out
+            .filter(|id| !applied.contains(*id))
+            .cloned()
+            .collect();
+        applied
+    }
+
+    fn rejected(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.rejected)
     }
 
     fn load_state(&mut self) -> Result<Option<SyncState>, HostError> {
@@ -312,8 +389,15 @@ impl LocalStore for Device<'_> {
             .write_parsed(REPLICA_FILE, &ReplicaRef { replica, clock })
     }
 
+    /// Without what the app lost: it is restored by the next apply, and its absence is no deletion.
     fn load_base(&mut self) -> Result<Option<Base>, HostError> {
-        self.host.read_parsed(BASE_FILE)
+        self.forgotten.clear();
+        let Some(mut base) = self.host.base()? else {
+            return Ok(None);
+        };
+        self.forgotten = self.host.fetch()?.lost(Some(&base));
+        records::forget(&mut base, &self.forgotten);
+        Ok(Some(base))
     }
 
     fn save_base(&mut self, base: &Base) -> Result<(), HostError> {
