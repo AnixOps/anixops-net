@@ -9,7 +9,7 @@
 //! released with `anixops_sync_free`. A panic is turned into an error instead of crossing the C boundary, so this
 //! crate must not be built with `panic = "abort"`.
 //!
-//! No app links this yet, and only the three switches are mapped to records (`records`).
+//! No app links this yet. Every record kind but node edits is mapped (`records`).
 
 mod exchange;
 mod files;
