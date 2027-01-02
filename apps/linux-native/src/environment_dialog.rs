@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use client_window::CoreLink;
+use gtk::{gio, glib};
 use serde_json::Value;
 
 use crate::activity_page::in_background;
