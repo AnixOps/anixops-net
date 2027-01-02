@@ -240,13 +240,24 @@ impl Dump<'_> {
                 node["fontPx"] = json!(font_px);
             }
             node["monospace"] = json!(monospace);
-            // The baseline of the first line: where the layout starts inside the label, plus the layout's own.
+            // Where each line's baseline is: where the layout starts inside the label, plus the line's own.
+            // `baselinePx` is the last line's, which ends a row's text block; `firstBaselinePx` is the first
+            // line's, which a key and its value line up on.
             let (_, offset) = label.layout_offsets();
-            let baseline = frame[1]
-                + (f64::from(offset)
-                    + f64::from(label.layout().baseline()) / f64::from(pango::SCALE))
-                    * self.scale;
-            node["baselinePx"] = json!(baseline);
+            let layout = label.layout();
+            let on_picture = |baseline: i32| {
+                frame[1]
+                    + (f64::from(offset) + f64::from(baseline) / f64::from(pango::SCALE))
+                        * self.scale
+            };
+            let mut lines = layout.iter();
+            let mut last = lines.baseline();
+            while lines.next_line() {
+                last = lines.baseline();
+            }
+            node["baselinePx"] = json!(on_picture(last));
+            node["firstBaselinePx"] = json!(on_picture(layout.baseline()));
+            node["lines"] = json!(layout.line_count());
             // What the box that centres this label's glyphs measured, for the report of a failed check.
             if let Some(report) = optical_report(label) {
                 node["optical"] = json!({

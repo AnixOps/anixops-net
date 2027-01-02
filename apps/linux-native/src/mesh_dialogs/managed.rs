@@ -389,7 +389,9 @@ impl State {
             let peer = adw::ActionRow::new();
             peer.set_use_markup(false);
             peer.set_title(address);
-            peer.set_subtitle(path);
+            let how = gtk::Label::new(Some(path));
+            how.add_css_class("dim-label");
+            peer.add_suffix(&how);
             group.add(&peer);
         }
         group
