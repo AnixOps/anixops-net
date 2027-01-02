@@ -17,6 +17,11 @@ public enum RuntimeControl {
     /// Picks the member of a `select` group.
     case select(group: String, member: String)
     case ruleSets
+    /// How often each redirect line matched and failed since the engine started (`RedirectCounts`).
+    case redirects
+    /// One TCP connect to a redirect's destination (`ProbeAnswer`), through DIRECT or, with `direct` false, the way
+    /// an app's connection would go.
+    case probeTarget(host: String, port: UInt16, direct: Bool)
     /// Downloads every remote rule set now.
     case updateRuleSets
     /// How often each rule decided a connection since the rules were loaded (`RuleHits`).
@@ -147,6 +152,9 @@ public enum RuntimeControl {
     case meshAdvertise(network: String, cidr: String)
     case meshWithdraw(network: String, cidr: String)
 
+    /// How long a connection test waits for the target.
+    static let probeTimeoutMs = 5000
+
     /// The port the system proxy listener asks for first.
     public static let systemProxyPort: UInt16 = 8890
 
@@ -173,6 +181,13 @@ public enum RuntimeControl {
             object = ["cmd": "select", "group": group, "member": member]
         case .ruleSets:
             object = ["cmd": "rule_sets"]
+        case .redirects:
+            object = ["cmd": "redirects"]
+        case let .probeTarget(host, port, direct):
+            object = [
+                "cmd": "probe_target", "host": host, "port": Int(port), "direct": direct,
+                "timeout_ms": Self.probeTimeoutMs,
+            ]
         case .updateRuleSets:
             object = ["cmd": "update_rule_sets"]
         case .ruleHits:
@@ -434,6 +449,40 @@ public enum RuntimeControl {
         public init(reset: Int, closed: Int) {
             self.reset = reset
             self.closed = closed
+        }
+    }
+
+    /// The `redirects` answer: one row per line in the order they are tried.
+    public struct RedirectCounts: Decodable, Equatable {
+        public struct Line: Decodable, Equatable {
+            /// The plugin the line came from; nil for one of the user's.
+            public let plugin: String?
+            public let hits: UInt64
+            public let failures: UInt64
+            /// Nil when the latest result was a success.
+            public let lastError: String?
+            /// Nil before any result.
+            public let lastAtMs: UInt64?
+
+            enum CodingKeys: String, CodingKey {
+                case plugin, hits, failures
+                case lastError = "last_error"
+                case lastAtMs = "last_at_ms"
+            }
+        }
+
+        public let redirects: [Line]
+    }
+
+    /// The `probe_target` answer.
+    public struct ProbeAnswer: Decodable, Equatable {
+        public let ok: Bool
+        public let elapsedMs: UInt64?
+        public let error: String?
+
+        enum CodingKeys: String, CodingKey {
+            case ok, error
+            case elapsedMs = "elapsed_ms"
         }
     }
 
@@ -993,11 +1042,12 @@ public enum RuntimeControl {
         return RuntimeControl.meshRemoveNetwork(network: name).request
     }
 
-    /// Whether the engine answers `request` only after waiting for the network (`path_latency`: seconds when a server
-    /// stays silent). The extension holds neither the packets' lock nor its lifecycle queue for such a request.
+    /// Whether the engine answers `request` only after waiting for the network (`path_latency` and `probe_target`:
+    /// seconds when a server stays silent). The extension holds neither the packets' lock nor its lifecycle queue for such a request.
     public static func waitsForNetwork(_ request: Data) -> Bool {
         let object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any]
-        return object?["cmd"] as? String == "path_latency"
+        let command = object?["cmd"] as? String
+        return command == "path_latency" || command == "probe_target"
     }
 
     public static func decodeTraffic(_ data: Data) -> Traffic? {

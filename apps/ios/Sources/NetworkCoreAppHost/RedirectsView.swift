@@ -20,14 +20,20 @@ struct RedirectSection: View {
         }
     }
 
+    /// The lines in effect, after the name of the environment in use.
     private var summary: String {
-        let count = tunnel.redirects.lines.count
-        return count == 0 ? String(localized: "未开启") : String(localized: "\(count) 条")
+        let count = tunnel.environments.lines(standalone: tunnel.redirects).count
+        let lines = count == 0 ? String(localized: "未开启") : String(localized: "\(count) 条")
+        guard let name = tunnel.environments.activeEnvironment?.name else {
+            return lines
+        }
+        return "\(name) · \(lines)"
     }
 }
 
-/// Destination rewrites: send a game's (or any app's) TCP and UDP traffic for one server to another address, such
-/// as a development server, without changing the app. Saving reconnects a running tunnel.
+/// Destination rewrites: send an app's TCP and UDP traffic for one server to another address, such as a development
+/// server, without changing the app. The test environments (`TestEnvironmentsSection`) come first, then the user's
+/// own redirects. Saving reconnects a running tunnel.
 struct RedirectsView: View {
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
@@ -35,6 +41,7 @@ struct RedirectsView: View {
     @State private var failure: String?
     /// The plugins with the rules they add; read when the page shows.
     @State private var plugins = MitmPluginLibrary()
+    @State private var environments = TestEnvironmentsModel()
 
     private var redirects: TrafficRedirects {
         tunnel.redirects
@@ -52,6 +59,7 @@ struct RedirectsView: View {
                         .listRowBackground(brand.surface)
                 }
             }
+            TestEnvironmentsSection(tunnel: tunnel, model: environments)
             Section {
                 ForEach(redirects.entries) { entry in
                     row(entry)
@@ -87,6 +95,7 @@ struct RedirectsView: View {
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("流量重定向")
         .inlineNavigationTitle()
+        .testEnvironmentDialogs(tunnel: tunnel, model: environments)
         .sheet(item: $editing) { edit in
             RedirectSheet(edit: edit) { source, ports, network, target in
                 let next = try redirects.adding(
@@ -96,6 +105,7 @@ struct RedirectsView: View {
                     target: target,
                     replacing: edit.original?.id
                 )
+                try tunnel.environments.checkRoom(standalone: next)
                 commit(next)
             }
             .formSheetFrame()
@@ -111,7 +121,7 @@ struct RedirectsView: View {
     /// The allowed rules of enabled plugins, after the user's own: read only.
     @ViewBuilder
     private var pluginSection: some View {
-        let rows = plugins.pluginRedirectRows(used: redirects.lines.count)
+        let rows = plugins.pluginRedirectRows(used: tunnel.environments.lines(standalone: redirects).count)
         if !rows.isEmpty {
             Section {
                 ForEach(rows) { rule in
@@ -214,7 +224,8 @@ struct RedirectEdit: Identifiable {
     let original: TrafficRedirects.Entry?
 }
 
-private struct RedirectSheet: View {
+/// The editor of one redirect, the user's own or an environment's.
+struct RedirectSheet: View {
     let edit: RedirectEdit
     let save: (String, String, TrafficRedirects.Network, String) throws -> Void
     @Environment(\.dismiss) private var dismiss
@@ -224,6 +235,14 @@ private struct RedirectSheet: View {
     @State private var network = TrafficRedirects.Network.any
     @State private var target = ""
     @State private var failure: String?
+    @State private var discarding = false
+    /// The fields as the sheet opened, to tell whether anything was edited.
+    @State private var opened: [String] = ["", "", TrafficRedirects.Network.any.rawValue, ""]
+
+    /// Something was edited: 取消 asks before it closes the sheet (actions.md C4).
+    private var dirty: Bool {
+        [source, ports, network.rawValue, target] != opened
+    }
 
     var body: some View {
         NavigationStack {
@@ -271,21 +290,22 @@ private struct RedirectSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        do {
-                            try save(source, ports, network, target)
+                        if dirty {
+                            discarding = true
+                        } else {
                             dismiss()
-                        } catch let error as TrafficRedirectsError {
-                            failure = error.message
-                        } catch {
-                            failure = String(localized: "无法保存重定向")
                         }
                     }
-                    .disabled(target.isEmpty)
+                }
+            }
+            .formSubmit("保存", disabled: target.isEmpty) {
+                do {
+                    try save(source, ports, network, target)
+                    dismiss()
+                } catch let error as TrafficRedirectsError {
+                    failure = error.message
+                } catch {
+                    failure = String(localized: "无法保存重定向")
                 }
             }
             .onAppear {
@@ -300,6 +320,12 @@ private struct RedirectSheet: View {
                 } else {
                     source = original.match
                 }
+                opened = [source, ports, network.rawValue, target]
+            }
+            .interactiveDismissDisabled(dirty)
+            .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
+                Button("放弃", role: .destructive) { dismiss() }
+                Button("继续编辑", role: .cancel) {}
             }
         }
     }

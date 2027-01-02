@@ -69,7 +69,9 @@ extension TunnelController {
         if let value = try? dns.profileValue() {
             providerConfiguration[TunnelProfileKeys.dns] = value
         }
-        if let value = try? redirects.profileValue() {
+        // A list that cannot be read keeps the lines the saved profile already carries (below).
+        let redirectsValue = Result { try Self.savedRedirectsValue() }
+        if case let .success(value?) = redirectsValue {
             providerConfiguration[TunnelProfileKeys.redirects] = value
         }
         if let value = Self.savedPluginRedirects() {
@@ -124,6 +126,9 @@ extension TunnelController {
                 // the widget, the Live Activity or Settings.
                 let previous = (target.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
                 var configuration = providerConfiguration
+                if case .failure = redirectsValue {
+                    configuration[TunnelProfileKeys.redirects] = previous?[TunnelProfileKeys.redirects]
+                }
                 configuration[TunnelProfileKeys.mode] = ProxyMode.forNewProfile(
                     current: ProxyMode.saved(in: previous),
                     routed: routed,
@@ -676,53 +681,6 @@ extension TunnelController {
                 }
             } catch {
                 message = String(localized: "保存 DNS 设置到 VPN 配置失败") + Self.errorCode(error)
-                refresh()
-                return false
-            }
-            refresh()
-            if outcome.isSaved {
-                restart()
-            }
-            return true
-        }
-    }
-
-    /// Saves the destination rewrites and puts the enabled ones in the saved profile. A running tunnel reconnects to
-    /// use them. Returns whether they were saved.
-    @discardableResult
-    func applyRedirects(_ next: TrafficRedirects) async -> Bool {
-        do {
-            try next.save(to: TrafficRedirects.defaultURL)
-        } catch {
-            message = String(localized: "无法保存重定向")
-            return false
-        }
-        redirects = next
-        return await profileWrites.run { () async -> Bool in
-            // The rewrites as they are when this write's turn comes, so the last of quick edits is the one saved.
-            let value = try? redirects.profileValue()
-            let outcome: ConfigurationWrite.Outcome<NETunnelProviderManager>
-            do {
-                outcome = try await writeProfile { target in
-                    // Without a profile the next import picks them up.
-                    guard let tunnelProtocol = target.protocolConfiguration as? NETunnelProviderProtocol else {
-                        return false
-                    }
-                    var configuration = tunnelProtocol.providerConfiguration ?? [:]
-                    guard configuration[TunnelProfileKeys.redirects] as? Data != value else {
-                        return false
-                    }
-                    if let value {
-                        configuration[TunnelProfileKeys.redirects] = value
-                    } else {
-                        configuration.removeValue(forKey: TunnelProfileKeys.redirects)
-                    }
-                    tunnelProtocol.providerConfiguration = configuration
-                    target.protocolConfiguration = tunnelProtocol
-                    return true
-                }
-            } catch {
-                message = String(localized: "保存重定向到 VPN 配置失败") + Self.errorCode(error)
                 refresh()
                 return false
             }

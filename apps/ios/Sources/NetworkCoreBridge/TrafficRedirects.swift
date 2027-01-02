@@ -183,10 +183,22 @@ public struct TrafficRedirects: Codable, Equatable {
     /// What `PROTOCOL` may name.
     static let protocols: Set<String> = ["TCP", "UDP", "QUIC", "HTTP", "HTTPS", "STUN", "DOH", "DOQ"]
 
-    /// Whether the engine takes `line` (a rule, then the new destination) as a redirect, as config-core's
-    /// `parse_redirect_line` reads it, limited to the rule types the editor offers (`ruleTypes`, also inside `AND`,
-    /// `OR` and `NOT`): never `GEOIP`, `GEOSITE`, `RULE-SET` or another type that needs data only routing loads.
+    /// Whether the engine takes `line` (a rule, then the new destination, then an optional `direct`) as a redirect,
+    /// as config-core's `parse_redirect_line` reads it, limited to the rule types the editor offers (`ruleTypes`,
+    /// also inside `AND`, `OR` and `NOT`): never `GEOIP`, `GEOSITE`, `RULE-SET` or another type that needs data only
+    /// routing loads.
     public static func isValidLine(_ line: String) -> Bool {
+        // `direct` is the suffix only when what is before it is a whole line.
+        if let comma = line.lastIndex(of: ","),
+           line[line.index(after: comma)...].trimmingCharacters(in: .whitespaces).lowercased() == "direct",
+           isRuleAndTarget(String(line[..<comma])) {
+            return true
+        }
+        return isRuleAndTarget(line)
+    }
+
+    /// `isValidLine` without the suffix.
+    static func isRuleAndTarget(_ line: String) -> Bool {
         let line = line.trimmingCharacters(in: .whitespaces)
         guard !line.contains(where: \.isNewline), let comma = line.firstIndex(of: ",") else {
             return false

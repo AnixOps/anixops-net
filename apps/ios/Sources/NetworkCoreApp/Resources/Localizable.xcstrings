@@ -32483,6 +32483,486 @@
         }
       }
     }
+  },
+  "测试环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Test environments"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "測試環境"
+        }
+      }
+    }
+  },
+  "当前环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Active environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前環境"
+        }
+      }
+    }
+  },
+  "新建环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "New environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新增環境"
+        }
+      }
+    }
+  },
+  "新建": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Create"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "新增"
+        }
+      }
+    }
+  },
+  "环境名称": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Environment name"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "環境名稱"
+        }
+      }
+    }
+  },
+  "重命名环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Rename environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新命名環境"
+        }
+      }
+    }
+  },
+  "删除环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Delete environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "刪除環境"
+        }
+      }
+    }
+  },
+  "删除环境“%@”及其重定向？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove environment “%@” and its redirects?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "刪除環境「%@」及其重新導向？"
+        }
+      }
+    }
+  },
+  "匹配的连接不经节点与规则": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Matching connections bypass the node and rules"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "符合的連線不經節點與規則"
+        }
+      }
+    }
+  },
+  "向环境添加重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Add a redirect to the environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "向環境新增重新導向"
+        }
+      }
+    }
+  },
+  "切换环境会断开现有连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Switching environments closes open connections."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "切換環境會中斷現有連線。"
+        }
+      }
+    }
+  },
+  "暂无重定向": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No redirects"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "暫無重新導向"
+        }
+      }
+    }
+  },
+  "删除此重定向？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove this redirect?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "刪除此重新導向？"
+        }
+      }
+    }
+  },
+  "命中 %lld 次，失败 %lld 次": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Hits: %1$lld, failures: %2$lld"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "命中 %1$lld 次，失敗 %2$lld 次"
+        }
+      }
+    }
+  },
+  "尚无连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No connections"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "尚無連線"
+        }
+      }
+    }
+  },
+  "最近一次成功": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Last connection succeeded"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "最近一次成功"
+        }
+      }
+    }
+  },
+  "最近一次失败：%@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Last connection failed: %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "最近一次失敗：%@"
+        }
+      }
+    }
+  },
+  "测试连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Test connection"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "測試連線"
+        }
+      }
+    }
+  },
+  "正在测试…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Testing…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在測試…"
+        }
+      }
+    }
+  },
+  "连接测试成功（%lld 毫秒）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection test succeeded (%lld ms)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線測試成功（%lld 毫秒）"
+        }
+      }
+    }
+  },
+  "连接测试失败：%@": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection test failed: %@"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線測試失敗：%@"
+        }
+      }
+    }
+  },
+  "仅 UDP，无法测试": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "UDP only; cannot be tested"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "僅 UDP，無法測試"
+        }
+      }
+    }
+  },
+  "缺少主机或端口，无法测试": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cannot be tested without a host and port"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "缺少主機或連接埠，無法測試"
+        }
+      }
+    }
+  },
+  "转到测试服务器": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirect to a test server"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "轉到測試伺服器"
+        }
+      }
+    }
+  },
+  "保存后启用所选环境，现有连接会断开。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Saving turns on the chosen environment and closes open connections."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "儲存後啟用所選環境，現有連線會中斷。"
+        }
+      }
+    }
+  },
+  "环境名称应为 1–64 个字符": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The environment name must be 1–64 characters"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "環境名稱應為 1–64 個字元"
+        }
+      }
+    }
+  },
+  "该环境已不存在": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This environment no longer exists"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "該環境已不存在"
+        }
+      }
+    }
+  },
+  "无法保存测试环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unable to save the test environment"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法儲存測試環境"
+        }
+      }
+    }
+  },
+  "连接测试失败": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection test failed"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線測試失敗"
+        }
+      }
+    }
+  },
+  "无法读取测试环境。请重新打开应用后重试。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unable to read the test environments. Reopen the app and try again."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法讀取測試環境。請重新開啟應用程式後再試。"
+        }
+      }
+    }
   }
 },
   "version": "1.0"

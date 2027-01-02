@@ -58,6 +58,7 @@
 | Fake-IP | ✅ | ✅ | ✅ | ✅ | ✅ | IPv4 用 198.18.0.0/15，IPv6（AAAA）用 fc00::/18。只在接管 IP 流量时有意义：Windows、Linux 在 TUN 模式下生效，Android 在 VPN 里生效（T3）。Windows 的网卡把引擎登记为 DNS 服务器并拦截其他网卡上的 DNS；Linux 在打开网卡时（Fake-IP 已开）用 systemd-resolved 把该网卡设为全部域名的解析路径，指向引擎的 198.18.0.2，没有 systemd-resolved 时只有经过网卡的 DNS 查询才拿到假地址。系统代理模式下代理拿到的本来就是域名，开关可保存但不起作用 |
 | 屏蔽 QUIC | ✅ | ✅ | ✅ | ✅ | ✅ | #106 |
 | 流量重定向（TCP / UDP 劫持到开发服务器） | ✅ | ✅ | ✅ | ✅ | ✅ | 扩展 / 改写页“流量重定向”，与 iOS 相同的地址 / 域名 / 端口 / 协议 → 目标写法（引擎 `redirects`，`desktop_dns::redirects`）。Windows 和 Linux 不走系统代理的程序要开 TUN 模式（T6） |
+| 测试环境（成组的重定向、测试服务器直连、连接判定内“转到测试服务器”、命中计数与连通测试） | ✅ | ✅ | ✅ | ✅ | ✅ | “流量重定向”页内分区；同时最多启用一个，其重定向先于单独的重定向，合计 256 条；切换环境断开现有连接（#860）。iOS / macOS 存 `redirect-environments.json`，启用环境的行随 VPN 配置交给隧道 |
 | TUN（接管全部流量） | ✅ | ✅ | ✅ | ✅ | ✅ | Linux 每次连接经 pkexec（polkit）提权助手创建虚拟网卡，App 本身不提权，见系统限制（T14） |
 | 系统代理 | ✅ | ✅ | ✅ | ✅ | — | 苹果平台的“接管方式”：iOS 默认 VPN + 系统代理（隧道里同时注册 `NEProxySettings`，指向内核 `127.0.0.1` 的 `system_proxy` 监听），可改仅 VPN；macOS 另有仅系统代理（不建默认路由）。跳过代理的地址可编辑；macOS、Windows、Linux 还有网关模式（局域网设备把路由器设为本机，Windows / Linux 需 TUN 模式），见 [`system-proxy.md`](system-proxy.md) |
 
