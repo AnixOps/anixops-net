@@ -111,6 +111,9 @@ final class TunnelController {
     var dns = DnsSettings()
     /// Destination rewrites, from `redirects.json`; the saved profile carries the enabled lines.
     var redirects = TrafficRedirects()
+    /// Test environments, from `redirect-environments.json`; the saved profile carries the active one's lines before
+    /// those of `redirects`.
+    var environments = TestEnvironments()
     /// Map Local and Map Remote entries, from `debug-mappings.json`; the saved profile carries their plugin.
     var debugMappings = DebugMappings()
     /// The rule mode of a node list without subscription rules and the user's own rules, from `local-rules.json`;
@@ -297,6 +300,9 @@ final class TunnelController {
         }
         if let saved = try? TrafficRedirects.load(from: TrafficRedirects.defaultURL) {
             redirects = saved
+        }
+        if let saved = try? TestEnvironments.load(from: TestEnvironments.defaultURL) {
+            environments = saved
         }
         if let saved = try? DnsSettings.load(from: DnsSettings.defaultURL) {
             dns = saved

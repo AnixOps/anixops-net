@@ -1,0 +1,497 @@
+import NetworkCoreBridge
+import Observation
+import SwiftUI
+
+/// What the test environments section of the redirects page holds: the open dialog, what the engine counted and the
+/// connection tests.
+@MainActor
+@Observable
+final class TestEnvironmentsModel {
+    enum Naming: Equatable {
+        case new
+        case rename(UUID)
+    }
+
+    var isNaming = false
+    /// What the name dialog names; kept after it closes, which is before its button's action runs.
+    var naming = Naming.new
+    var name = ""
+    var editing: RedirectEdit?
+    var removingEnvironment: TestEnvironment?
+    var removingEntry: TrafficRedirects.Entry?
+    var failure: String?
+    var showsAllEntries = false
+    /// The engine's `redirects` rows; nil without a running tunnel that counts.
+    var counted: [RuntimeControl.RedirectCounts.Line]?
+    var probing: Set<UUID> = []
+    var probes: [UUID: RuntimeControl.ProbeAnswer] = [:]
+
+    /// Saves a change to the environments, and shows why when it is refused.
+    func change(
+        _ tunnel: TunnelController, reconnect: Bool = false,
+        _ change: @escaping (TestEnvironments) throws -> TestEnvironments
+    ) {
+        probes = [:]
+        Task {
+            do {
+                try await tunnel.changeEnvironments(reconnect: reconnect, change)
+            } catch {
+                failure = TunnelController.redirectFailureText(error)
+            }
+        }
+    }
+
+    func probe(_ entry: TrafficRedirects.Entry, direct: Bool, tunnel: TunnelController) {
+        guard let target = entry.probeTarget else {
+            return
+        }
+        probing.insert(entry.id)
+        probes[entry.id] = nil
+        Task {
+            let answer = await tunnel.control(.probeTarget(host: target.host, port: target.port, direct: direct))
+            probes[entry.id] = RuntimeControl.decode(RuntimeControl.ProbeAnswer.self, from: answer)
+            probing.remove(entry.id)
+        }
+    }
+}
+
+/// 测试环境: the one in use, its direct switch, its redirects with what the engine counted for them and their
+/// connection tests. Its dialogs are on the page (`testEnvironmentDialogs`).
+struct TestEnvironmentsSection: View {
+    var tunnel: TunnelController
+    @Bindable var model: TestEnvironmentsModel
+    @Environment(\.brand) private var brand
+
+    /// How many entries show before the rest fold behind "显示全部".
+    private static let collapsedCount = 5
+
+    var body: some View {
+        Section {
+            picker
+            if let active = tunnel.environments.activeEnvironment {
+                directToggle(active)
+                entries(active)
+                Button {
+                    model.editing = RedirectEdit(original: nil)
+                } label: {
+                    Label("向环境添加重定向", systemImage: "plus")
+                }
+                .disabled(active.entries.count >= TrafficRedirects.maxEntries)
+                .accessibilityIdentifier("environments.add_entry")
+                .listRowBackground(brand.surface)
+                Button("重命名环境") {
+                    model.name = active.name
+                    model.naming = .rename(active.id)
+                    model.isNaming = true
+                }
+                .listRowBackground(brand.surface)
+                Button("删除环境", role: .destructive) {
+                    model.removingEnvironment = active
+                }
+                .listRowBackground(brand.surface)
+            }
+            Button("新建环境") {
+                model.name = ""
+                model.naming = .new
+                model.isNaming = true
+            }
+            .accessibilityIdentifier("environments.new")
+            .listRowBackground(brand.surface)
+        } header: {
+            Text("测试环境")
+                .brandChromeText()
+        } footer: {
+            Text("切换环境会断开现有连接。")
+                .brandChromeText()
+        }
+    }
+
+    private var picker: some View {
+        Picker("当前环境", selection: Binding(
+            get: { tunnel.environments.activeEnvironment?.id },
+            set: { id in
+                if id != tunnel.environments.activeEnvironment?.id {
+                    model.change(tunnel, reconnect: true) { try $0.activating(id) }
+                }
+            }
+        )) {
+            Text("无").tag(UUID?.none)
+            ForEach(tunnel.environments.environments) { environment in
+                Text(verbatim: environment.name).tag(UUID?.some(environment.id))
+            }
+        }
+        .accessibilityIdentifier("environments.picker")
+        .listRowBackground(brand.surface)
+    }
+
+    private func directToggle(_ environment: TestEnvironment) -> some View {
+        Toggle(isOn: Binding(
+            get: { environment.direct },
+            set: { direct in
+                model.change(tunnel) { try $0.settingDirect(environment.id, direct) }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("直连")
+                Text("匹配的连接不经节点与规则")
+                    .font(.footnote)
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .toggleStyle(.switch)
+        .accessibilityIdentifier("environments.direct")
+        .listRowBackground(brand.surface)
+    }
+
+    @ViewBuilder
+    private func entries(_ environment: TestEnvironment) -> some View {
+        if environment.entries.isEmpty {
+            Text("暂无重定向")
+                .foregroundStyle(brand.text2)
+                .listRowBackground(brand.surface)
+        }
+        let shown = model.showsAllEntries ? environment.entries.count : Self.collapsedCount
+        let status = tunnel.environments.status(standalone: tunnel.redirects, counted: model.counted ?? [])
+        ForEach(environment.entries.prefix(shown)) { entry in
+            row(entry, in: environment, counted: status[entry.id])
+        }
+        if environment.entries.count > Self.collapsedCount {
+            Button {
+                model.showsAllEntries.toggle()
+            } label: {
+                if model.showsAllEntries {
+                    Text("收起")
+                } else {
+                    Text("显示全部 \(environment.entries.count) 条")
+                }
+            }
+            .listRowBackground(brand.surface)
+        }
+    }
+
+    private func row(
+        _ entry: TrafficRedirects.Entry, in environment: TestEnvironment,
+        counted: RuntimeControl.RedirectCounts.Line?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button {
+                    model.editing = RedirectEdit(original: entry)
+                } label: {
+                    label(entry)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { entry.enabled },
+                    set: { enabled in
+                        model.change(tunnel) { try $0.setting(entry.id, enabled: enabled, in: environment.id) }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityLabel("启用")
+            }
+            if model.counted != nil {
+                statusRow(entry, direct: environment.direct, counted: counted)
+            }
+        }
+        .listRowBackground(brand.surface)
+        #if os(iOS)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                model.removingEntry = entry
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
+        #else
+        .contextMenu {
+            Button("编辑…") {
+                model.editing = RedirectEdit(original: entry)
+            }
+            Divider()
+            Button("删除", role: .destructive) {
+                model.removingEntry = entry
+            }
+        }
+        #endif
+    }
+
+    private func label(_ entry: TrafficRedirects.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                if !entry.isValid {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(brand.warning)
+                        .accessibilityLabel(Text("无效，不会生效"))
+                }
+                Text(verbatim: entry.match)
+                    .font(.footnote.monospaced())
+                    .lineLimit(2)
+            }
+            Text(verbatim: "→ \(entry.target)")
+                .font(.footnote.monospaced())
+                .foregroundStyle(brand.text2)
+        }
+    }
+
+    /// What the engine counted for the entry and what its latest test answered, with the test button.
+    private func statusRow(
+        _ entry: TrafficRedirects.Entry, direct: Bool, counted: RuntimeControl.RedirectCounts.Line?
+    ) -> some View {
+        HStack {
+            Text(verbatim: statusText(entry, counted: counted))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(brand.text2)
+            Spacer(minLength: 8)
+            if entry.probeTarget != nil {
+                let testing = model.probing.contains(entry.id)
+                Button {
+                    model.probe(entry, direct: direct, tunnel: tunnel)
+                } label: {
+                    if testing {
+                        Text("正在测试…")
+                    } else {
+                        Text("测试连接")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .disabled(testing)
+            }
+        }
+    }
+
+    private func statusText(_ entry: TrafficRedirects.Entry, counted: RuntimeControl.RedirectCounts.Line?) -> String {
+        var parts: [String] = []
+        if let counted {
+            let hits = Int(clamping: counted.hits)
+            let failures = Int(clamping: counted.failures)
+            parts.append(String(localized: "命中 \(hits) 次，失败 \(failures) 次"))
+            if counted.lastAtMs == nil {
+                parts.append(String(localized: "尚无连接"))
+            } else if let error = counted.lastError {
+                parts.append(String(localized: "最近一次失败：\(error)"))
+            } else {
+                parts.append(String(localized: "最近一次成功"))
+            }
+        }
+        if let answer = model.probes[entry.id] {
+            if answer.ok {
+                let elapsed = Int(clamping: answer.elapsedMs ?? 0)
+                parts.append(String(localized: "连接测试成功（\(elapsed) 毫秒）"))
+            } else {
+                let error = answer.error ?? ""
+                parts.append(String(localized: "连接测试失败：\(error)"))
+            }
+        }
+        if entry.probeTarget == nil {
+            parts.append(entry.isUDPOnly
+                ? String(localized: "仅 UDP，无法测试")
+                : String(localized: "缺少主机或端口，无法测试"))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The section's dialogs and the reading of the engine's counts, on the page rather than on a row of the list.
+private struct TestEnvironmentDialogs: ViewModifier {
+    var tunnel: TunnelController
+    @Bindable var model: TestEnvironmentsModel
+    @Environment(\.brand) private var brand
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: tunnel.connection) {
+                while !Task.isCancelled, tunnel.connection == .connected {
+                    let answer = await tunnel.control(.redirects)
+                    model.counted = RuntimeControl.decode(RuntimeControl.RedirectCounts.self, from: answer)?.redirects
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                model.counted = nil
+                model.probes = [:]
+            }
+            .sheet(item: $model.editing) { edit in
+                entrySheet(edit)
+            }
+            .alert(namingTitle, isPresented: $model.isNaming) {
+                TextField("环境名称", text: $model.name)
+                Button("取消", role: .cancel) {}
+                Button(namingConfirm) {
+                    saveName()
+                }
+            }
+            .confirmationDialog(
+                "删除环境“\(model.removingEnvironment?.name ?? "")”及其重定向？",
+                isPresented: Binding(
+                    get: { model.removingEnvironment != nil },
+                    set: { if !$0 { model.removingEnvironment = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: model.removingEnvironment
+            ) { environment in
+                Button("删除", role: .destructive) {
+                    model.change(tunnel) { try $0.deleting(environment.id) }
+                }
+            }
+            .confirmationDialog(
+                "删除此重定向？",
+                isPresented: Binding(
+                    get: { model.removingEntry != nil },
+                    set: { if !$0 { model.removingEntry = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: model.removingEntry
+            ) { entry in
+                Button("删除", role: .destructive) {
+                    if let active = tunnel.environments.activeEnvironment {
+                        model.change(tunnel) { try $0.removing(entry.id, from: active.id) }
+                    }
+                }
+            } message: { entry in
+                Text(verbatim: "\(entry.match) → \(entry.target)")
+            }
+            .alert("无法保存", isPresented: Binding(
+                get: { model.failure != nil },
+                set: { if !$0 { model.failure = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(model.failure ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private func entrySheet(_ edit: RedirectEdit) -> some View {
+        if let active = tunnel.environments.activeEnvironment {
+            RedirectSheet(edit: edit) { source, ports, network, target in
+                let change: (TestEnvironments) throws -> TestEnvironments = {
+                    try $0.adding(
+                        to: active.id, source: source, ports: ports, network: network, target: target,
+                        replacing: edit.original?.id
+                    )
+                }
+                // Refused input is said in the sheet, before anything is saved.
+                _ = try change(tunnel.environments)
+                model.change(tunnel, change)
+            }
+            .formSheetFrame()
+            .brandSheet()
+            .environment(\.brand, brand)
+        }
+    }
+
+    private var namingTitle: LocalizedStringKey {
+        model.naming == .new ? "新建环境" : "重命名环境"
+    }
+
+    private var namingConfirm: LocalizedStringKey {
+        model.naming == .new ? "新建" : "保存"
+    }
+
+    /// A new environment is put in use at once.
+    private func saveName() {
+        let name = model.name
+        switch model.naming {
+        case .new:
+            model.change(tunnel, reconnect: true) { environments in
+                let made = try environments.creating(name: name)
+                return try made.environments.activating(made.id)
+            }
+        case let .rename(id):
+            model.change(tunnel) { try $0.renaming(id, to: name) }
+        }
+    }
+}
+
+extension View {
+    /// The dialogs of `TestEnvironmentsSection`.
+    func testEnvironmentDialogs(tunnel: TunnelController, model: TestEnvironmentsModel) -> some View {
+        modifier(TestEnvironmentDialogs(tunnel: tunnel, model: model))
+    }
+}
+
+/// 转到测试服务器: sends what a connection goes to elsewhere. The environment, chosen or new, and the new target are
+/// saved together and that environment is put in use.
+struct ConnectionRedirectSheet: View {
+    var tunnel: TunnelController
+    let match: ConnectionRedirectMatch
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.brand) private var brand
+    /// Nil makes a new environment.
+    @State private var chosen: UUID?
+    @State private var name = ""
+    @State private var target = ""
+    @State private var failure: String?
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(verbatim: match.summary)
+                        .font(.footnote.monospaced())
+                    Picker("测试环境", selection: $chosen) {
+                        ForEach(tunnel.environments.environments) { environment in
+                            Text(verbatim: environment.name).tag(UUID?.some(environment.id))
+                        }
+                        Text("新建环境").tag(UUID?.none)
+                    }
+                    if chosen == nil {
+                        TextField("环境名称", text: $name)
+                    }
+                    TextField("新地址", text: $target, prompt: Text(verbatim: "10.8.0.5:7000"))
+                        .plainTextEntry(url: true)
+                } footer: {
+                    Text("保存后启用所选环境，现有连接会断开。")
+                        .brandChromeText()
+                }
+                .listRowBackground(brand.surface)
+                if let failure {
+                    Text(failure)
+                        .foregroundStyle(brand.danger)
+                        .listRowBackground(brand.surface)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(brand.bg.ignoresSafeArea())
+            .navigationTitle("转到测试服务器")
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        save()
+                    }
+                    .disabled(saving || target.isEmpty || (chosen == nil && name.isEmpty))
+                }
+            }
+            .onAppear {
+                // The one in use is ready; without one, the first; with none saved, a new one.
+                chosen = tunnel.environments.activeEnvironment?.id ?? tunnel.environments.environments.first?.id
+            }
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await tunnel.changeEnvironments(reconnect: true) { environments in
+                    try environments.redirecting(
+                        into: chosen, name: name, source: match.source, ports: match.ports, network: match.network,
+                        target: target
+                    )
+                }
+                dismiss()
+            } catch {
+                failure = TunnelController.redirectFailureText(error)
+            }
+        }
+    }
+}

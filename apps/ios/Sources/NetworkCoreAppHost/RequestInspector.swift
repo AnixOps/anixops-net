@@ -167,12 +167,14 @@ struct InspectorIdentity: View {
 
 /// 路由判定: the rule that matched, with its place and rule set, then the policy groups down to the node and why that
 /// node was chosen. The engine does not report the rules that did not match, so there are no lines for them. It
-/// explains the decision and cannot change it.
+/// explains the decision and cannot change it; 转到测试服务器 sends the connection's destination elsewhere from now on
+/// (`ConnectionRedirectSheet`).
 struct RouteDecisionSection: View {
     var tunnel: TunnelController
     let connection: RuntimeControl.Connection
     @State private var hits: RuntimeControl.RuleHits?
     @State private var groups: [RuntimeControl.Groups.Group] = []
+    @State private var redirecting = false
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -215,6 +217,7 @@ struct RouteDecisionSection: View {
                         .foregroundStyle(brand.text2)
                 }
             }
+            redirectButton
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -225,6 +228,25 @@ struct RouteDecisionSection: View {
             }
             hits = RuntimeControl.decode(RuntimeControl.RuleHits.self, from: await tunnel.control(.ruleHits))
             groups = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups))?.groups ?? []
+        }
+    }
+
+    /// Nothing for a target a redirect cannot match.
+    @ViewBuilder
+    private var redirectButton: some View {
+        if let match = ConnectionRedirectMatch(target: connection.target, network: connection.network) {
+            Button("转到测试服务器") {
+                redirecting = true
+            }
+            .buttonStyle(.bordered)
+            .geometryButton()
+            .accessibilityIdentifier("connections.redirect")
+            .sheet(isPresented: $redirecting) {
+                ConnectionRedirectSheet(tunnel: tunnel, match: match)
+                    .formSheetFrame()
+                    .brandSheet()
+                    .environment(\.brand, brand)
+            }
         }
     }
 

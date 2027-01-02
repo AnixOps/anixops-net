@@ -71,6 +71,11 @@ final class LocalizationCatalogueTests: XCTestCase {
         try assertTranslated(errors.map(\.message))
     }
 
+    func testTestEnvironmentMessagesAreTranslated() throws {
+        let errors: [TestEnvironmentsError] = [.invalidName, .missing, .notApplied]
+        try assertTranslated(errors.map(\.message))
+    }
+
     /// The first screen after the terms: every word of it is looked up (AppModeViews.swift).
     func testFirstLaunchModeChoiceIsTranslated() throws {
         try assertTranslated([
