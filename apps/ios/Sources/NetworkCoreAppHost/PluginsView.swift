@@ -113,7 +113,7 @@ struct PluginsSection: View {
                 Task { await model.importAddress(address, tunnel: tunnel) }
             }
         } message: {
-            Text("只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。")
+            Text("仅支持 https 地址。插件脚本需逐个允许后运行。")
         }
         .task {
             #if DEBUG
@@ -169,7 +169,7 @@ struct PluginsSection: View {
             Text("脚本")
                 .brandChromeText()
         } footer: {
-            Text("脚本在隧道内的 QuickJS 中运行，可以读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的那一份；\(Self.revokeHint)")
+            Text("脚本可读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的版本；\(Self.revokeHint)")
                 .brandChromeText()
         }
         .confirmationDialog(
@@ -391,9 +391,9 @@ final class PluginsModel: ObservableObject {
         }
         switch trustState {
         case .trusted:
-            return String(localized: "插件只解密自己 [MITM] 列出的主机，解密域名和映射另行生效；明文 HTTP 全部交给插件处理，仅支持 HTTP/1.1。使用前需先连接 VPN。")
+            return String(localized: "插件只解密自身 [MITM] 列出的主机，解密域名和映射另行生效。明文 HTTP 全部交由插件处理，仅支持 HTTP/1.1，使用前需连接 VPN。")
         case .notTrusted, .notGenerated:
-            return String(localized: "开启前请先在上面生成并信任 HTTPS 解密证书。")
+            return String(localized: "开启前请在上方生成并信任 HTTPS 解密证书。")
         }
     }
 

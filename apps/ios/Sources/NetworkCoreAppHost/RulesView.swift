@@ -34,7 +34,7 @@ struct RulesView: View {
                         BrandEmptyState(
                             systemImage: "arrow.triangle.branch",
                             title: "规则与分流",
-                            message: "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流；带规则和策略组的订阅按订阅规则分流。"
+                            message: "导入订阅或节点后，可在此选择规则、全局或直连模式。规则模式按自定义规则分流，含规则和策略组的订阅按订阅规则分流。"
                         )
                         .padding(.top, 80)
                     }

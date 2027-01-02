@@ -398,7 +398,7 @@ private struct SiteDelayList: View {
                         Spacer(minLength: 4)
                         Text("不可用")
                     }
-                    Text("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                    Text("连接期间应用自身的流量也经过 VPN，无法测量直连延迟。断开后重新测量。")
                         .font(.caption2)
                 }
                 .font(.caption)

@@ -25,7 +25,7 @@ extension TunnelController {
             : requested
         let routed = requestedRouted && !profile.isDirect
         guard let providerBundleIdentifier = Self.tunnelBundleIdentifier() else {
-            message = String(localized: "找不到隧道扩展")
+            message = String(localized: "找不到 VPN 组件")
             return false
         }
 
@@ -277,7 +277,7 @@ extension TunnelController {
 
     /// The plugins and mappings pages' warning for `decryptionExceedsConfig(with:)`.
     static var decryptionExceedsConfigWarning: String {
-        String(localized: "已启用的插件和调试映射合计超过 64 KB，超出隧道配置上限：连接时 HTTPS 解密将关闭，插件和映射均不生效。请停用部分插件或减小映射响应体。")
+        String(localized: "已启用的插件和调试映射超过 64 KB 配置上限，连接时关闭 HTTPS 解密，插件和映射均不生效。请停用部分插件或减小映射响应体。")
     }
 
     /// The debug mappings' plugin as the profile may carry it: one that decrypts a domain only after the HTTPS

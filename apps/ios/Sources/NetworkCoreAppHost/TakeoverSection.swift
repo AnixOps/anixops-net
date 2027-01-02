@@ -149,7 +149,7 @@ struct TakeoverSection: View {
         case .tunnel:
             return String(localized: "仅用 VPN 接管全部流量，不设置系统代理。") + restart
         case .systemProxy:
-            return String(localized: "仅设置系统 HTTP / HTTPS 代理，不创建默认路由；不遵守代理设置的 App 和 UDP 流量直接出去。") + restart
+            return String(localized: "仅设置系统 HTTP / HTTPS 代理，不创建默认路由。不遵守代理设置的应用和 UDP 流量直接出去。") + restart
         }
     }
 }

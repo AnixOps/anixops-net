@@ -124,7 +124,7 @@ extension TunnelController {
         case .stopped(fatal: true):
             return String(localized: "连接失败：重试无法解决，已停止自动重连。请查看下方原因或更换节点。")
         case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。可以重试，或换一个节点。")
+            return String(localized: "连续 5 次连接失败，已停止自动重连。请重试或更换节点。")
         case .retry, nil:
             return String(localized: "连接已断开：节点无响应、被干扰，或网络已切换。请重试或更换节点。")
         }
@@ -134,11 +134,11 @@ extension TunnelController {
     static func stopNotificationBody(_ stopped: AutoReconnect.Outcome?) -> String {
         switch stopped {
         case .stopped(fatal: true):
-            return String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
+            return String(localized: "重试无法解决此问题，已停止自动重连。请打开应用查看原因。")
         case .stopped(fatal: false):
-            return String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
+            return String(localized: "连续 5 次连接失败，已停止自动重连。请打开应用重试或更换节点。")
         case .retry, nil:
-            return String(localized: "节点无响应、被干扰，或网络已切换。请打开 App 重试或更换节点。")
+            return String(localized: "节点无响应、被干扰，或网络已切换。请打开应用重试或更换节点。")
         }
     }
     #endif
@@ -230,7 +230,7 @@ extension TunnelController {
     /// removed when it stops, so with no tunnel there is nothing to restore. Returns what to tell the user.
     func restoreNetwork() async -> String {
         guard connection == .connected else {
-            return String(localized: "隧道未运行，系统代理只在连接时设置，没有需要恢复的网络设置。")
+            return String(localized: "未连接。系统代理仅在连接时设置，没有需要恢复的网络设置。")
         }
         guard let data = await tunnelControl(.resetNetwork(closeConnections: true)) else {
             logApp(String(localized: "恢复网络设置失败：内核无响应"), level: .error)

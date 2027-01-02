@@ -78,7 +78,7 @@ public struct ConfigCheck: Equatable {
            !build.droppedRuleSets.isEmpty {
             items.append(Item(
                 id: "rule-sets", severity: .warning,
-                message: String(localized: "有 \(build.droppedRuleSets.count) 个规则集超出引擎上限，不会生效。")
+                message: String(localized: "有 \(build.droppedRuleSets.count) 个规则集超出内核上限，不会生效。")
             ))
         }
 

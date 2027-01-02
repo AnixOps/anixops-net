@@ -256,7 +256,7 @@ struct ConnectionsView: View {
                     }
                 }
             } footer: {
-                Text("站点标识为本机按主机名生成的字母，不联网获取图标。上传、下载为该连接经隧道的字节数；目标域名只保存在内存中，下次连接或退出 App 时清空。")
+                Text("站点标识为本机按主机名生成的字母，不联网获取图标。上传、下载为该连接经 VPN 的字节数，目标域名不写入存储，下次连接或退出应用时清空。")
                     .brandChromeText()
             }
         }
@@ -316,7 +316,7 @@ struct ConnectionsView: View {
                 }
             }
         } message: {
-            Text("App 会自动重新建立需要的连接。")
+            Text("应用会按需自动重新连接。")
         }
         .task(id: ListSource(connection: tunnel.connection, viewed: tunnel.viewedCapture?.id)) {
             while !Task.isCancelled {
@@ -667,7 +667,7 @@ private struct ConnectionDetail: View {
                 .listRowBackground(brand.surface)
             } else if captureSupported {
                 Section {
-                    Text("此连接建立时未抓包。在请求列表右上角“更多”中开始抓包后，新连接可查看和导出内容。")
+                    Text("建立此连接时未抓包。在请求列表右上角“更多”中开始抓包后，可查看和导出新连接的内容。")
                         .font(.footnote)
                         .foregroundStyle(brand.text2)
                 }

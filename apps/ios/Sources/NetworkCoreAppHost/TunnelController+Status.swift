@@ -570,7 +570,7 @@ extension TunnelController {
         if AppNotifications.settings.connection {
             AppNotifications.post(
                 title: String(localized: "AnixOps Net 已断开"),
-                body: String(localized: "网络扩展保存的配置副本已过期。请打开 App 重新连接。"),
+                body: String(localized: "VPN 配置副本已过期。请打开应用重新连接。"),
                 thread: "connection",
                 id: "connection-stopped"
             )
@@ -579,7 +579,7 @@ extension TunnelController {
             return
         }
         notice = AppNotice(
-            text: String(localized: "网络扩展保存的配置副本已过期，自动重连没有成功。请重新连接。"),
+            text: String(localized: "VPN 配置副本已过期，自动重连失败。请重新连接。"),
             detail: text,
             actions: [.retry],
             origin: .tunnelStopped
@@ -610,15 +610,15 @@ extension TunnelController {
         localized: "尚未读取已保存的订阅，请先输入锁屏密码，再重试。"
     )
 
-    static let subscriptionsNotSavedText = String(localized: "订阅与节点改动未能保存到钥匙串，退出 App 后将丢失。请重试刚才的操作。")
+    static let subscriptionsNotSavedText = String(localized: "订阅与节点改动未能保存到钥匙串，退出应用后将丢失。请重试刚才的操作。")
 
     static let subscriptionsNotSavedConnectedText = String(
-        localized: "订阅与节点改动未能保存到钥匙串，运行中的连接不变，退出 App 后改动将丢失。请重试刚才的操作。"
+        localized: "订阅与节点改动未能保存到钥匙串，退出应用后将丢失，当前连接不受影响。请重试刚才的操作。"
     )
 
     /// Shown for an `http://` subscription link: iOS and macOS refuse plain HTTP downloads (App Transport Security).
     static let plainHTTPSubscriptionText = String(
-        localized: "只支持 HTTPS 订阅链接：系统不允许 App 用不加密的 http:// 下载订阅。请向服务商索取 https:// 链接。"
+        localized: "仅支持 HTTPS 订阅链接，系统不允许应用经 http:// 下载订阅。请向服务商索取 https:// 链接。"
     )
 
     /// A download App Transport Security refused because it was not HTTPS (a group saved by an older version with an
@@ -646,7 +646,7 @@ extension TunnelController {
                     ? String(localized: "没有可用的节点")
                     : String(localized: "没有可用的节点（暂不支持：\(names)）")
             case .unavailable:
-                return String(localized: "导入组件不可用，请更新 App")
+                return String(localized: "导入组件不可用，请更新应用")
             }
         case let .shadowsocks(error):
             switch error {

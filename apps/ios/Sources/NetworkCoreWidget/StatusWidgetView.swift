@@ -80,7 +80,7 @@ struct StatusWidgetView: View {
                 }
                 .foregroundStyle(Brand.line)
             } else {
-                Text("先在 App 里导入节点")
+                Text("先在应用中导入节点")
                     .font(.subheadline)
                     .foregroundStyle(Brand.line)
             }

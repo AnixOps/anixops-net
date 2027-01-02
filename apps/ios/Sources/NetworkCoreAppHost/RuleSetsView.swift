@@ -71,7 +71,7 @@ struct RuleSetsSection: View {
                 .wholePointHeight()
                 .brandChromeText()
         } footer: {
-            Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。")
+            Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，每天直连下载一次。")
                 .wholePointHeight()
                 .brandChromeText()
         }
@@ -124,7 +124,7 @@ struct RuleSetsSection: View {
                         .foregroundStyle(brand.text2)
                 } else if source == nil {
                     // The engine refuses RULE-SET and GEOSITE rules without their set, so the app leaves them out.
-                    Text(name.hasPrefix("geoip-") || name.hasPrefix("asn-") ? "没有这份数据，相关规则不会命中。可以在“GeoIP 与 ASN 数据”里按 URL 添加列表。" : "订阅没有提供这个规则集，已跳过相关规则")
+                    Text(name.hasPrefix("geoip-") || name.hasPrefix("asn-") ? "缺少该数据，相关规则不会命中。请在“GeoIP 与 ASN 数据”中按 URL 添加列表。" : "订阅没有提供这个规则集，已跳过相关规则")
                         .foregroundStyle(brand.warning)
                 } else if let error = loaded?.lastError {
                     Text("上次下载失败：\(error)")

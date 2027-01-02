@@ -138,8 +138,8 @@ struct LocalRulesView: View {
                 }
             } footer: {
                 Text(hasSubscriptionRules
-                    ? "从上到下匹配，先匹配先生效，全部排在订阅规则前面。“代理”指订阅的第一个策略组。"
-                    : "从上到下匹配，先匹配先生效：自定规则、规则集，其余走代理。“代理”指当前选中的节点。")
+                    ? "从上到下匹配，首条匹配生效，全部排在订阅规则前面。“代理”指订阅的第一个策略组。"
+                    : "从上到下匹配，首条匹配生效：自定规则、规则集，其余走代理。“代理”指当前选中的节点。")
                     .brandChromeText()
             }
             .listRowBackground(brand.surface)
@@ -371,7 +371,7 @@ struct LocalRulesView: View {
             Text("规则集")
                 .brandChromeText()
         } footer: {
-            Text("填任意常见格式规则列表的 https 链接，由内核经代理下载，每天自动更新。")
+            Text("填写任意常见格式规则列表的 https 链接，经代理下载，每天自动更新。")
                 .brandChromeText()
         }
         .listRowBackground(brand.surface)
@@ -720,7 +720,7 @@ private struct LocalRuleSheet: View {
         } catch LocalRules.Failure.tooMany {
             failure = String(localized: "最多 \(LocalRules.maxRules) 条规则")
         } catch {
-            failure = String(localized: "规则值无效，内核不予接受。")
+            failure = String(localized: "规则值无效，内核不接受。")
         }
     }
 }

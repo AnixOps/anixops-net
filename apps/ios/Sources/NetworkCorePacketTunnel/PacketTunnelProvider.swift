@@ -330,8 +330,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "AnixOps Net 未能连接")
         content.body = fatal
-            ? String(localized: "这个问题重试也无法解决，已停止自动重连。打开 App 查看原因。")
-            : String(localized: "连续 5 次没有连上，已停止自动重连。打开 App 重试或换一个节点。")
+            ? String(localized: "重试无法解决此问题，已停止自动重连。请打开应用查看原因。")
+            : String(localized: "连续 5 次连接失败，已停止自动重连。请打开应用重试或更换节点。")
         content.threadIdentifier = "connection"
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "connection-stopped", content: content, trigger: nil)

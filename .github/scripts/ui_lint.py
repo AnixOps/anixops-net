@@ -129,8 +129,8 @@ i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android)
   U26 internal-term   a string names an implementation part (引擎 / engine, 隧道扩展, 回环, 内存, daemon ...).
   U27 clause-count    a string with more than 3 clauses, split at sentence ends and semicolons.
   U28 unused-string   an Android string that no code or resource refers to.
-U25, U26 and U27 read the Android and catalogue tables only for now; see ui_lint_parts/copy_limits.py, which also
-holds the words, the limits and the per-key exceptions of U25 and U27.
+U25, U26 and U27 read the Android, catalogue and Apple tables; ui_lint_parts/copy_limits.py holds the words, the
+limits and the per-key exceptions of the three.
 
 Except for that table there is no allow list and no inline marker: a string that needs an exception is rewritten; a colour the tokens do not have is added to AnixOps Design and
 apps/ios/Design/tokens.json first, then used by name.
@@ -360,7 +360,7 @@ def self_test_copy_limits() -> tuple[int, int]:
         ([entry("字" * 80 + " %1$s {name}")], {}, None),
         ([entry("a" * 200, "en")], {}, None),
         ([entry("a" * 201, "en", catalogue)], {}, "U25"),
-        ([entry("字" * 81, path=apple)], {}, None),
+        ([entry("字" * 81, path=apple)], {}, "U25"),
         ([entry("字" * 81)], excused, None),
         ([entry("短")], excused, "U25"),  # the exception is stale: within the limit
         ([entry("字" * 81, key="other")], {("android", "gone"): (("U25",), "x")}, "U25"),
@@ -370,7 +370,11 @@ def self_test_copy_limits() -> tuple[int, int]:
         ([entry("One; two; three. Four.", "en")], {}, "U27"),
         ([entry("以 #、; 或 // 开头；第二句。第三句。")], {}, None),
         ([entry("1.1.1.1, example.com; two. Three.", "en")], {}, None),
-        ([entry("一；二；三；四。", path=apple)], {}, None),
+        ([entry("一；二；三；四。", path=apple)], {}, "U27"),
+        ([entry("内核引擎意外停止", path=apple)], {}, "U26"),
+        ([entry("字" * 81, path="apps/windows-native/x.xcstrings")], {}, None),
+        ([entry("内存")], {("android", "k"): (("U26",), "x")}, None),
+        ([entry("短")], {("android", "k"): (("U26",), "x")}, "U26"),  # stale: no implementation word
         ([entry("一；二；三；四。")], {("android", "k"): (("U27",), "x")}, None),
         ([entry("一；二；三。")], {("android", "k"): (("U27",), "x")}, "U27"),  # stale: three clauses
         ([entry("内核引擎意外停止")], {}, "U26"),

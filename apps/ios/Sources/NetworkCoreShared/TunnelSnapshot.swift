@@ -43,11 +43,11 @@ enum TunnelSwitch {
         var errorDescription: String? {
             switch self {
             case .notConfigured:
-                return String(localized: "请先在 App 里导入节点")
+                return String(localized: "请先在应用中导入节点")
             case .startFailed:
                 return String(localized: "无法启动隧道")
             case .reconnectStillOn:
-                return String(localized: "隧道已停止，自动重连未能关闭，系统可能重新连接。如已重新连接，请在 App 内断开。")
+                return String(localized: "已断开，但自动重连未能关闭，系统可能重新连接。如已重新连接，请在应用内断开。")
             }
         }
     }
@@ -115,11 +115,11 @@ extension TunnelSwitch.Failure: CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notConfigured:
-            return LocalizedStringResource("请先在 App 里导入节点")
+            return LocalizedStringResource("请先在应用中导入节点")
         case .startFailed:
             return LocalizedStringResource("无法启动隧道")
         case .reconnectStillOn:
-            return LocalizedStringResource("隧道已停止，自动重连未能关闭，系统可能重新连接。如已重新连接，请在 App 内断开。")
+            return LocalizedStringResource("已断开，但自动重连未能关闭，系统可能重新连接。如已重新连接，请在应用内断开。")
         }
     }
 }

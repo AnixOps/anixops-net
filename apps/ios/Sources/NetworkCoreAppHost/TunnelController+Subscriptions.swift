@@ -765,7 +765,7 @@ extension TunnelController {
                 notice = AppNotice(
                     text: Self.isPlainHTTPRefused(error)
                         ? Self.plainHTTPSubscriptionText
-                        : String(localized: "订阅下载失败：链接可能已失效，或当前网络连不上订阅服务器。现有节点仍可使用。"),
+                        : String(localized: "订阅下载失败：链接可能已失效，或当前网络无法访问订阅服务器。现有节点仍可使用。"),
                     detail: error.localizedDescription,
                     actions: groupID.map { [.refreshSubscription($0)] } ?? []
                 )

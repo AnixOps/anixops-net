@@ -399,7 +399,7 @@ struct MacHomePage: View {
             // The app's own traffic goes through the tunnel while it is up, so there is nothing direct to time.
             Text("不可用")
                 .foregroundStyle(.secondary)
-                .help("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                .help("连接期间应用自身的流量也经过 VPN，无法测量直连延迟。断开后重新测量。")
         } else if let text = DelayText.text(dashboard.directDelay) {
             Text(verbatim: text)
                 .monospacedDigit()
@@ -1277,7 +1277,7 @@ struct MacMetricsSection: View {
         } header: {
             Text("指标")
         } footer: {
-            Text("仅监听本机回环地址；连接时包含内核的连接、流量和节点健康指标。")
+            Text("仅本机可访问。连接时包含内核的连接、流量和节点健康指标。")
         }
     }
 }

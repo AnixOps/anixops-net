@@ -52,7 +52,7 @@ final class MacControlService {
 
     func handle(_ request: ControlRequest) async -> ControlResponse {
         guard tunnel.loaded else {
-            return .failure(.unavailable, "AnixOps Net 正在启动，请稍后再试")
+            return .failure(.unavailable, "AnixOps Net 正在启动，请稍后重试")
         }
         switch request.command {
         case .status:
@@ -235,7 +235,7 @@ final class MacControlService {
         case nil:
             return ControlResponse(message: "已连接", status: status())
         case .nothingImported?:
-            return .failure(.unavailable, "还没有导入节点，先运行 anixops import <链接>")
+            return .failure(.unavailable, "未导入节点。请先运行 anixops import <链接>")
         case .connectTimeout?:
             return .failure(.timeout, tunnel.message ?? "等待连接超时")
         default:
@@ -258,9 +258,9 @@ final class MacControlService {
         case nil:
             return ControlResponse(message: "已切换", status: status())
         case .nothingImported?:
-            return .failure(.unavailable, "还没有导入节点")
+            return .failure(.unavailable, "未导入节点")
         case .needsRules?:
-            return .failure(.usage, "单个节点没有规则，无法用规则模式。导入订阅或多个节点后可用")
+            return .failure(.usage, "单个节点没有规则，无法使用规则模式。导入订阅或多个节点后可用")
         default:
             return .failure(.failed, tunnel.message ?? "切换模式失败")
         }

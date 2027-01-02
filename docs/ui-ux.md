@@ -127,9 +127,9 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - 检查读的是各平台的文案表：`Localizable.xcstrings`、`InfoPlist.xcstrings`（Apple），`i18n-en.ts`、`i18n-zh-hant.ts` 及其中文键（桌面），
   `values*/strings.xml`（Android），`crates/client-strings/catalogue.json`（Windows、Linux 原生）。词表是 `.github/scripts/formal-copy.json`，
   与 AnixOps Design 的 `guidelines/formal-copy.json` 逐字节相同，改词表先改设计仓库再复制过来。
-- 长度与分句（U25、U27，安卓、catalogue）：中文最多 80 字、英文最多 200 个字符，占位符不计；按 。！？.!?；; 切分最多 3 个分句。
+- 长度与分句（U25、U27，安卓、catalogue、Apple）：中文最多 80 字、英文最多 200 个字符，占位符不计；按 。！？.!?；; 切分最多 3 个分句。
   这两条拦的是无节制堆砌，不要求压缩正常句子：不用电报体，英文不用逗号拼接句。
-- 改不短的文案逐键登记在 `.github/scripts/ui_lint_parts/copy_limits.py` 的 `EXCEPTIONS`，写明超哪一项和理由；用于改写后不自然或会丢事实的文案
+- 改不短的文案逐键登记在 `.github/scripts/ui_lint_parts/copy_limits.py` 的 `EXCEPTIONS`，写明超哪一项和理由（确需保留的实现词，如系统设置里的面板名，登记 U26）；用于改写后不自然或会丢事实的文案
   （法律与同意文本、数据与权限披露、破坏性操作确认、语法说明）。键被删除或已不超限时检查失败，须删掉该条。阈值不因单条文案调高。
 - 口语词表和术语表只查界面文案表，不查 README 与发布说明（其中第二人称是常规写法）；这两处的用语由 `neutral_terms.py` 检查。
 

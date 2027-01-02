@@ -278,7 +278,7 @@ struct CaptureRequestsView: View {
                 .buttonStyle(.borderless)
             }
             if rootOutdated, tunnel.connection == .connected {
-                Text("HTTPS 解密证书已更换，隧道仍在用旧证书签发。请断开再连接。")
+                Text("HTTPS 解密证书已更换，当前连接仍用旧证书签发。请断开后重新连接。")
                     .foregroundStyle(brand.danger)
             }
             SavedCaptureBanner(tunnel: tunnel)
@@ -365,7 +365,7 @@ struct CaptureRequestsView: View {
                 Text("抓到的连接 · \(hostGroups.count) 个域名或地址")
                     .brandChromeText()
             } footer: {
-                Text("这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在上方。")
+                Text("这些连接未解密，仅有加密的 TLS 数据，可打开查看原始字节。点“解密”将域名加入解密列表并重新连接，新连接解密后列在上方。")
                     .brandChromeText()
             }
         }
@@ -383,13 +383,13 @@ struct CaptureRequestsView: View {
         }
         switch decryption.reason {
         case .noRoot:
-            return "HTTPS 解密没有生效：隧道启动时找不到根证书。请在 改写 › HTTPS 解密证书 生成并信任，再重新连接。"
+            return "HTTPS 解密未生效：连接时未找到根证书。请在 改写 › HTTPS 解密证书 生成并信任，然后重新连接。"
         case .rootUnavailable:
-            return "HTTPS 解密没有生效：隧道读不到钥匙串里的根证书。请重新连接；仍不行就在 改写 › HTTPS 解密证书 重新生成。"
+            return "HTTPS 解密未生效：无法读取钥匙串中的根证书。请重新连接，如仍无法读取，请在 改写 › HTTPS 解密证书 重新生成。"
         case .tooLarge:
-            return "HTTPS 解密未生效：已启用的插件和调试映射合计超出隧道配置上限。请停用部分插件或缩短映射内容后重新连接。"
+            return "HTTPS 解密未生效：已启用的插件和调试映射超出配置上限。请停用部分插件或缩短映射内容后重新连接。"
         case .refused, .setupFailed, nil:
-            return "HTTPS 解密没有生效：内核没有接受解密设置。请检查已启用的插件，开发者诊断的扩展事件里有原因。"
+            return "HTTPS 解密未生效：内核未接受解密设置。请检查已启用的插件，原因记录在开发者诊断的扩展事件中。"
         }
     }
 
@@ -405,7 +405,7 @@ struct CaptureRequestsView: View {
         // Said once it is saved: the HTTPS decryption confirmation comes first, and cancelling it saves nothing.
         Task {
             if await tunnel.applyDebugMappings(next) {
-                notice = String(localized: "已把 \(host) 加入解密列表，隧道正在重新连接；之后的新连接会列出请求。")
+                notice = String(localized: "已将 \(host) 加入解密列表，正在重新连接。此后的新连接会列出请求。")
             }
         }
     }
@@ -594,11 +594,11 @@ struct CaptureRequestsView: View {
     private var emptyText: LocalizedStringKey {
         if !readable {
             return hasSavedCaptures
-                ? "隧道没有连接。断开前抓到的内容已加密保存，可以打开查看和导出。"
+                ? "未连接。断开前抓到的内容已加密保存，可打开查看和导出。"
                 : "连接后，经过隧道的 HTTP 请求会逐条列在这里。"
         }
         if unsupported {
-            return "当前内核不支持请求列表，请在右上角查看全部连接。"
+            return "当前版本不支持请求列表，请在右上角查看全部连接。"
         }
         if !loaded {
             return "正在读取…"

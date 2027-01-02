@@ -113,7 +113,7 @@ struct RuleTextEditorView: View {
             if issues.isEmpty {
                 Text("离开后，未保存的修改会丢失。")
             } else {
-                Text("仍有错误，暂无法保存。离开后，未保存的修改将丢失。")
+                Text("存在错误，无法保存。离开后，未保存的修改将丢失。")
             }
         }
         .onAppear {
@@ -257,7 +257,7 @@ struct RuleTextEditorView: View {
         case .missingValue:
             return String(localized: "缺少规则的值")
         case .invalidValue:
-            return String(localized: "值的写法不对，内核不会接受")
+            return String(localized: "值无效，内核不接受")
         case .final:
             return String(localized: "FINAL 由预设或订阅决定，这里不能写")
         case .tooMany:
