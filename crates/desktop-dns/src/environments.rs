@@ -4,9 +4,8 @@
 //! They are kept in a file of their own ([`use_file`]), so that earlier versions and the handling of the redirects
 //! file never drop them.
 
-use std::fs;
 use std::net::IpAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -399,6 +398,8 @@ pub fn replace<T>(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use serde_json::json;
 
     use super::*;
