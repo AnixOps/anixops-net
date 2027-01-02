@@ -37,7 +37,7 @@
 | cargo | serde_json | apps/android-native/rust, apps/linux-daemon, apps/linux-native 等 22 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | sha2 | crates/client-health, crates/client-sync | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | unicode-normalization | crates/client-sync | (MIT OR Apache-2.0) AND Unicode-3.0 | 同步密码的 NFC 归一化，各端输入法组合方式不同也派生出同一密钥；标准库不提供 Unicode 归一化 |
-| cargo | url | crates/client-view | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | url | crates/client-view, crates/client-mesh-device | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | windows-sys | apps/windows-service, crates/client-cli, crates/client-core 等 7 处 | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | x509-parser | crates/desktop-mitm | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | zeroize | crates/client-sync, crates/client-sync-ffi, crates/client-sync-webdav | Apache-2.0 OR MIT | 释放时清零数据密钥、派生密钥与解密出的明文 |
