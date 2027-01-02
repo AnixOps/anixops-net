@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 
-use client_sync::{kind, record_id, Base, Record};
+use client_sync::{kind, record_id, Base, Record, PARKED_FIELD};
 use client_sync_host::mapping::{
-    kept_fields, key_field, source_key, text, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC, DNS_CUSTOM,
-    DNS_PRESET,
+    kept_fields, key_field, replaced, source_key, text, AUTO_SELECT, AUTO_UPDATE, BLOCK_QUIC,
+    DNS_CUSTOM, DNS_PRESET,
 };
 use desktop_dns::custom::DnsText;
 use node_edits::{Change, NodeEdits};
@@ -74,7 +74,12 @@ impl Backend {
     fn apply_state(&mut self, records: &[&Record]) -> Vec<String> {
         let earlier = self.state.clone();
         let mut removed = Vec::new();
-        let mut added_pasted = None;
+        // The pasted links in use, by their record, and the ones added to take their place.
+        let in_use = earlier
+            .selected_source()
+            .filter(|source| source.location == PASTED_LOCATION);
+        let in_use = in_use.and_then(|source| Some((&source.id, self.source_record(source)?)));
+        let mut replacement = None;
         for record in records {
             match record.kind.as_str() {
                 kind::SOURCE | kind::PASTED_SOURCE if record.deleted => {
@@ -84,17 +89,19 @@ impl Backend {
                     self.put_synced_source(record);
                 }
                 kind::PASTED_SOURCE => {
-                    added_pasted = self.put_synced_source(record).or(added_pasted);
+                    let added = self.put_synced_source(record);
+                    let names_it = |(_, id): &(_, String)| replaced(record).any(|old| old == id);
+                    if added.is_some() && in_use.as_ref().is_some_and(names_it) {
+                        replacement = added;
+                    }
                 }
                 kind::SETTING if !record.deleted => self.put_synced_setting(record),
                 _ => {}
             }
         }
-        // Pasted links that changed elsewhere arrive as a removal and an addition: the new ones stay in use.
-        let replaced = earlier.selected_source().is_some_and(|source| {
-            source.location == PASTED_LOCATION && removed.contains(&source.id)
-        });
-        if let Some(id) = added_pasted.filter(|_| replaced) {
+        // Pasted links that changed elsewhere arrive as a removal and an addition that names them.
+        let gone = in_use.is_some_and(|(id, _)| removed.contains(id));
+        if let Some(id) = replacement.filter(|_| gone) {
             self.state.select_source(&id);
         }
         if self.state.selected_source().is_none() {
@@ -164,7 +171,9 @@ impl Backend {
             .iter_mut()
             .find(|source| source.id == id)?;
         source.name = name;
-        if !pasted {
+        if pasted {
+            source.replaces = replaced(record).map(str::to_string).collect();
+        } else {
             source.update_interval_hours = hours;
         }
         added.then_some(id)
@@ -383,8 +392,9 @@ fn checked_change(record: &Record) -> Option<Change> {
 }
 
 /// Records an edit; returns the source that changed. An edit of a subscription this device does not have is left
-/// for a later round, as is a removal `may_remove` refuses. A parked edit stays parked while the record says the
-/// same.
+/// for a later round, as is a removal `may_remove` refuses. A parked record never puts an edit into effect, and
+/// one that is in effect here with the same value stays so. A record whose writer did not know the marker (`fields`
+/// lacks it) leaves an edit parked while it says the same.
 fn put_edit(
     held: &mut BTreeMap<String, (String, NodeEdits)>,
     record: &Record,
@@ -395,18 +405,37 @@ fn put_edit(
         return None;
     }
     let (id, edits) = held.get_mut(source)?;
-    if record.payload.get("removed").and_then(Value::as_bool) == Some(true) {
-        if edits.superseded_removed.contains(node) || !may_remove(id, edits, node) {
+    let flag = |field: &str| record.payload.get(field).and_then(Value::as_bool) == Some(true);
+    let parked = flag(PARKED_FIELD);
+    let unmarked = !parked && !record.known.contains(PARKED_FIELD);
+    if flag("removed") {
+        if (parked || unmarked) && edits.superseded_removed.contains(node)
+            || parked && edits.removed.contains(node)
+        {
             return None;
         }
-        edits.remove(node);
+        if parked {
+            edits.forget(node);
+            edits.superseded_removed.insert(node.to_string());
+        } else if may_remove(id, edits, node) {
+            edits.remove(node);
+        } else {
+            return None;
+        }
     } else {
         let change = checked_change(record)?;
-        if edits.superseded_changed.get(node) == Some(&change) {
+        if (parked || unmarked) && edits.superseded_changed.get(node) == Some(&change)
+            || parked && edits.changed.get(node) == Some(&change)
+        {
             return None;
         }
-        edits.removed.remove(node);
-        edits.change(node, change);
+        if parked {
+            edits.forget(node);
+            edits.superseded_changed.insert(node.to_string(), change);
+        } else {
+            edits.removed.remove(node);
+            edits.change(node, change);
+        }
     }
     Some(source.to_string())
 }

@@ -200,6 +200,9 @@ pub struct SavedSource {
     /// (`subscription_meta::UpdateSchedule`).
     #[serde(default)]
     pub failures: u32,
+    /// For pasted links: the sync records of the links these took the place of, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<String>,
 }
 
 impl SavedSource {
@@ -276,6 +279,7 @@ impl SavedState {
             update_interval_hours: None,
             suggested_interval_hours: None,
             failures: 0,
+            replaces: Vec::new(),
         });
         id
     }
@@ -298,6 +302,7 @@ impl SavedState {
             update_interval_hours: None,
             suggested_interval_hours: None,
             failures: 0,
+            replaces: Vec::new(),
         });
         let last = self.sources.len() - 1;
         &mut self.sources[last]

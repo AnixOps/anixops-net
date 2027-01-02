@@ -137,6 +137,23 @@ fn synced(local: Vec<LocalRecord>) -> Device {
 }
 
 #[test]
+fn parking_is_not_filled_onto_a_newer_edit_of_another_device() {
+    let node = |payload| LocalRecord::new(kind::NODE_EDIT, &["s", "n"], payload);
+    let managed = || Managed::new().kind(kind::NODE_EDIT, &["server", PARKED_FIELD]);
+    let mut first = Device::new("a", managed());
+    first.edit(vec![node(json!({ "server": "a" }))], 10);
+    let mut second = Device::new("b", managed());
+    second.receive(&first);
+    second.apply(&[]);
+    let parked = node(json!({ "server": "a", PARKED_FIELD: true }));
+    second.edit(vec![parked.clone()], 20);
+    first.edit(vec![node(json!({ "server": "c" }))], 30);
+    second.merge(vec![parked.clone()], &first, 40);
+    let held = second.replica.get(parked.id()).unwrap();
+    assert_eq!(held.payload, json!({ "server": "c" }));
+}
+
+#[test]
 fn unchanged_records_are_not_restamped() {
     let mut a = synced(sources(2));
     assert!(a.edit(sources(2), 20).is_empty());

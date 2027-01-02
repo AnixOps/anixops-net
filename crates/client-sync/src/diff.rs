@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::base::Applied;
 use crate::managed::{in_scope, Scope};
+use crate::PARKED_FIELD;
 use crate::{kind, Base, Clock, Document, LocalRecord, LocalSet, Managed, Record, Timestamp};
 
 /// The number of deletions of one kind below which no confirmation is asked, unless none would be left.
@@ -233,13 +234,32 @@ impl Comparison<'_> {
         let defaults = self.managed.defaults(item.kind());
         let Owned { edited, mut fills } =
             Owned::of(item.payload(), applied, live, &fields, &defaults);
-        let by_user = edited.is_some();
+        // Parking alone: it marks the very version it parked and loses to any later one.
+        let parking = item.payload().get(PARKED_FIELD).is_some()
+            && edited
+                .as_ref()
+                .is_some_and(|e| e.len() == 1 && e.contains(PARKED_FIELD));
+        let by_user = edited.is_some() && !parking;
         let unasked = applied.is_none_or(|a| a.unconfirmed && !by_user);
         if unasked && held.is_some_and(|h| h.deleted) {
             changes.lost_to_deletion.push(item.id().to_string());
             return;
         }
+        let only = BTreeSet::from([PARKED_FIELD.to_string()]);
+        let same = live.is_some_and(|h| compose(item.payload(), Some(h), &only) == *item.payload());
+        if !same {
+            fills.remove(PARKED_FIELD);
+        }
         let mut owned = edited;
+        if let Some(set) = owned.as_mut() {
+            let parked = live.is_some_and(|h| h.payload.get(PARKED_FIELD).is_some());
+            if parking && !same {
+                owned = None;
+            } else if by_user && parked {
+                // An edit by the user ends the parking.
+                set.insert(PARKED_FIELD.to_string());
+            }
+        }
         // Filled with a change of the user's, or on their own once the other devices' files are merged.
         if by_user || self.merged && !fills.is_empty() {
             owned.get_or_insert_with(BTreeSet::new).append(&mut fills);

@@ -36,7 +36,8 @@ impl Backend {
                 .store
                 .read_source(&source.id)
                 .map_err(|_| kind::PASTED_SOURCE)?;
-            return Ok(Some(Item::pasted_source(&content, name)));
+            let item = Item::pasted_source(&content, name, &source.replaces);
+            return Ok(Some(item));
         }
         if !source.refreshable() {
             return Ok(None);
@@ -83,18 +84,16 @@ impl Backend {
             snapshot.not_loaded.insert(kind::NODE_EDIT);
             return;
         };
-        // Parked edits read as before the update that superseded them, so that it is not a change to sync.
+        // Parked edits are marked, so that a device that does not have them yet does not apply them.
         for (node, change) in edits.changed.iter().chain(&edits.superseded_changed) {
-            snapshot.add(Item::node_edit(
-                source,
-                node,
-                &change.name,
-                &change.server,
-                change.port,
-            ));
+            let item = Item::node_edit(source, node, &change.name, &change.server, change.port);
+            let parked = edits.superseded_changed.contains_key(node);
+            snapshot.add(item.parked(parked));
         }
         for node in edits.removed.iter().chain(&edits.superseded_removed) {
-            snapshot.add(Item::node_removal(source, node));
+            let item = Item::node_removal(source, node);
+            let parked = edits.superseded_removed.contains(node);
+            snapshot.add(item.parked(parked));
         }
     }
 

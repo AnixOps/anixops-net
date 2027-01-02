@@ -296,7 +296,8 @@ fn a_synced_value_activates_or_removes_a_parked_edit() {
     parked.save(&first.node_edits_path(&id)).unwrap();
 
     let mut edit = only(&replica, kind::NODE_EDIT);
-    assert!(apply(&mut first, &replica).contains(&edit.id));
+    // The record does not say parked, so this device's state is not what it holds.
+    assert!(!apply(&mut first, &replica).contains(&edit.id));
     assert_eq!(first.saved_node_edits(&id).unwrap(), parked);
 
     edit.clock.ms += 1;
@@ -448,8 +449,10 @@ fn replaced_pasted_links_stay_in_use() {
     let (mut other, other_dir) = backend("sync-pasted-other");
     let links = LINK.replace("11111", "33333");
     other.import(PASTED_LOCATION, &links).unwrap();
-    let new = only(&records(other.sync_snapshot(None)), kind::PASTED_SOURCE);
-    replica.insert(tombstone(only(&replica, kind::PASTED_SOURCE)));
+    let mut new = only(&records(other.sync_snapshot(None)), kind::PASTED_SOURCE);
+    let old = only(&replica, kind::PASTED_SOURCE);
+    new.payload["replaces"] = serde_json::json!([old.id]);
+    replica.insert(tombstone(old));
     replica.insert(new);
 
     apply(&mut first, &replica);
@@ -457,6 +460,120 @@ fn replaced_pasted_links_stay_in_use() {
     assert_eq!(first.store().read_source(&selected).unwrap(), links);
     let _ = fs::remove_dir_all(first_dir);
     let _ = fs::remove_dir_all(other_dir);
+}
+
+#[test]
+fn a_changed_pasted_link_keeps_the_selection_and_an_unrelated_one_does_not_take_it() {
+    let (storage, link) = (MemoryStorage::new(), LINK.replace("11111", "22222"));
+    let mut first = Device::new("sync-replaces-first", "");
+    let mut second = Device::new("sync-replaces-second", "");
+    {
+        let mut client = first.backend.lock().unwrap();
+        client.import(URL, LINK).unwrap();
+        client.import(PASTED_LOCATION, &link).unwrap();
+    }
+    first.sync(&storage, true, 1_000);
+    second.sync(&storage, true, 2_000);
+    let selected = |device: &Device| {
+        let client = device.backend.lock().unwrap();
+        let source = client.state.selected_source().unwrap();
+        client.store().read_source(&source.id).unwrap()
+    };
+    let pasted = |device: &Device| {
+        let client = device.backend.lock().unwrap();
+        let mut sources = client.state.sources.iter();
+        let source = sources.find(|source| source.location == PASTED_LOCATION);
+        source.unwrap().id.clone()
+    };
+    let id = pasted(&second);
+    second
+        .backend
+        .lock()
+        .unwrap()
+        .select_subscription(&id)
+        .unwrap();
+
+    // More links pasted join the earlier ones, which changes the record; twice before the other device syncs.
+    for (port, now) in [("55555", 2_500), ("33333", 3_000)] {
+        first
+            .backend
+            .lock()
+            .unwrap()
+            .import(PASTED_LOCATION, &LINK.replace("11111", port))
+            .unwrap();
+        first.sync(&storage, false, now);
+    }
+    second.sync(&storage, false, 4_000);
+    let joined = selected(&first);
+    assert!(joined.contains("22222") && joined.contains("33333"));
+    assert_eq!(selected(&second), joined);
+
+    // Removed, and other links pasted: nothing says they are the same ones.
+    let id = pasted(&first);
+    {
+        let mut client = first.backend.lock().unwrap();
+        client.remove_subscription(&id).unwrap();
+        client
+            .import(PASTED_LOCATION, &LINK.replace("11111", "44444"))
+            .unwrap();
+    }
+    first.sync(&storage, false, 5_000);
+    second.sync(&storage, false, 6_000);
+    let second = second.backend.lock().unwrap();
+    assert_eq!(second.state.selected_source().unwrap().location, URL);
+}
+
+#[test]
+fn a_parked_edit_stays_parked_on_a_new_device_until_it_is_edited_again() {
+    let storage = MemoryStorage::new();
+    let mut first = Device::new("sync-marker-first", "");
+    let mut second = Device::new("sync-marker-second", "");
+    let mut third = Device::new("sync-marker-third", "");
+    let edit = |device: &Device, server: &str| {
+        let mut client = device.backend.lock().unwrap();
+        let node = client.node_list()[0].id.clone();
+        client.edit_node(&node, "Mine", server, "8443").unwrap();
+    };
+    let edits = |device: &Device| {
+        let client = device.backend.lock().unwrap();
+        let id = client.state.sources[0].id.clone();
+        client.saved_node_edits(&id).unwrap()
+    };
+    let download = |device: &Device| {
+        let mut client = device.backend.lock().unwrap();
+        let id = client.state.sources[0].id.clone();
+        client.finish_refresh(&id, Ok(LINK.to_string())).unwrap();
+    };
+    first.backend.lock().unwrap().import(URL, LINK).unwrap();
+    edit(&first, "b.example");
+    first.sync(&storage, true, 1_000);
+    second.sync(&storage, true, 2_000);
+    download(&second);
+    download(&second);
+    second.sync(&storage, false, 3_000);
+
+    third.sync(&storage, true, 4_000);
+    assert!(edits(&third).changed.is_empty());
+    assert_eq!(edits(&third).superseded_changed.len(), 1);
+    // The device that did not update keeps its edit in effect, round after round.
+    first.sync(&storage, false, 5_000);
+    first.sync(&storage, false, 6_000);
+    third.sync(&storage, false, 7_000);
+    assert_eq!(edits(&first).changed.len(), 1);
+    assert!(edits(&third).changed.is_empty());
+
+    // It updates too, and then the node is edited there again: parked everywhere, then in effect again.
+    download(&first);
+    first.sync(&storage, false, 7_500);
+    edit(&first, "c.example");
+    first.sync(&storage, false, 8_000);
+    second.sync(&storage, false, 9_000);
+    third.sync(&storage, false, 10_000);
+    for device in [&second, &third] {
+        let held = edits(device);
+        assert!(held.superseded_changed.is_empty());
+        assert_eq!(held.changed.values().next().unwrap().server, "c.example");
+    }
 }
 
 #[test]
@@ -531,8 +648,14 @@ fn a_damaged_edits_file_is_set_aside_by_an_update_without_deleting_anything() {
     fs::write(&path, "{ half").unwrap();
     client.finish_refresh(&id, Ok(LINK.to_string())).unwrap();
     client.finish_refresh(&id, Ok(LINK.to_string())).unwrap();
-    // The same records read back, parked, and the damaged file is still there.
-    assert_eq!(client.sync_snapshot(None), before);
+    // The same records read back, the edit marked as parked, and the damaged file is still there.
+    let mut parked = before;
+    for item in parked.items.values_mut() {
+        if item.kind == kind::NODE_EDIT {
+            *item = item.clone().parked(true);
+        }
+    }
+    assert_eq!(client.sync_snapshot(None), parked);
     assert_eq!(
         client
             .saved_node_edits(&id)
