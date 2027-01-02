@@ -153,6 +153,7 @@ private struct MacMyRulesPage: View {
             .width(min: 60, ideal: 80)
             .customizationID("source")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
             if ids.isEmpty {
@@ -448,6 +449,7 @@ private struct MacRuleSetsPage: View {
             .width(min: 72, ideal: 84)
             .customizationID("updated")
         }
+        .macFirstColumnStretches()
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
             if ids.isEmpty {
