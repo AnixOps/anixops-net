@@ -63,6 +63,8 @@ struct Open {
 
 pub struct ConnectionList {
     language: Language,
+    /// For the form that sends a connection to a test server.
+    link: Arc<client_window::CoreLink>,
     wished: Rc<dyn Fn(Wish)>,
     /// The list as it is known now, whether or not the dialog is shown.
     shown: RefCell<Option<Shown>>,
@@ -73,9 +75,14 @@ pub struct ConnectionList {
 
 impl ConnectionList {
     /// `wished` is called with what the user asks for in the dialog.
-    pub fn new(language: Language, wished: impl Fn(Wish) + 'static) -> Self {
+    pub fn new(
+        language: Language,
+        link: Arc<client_window::CoreLink>,
+        wished: impl Fn(Wish) + 'static,
+    ) -> Self {
         Self {
             language,
+            link,
             wished: Rc::new(wished),
             shown: RefCell::new(None),
             open: Rc::new(RefCell::new(None)),
@@ -297,8 +304,12 @@ impl ConnectionList {
         heading.set_accessible_role(gtk::AccessibleRole::Presentation);
         decision.append(&heading);
         let centred = OpticalBox::new(&decision, &heading);
-        let opened = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        // The action sits beside the decision, centred on it, as the row's own buttons do: under it, the space
+        // above and below the words would differ (G6).
+        centred.set_hexpand(true);
+        let opened = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         opened.append(&centred);
+        opened.append(&self.redirect_button(row));
         let detail = text_row(&opened, &centred);
         // No line between a connection and its decision.
         detail.add_css_class("anx-own-divider");
@@ -353,6 +364,26 @@ impl ConnectionList {
             }
         });
         toggle
+    }
+
+    /// The action beside a connection's decision. Its target and network do not change while it is listed.
+    fn redirect_button(&self, row: &Row) -> gtk::Button {
+        let button = gtk::Button::with_label(client_strings::text(self.language, "environment.go"));
+        button.set_widget_name("connections.redirect");
+        button.set_valign(gtk::Align::Center);
+        button.add_css_class("flat");
+        let (language, link) = (self.language, Arc::clone(&self.link));
+        let (target, network) = (row.title.clone(), row.network.clone());
+        button.connect_clicked(move |button| {
+            crate::environment_dialog::open(
+                button,
+                language,
+                Arc::clone(&link),
+                target.clone(),
+                network.clone(),
+            );
+        });
+        button
     }
 
     fn close_button(&self, id: u64) -> gtk::Button {

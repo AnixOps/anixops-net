@@ -161,7 +161,7 @@ private fun PluginRedirectRow(entry: PluginRedirect) {
 }
 
 @Composable
-private fun EmptyRows(title: String, body: String) {
+internal fun EmptyRows(title: String, body: String) {
     Column(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = LocalBrandPalette.current.text2)
@@ -170,7 +170,7 @@ private fun EmptyRows(title: String, body: String) {
 
 /** A row with a name, a monospace line under it, a ⋮ menu and a switch. */
 @Composable
-private fun ToggleLine(
+internal fun ToggleLine(
     label: String,
     hint: String,
     checked: Boolean,
@@ -353,7 +353,7 @@ private fun Choice(label: String, options: List<Pair<String, String>>, selected:
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     placeholder: String? = null,

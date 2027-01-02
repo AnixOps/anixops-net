@@ -600,7 +600,15 @@ public sealed partial class OverviewPage : Page
         {
             return;
         }
-        var opened = new ConnectionsDialog(strings, Search, CloseConnection, CloseConnections) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+        // Only one dialog can be open: the list is hidden first, and the form follows it.
+        ConnectionRow? redirected = null;
+        ConnectionsDialog? shown = null;
+        var opened = new ConnectionsDialog(strings, Search, CloseConnection, CloseConnections, row =>
+        {
+            redirected = row;
+            shown?.Close();
+        }) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+        shown = opened;
         listDialog = opened;
         DrawConnections();
         ListConnections();
@@ -617,6 +625,10 @@ public sealed partial class OverviewPage : Page
             {
                 OpenConnectionsButton.Focus(FocusState.Programmatic);
             }
+        }
+        if (active && core is not null && redirected is not null)
+        {
+            await EnvironmentDialog.ShowAsync(strings, core, XamlRoot, ActualTheme, redirected.Title, redirected.Network);
         }
     }
 

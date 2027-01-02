@@ -192,7 +192,8 @@ public sealed partial class ExtensionsPage
             });
     }
 
-    private async Task EditRedirectAsync(ExtRedirect? redirect)
+    /// <summary>The form of one redirect: a standalone one, or with <paramref name="environment"/> one of that environment.</summary>
+    private async Task EditRedirectAsync(ExtRedirect? redirect, string? environment = null)
     {
         var column = ExtensionsDialogs.Column();
         var source = ExtensionsDialogs.Field(strings["extensions.redirect.source"], "Extensions.Redirect.Source", redirect?.Source ?? "");
@@ -216,8 +217,15 @@ public sealed partial class ExtensionsPage
         await ExtensionsDialogs.FormAsync(
             dialog, bar,
             () => source.Text.Trim().Length == 0 ? strings["extensions.redirect.source"] : target.Text.Trim().Length == 0 ? strings["extensions.redirect.target"] : null,
-            () => ChangeAsync(
-                Extensions.AddRedirectCommand,
-                Extensions.AddRedirect(source.Text.Trim(), ports.Text.Trim(), (string)((ComboBoxItem)network.SelectedItem).Tag, target.Text.Trim(), redirect?.Id)));
+            () =>
+            {
+                var from = source.Text.Trim();
+                var range = ports.Text.Trim();
+                var kind = (string)((ComboBoxItem)network.SelectedItem).Tag;
+                var to = target.Text.Trim();
+                return environment is null
+                    ? ChangeAsync(Extensions.AddRedirectCommand, Extensions.AddRedirect(from, range, kind, to, redirect?.Id))
+                    : ChangeAsync(Environments.AddEntryCommand, Environments.AddEntry(environment, from, range, kind, to, redirect?.Id));
+            });
     }
 }

@@ -34,11 +34,11 @@ impl Inner {
     /// none to go on without them, or `None` when the person cancelled.
     fn ask_redirects(
         self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
+        parent: &gtk::Widget,
         name: &str,
         lines: Vec<ext::RedirectLine>,
         skip: bool,
-        done: impl Fn(Option<Vec<String>>) + 'static,
+        done: Box<dyn Fn(Option<Vec<String>>)>,
     ) {
         let question = adw::AlertDialog::new(
             Some(&format(
@@ -80,14 +80,11 @@ impl Inner {
             self.act(ext::PLUGIN_ENABLED, ext::plugin_enabled(&plugin.id, on));
             return;
         }
-        let link = Arc::clone(&self.link);
-        let id = plugin.id.clone();
-        let task =
-            gio::spawn_blocking(move || link.ask(ext::PLUGIN_DETAILS, ext::id(&id), ASK_PATIENCE));
+        let args = ext::id(&plugin.id);
         let me = Rc::clone(self);
         let parent: gtk::Widget = parent.as_ref().clone();
-        glib::spawn_future_local(async move {
-            let Ok(Ok(answer)) = task.await else {
+        let answered = move |answer: Result<Value, String>| {
+            let Ok(answer) = answer else {
                 me.restore_plugins();
                 return;
             };
@@ -99,14 +96,22 @@ impl Inner {
                 &plugin.name,
                 lines,
                 true,
-                move |rules| match rules {
+                Box::new(move |rules| match rules {
                     Some(rules) => {
                         page.act(ext::PLUGIN_ENABLED, ext::plugin_approved(&id, true, &rules))
                     }
                     None => page.restore_plugins(),
-                },
+                }),
             );
-        });
+        };
+        crate::activity_page::ask_then(
+            &self.link,
+            ext::PLUGIN_DETAILS,
+            args,
+            ASK_PATIENCE,
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     /// Draws the plugin rows again, so that a switch the person did not confirm shows what is saved.
@@ -155,11 +160,11 @@ impl Inner {
             let (page, allow, restoring) = (Rc::clone(&me), allow.clone(), Rc::clone(&restoring));
             let (id, enabled) = (plugin.id.clone(), plugin.enabled);
             me.ask_redirects(
-                &allow.clone(),
+                allow.clone().upcast_ref(),
                 &plugin.name,
                 lines.clone(),
                 false,
-                move |rules| match rules {
+                Box::new(move |rules| match rules {
                     Some(rules) => page.act(
                         ext::PLUGIN_ENABLED,
                         ext::plugin_approved(&id, enabled, &rules),
@@ -169,7 +174,7 @@ impl Inner {
                         allow.set_active(false);
                         restoring.set(false);
                     }
-                },
+                }),
             );
         });
     }

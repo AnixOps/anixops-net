@@ -329,6 +329,8 @@ pub struct Row {
     pub id: u64,
     /// Where the connection goes, over the row.
     pub title: String,
+    /// `tcp` or `udp`, as the core says.
+    pub network: String,
     /// The rule, the route and what was moved, in one line.
     pub details: String,
     /// Whether the connection can be closed now.
@@ -373,6 +375,7 @@ fn row(language: Language, connection: &Connection, enabled: bool) -> Row {
     Row {
         id: connection.id,
         title: connection.target.clone(),
+        network: connection.network.clone(),
         details: details.join(" · "),
         enabled,
         decision: decision(language, connection),

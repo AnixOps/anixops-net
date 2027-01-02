@@ -209,6 +209,7 @@ fun AnixApp(
         extensions.messages.collect { message ->
             val text = when (message) {
                 is ExtensionsMessage.Text -> message.text
+                is ExtensionsMessage.Removed -> context.getString(R.string.environment_removed, message.name)
                 is ExtensionsMessage.RootSaved -> context.getString(R.string.decryption_root_saved, message.location) +
                     (message.fingerprint?.let { "\n" + context.getString(R.string.decryption_root_fingerprint, it) } ?: "")
                 is ExtensionsMessage.RootNotSaved -> context.getString(R.string.decryption_root_not_saved, message.error)
@@ -367,6 +368,7 @@ fun AnixApp(
             setRoutingMode = app::setRoutingMode,
             closeConnection = { app.closeConnection(it) },
             closeAll = { app.closeAllConnections() },
+            redirectConnection = extensions::redirectConnection,
             dismissNotice = app::clearNotice,
             setConnectionQuery = app::setConnectionQuery,
             updateSubscription = app::updateSubscription,
@@ -541,6 +543,15 @@ fun AnixApp(
             lifecycle.pollWhileStarted { computers.poll() }
         },
     )
+    extensionsState.connectionRedirect?.let { matching ->
+        ConnectionRedirectDialog(
+            matching,
+            extensionsState.environments,
+            extensionsState.busy,
+            onSave = extensions::saveConnectionRedirect,
+            onDismiss = { extensions.closeConnectionRedirect() },
+        )
+    }
 }
 
 /**
@@ -826,6 +837,15 @@ private fun rememberExtensionsActions(
         saveRedirect = extensions::saveRedirect,
         setRedirectEnabled = extensions::setRedirectEnabled,
         removeRedirect = extensions::removeRedirect,
+        activateEnvironment = { extensions.activateEnvironment(it) },
+        createEnvironment = { extensions.createEnvironment(it) },
+        renameEnvironment = { id, name -> extensions.renameEnvironment(id, name) },
+        removeEnvironment = extensions::removeEnvironment,
+        removeEnvironmentEntry = extensions::removeEnvironmentEntry,
+        setEnvironmentDirect = { id, direct -> extensions.setEnvironmentDirect(id, direct) },
+        editEnvironmentEntry = extensions::editEnvironmentEntry,
+        saveEnvironmentEntries = { id, entries -> extensions.saveEnvironmentEntries(id, entries) },
+        probeEntry = extensions::probeEntry,
     )
 }
 

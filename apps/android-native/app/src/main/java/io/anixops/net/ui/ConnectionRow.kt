@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ internal fun ConnectionRow(
     connection: ConnectionSnapshot,
     onClose: () -> Unit,
     entry: ConnectionEntry? = null,
+    onRedirect: (() -> Unit)? = null,
     tags: ConnectionRowTags = ConnectionRowTags(),
     initiallyOpen: Boolean = false,
 ) {
@@ -69,7 +71,15 @@ internal fun ConnectionRow(
                 )
             }
         }
-        if (entry != null && open) RouteDecisionView(entry)
+        if (entry != null && open) {
+            RouteDecisionView(entry)
+            if (onRedirect != null) {
+                TextButton(
+                    onClick = onRedirect,
+                    modifier = Modifier.padding(horizontal = BrandSpacing.xs).testTag("connections.redirect"),
+                ) { Text(stringResource(R.string.environment_go)) }
+            }
+        }
     }
 }
 

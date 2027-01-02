@@ -89,7 +89,7 @@ impl SubscriptionList {
     }
 
     /// Shows the dialog over the window `parent` is in, unless it is shown already.
-    pub fn present(&self, parent: &impl IsA<gtk::Widget>) {
+    pub fn present(&self, parent: &gtk::Widget) {
         if self.open.borrow().is_some() {
             return;
         }

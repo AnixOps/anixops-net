@@ -5,7 +5,7 @@ use super::*;
 impl Inner {
     // ---- confirmations and forms
 
-    fn confirm_delete(
+    pub(super) fn confirm_delete(
         self: &Rc<Self>,
         parent: &impl IsA<gtk::Widget>,
         heading: String,
@@ -15,17 +15,17 @@ impl Inner {
     ) {
         let me = Rc::clone(self);
         ask(
-            parent,
+            parent.upcast_ref(),
             &heading,
             body,
             self.t("extensions.confirm.delete"),
             self.t("extensions.confirm.cancel"),
             true,
-            move |yes| {
+            Box::new(move |yes| {
                 if yes {
                     me.act(command, args.clone());
                 }
-            },
+            }),
         );
     }
 
@@ -114,14 +114,11 @@ impl Inner {
         parent: &impl IsA<gtk::Widget>,
         plugin: ext::Plugin,
     ) {
-        let link = Arc::clone(&self.link);
-        let id = plugin.id.clone();
-        let task =
-            gio::spawn_blocking(move || link.ask(ext::PLUGIN_DETAILS, ext::id(&id), ASK_PATIENCE));
+        let args = ext::id(&plugin.id);
         let me = Rc::clone(self);
         let parent: gtk::Widget = parent.as_ref().clone();
-        glib::spawn_future_local(async move {
-            let Ok(Ok(answer)) = task.await else { return };
+        let answered = move |answer: Result<Value, String>| {
+            let Ok(answer) = answer else { return };
             let details = ext::read_plugin_details(&answer);
             let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
             body.append(&note(&plugin.hostnames.join(", ")));
@@ -159,7 +156,15 @@ impl Inner {
             dialog.add_response(CANCEL, me.t("action.close"));
             dialog.set_close_response(CANCEL);
             dialog.present(Some(&parent));
-        });
+        };
+        crate::activity_page::ask_then(
+            &self.link,
+            ext::PLUGIN_DETAILS,
+            args,
+            ASK_PATIENCE,
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     pub(super) fn import_plugin(self: &Rc<Self>, parent: &impl IsA<gtk::Widget>) {
@@ -201,12 +206,12 @@ impl Inner {
         body.append(&note(self.t("extensions.plugin.note")));
         let me = Rc::clone(self);
         form(
-            parent,
+            parent.upcast_ref(),
             self.language,
             self.t("extensions.plugin.title"),
             &body,
             self.t("extensions.import"),
-            move || {
+            Box::new(move || {
                 let address = url.text().trim().to_owned();
                 let content = area_text(&pasted);
                 if !address.is_empty() {
@@ -219,7 +224,7 @@ impl Inner {
                 } else {
                     me.say(Some(me.t("extensions.plugin.url")));
                 }
-            },
+            }),
         );
     }
 
@@ -232,12 +237,12 @@ impl Inner {
         body.append(&note(self.t("extensions.root_import.note")));
         let me = Rc::clone(self);
         form(
-            parent,
+            parent.upcast_ref(),
             self.language,
             self.t("extensions.root_import.title"),
             &body,
             self.t("extensions.import"),
-            move || {
+            Box::new(move || {
                 let (cert, private) = (area_text(&certificate), area_text(&key));
                 if cert.trim().is_empty() {
                     me.say(Some(me.t("extensions.root_import.cert")));
@@ -246,15 +251,11 @@ impl Inner {
                 } else {
                     me.act(ext::ROOT_IMPORT, ext::root_import(&cert, &private));
                 }
-            },
+            }),
         );
     }
 
-    pub(super) fn edit_domain(
-        self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
-        domain: Option<ext::Domain>,
-    ) {
+    pub(super) fn edit_domain(self: &Rc<Self>, parent: &gtk::Widget, domain: Option<ext::Domain>) {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
         let (host_box, host) = field(
             self.language,
@@ -287,30 +288,33 @@ impl Inner {
             "extensions.confirm.add"
         });
         let me = Rc::clone(self);
-        form(parent, self.language, &heading, &body, confirm, move || {
-            let name = host.text().trim().to_owned();
-            if name.is_empty() {
-                me.say(Some(me.t("extensions.domain.field")));
-                return;
-            }
-            match &domain {
-                Some(domain) => me.act(
-                    ext::EDIT_DOMAIN,
-                    ext::edit_domain(&domain.pattern, &name, kind.selected() == 1),
-                ),
-                None => me.act(
-                    ext::ADD_DOMAIN,
-                    ext::add_domain(&name, kind.selected() == 1),
-                ),
-            }
-        });
+        form(
+            parent,
+            self.language,
+            &heading,
+            &body,
+            confirm,
+            Box::new(move || {
+                let name = host.text().trim().to_owned();
+                if name.is_empty() {
+                    me.say(Some(me.t("extensions.domain.field")));
+                    return;
+                }
+                match &domain {
+                    Some(domain) => me.act(
+                        ext::EDIT_DOMAIN,
+                        ext::edit_domain(&domain.pattern, &name, kind.selected() == 1),
+                    ),
+                    None => me.act(
+                        ext::ADD_DOMAIN,
+                        ext::add_domain(&name, kind.selected() == 1),
+                    ),
+                }
+            }),
+        );
     }
 
-    pub(super) fn edit_mapping(
-        self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
-        mapping: ext::Mapping,
-    ) {
+    pub(super) fn edit_mapping(self: &Rc<Self>, parent: &gtk::Widget, mapping: ext::Mapping) {
         let new = mapping.id.is_empty();
         let remote = mapping.kind == "remote";
         let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -391,7 +395,7 @@ impl Inner {
             &heading,
             &holder,
             confirm,
-            move || {
+            Box::new(move || {
                 let mut saved = mapping.clone();
                 saved.name = name.text().trim().to_owned();
                 saved.matching = kinds[(matching.selected() as usize).min(2)].to_owned();
@@ -416,14 +420,24 @@ impl Inner {
                     saved.body = area_text(&content);
                 }
                 me.act(ext::SAVE_MAPPING, ext::save_mapping(&saved));
-            },
+            }),
         );
     }
 
     pub(super) fn edit_redirect(
         self: &Rc<Self>,
-        parent: &impl IsA<gtk::Widget>,
+        parent: &gtk::Widget,
         redirect: Option<ext::Redirect>,
+    ) {
+        self.edit_redirect_in(parent, redirect, None);
+    }
+
+    /// The form of one redirect: a standalone one, or with `environment` one of that environment.
+    pub(super) fn edit_redirect_in(
+        self: &Rc<Self>,
+        parent: &gtk::Widget,
+        redirect: Option<ext::Redirect>,
+        environment: Option<String>,
     ) {
         let draft = redirect
             .as_ref()
@@ -471,27 +485,43 @@ impl Inner {
             "extensions.confirm.add"
         });
         let me = Rc::clone(self);
-        form(parent, self.language, heading, &body, confirm, move || {
-            let (from, to) = (
-                source.text().trim().to_owned(),
-                target.text().trim().to_owned(),
-            );
-            if from.is_empty() {
-                me.say(Some(me.t("extensions.redirect.source")));
-            } else if to.is_empty() {
-                me.say(Some(me.t("extensions.redirect.target")));
-            } else {
-                me.act(
-                    ext::ADD_REDIRECT,
-                    ext::add_redirect(
-                        &from,
-                        ports.text().trim(),
-                        kinds[(network.selected() as usize).min(2)],
-                        &to,
-                        redirect.as_ref().map(|redirect| redirect.id.as_str()),
-                    ),
+        form(
+            parent,
+            self.language,
+            heading,
+            &body,
+            confirm,
+            Box::new(move || {
+                let (from, to) = (
+                    source.text().trim().to_owned(),
+                    target.text().trim().to_owned(),
                 );
-            }
-        });
+                if from.is_empty() {
+                    me.say(Some(me.t("extensions.redirect.source")));
+                } else if to.is_empty() {
+                    me.say(Some(me.t("extensions.redirect.target")));
+                } else {
+                    let network = kinds[(network.selected() as usize).min(2)];
+                    let replacing = redirect.as_ref().map(|redirect| redirect.id.as_str());
+                    match &environment {
+                        Some(id) => me.act(
+                            crate::environments::ADD_ENTRY,
+                            crate::environments::add_entry(
+                                id,
+                                &from,
+                                ports.text().trim(),
+                                network,
+                                &to,
+                                replacing,
+                            ),
+                        ),
+                        None => me.act(
+                            ext::ADD_REDIRECT,
+                            ext::add_redirect(&from, ports.text().trim(), network, &to, replacing),
+                        ),
+                    }
+                }
+            }),
+        );
     }
 }

@@ -20,6 +20,7 @@ use crate::Language;
 
 mod draw;
 mod edit;
+mod environments;
 mod plugin_redirects;
 
 /// The widest the page's column gets, in logical pixels.
@@ -43,6 +44,10 @@ struct State {
     results: Vec<ext::HostResult>,
     mappings: Vec<ext::Mapping>,
     redirects: Vec<ext::Redirect>,
+    environments: crate::environments::Environments,
+    environment_status: crate::environments::Status,
+    /// What the latest connection test of an entry said, by entry id.
+    probes: HashMap<String, String>,
     plugin_redirects: Vec<ext::PluginRedirect>,
     auth: Option<ext::LanAuth>,
     share: Option<String>,
@@ -63,6 +68,8 @@ struct Fetched {
     results: Option<Value>,
     mappings: Option<Value>,
     redirects: Option<Value>,
+    environments: Option<Value>,
+    environment_status: Option<Value>,
     plugin_redirects: Option<Value>,
     auth: Option<Value>,
     share: Option<Value>,
@@ -84,6 +91,8 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
             results: None,
             mappings: None,
             redirects: None,
+            environments: None,
+            environment_status: None,
             plugin_redirects: None,
             auth: None,
             share: None,
@@ -129,6 +138,8 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
         results: ask(ext::RESULTS, json!({})),
         mappings: ask(ext::MAPPINGS, json!({})),
         redirects: ask(ext::REDIRECTS, json!({})),
+        environments: ask(crate::environments::LIST, json!({})),
+        environment_status: ask(crate::environments::STATUS, json!({})),
         plugin_redirects: ask(ext::PLUGIN_REDIRECTS, json!({})),
         auth: ask(ext::AUTH, json!({})),
         capture,
@@ -158,6 +169,8 @@ struct Inner {
     root: gtk::ScrolledWindow,
     summary: gtk::Label,
     error: gtk::Label,
+    /// What the latest deletion removed, by name (D8).
+    done: gtk::Label,
     plugins: Section,
     domains: Section,
     results: Section,
@@ -189,6 +202,7 @@ struct Inner {
     clear_results: gtk::Button,
     mapping_add: gtk::MenuButton,
     redirect_add: gtk::Button,
+    environment_widgets: environments::Widgets,
 }
 
 pub struct ExtensionsPage {
@@ -412,13 +426,13 @@ fn clear(list: &gtk::ListBox) {
 
 /// A dialog that asks to confirm; Cancel is the answer that is ready.
 fn ask(
-    parent: &impl IsA<gtk::Widget>,
+    parent: &gtk::Widget,
     heading: &str,
     body: Option<&str>,
     confirm: &str,
     cancel: &str,
     destructive: bool,
-    done: impl Fn(bool) + 'static,
+    done: Box<dyn Fn(bool)>,
 ) {
     let question = adw::AlertDialog::new(Some(heading), body);
     question.add_response(CANCEL, cancel);
@@ -438,11 +452,7 @@ fn ask(
 }
 
 /// Asks the person to turn HTTPS decryption on (G3). `done` is told whether they agreed.
-pub fn confirm_decrypt(
-    language: Language,
-    parent: &impl IsA<gtk::Widget>,
-    done: impl Fn(bool) + 'static,
-) {
+pub fn confirm_decrypt(language: Language, parent: &gtk::Widget, done: Box<dyn Fn(bool)>) {
     ask(
         parent,
         text(language, "extensions.consent.title"),
@@ -500,12 +510,12 @@ fn area_text(view: &gtk::TextView) -> String {
 
 /// A form in a dialog: `body` holds the fields, `submit` is called when it is confirmed.
 fn form(
-    parent: &impl IsA<gtk::Widget>,
+    parent: &gtk::Widget,
     language: Language,
     heading: &str,
     body: &gtk::Box,
     confirm: &str,
-    submit: impl Fn() + 'static,
+    submit: Box<dyn Fn()>,
 ) {
     body.set_width_request(380);
     let dialog = adw::AlertDialog::new(Some(heading), None);
@@ -540,6 +550,7 @@ impl ExtensionsPage {
         let mappings = section(t("extensions.mappings"), t("extensions.mappings"));
         let redirects = section(t("extensions.redirects"), t("extensions.redirects"));
         let phone = section(t("extensions.phone"), t("extensions.phone"));
+        let environment_widgets = environments::Widgets::new(language);
 
         let summary = gtk::Label::new(None);
         summary.set_xalign(0.0);
@@ -701,9 +712,17 @@ impl ExtensionsPage {
         column.set_margin_end(16);
         column.append(&summary);
         column.append(&error);
-        for part in [
-            &plugins, &https, &setup, &domains, &results, &mappings, &redirects, &phone,
-        ] {
+        let done = gtk::Label::new(None);
+        done.set_widget_name("extensions-done");
+        done.set_xalign(0.0);
+        done.set_wrap(true);
+        done.set_visible(false);
+        column.append(&done);
+        for part in [&plugins, &https, &setup, &domains, &results, &mappings] {
+            column.append(&part.root);
+        }
+        column.append(&environment_widgets.root);
+        for part in [&redirects, &phone] {
             column.append(&part.root);
         }
         let clamp = adw::Clamp::new();
@@ -727,6 +746,7 @@ impl ExtensionsPage {
             root,
             summary,
             error,
+            done,
             plugins,
             domains,
             results,
@@ -757,6 +777,7 @@ impl ExtensionsPage {
             clear_results,
             mapping_add,
             redirect_add,
+            environment_widgets,
         });
         Inner::wire(&inner);
         inner.draw();
@@ -795,17 +816,22 @@ impl Inner {
                 // Turned on by the person: ask first, and put the switch back when they decline.
                 let switch = switch.clone();
                 let page = Rc::clone(&me);
-                confirm_decrypt(me.language, &me.root, move |accepted| {
-                    if accepted {
-                        page.act(ext::ENABLE, json!({}));
-                    } else {
-                        page.syncing.set(true);
-                        if switch.is_active() {
-                            switch.set_active(false);
+                let root = me.root.upcast_ref();
+                confirm_decrypt(
+                    me.language,
+                    root,
+                    Box::new(move |accepted| {
+                        if accepted {
+                            page.act(ext::ENABLE, json!({}));
+                        } else {
+                            page.syncing.set(true);
+                            if switch.is_active() {
+                                switch.set_active(false);
+                            }
+                            page.syncing.set(false);
                         }
-                        page.syncing.set(false);
-                    }
-                });
+                    }),
+                );
             }
         });
         me.lan_share.connect_active_notify({
@@ -900,17 +926,17 @@ impl Inner {
                 let Some(me) = me.upgrade() else { return };
                 let page = Rc::clone(&me);
                 ask(
-                    button,
+                    button.upcast_ref(),
                     me.t("extensions.lan_auth.regenerate_title"),
                     Some(me.t("extensions.lan_auth.regenerate_body")),
                     me.t("extensions.confirm.regenerate"),
                     me.t("extensions.confirm.cancel"),
                     false,
-                    move |yes| {
+                    Box::new(move |yes| {
                         if yes {
                             page.act(ext::REGENERATE_AUTH, json!({}));
                         }
-                    },
+                    }),
                 );
             }
         });
@@ -926,7 +952,7 @@ impl Inner {
             let me = Rc::downgrade(me);
             move |button| {
                 if let Some(me) = me.upgrade() {
-                    me.edit_domain(button, None);
+                    me.edit_domain(button.upcast_ref(), None);
                 }
             }
         });
@@ -934,10 +960,11 @@ impl Inner {
             let me = Rc::downgrade(me);
             move |button| {
                 if let Some(me) = me.upgrade() {
-                    me.edit_redirect(button, None);
+                    me.edit_redirect(button.upcast_ref(), None);
                 }
             }
         });
+        Self::wire_environments(me);
         me.import_root.connect_clicked({
             let me = Rc::downgrade(me);
             move |button| {
@@ -957,7 +984,7 @@ impl Inner {
                 let act: Box<dyn Fn()> = Box::new(move || {
                     if let Some(me) = me.upgrade() {
                         let parent = me.mapping_add.clone();
-                        me.edit_mapping(&parent, ext::Mapping::new(kind));
+                        me.edit_mapping(parent.upcast_ref(), ext::Mapping::new(kind));
                     }
                 });
                 (label, act)
@@ -987,6 +1014,7 @@ impl Inner {
     }
 
     fn say(&self, problem: Option<&str>) {
+        self.done.set_visible(false);
         match problem {
             Some(problem) => {
                 self.error
@@ -999,21 +1027,39 @@ impl Inner {
 
     /// Sends a change; the page then reads the daemon again. A refusal is said at the top of the page.
     fn act(self: &Rc<Self>, command: &'static str, args: Value) {
+        self.act_saying(command, args, None);
+    }
+
+    /// As [`Self::act`], then says `done` once the daemon has taken the change.
+    fn act_saying(self: &Rc<Self>, command: &'static str, args: Value, done: Option<String>) {
         self.changing.set(self.changing.get() + 1);
         self.say(None);
-        let link = Arc::clone(&self.link);
-        let task = gio::spawn_blocking(move || link.ask(command, args, CHANGE_PATIENCE));
         let me = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let answer = task
-                .await
-                .unwrap_or_else(|_| Err("the question did not finish".to_owned()));
+        let answered = move |answer: Result<Value, String>| {
             me.changing.set(me.changing.get().saturating_sub(1));
-            if let Err(problem) = answer {
-                me.say(Some(&problem));
+            match answer {
+                Err(problem) => {
+                    // The lists still show what was refused: draw them again from the core.
+                    me.signatures.borrow_mut().clear();
+                    me.say(Some(&problem));
+                }
+                Ok(_) => {
+                    if let Some(done) = done {
+                        me.done.set_label(&done);
+                        me.done.set_visible(true);
+                    }
+                }
             }
             me.refresh();
-        });
+        };
+        crate::activity_page::ask_then(
+            &self.link,
+            command,
+            args,
+            CHANGE_PATIENCE,
+            "the question did not finish",
+            Box::new(answered),
+        );
     }
 
     /// A new port while the share is on starts it again there; while it is off the port is only kept for the switch.
@@ -1077,6 +1123,17 @@ impl Inner {
         }
         if let Some(redirects) = &fetched.redirects {
             state.redirects = ext::read_redirects(redirects);
+        }
+        if let Some(environments) = &fetched.environments {
+            let environments = crate::environments::read(environments);
+            // A test belongs to the entry as it was: another environment or a changed entry starts over.
+            if environments != state.environments {
+                state.probes.clear();
+            }
+            state.environments = environments;
+        }
+        if let Some(status) = &fetched.environment_status {
+            state.environment_status = crate::environments::read_status(status);
         }
         if let Some(redirects) = &fetched.plugin_redirects {
             state.plugin_redirects = ext::read_plugin_redirects(redirects);

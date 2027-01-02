@@ -187,6 +187,13 @@
                                 </ItemsControl>
                             </StackPanel>
                         </ScrollViewer>
+                        <Button
+                            HorizontalAlignment="Left"
+                            Margin="0,0,0,8"
+                            AutomationProperties.AutomationId="Connections.Redirect"
+                            Click="OnRedirect"
+                            Content="{x:Bind GoSays}"
+                            Visibility="{x:Bind IsOpen, Mode=OneWay}" />
                     </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>

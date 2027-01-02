@@ -77,6 +77,8 @@ data class HomeActions(
     val setRoutingMode: (String) -> Unit = {},
     val closeConnection: (Long) -> Unit = {},
     val closeAll: () -> Unit = {},
+    /** Opens the form that sends what a connection goes to to a test server. */
+    val redirectConnection: (target: String, network: String) -> Unit = { _, _ -> },
     /** Clears [UiState.notice] (the connection's own error stays until the next attempt). */
     val dismissNotice: () -> Unit = {},
     /** Opens the import form on 代理, from the hero card while there is nothing to connect with. */
@@ -551,6 +553,9 @@ private fun ConnectionsSection(
                     connection,
                     onClose = { actions.closeConnection(connection.id) },
                     entry = entries[connection.id],
+                    onRedirect = entries[connection.id]?.let { entry ->
+                        { actions.redirectConnection(entry.target, entry.network) }
+                    },
                     tags = if (index == 0) ConnectionRowTags("connections.close", "connections.detail") else ConnectionRowTags(),
                     initiallyOpen = connection.id == initialOpen,
                 )

@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adw::prelude::*;
 use client_window::CoreLink;
-use gtk::{gio, glib};
+use gtk::glib;
 use serde_json::{json, Value};
 
 use crate::network::{Network, Routing};
@@ -45,13 +45,8 @@ pub type Asker = Rc<dyn Fn(&'static str, Value, Box<dyn FnOnce(Result<Value, Str
 /// The page's way to the core daemon: each question is asked on another thread.
 pub fn link_send(link: Arc<CoreLink>) -> Asker {
     Rc::new(move |command, args, done| {
-        let link = Arc::clone(&link);
-        let task = gio::spawn_blocking(move || {
-            link.ask(command, args, Duration::from_secs(rules::ASK_SECONDS))
-        });
-        glib::spawn_future_local(async move {
-            done(task.await.unwrap_or_else(|_| Err("closed".to_owned())));
-        });
+        let patience = Duration::from_secs(rules::ASK_SECONDS);
+        crate::activity_page::ask_then(&link, command, args, patience, "closed", done);
     })
 }
 
@@ -737,7 +732,7 @@ impl RulesPage {
         let fake_ip = gtk::Switch::new();
         fake_ip.set_widget_name("rules-fake-ip");
         fake_ip.update_property(&[gtk::accessible::Property::Label(text("rules.fake_ip"))]);
-        let fake_row = control_row_named(text("rules.fake_ip"), &fake_ip, false, false);
+        let fake_row = control_row_named(text("rules.fake_ip"), fake_ip.upcast_ref(), false, false);
         fake_row.set_activatable(true);
         fake_row.connect_activate({
             let fake_ip = fake_ip.clone();

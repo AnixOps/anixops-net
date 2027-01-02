@@ -173,6 +173,11 @@ public sealed partial class ExtensionsPage : Page
         {
             changing = false;
         }
+        if (problem is not null)
+        {
+            // Controls still show what was refused: draw the cards again from the core.
+            drawn.Clear();
+        }
         await RefreshAsync();
         return problem;
     }
@@ -189,6 +194,7 @@ public sealed partial class ExtensionsPage : Page
 
     private void Say(string? problem)
     {
+        Problem.Severity = InfoBarSeverity.Error;
         Problem.Message = problem is null ? "" : strings.Format("extensions.failed", problem);
         Problem.IsOpen = problem is not null;
     }
@@ -218,6 +224,7 @@ public sealed partial class ExtensionsPage : Page
             var resultList = await AskAsync(Extensions.ResultsCommand);
             var mappingList = await AskAsync(Extensions.MappingsCommand);
             var redirectList = await AskAsync(Extensions.RedirectsCommand);
+            var environmentAnswers = await AskEnvironmentsAsync();
             var pluginRedirectList = await AskAsync(Extensions.PluginRedirectsCommand);
             var credentials = await AskAsync(Extensions.AuthCommand);
             var shareAnswer = await AskAsync(Extensions.ShareCommand);
@@ -260,6 +267,7 @@ public sealed partial class ExtensionsPage : Page
             results = resultList is { } rl ? Extensions.ReadResults(rl) : results;
             mappings = mappingList is { } ml ? Extensions.ReadMappings(ml) : mappings;
             redirects = redirectList is { } rd ? Extensions.ReadRedirects(rd) : redirects;
+            TakeEnvironments(environmentAnswers);
             pluginRedirects = pluginRedirectList is { } pr ? Extensions.ReadPluginRedirects(pr) : pluginRedirects;
             auth = credentials is { } c ? Extensions.ReadAuth(c) : auth;
             capturing = capture is { } k && Extensions.CaptureOn(k);
@@ -311,7 +319,7 @@ public sealed partial class ExtensionsPage : Page
 
     private void BuildCards()
     {
-        foreach (var key in new[] { "plugins", "https", "setup", "domains", "results", "mappings", "redirects", "phone" })
+        foreach (var key in new[] { "plugins", "https", "setup", "domains", "results", "mappings", "environments", "environment-entries", "redirects", "phone" })
         {
             var inner = new StackPanel();
             var card = new Border { Child = inner, Style = (Style)Resources["ExtensionsCard"] };
@@ -332,12 +340,15 @@ public sealed partial class ExtensionsPage : Page
             Cards.Children.Add(footer);
             footers[key] = footer;
             cards[key] = inner;
+            frames[key] = card;
             headings[key] = heading;
         }
         DrawAll();
     }
 
     private readonly Dictionary<string, Grid> headings = [];
+    // Each card's border, kept here: <c>Parent</c> is null until the page is in the live tree.
+    private readonly Dictionary<string, Border> frames = [];
     private readonly Dictionary<string, StackPanel> footers = [];
 
     private void Foot(string key, params UIElement[] parts)
@@ -381,6 +392,7 @@ public sealed partial class ExtensionsPage : Page
             if (Fresh("domains", domainList, expandedKey)) { DrawDomains(); }
             if (Fresh("results", resultList, expandedKey)) { DrawResults(); }
             if (Fresh("mappings", mappingList, expandedKey)) { DrawMappings(); }
+            DrawEnvironmentCards();
             if (Fresh("redirects", redirectList, expandedKey)) { DrawRedirects(); }
             if (Fresh("phone", credentials, share)) { _ = DrawPhoneAsync(); }
         }

@@ -50,7 +50,8 @@ public sealed record ConnectionList(bool Running, ulong Total, IReadOnlyList<Con
 /// <param name="Details">The rule, the route and what was moved, in one line.</param>
 /// <param name="Enabled">Whether the connection can be closed now.</param>
 /// <param name="Decision">What the row shows when it is opened.</param>
-public sealed record ConnectionRow(ulong Id, string Title, string Details, bool Enabled, DecisionView Decision);
+/// <param name="Network"><c>tcp</c> or <c>udp</c>.</param>
+public sealed record ConnectionRow(ulong Id, string Title, string Details, bool Enabled, DecisionView Decision, string Network = "");
 
 /// <summary>The list as it is drawn.</summary>
 /// <param name="Count">How many connections are open, or how many of them the search leaves.</param>
@@ -174,7 +175,8 @@ public static class Connections
                 connection.Target,
                 string.Join(" · ", details),
                 !closingAll && !busy.Contains(connection.Id),
-                RouteDecision.Show(strings, connection.Trace, connection.Detail)));
+                RouteDecision.Show(strings, connection.Trace, connection.Detail),
+                connection.Network));
         }
         string? notice;
         if (!list.Running)

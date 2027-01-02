@@ -129,14 +129,14 @@ pub(crate) fn control_row(
     control: &impl IsA<gtk::Widget>,
     separated: bool,
 ) -> gtk::ListBoxRow {
-    control_row_named(title, control, separated, true)
+    control_row_named(title, control.upcast_ref(), separated, true)
 }
 
 /// [`control_row`] where `named` says whether the row carries the name for a screen reader. A row around a switch or
 /// a button of the same name is not named, and its title is presentation: one control of that name is left.
 pub(crate) fn control_row_named(
     title: &str,
-    control: &impl IsA<gtk::Widget>,
+    control: &gtk::Widget,
     separated: bool,
     named: bool,
 ) -> gtk::ListBoxRow {
@@ -404,8 +404,8 @@ impl OverviewPage {
                 let decrypt = decrypt.clone();
                 crate::extensions_page::confirm_decrypt(
                     language,
-                    &decrypt.clone(),
-                    move |accepted| {
+                    decrypt.clone().upcast_ref(),
+                    Box::new(move |accepted| {
                         if accepted {
                             changed(Change::Decrypt(true));
                         } else {
@@ -415,7 +415,7 @@ impl OverviewPage {
                             }
                             syncing.set(false);
                         }
-                    },
+                    }),
                 );
             }
         });
@@ -446,7 +446,11 @@ impl OverviewPage {
         let download = KeyValue::new(text("overview.download"), false);
         let upload = KeyValue::new(text("overview.upload"), true);
         let connection_row = KeyValue::new(text("overview.connections"), true);
-        let list = std::rc::Rc::new(ConnectionList::new(language, wished));
+        let list = std::rc::Rc::new(ConnectionList::new(
+            language,
+            std::sync::Arc::clone(&link),
+            wished,
+        ));
         // The row opens the list of the connections it counts. To a screen reader the button is called by
         // the row's title; what it does is in its tooltip.
         let open = gtk::Button::from_icon_name("go-next-symbolic");

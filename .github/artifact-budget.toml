@@ -38,9 +38,10 @@ release_since = "1.2.0"
 [[artifact]]
 name = "Android APK (arm64)"
 match = ["anixops-net-android-arm64-*.apk"]
-max_bytes = 43214848
-baseline = 39286078
-source = "job log of Android native app, ci.yml run 48436546059 (merge queue, 2026-12-10), ls of anixops-net-android-arm64-debug.apk; same size in its artifact anixops-net-android-f03c60e9 after download"
+max_bytes = 43488256
+baseline = 43357502
+source = "job log of Android native app, ci.yml run 53207774231 (pull request #865, head 3c260beb)"
+raise_reason = "test environments for traffic redirects (#860, PR #865) and the kernel bump to 9d58a859 (per-line redirect statistics and connection test): measured 43357502 bytes; max raised from 43214848 to the measured size + 0.3% rounded up to 1 KiB, as the user chose on 2027-01-02, not to baseline + 10%"
 release_asset = "anixops-net-v*-android-arm64.apk"
 release_since = "1.2.0"
 
@@ -62,10 +63,10 @@ raise_reason = "adjustable capture limit and plugin redirect approval (#857, #85
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
 match = ["anixops-netd"]
-max_bytes = 50147328
-baseline = 50079384
-source = "linux-native job of pull request #862 (run 53182064743), release build"
-raise_reason = "adjustable capture limit and plugin redirects (#857, #858) with the kernel update: measured 50079384 bytes; max set to the measured size plus a small margin, as the user chose on 2027-01-01"
+max_bytes = 50471936
+baseline = 50320840
+source = "job log of Linux native app, ci.yml run 53207774231 (pull request #865, head 3c260beb)"
+raise_reason = "test environments for traffic redirects (#860, PR #865) and the kernel bump to 9d58a859 (per-line redirect statistics and connection test): measured 50320840 bytes; max raised from 50147328 to the measured size + 0.3% rounded up to 1 KiB, as the user chose on 2027-01-02, not to baseline + 10%"
 
 [[artifact]]
 name = "Linux MCP server (anixops-mcp)"

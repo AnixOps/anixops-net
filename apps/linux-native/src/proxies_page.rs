@@ -357,7 +357,7 @@ impl ProxiesPage {
         let sort_row = crate::overview_page::control_row(text("proxies.sort"), &sort, true);
         let egress_row = crate::overview_page::control_row_named(
             text("proxies.direct_egress"),
-            &egress,
+            egress.upcast_ref(),
             true,
             false,
         );
@@ -410,7 +410,7 @@ impl ProxiesPage {
         }));
         manage.connect_clicked({
             let subscriptions = Rc::clone(&subscriptions);
-            move |button| subscriptions.present(button)
+            move |button| subscriptions.present(button.upcast_ref())
         });
         // The policy groups of the subscription in use, in a dialog of their own. Most subscriptions have
         // none; the button is only there when there are some.
@@ -624,7 +624,7 @@ impl ProxiesPage {
     pub fn open_subscriptions(&self) {
         let subscriptions = Rc::clone(&self.subscriptions);
         let root = self.root.clone();
-        glib::idle_add_local_once(move || subscriptions.present(&root));
+        glib::idle_add_local_once(move || subscriptions.present(root.upcast_ref()));
     }
 
     /// Opens the list of policy groups over the window once the window is up, as pressing the page's

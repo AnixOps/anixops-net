@@ -46,9 +46,12 @@ impl Backend {
         Root::at(&self.mitm_dir())
     }
 
-    /// The redirect lines of the enabled plugins the user approved, after the user's own.
+    /// The redirect lines of the enabled plugins the user approved, after the test environment in use and the user's
+    /// own, which count toward the same limit.
     pub fn plugin_redirects(&self) -> Vec<desktop_mitm::plugins::redirects::PluginRedirect> {
-        let used = desktop_dns::redirects::current().lines().len();
+        let used = desktop_dns::environments::current()
+            .lines(&desktop_dns::redirects::current())
+            .len();
         desktop_mitm::plugins::redirects::listed(&self.plugins_dir(), used)
     }
 
