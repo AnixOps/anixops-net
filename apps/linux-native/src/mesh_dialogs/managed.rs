@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::glib;
 use serde_json::{json, Value};
 
-use super::{group, note, Frame};
+use super::{edit_progress, group, note, Frame};
 use crate::mesh::managed::{self, ManagedShown, NetworkShown};
 use crate::mesh::Words;
 use crate::mesh_own::{Outcome, Request};
@@ -72,7 +72,8 @@ struct State {
     words: Words,
     frame: Frame,
     send: Dispatch,
-    shown: RefCell<Option<ManagedShown>>,
+    /// What was drawn last: nothing yet, or the answer, which is `None` after an error.
+    shown: RefCell<Option<Option<ManagedShown>>>,
     /// The groups on the page, taken off before it is drawn again.
     drawn: RefCell<Vec<adw::PreferencesGroup>>,
     /// The fields of the join form, kept over a redraw of the same form.
@@ -83,6 +84,14 @@ struct State {
 /// The dialog over the mesh page.
 pub fn managed(language: Language, send: Dispatch) -> adw::Dialog {
     let words = Words(language);
+    let control = adw::EntryRow::new();
+    control.set_widget_name("mesh-managed-control");
+    control.set_title(&words.get("mesh.managed.control"));
+    let credential = adw::PasswordEntryRow::new();
+    credential.set_widget_name("mesh-managed-credential");
+    credential.set_title(&words.get("mesh.managed.credential"));
+    // A credential that was typed and not sent is asked about before it is thrown away.
+    let typed = credential.clone();
     let frame = Frame::new(
         language,
         "mesh-managed",
@@ -90,14 +99,8 @@ pub fn managed(language: Language, send: Dispatch) -> adw::Dialog {
         None,
         &words.get("action.close"),
         560,
-        None,
+        Some(Rc::new(move || !typed.text().is_empty())),
     );
-    let control = adw::EntryRow::new();
-    control.set_widget_name("mesh-managed-control");
-    control.set_title(&words.get("mesh.managed.control"));
-    let credential = adw::PasswordEntryRow::new();
-    credential.set_widget_name("mesh-managed-credential");
-    credential.set_title(&words.get("mesh.managed.credential"));
     let dialog = frame.dialog.clone();
     let state = Rc::new(State {
         words,
@@ -107,6 +110,19 @@ pub fn managed(language: Language, send: Dispatch) -> adw::Dialog {
         drawn: RefCell::new(Vec::new()),
         control,
         credential,
+    });
+    // Enter in a field joins.
+    let weak = Rc::downgrade(&state);
+    state.control.connect_entry_activated(move |_| {
+        if let Some(state) = weak.upgrade() {
+            State::join(&state);
+        }
+    });
+    let weak = Rc::downgrade(&state);
+    state.credential.connect_entry_activated(move |_| {
+        if let Some(state) = weak.upgrade() {
+            State::join(&state);
+        }
     });
     State::reload(&state);
     // The dialog owns the state; the timer only looks at it while it is there.
@@ -120,7 +136,10 @@ pub fn managed(language: Language, send: Dispatch) -> adw::Dialog {
     });
     let held = RefCell::new(Some(state));
     dialog.connect_closed(move |_| {
-        held.borrow_mut().take();
+        let state = held.borrow_mut().take();
+        if let Some(state) = state {
+            state.credential.set_text("");
+        }
     });
     dialog
 }
@@ -133,8 +152,9 @@ impl State {
                 return;
             };
             // Drawn again only when it says something else, so that what is being typed stays.
-            if shown != *state.shown.borrow() {
-                state.shown.replace(shown);
+            let same = state.shown.borrow().as_ref() == Some(&shown);
+            if !same {
+                state.shown.replace(Some(shown));
                 State::draw(&state);
             }
         });
@@ -144,25 +164,42 @@ impl State {
     fn change(state: &Rc<State>, command: &'static str, args: Value) {
         state.frame.say(None);
         state.frame.dialog.set_sensitive(false);
+        let frame = state.frame.clone();
+        // The spinner comes after 300 ms and then stays for at least 400 (M15).
+        let finish = edit_progress(move |_| frame.busy(true));
         let weak = Rc::downgrade(state);
         (state.send)(
             request(command, args, true),
-            Box::new(move |outcome| {
-                let Some(state) = weak.upgrade() else {
-                    return;
-                };
-                state.frame.dialog.set_sensitive(true);
-                match outcome.code {
-                    Some(code) => state
-                        .frame
-                        .say(Some(&managed::refusal(&state.words, &code))),
-                    None => state.credential.set_text(""),
-                }
-                // Also after a refusal: a switch goes back to where the core has it.
-                state.shown.replace(None);
-                State::reload(&state);
+            Box::new(move |outcome: Outcome| {
+                finish(Box::new(move || {
+                    if let Some(state) = weak.upgrade() {
+                        State::changed(&state, outcome.code);
+                    }
+                }));
             }),
         );
+    }
+
+    fn changed(state: &Rc<State>, code: Option<String>) {
+        state.frame.busy(false);
+        state.frame.dialog.set_sensitive(true);
+        match code {
+            Some(code) => state
+                .frame
+                .say(Some(&managed::refusal(&state.words, &code))),
+            None => state.credential.set_text(""),
+        }
+        // Also after a refusal: a switch goes back to where the core has it.
+        state.shown.replace(None);
+        State::reload(state);
+    }
+
+    fn join(state: &Rc<State>) {
+        let args = json!({
+            "control": state.control.text().trim(),
+            "credential": state.credential.text().trim(),
+        });
+        State::change(state, "mesh_device_enroll", args);
     }
 
     /// The question before a change that cannot be undone, or that leaves a network.
@@ -197,26 +234,44 @@ impl State {
     }
 
     fn draw(state: &Rc<State>) {
-        for group in state.drawn.borrow_mut().drain(..) {
+        let drawn = state.drawn.take();
+        for old in drawn {
             for row in [
                 state.control.upcast_ref::<gtk::Widget>(),
-                state.credential.upcast_ref(),
+                state.credential.upcast_ref::<gtk::Widget>(),
             ] {
-                if row.is_ancestor(&group) {
-                    group.remove(row);
+                if row.is_ancestor(&old) {
+                    old.remove(row);
                 }
             }
-            state.frame.page.remove(&group);
+            state.frame.page.remove(&old);
         }
-        let shown = state.shown.borrow().clone();
-        let Some(shown) = shown else {
-            return;
+        let shown = state.shown.borrow().clone().flatten();
+        let groups = match &shown {
+            Some(shown) => State::groups(state, shown),
+            None => {
+                let failed = group(None);
+                failed.add(&note(&state.words.get("mesh.managed.error.other")));
+                vec![failed]
+            }
         };
-        let words = state.words;
-        let mut groups = Vec::new();
+        // The place of the errors stays last.
+        if state.frame.errors.parent().is_some() {
+            state.frame.page.remove(&state.frame.errors);
+        }
+        for group in &groups {
+            state.frame.page.add(group);
+        }
+        state.frame.page.add(&state.frame.errors);
+        state.drawn.replace(groups);
+    }
 
+    fn groups(state: &Rc<State>, shown: &ManagedShown) -> Vec<adw::PreferencesGroup> {
+        let words = state.words;
+        // A group draws its rows above anything else it holds, so the explanation has a group of its own.
+        let about = group(None);
+        about.add(&note(&words.get("mesh.managed.note")));
         let head = group(None);
-        head.add(&note(&words.get("mesh.managed.note")));
         let status = adw::ActionRow::new();
         status.set_widget_name("mesh-managed-status");
         status.set_use_markup(false);
@@ -230,74 +285,68 @@ impl State {
             row.set_subtitle(control);
             head.add(&row);
         }
-        groups.push(head);
-
+        let mut groups = vec![about, head];
         if shown.can_join {
-            let form = group(None);
-            if state.control.text().is_empty() {
-                state
-                    .control
-                    .set_text(shown.control.as_deref().unwrap_or_default());
-            }
-            form.add(&state.control);
-            form.add(&state.credential);
-            let join = gtk::Button::with_label(&words.get("mesh.managed.join"));
-            join.set_widget_name("mesh-managed-join");
-            join.add_css_class("suggested-action");
-            join.set_halign(gtk::Align::End);
-            join.set_margin_top(12);
-            let weak = Rc::downgrade(state);
-            join.connect_clicked(move |_| {
-                let Some(state) = weak.upgrade() else {
-                    return;
-                };
-                let args = json!({
-                    "control": state.control.text().trim(),
-                    "credential": state.credential.text().trim(),
-                });
-                State::change(&state, "mesh_device_enroll", args);
-            });
-            form.add(&join);
-            groups.push(form);
+            groups.push(State::form(state, shown.control.as_deref()));
+        } else {
+            state.credential.set_text("");
         }
-
         for (place, network) in shown.networks.iter().enumerate() {
             let title = (place == 0).then(|| words.get("mesh.managed.networks"));
             groups.push(State::network(state, title.as_deref(), network));
         }
-
         if shown.can_leave || shown.can_reset {
-            let end = group(None);
-            if shown.can_leave {
-                end.add(&State::ending(
-                    state,
-                    "mesh-managed-leave",
-                    "mesh.managed.leave",
-                    "mesh_device_leave",
-                    "mesh.managed.leave",
-                ));
-            }
-            if shown.can_reset {
-                end.add(&State::ending(
-                    state,
-                    "mesh-managed-reset",
-                    "mesh.managed.reset",
-                    "mesh_device_reset",
-                    "mesh.managed.reset.accept",
-                ));
-            }
-            groups.push(end);
+            groups.push(State::endings(state, shown));
         }
+        groups
+    }
 
-        // The place of the errors stays last.
-        if state.frame.errors.parent().is_some() {
-            state.frame.page.remove(&state.frame.errors);
+    /// The form that joins, with the address of the last time filled in.
+    fn form(state: &Rc<State>, control: Option<&str>) -> adw::PreferencesGroup {
+        let form = group(None);
+        if state.control.text().is_empty() {
+            state.control.set_text(control.unwrap_or_default());
         }
-        for group in &groups {
-            state.frame.page.add(group);
+        form.add(&state.control);
+        form.add(&state.credential);
+        let join = gtk::Button::with_label(&state.words.get("mesh.managed.join"));
+        join.set_widget_name("mesh-managed-join");
+        join.add_css_class("suggested-action");
+        join.set_halign(gtk::Align::End);
+        join.set_margin_top(12);
+        let weak = Rc::downgrade(state);
+        join.connect_clicked(move |_| {
+            if let Some(state) = weak.upgrade() {
+                State::join(&state);
+            }
+        });
+        form.add(&join);
+        form
+    }
+
+    fn endings(state: &Rc<State>, shown: &ManagedShown) -> adw::PreferencesGroup {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        if shown.can_leave {
+            row.append(&State::ending(
+                state,
+                "mesh-managed-leave",
+                "mesh.managed.leave",
+                "mesh_device_leave",
+                "mesh.managed.leave",
+            ));
         }
-        state.frame.page.add(&state.frame.errors);
-        state.drawn.replace(groups);
+        if shown.can_reset {
+            row.append(&State::ending(
+                state,
+                "mesh-managed-reset",
+                "mesh.managed.reset",
+                "mesh_device_reset",
+                "mesh.managed.reset.accept",
+            ));
+        }
+        let end = group(None);
+        end.add(&row);
+        end
     }
 
     /// The native protocol switch of one network, with what is said under it and the paths to its members.

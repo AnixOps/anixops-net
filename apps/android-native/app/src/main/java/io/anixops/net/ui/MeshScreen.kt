@@ -77,7 +77,6 @@ import io.anixops.net.core.MeshSubnetRow
 import io.anixops.net.ui.theme.BrandSpacing
 import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -188,13 +187,7 @@ fun MeshScreen(
     var region by rememberSaveable { mutableStateOf(initialRegion) }
     var regionForm by rememberSaveable { mutableStateOf(initialRegion) }
     var managing by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val refresh = actions.refreshManaged ?: return@LaunchedEffect
-        while (true) {
-            refresh()
-            delay(MeshViewModel.POLL_MILLIS)
-        }
-    }
+    LaunchedEffect(Unit) { actions.pollManaged() }
     val managed = state.managed
     val edit = state.edit
     if (edit?.draft != null) {

@@ -127,8 +127,8 @@ data class MeshActions(
     val updateNetworkEdit: (MeshNetworkDraft) -> Unit = {},
     val saveNetworkEdit: () -> Unit = {},
     val closeNetworkEdit: () -> Unit = {},
-    /** 受管接入: read again, join with a credential, leave, reset, and the native protocol switch of a network. */
-    val refreshManaged: (suspend () -> Unit)? = null,
+    /** 受管接入: its poll loop, join with a credential, leave, reset, and the native protocol switch of a network. */
+    val pollManaged: suspend () -> Unit = {},
     val enrollManaged: (control: String, credential: String) -> Unit = { _, _ -> },
     val leaveManaged: () -> Unit = {},
     val resetManaged: () -> Unit = {},
@@ -146,6 +146,14 @@ class MeshViewModel(private val core: Core) : ViewModel() {
     suspend fun poll() {
         while (true) {
             refresh()
+            delay(POLL_MILLIS)
+        }
+    }
+
+    /** Reads 受管接入 every [POLL_MILLIS] until cancelled; the mesh page runs it while it shows. */
+    suspend fun pollManaged() {
+        while (true) {
+            refreshManaged()
             delay(POLL_MILLIS)
         }
     }

@@ -28,6 +28,7 @@ public sealed class MeshManagedTests
                 Assert.Equal(view.GetProperty("canJoin").GetBoolean(), shown.CanJoin);
                 Assert.Equal(view.GetProperty("networks").GetArrayLength(), shown.Networks.Count);
                 Assert.All(shown.Networks, network => Assert.NotEmpty(network.Lines));
+                Assert.All(shown.Networks, network => Assert.Contains(network.Id, network.Confirm?.Title ?? network.Id));
             }
         }
     }

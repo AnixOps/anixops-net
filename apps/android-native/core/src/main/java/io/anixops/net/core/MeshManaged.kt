@@ -53,11 +53,9 @@ suspend fun Core.meshManaged(): MeshManagedView? = try {
 /** Sends `mesh_device_*` or `set_mesh_native`; the code of why it was refused, or null. Nothing typed is kept. */
 private suspend fun Core.meshDeviceCommand(command: String, arguments: Map<String, JsonElement> = emptyMap()): String? = try {
     val answer = raw(command, JsonObject(arguments)) as? JsonObject
-    if ((answer?.get("ok") as? JsonPrimitive)?.booleanOrNull != false) {
-        null
-    } else {
-        ((answer["error"] as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull ?: "other"
-    }
+    val refused = (answer?.get("ok") as? JsonPrimitive)?.booleanOrNull == false
+    val code = ((answer?.get("error") as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull
+    if (refused) code ?: "other" else null
 } catch (error: CoreException) {
     "other"
 }

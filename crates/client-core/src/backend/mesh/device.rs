@@ -646,11 +646,13 @@ impl Backend {
     /// `mesh_device`: where this device stands with Control, without any credential, token or key.
     pub(crate) fn mesh_device_status(&mut self) -> Result<Value, String> {
         let dir = self.data_dir();
-        let status = match self
+        // The status is taken out first, so that the session is not borrowed while the error is looked at.
+        let loaded = self
             .mesh_device
             .load(&dir, engine_embedded::MESH_CONFIG_FEATURES)
-        {
-            Ok(session) => session.status(),
+            .map(|session| session.status());
+        let status = match loaded {
+            Ok(status) => status,
             // A saved state that cannot be read: the window says so and offers to start over.
             Err(_) if self.mesh_device.unreadable.is_some() => {
                 return Ok(json!({

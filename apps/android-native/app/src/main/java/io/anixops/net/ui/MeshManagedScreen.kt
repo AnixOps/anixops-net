@@ -40,6 +40,19 @@ private data class Question(val title: String, val message: String, val accept: 
 @Composable
 private fun managedText(key: String?): String? = key?.let { MeshManagedTexts[it] }?.let { stringResource(it) }
 
+/** 放弃更改？ before the page is left with a credential typed in and not sent. */
+@Composable
+private fun DiscardDialog(discard: () -> Unit, keep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = keep,
+        title = { Text(stringResource(R.string.mesh_edit_discard_title)) },
+        confirmButton = {
+            TextButton(onClick = discard) { Text(stringResource(R.string.mesh_edit_discard), color = LocalBrandPalette.current.danger) }
+        },
+        dismissButton = { TextButton(onClick = keep) { Text(stringResource(R.string.mesh_edit_continue)) } },
+    )
+}
+
 /** 受管接入 (docs/mesh-ui.md): joining with a credential, leaving, and the native protocol switches. */
 @Composable
 fun MeshManagedScreen(
@@ -54,12 +67,15 @@ fun MeshManagedScreen(
     // The credential is not saved with the instance state: it is a secret that is used once.
     var credential by remember { mutableStateOf("") }
     var question by remember { mutableStateOf<Question?>(null) }
+    var discarding by remember { mutableStateOf(false) }
+    val leavePage = { if (credential.isBlank()) onBack() else discarding = true }
     LaunchedEffect(view.canJoin) {
         if (view.canJoin && control.isEmpty()) control = view.control.orEmpty()
         if (!view.canJoin) credential = ""
     }
-    BackTo(onBack)
-    Page(stringResource(R.string.mesh_managed_title), modifier, onBack = onBack) {
+    BackTo(leavePage)
+    if (discarding) DiscardDialog(discard = onBack, keep = { discarding = false })
+    Page(stringResource(R.string.mesh_managed_title), modifier, onBack = leavePage) {
         Note(stringResource(R.string.mesh_managed_note))
         managedText(view.status)?.let { Note(it) }
         view.control?.takeUnless { view.canJoin }?.let { address ->
@@ -144,7 +160,8 @@ fun MeshManagedScreen(
 private fun NativeNetwork(network: MeshManagedNetwork, busy: Boolean, actions: MeshActions, ask: (Question) -> Unit) {
     val lines = network.lines.mapNotNull { managedText(it) }
     val leave = network.confirm?.let { confirm ->
-        val title = managedText("mesh.native.confirm.$confirm.title")
+        // The question names the network.
+        val title = MeshManagedTexts["mesh.native.confirm.$confirm.title"]?.let { stringResource(it, network.id) }
         val message = managedText("mesh.native.confirm.$confirm.message")
         val accept = managedText("mesh.native.confirm.$confirm.accept")
         if (title == null || message == null || accept == null) {

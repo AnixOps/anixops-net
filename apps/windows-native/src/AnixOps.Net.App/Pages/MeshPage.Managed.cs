@@ -79,6 +79,8 @@ public sealed partial class MeshPage
         {
             return;
         }
-        await ShowDialogAsync(new MeshManagedDialog(strings, AskManagedAsync, SendAsync));
+        var dialog = new MeshManagedDialog(strings, AskManagedAsync, SendAsync);
+        await ShowDialogAsync(dialog);
+        dialog.Forget();
     }
 }

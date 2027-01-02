@@ -61,7 +61,7 @@ public sealed record MeshManaged(
                 Flag(network, "checked"),
                 Flag(network, "available"),
                 Text(network, "confirm") is { } confirm
-                    ? (strings[$"mesh.native.confirm.{confirm}.title"],
+                    ? (strings.Format($"mesh.native.confirm.{confirm}.title", Text(network, "id") ?? ""),
                         strings[$"mesh.native.confirm.{confirm}.message"],
                         strings[$"mesh.native.confirm.{confirm}.accept"])
                     : null,

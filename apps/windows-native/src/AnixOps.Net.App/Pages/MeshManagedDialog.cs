@@ -3,6 +3,7 @@ using AnixOps.Net.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace AnixOps.Net.App.Pages;
 
@@ -11,7 +12,7 @@ namespace AnixOps.Net.App.Pages;
 /// It asks the core what it shows every two seconds while it is open; the credential is only sent, never kept. A dialog cannot
 /// be opened over a dialog, so what cannot be undone is confirmed in a flyout of its control.
 /// </summary>
-internal sealed class MeshManagedDialog : ContentDialog
+internal sealed class MeshManagedDialog : ContentDialog, IDirtyDialog
 {
     private readonly Strings strings;
     private readonly Func<Task<(string Key, MeshManaged? Shown)>> ask;
@@ -24,6 +25,9 @@ internal sealed class MeshManagedDialog : ContentDialog
     private string? drawn;
     private bool busy;
 
+    /// <summary>A credential was typed and not sent: closing asks first.</summary>
+    public bool IsDirty => credential.Password.Length > 0;
+
     public MeshManagedDialog(Strings strings, Func<Task<(string Key, MeshManaged? Shown)>> ask,
         Func<string, JsonElement, Task<string?>> send)
     {
@@ -32,11 +36,14 @@ internal sealed class MeshManagedDialog : ContentDialog
         this.send = send;
         MeshDialogs.Prepare(this, strings, strings["mesh.managed.title"], "Mesh.Managed.Dialog");
         CloseButtonText = strings["action.close"];
-        DefaultButton = ContentDialogButton.Close;
+        // Enter in a field joins; it does not close the dialog.
+        DefaultButton = ContentDialogButton.None;
         control.Header = strings["mesh.managed.control"];
         AutomationProperties.SetAutomationId(control, "Mesh.Managed.Control");
         credential.Header = strings["mesh.managed.credential"];
         AutomationProperties.SetAutomationId(credential, "Mesh.Managed.Credential");
+        control.KeyDown += OnFieldKey;
+        credential.KeyDown += OnFieldKey;
         var outer = MeshDialogs.Column(440);
         outer.Children.Add(column);
         outer.Children.Add(bar);
@@ -49,6 +56,20 @@ internal sealed class MeshManagedDialog : ContentDialog
         };
         Closed += (_, _) => timer.Stop();
     }
+
+    /// <summary>Drops what was typed once the dialog is left.</summary>
+    public void Forget() => credential.Password = "";
+
+    private async void OnFieldKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await JoinAsync();
+        }
+    }
+
+    private Task JoinAsync() => ChangeAsync(MeshManaged.EnrollCommand, MeshManaged.EnrollArgs(control.Text, credential.Password));
 
     private async Task ReloadAsync()
     {
@@ -96,6 +117,10 @@ internal sealed class MeshManagedDialog : ContentDialog
     private void Draw(MeshManaged? shown)
     {
         column.Children.Clear();
+        if (shown is { CanJoin: false })
+        {
+            Forget();
+        }
         if (shown is null)
         {
             column.Children.Add(MeshDialogs.Note(strings["mesh.managed.error.other"]));
@@ -120,8 +145,7 @@ internal sealed class MeshManagedDialog : ContentDialog
             var join = new Button { Content = strings["mesh.managed.join"], HorizontalAlignment = HorizontalAlignment.Right };
             join.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             AutomationProperties.SetAutomationId(join, "Mesh.Managed.Join");
-            join.Click += async (_, _) =>
-                await ChangeAsync(MeshManaged.EnrollCommand, MeshManaged.EnrollArgs(control.Text, credential.Password));
+            join.Click += async (_, _) => await JoinAsync();
             column.Children.Add(join);
         }
         else if (shown.Control is { } address)
@@ -205,7 +229,6 @@ internal sealed class MeshManagedDialog : ContentDialog
         var yes = new Button
         {
             Content = accept,
-            HorizontalAlignment = HorizontalAlignment.Right,
             Style = (Style)Application.Current.Resources["DangerButtonStyle"],
         };
         AutomationProperties.SetAutomationId(yes, "Mesh.Managed.Confirm");
@@ -214,7 +237,14 @@ internal sealed class MeshManagedDialog : ContentDialog
             flyout.Hide();
             await ChangeAsync(command, args);
         };
-        panel.Children.Add(yes);
+        // Cancel comes first, so that it has the focus when the flyout opens and answers Enter (D6).
+        var no = new Button { Content = strings["action.cancel"] };
+        AutomationProperties.SetAutomationId(no, "Mesh.Managed.Cancel");
+        no.Click += (_, _) => flyout.Hide();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(no);
+        buttons.Children.Add(yes);
+        panel.Children.Add(buttons);
         flyout.Content = panel;
         return flyout;
     }

@@ -42,13 +42,16 @@ pub fn managed(words: &Words, view: &Value) -> Option<ManagedShown> {
     let networks = list(&view["networks"])
         .iter()
         .filter_map(|network| {
+            let id = network["id"].as_str()?;
             Some(NetworkShown {
-                id: network["id"].as_str()?.to_owned(),
+                id: id.to_owned(),
                 checked: network["checked"] == true,
                 available: network["available"] == true,
                 confirm: network["confirm"].as_str().map(|confirm| {
-                    ["title", "message", "accept"]
-                        .map(|part| words.get(&format!("mesh.native.confirm.{confirm}.{part}")))
+                    // The question names the network.
+                    ["title", "message", "accept"].map(|part| {
+                        words.fmt(&format!("mesh.native.confirm.{confirm}.{part}"), &[id])
+                    })
                 }),
                 lines: list(&network["lines"])
                     .iter()
@@ -111,6 +114,13 @@ mod tests {
             assert_eq!(shown.can_join, view["canJoin"] == true);
             let count = view["networks"].as_array().map_or(0, Vec::len);
             assert_eq!(shown.networks.len(), count, "{case}");
+            for network in &shown.networks {
+                let named = network
+                    .confirm
+                    .as_ref()
+                    .is_none_or(|[title, ..]| title.contains(&network.id));
+                assert!(named, "{case}");
+            }
         }
     }
 
