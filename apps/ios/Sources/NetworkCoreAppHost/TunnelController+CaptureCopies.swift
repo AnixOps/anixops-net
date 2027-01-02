@@ -47,6 +47,25 @@ extension TunnelController {
         viewedOnStop = false
     }
 
+    /// A record's page (iOS) was left: the lists go back to live capture. The copy the app opened itself when the
+    /// tunnel went down stays until the next connect.
+    func leaveRecordPage() {
+        recordPageOpen = false
+        if !viewedOnStop {
+            showLiveCapture()
+        }
+    }
+
+    /// A read for what shows live state. On iOS it always goes to the running tunnel: an opened record is not live.
+    /// On the Mac it follows the lists, like `control`.
+    func liveControl(_ command: RuntimeControl) async -> Data? {
+        #if os(iOS)
+        return await tunnelControl(command)
+        #else
+        return await control(command)
+        #endif
+    }
+
     /// The app's copies, newest first; empty when the viewer has none or cannot open its folder.
     func savedCaptures() async -> [PacketCapture.Session] {
         (try? await CaptureViewer.shared.sessions()) ?? []
@@ -55,7 +74,15 @@ extension TunnelController {
     /// Deletes a saved session from the app and, when connected, from the tunnel; a later sync does not bring it back.
     func deleteSavedCapture(_ session: PacketCapture.Session) async throws {
         _ = try await CaptureViewer.shared.send(.deleteCapture(session.id))
+        #if os(iOS)
+        // Later records of the run under way are saved under its id: remembering it would hide them.
+        let status = RuntimeControl.decode(PacketCapture.Status.self, from: await tunnelControl(.captureStatus))
+        if status?.runSession != session.id {
+            rememberDeleted(session.id)
+        }
+        #else
         rememberDeleted(session.id)
+        #endif
         if connection == .connected {
             _ = await tunnelControl(.deleteCapture(session.id))
         }
@@ -75,6 +102,78 @@ extension TunnelController {
         return saved
     }
 
+    // MARK: - The capture switch
+
+    /// The capture switch. On iOS one start to stop is one record (抓包记录): turning it off seals what it caught and
+    /// empties the live capture, so the next start begins a new record. Returns the record made, when the app has a
+    /// copy of it.
+    @discardableResult
+    func setCaptureRecording(_ on: Bool) async -> PacketCapture.Session? {
+        #if os(iOS)
+        // One switch at a time, in the order asked for: a second stop must not seal the same capture again, and a
+        // start must not be cleared by the stop before it.
+        let previous = captureSwitch
+        let next = Task { [weak self] () -> PacketCapture.Session? in
+            _ = await previous?.value
+            return await self?.switchCapture(on)
+        }
+        captureSwitch = next
+        return await next.value
+        #else
+        _ = await control(.setCapture(on))
+        return nil
+        #endif
+    }
+
+    #if os(iOS)
+    private func switchCapture(_ on: Bool) async -> PacketCapture.Session? {
+        if !on {
+            return await stopCaptureAsRecord()
+        }
+        if connection == .connected, viewedCapture != nil {
+            showLiveCapture()
+        }
+        _ = await control(.setCapture(on))
+        return nil
+    }
+
+    /// Turns capture off and seals it as a record of its own. The live capture is emptied only once it is sealed, so
+    /// nothing is lost when saving fails, and the tunnel's save on disconnect finds nothing to save twice. The app's
+    /// copy under the run's id goes once the record is copied.
+    private func stopCaptureAsRecord() async -> PacketCapture.Session? {
+        guard let status = RuntimeControl.decode(
+            PacketCapture.Status.self, from: await tunnelControl(.setCapture(false))
+        ), status.connections > 0 else {
+            return nil
+        }
+        // A copy under way would bring the run's copy back after it is deleted below: let it finish first.
+        let mirror = captureMirror
+        captureMirror = nil
+        mirror?.cancel()
+        await mirror?.value
+        defer {
+            if connection == .connected, captureMirror == nil {
+                startCaptureMirror()
+            }
+        }
+        guard let saved = RuntimeControl.decode(
+            PacketCapture.SavedAnswer.self, from: await tunnelControl(.saveCapture(name: nil))
+        )?.session else {
+            return nil
+        }
+        // Emptied as soon as it is sealed, so the copy below (which can fail or take long) cannot leave it to be
+        // sealed a second time.
+        _ = await tunnelControl(.clearCapture)
+        copiedCapture = nil
+        let copied = await copySession(saved.id)
+        if copied != nil, let run = status.runSession {
+            // Not remembered as deleted: a later capture of this run is saved under the same id.
+            _ = try? await CaptureViewer.shared.send(.deleteCapture(run))
+        }
+        return copied
+    }
+    #endif
+
     // MARK: - Copies while connected
 
     /// The tunnel is up: the lists go back to live capture if the app had switched them at the stop, sessions the
@@ -86,6 +185,10 @@ extension TunnelController {
         captureRun = nil
         copiedCapture = nil
         captureMirror?.cancel()
+        startCaptureMirror()
+    }
+
+    private func startCaptureMirror() {
         #if DEBUG
         if Self.isDemo {
             return

@@ -64,6 +64,19 @@ actor CaptureViewer {
         try open(session)
     }
 
+    /// Saved session `session` as a zip, leaving loaded what was loaded. Nothing suspends in between, so the lists
+    /// never read the other session.
+    func exportZip(_ session: String) throws -> Data {
+        let previous = loaded
+        try reload(session)
+        defer {
+            if let previous, previous != session {
+                try? open(previous)
+            }
+        }
+        return try send(.exportCapture(.zip, id: nil))
+    }
+
     /// The app's copies, newest first.
     func sessions() throws -> [PacketCapture.Session] {
         let answer = try send(.captureSessions)

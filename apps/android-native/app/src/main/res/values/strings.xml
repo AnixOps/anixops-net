@@ -233,7 +233,7 @@
     <string name="notifications_scripts">Script notifications</string>
     <string name="notifications_scripts_hint">Notifications posted by plugin scripts, such as check-in results.</string>
     <string name="notifications_connection">Unexpected disconnect</string>
-    <string name="notifications_connection_hint">Alerts when the engine stops unexpectedly or another app takes over the VPN.</string>
+    <string name="notifications_connection_hint">Alerts when the core stops unexpectedly or another app takes over the VPN.</string>
     <string name="notifications_subscriptions">Subscription update failed</string>
     <string name="notifications_subscriptions_hint">Alerts when a scheduled subscription update fails.</string>
     <string name="notifications_turned_on">Notifications turned on</string>
@@ -374,7 +374,7 @@
     <string name="decrypt_failed_none">Nothing has failed</string>
     <string name="decrypt_failed_counts">Failed: %1$d · Decrypted: %2$d</string>
     <string name="decrypt_failed_note">Marked automatically from the decryption results of this connection. Only domains, counts and reasons are kept, and cleared on disconnect.</string>
-    <string name="decrypt_what_works">Only HTTPS on port 443 is decrypted; HTTP/3 (QUIC) connections to listed domains are refused. Apps that pin certificates or ignore user certificates, and connections to a bare IP address, cannot be decrypted.</string>
+    <string name="decrypt_what_works">Only HTTPS on port 443 is decrypted, and HTTP/3 (QUIC) to listed domains is refused. Apps that pin certificates or ignore user certificates, and connections to a bare IP address, cannot be decrypted.</string>
     <string name="decrypt_reason_rejected">The app refused the certificate: it may pin its certificate, or ignore user certificates</string>
     <string name="decrypt_reason_closed">The app closed the connection during the handshake, which is common with certificate pinning</string>
     <string name="decrypt_reason_handshake">The TLS handshake with the app failed</string>

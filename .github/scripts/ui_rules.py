@@ -47,7 +47,7 @@ WINDOWS_TESTS = "apps/windows-native/tests/"
 # Check id -> a path in the repository (file or directory) that implements it. A check is only listed here when it
 # runs and blocks in CI; --check fails when the path is missing, so a deleted check cannot stay registered.
 CHECKS = {
-    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 25)},
+    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 29)},
     # The macOS-like style of the native Linux window: the generated theme carries it (UL1), the code adds nothing to it (UL2).
     **{f"ui_lint:UL{n}": SCRIPTS + "ui_lint.py" for n in (1, 2)},
     "apple_strings": SCRIPTS + "apple_strings.py",

@@ -110,15 +110,20 @@ final class ParityGate {
     }
 
     /// The launch arguments that the demo's data needs where it is not the default: the home page's exit address card
-    /// is one the user adds in the edit sheet, so the demo is launched with a layout that shows it.
+    /// (and on iPhone the 流量去向 card) is one the user adds in the edit sheet, so the demo is launched with a layout
+    /// that shows it.
     static func launchArguments(for needs: [String]?) -> [String] {
         var arguments: [String] = []
         for need in needs ?? [] {
             if need == "exit_ip_card" {
                 arguments += ["-home-dashboard-layout", "speed,usage,latency,connections,recent,top_hosts,rules,events,exit_ip,-network,-dns,-groups"]
             }
+            if need == "top_hosts_card" {
+                // 流量去向 is a card the iPhone's user adds in the edit sheet.
+                arguments += ["-home-dashboard-layout", "speed,usage,top_hosts,connections,latency,recent,-rules,-events,-exit_ip,-network,-dns,-groups"]
+            }
             if need == "mesh_page" {
-                // The mesh page is pushed from the home page at launch; the demo has a network that can be edited.
+                // The 组网 page opens at launch; the demo has a network that can be edited.
                 arguments += ["-AnixOpsMesh", "members"]
             }
             if need == "mesh_edit" {

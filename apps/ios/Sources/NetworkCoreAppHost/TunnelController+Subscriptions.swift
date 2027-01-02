@@ -506,7 +506,7 @@ extension TunnelController {
             restart()
             return
         }
-        if on, let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await control(.connections)) {
+        if on, let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await liveControl(.connections)) {
             for flow in list.active where flow.network == "udp" && flow.destination.hasSuffix(":443") {
                 _ = await control(.closeConnection(flow.id))
             }

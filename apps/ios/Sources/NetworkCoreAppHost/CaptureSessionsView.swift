@@ -200,8 +200,8 @@ struct CaptureSessionsView: View {
     }
 }
 
-/// A saved session as one zip for the share sheet: it is opened in the viewer first (and shown in the lists), since
-/// the viewer exports the session it has open.
+/// A saved session as one zip for the share sheet: it is opened in the viewer first, since the viewer exports the
+/// session it has open. On the Mac it is also shown in the lists; on iOS the lists stay as they were.
 struct CaptureSessionExportFile: Transferable {
     let tunnel: TunnelController
     let session: PacketCapture.Session
@@ -217,11 +217,13 @@ struct CaptureSessionExportFile: Transferable {
     }
 
     func write() async throws -> URL {
+        #if os(iOS)
+        let data = try await CaptureViewer.shared.exportZip(session.id)
+        #else
         try await tunnel.openSavedCapture(session)
-        guard let answer = RuntimeControl.decode(
-            PacketCapture.ExportAnswer.self,
-            from: try await CaptureViewer.shared.send(.exportCapture(.zip, id: nil))
-        ) else {
+        let data = try await CaptureViewer.shared.send(.exportCapture(.zip, id: nil))
+        #endif
+        guard let answer = RuntimeControl.decode(PacketCapture.ExportAnswer.self, from: data) else {
             throw CocoaError(.fileWriteUnknown)
         }
         return try PacketCapture.write(answer)

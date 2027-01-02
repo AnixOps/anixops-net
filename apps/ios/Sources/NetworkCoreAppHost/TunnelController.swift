@@ -205,6 +205,10 @@ final class TunnelController {
     /// The app opened `viewedCapture` itself when the tunnel went down; the lists go back to the live capture when
     /// it connects again.
     var viewedOnStop = false
+    /// A record's page (iOS 抓包记录) is on screen or kept behind another tab.
+    @ObservationIgnored var recordPageOpen = false
+    /// The capture switch under way (iOS), which the next one waits for (`setCaptureRecording`).
+    @ObservationIgnored var captureSwitch: Task<PacketCapture.Session?, Never>?
     /// The running tunnel's session id for its live capture (`PacketCapture.Status.runSession`): the app's copy of
     /// it opens when the tunnel goes down.
     @ObservationIgnored var captureRun: String?

@@ -8,7 +8,7 @@ final class MeshAddressTests: XCTestCase {
         app.launchArguments += ["-AnixOpsMeshVariant", "unmanaged-client"]
         app.launch()
 
-        let mesh = app.buttons["mesh-entry"]
+        let mesh = app.tabBars.buttons["组网"]
         XCTAssertTrue(mesh.waitForExistence(timeout: 30))
         mesh.tap()
         // The members list is lazy: below the status section and the notices only this device's row is on the first
