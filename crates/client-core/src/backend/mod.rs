@@ -439,6 +439,9 @@ pub struct Backend {
     engine: Engine,
     /// 代理关闭时的仅组网引擎。
     mesh_only: engine::MeshOnly,
+    /// The managed mesh device's live session ([`mesh::device`]); Apple keeps its own.
+    #[cfg(not(target_vendor = "apple"))]
+    mesh_device: mesh::device::Device,
     /// When the engine for the mesh alone is started again after a start failed or it ended by itself (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_retry: mesh_only::StartRetry,
@@ -571,6 +574,8 @@ impl Backend {
             state,
             engine: Engine::default(),
             mesh_only: engine::MeshOnly::default(),
+            #[cfg(not(target_vendor = "apple"))]
+            mesh_device: mesh::device::Device::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_retry: mesh_only::StartRetry::default(),
             #[cfg(any(target_os = "linux", windows))]

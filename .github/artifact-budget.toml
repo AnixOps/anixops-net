@@ -38,19 +38,20 @@ release_since = "1.2.0"
 [[artifact]]
 name = "Android APK (arm64)"
 match = ["anixops-net-android-arm64-*.apk"]
-max_bytes = 44012544
-baseline = 43554110
-source = "job log of ci.yml run 53297086442 (pull request #875, head b2e87e4d)"
-raise_reason = "multi-device sync (plugin records, sync page state, item names and account change, #874 and #875): measured 43554110 bytes; max raised to 44012544 (43488256 + 512 KiB; main had meanwhile raised it to 43619328 for #871-#874), as the user chose on 2027-01-02, to leave room for the sync settings page, not to baseline + 10%"
+max_bytes = 44096512
+baseline = 43963710
+source = "job log of Android native app, ci.yml run 53325816278 (pull request #878)"
+raise_reason = "native mesh managed-device driver (#878): measured 43963710 bytes; max raised from 43619328 to the measured size + 0.3% rounded up to 1 KiB; the user chose on 2027-01-02 to raise budgets this way while the mesh feature is developed"
 release_asset = "anixops-net-v*-android-arm64.apk"
 release_since = "1.2.0"
 
 [[artifact]]
 name = "Android App Bundle (Google Play)"
 match = ["anixops-net-android-*.aab"]
-max_bytes = 24407040
-baseline = 22187834
-source = "job log of Android native app, ci.yml run 48436546059 (merge queue, 2026-12-10), ls of anixops-net-android-unsigned.aab"
+max_bytes = 24506368
+baseline = 24432398
+source = "job log of Android native app, ci.yml run 53325816278 (pull request #878)"
+raise_reason = "native mesh managed-device driver (#878): measured 24432398 bytes; max raised from 24407040 to the measured size + 0.3% rounded up to 1 KiB; the user chose on 2027-01-02 to raise budgets this way while the mesh feature is developed"
 
 [[artifact]]
 name = "Linux window (anixops-net)"
@@ -63,10 +64,10 @@ raise_reason = "adjustable capture limit and plugin redirect approval (#857, #85
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
 match = ["anixops-netd"]
-max_bytes = 50996224
-baseline = 50534472
-source = "job log of ci.yml run 53297086442 (pull request #875, head b2e87e4d)"
-raise_reason = "multi-device sync (plugin records, sync page state, item names and account change, #874 and #875): measured 50534472 bytes; max raised from 50471936 by 512 KiB, as the user chose on 2027-01-02, not to baseline + 10%"
+max_bytes = 51425280
+baseline = 51271056
+source = "job log of Linux native app, ci.yml run 53325816278 (pull request #878)"
+raise_reason = "native mesh managed-device driver (#878): measured 51271056 bytes; max raised from 50471936 to the measured size + 0.3% rounded up to 1 KiB; the user chose on 2027-01-02 to raise budgets this way while the mesh feature is developed"
 
 [[artifact]]
 name = "Linux MCP server (anixops-mcp)"

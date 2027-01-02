@@ -13,6 +13,8 @@ mod impl_background;
 mod impl_capture;
 mod impl_gateway;
 mod impl_mesh;
+#[cfg(not(target_vendor = "apple"))]
+mod impl_mesh_device;
 mod impl_mitm;
 mod impl_nodes;
 mod impl_sync;
@@ -396,6 +398,9 @@ pub struct Client {
     /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
     /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.
     tun_switch: Mutex<()>,
+    /// Held while the engine is brought in line with the managed device ([`Client::mesh_device_engine`]).
+    #[cfg(not(target_vendor = "apple"))]
+    mesh_device_turn: Mutex<()>,
     /// One sync operation at a time ([`Client::sync_host`]).
     sync_round: Mutex<()>,
     /// The sync service, where the platform started one ([`Client::start_sync`]).
@@ -544,6 +549,8 @@ impl Client {
             }));
         }
         let backend = Backend::open(Store::new(dir), session);
+        #[cfg(not(target_vendor = "apple"))]
+        let backend = backend.with_mesh_device();
         let gateway_dir = backend.lan_share_dir();
         let auto_connect = backend.auto_connect();
         let shared = Arc::new(Mutex::new(backend));
@@ -579,6 +586,8 @@ impl Client {
             mesh_ending: AtomicBool::new(false),
             scans: Default::default(),
             tun_switch: Mutex::new(()),
+            #[cfg(not(target_vendor = "apple"))]
+            mesh_device_turn: Mutex::new(()),
             sync_round: Mutex::new(()),
             sync: OnceLock::new(),
         });
@@ -600,6 +609,8 @@ impl Client {
         self.start_on_demand();
         self.start_monitor();
         self.start_mesh_host();
+        #[cfg(not(target_vendor = "apple"))]
+        self.start_mesh_device();
         self.start_gateway_watch();
         self.start_phone_watch();
     }
@@ -976,6 +987,23 @@ struct MeshConfig {
 struct MeshJoined {
     network: String,
     joined: bool,
+}
+
+#[cfg(not(target_vendor = "apple"))]
+#[derive(Deserialize)]
+struct MeshNative {
+    network: String,
+    on: bool,
+}
+
+#[cfg(not(target_vendor = "apple"))]
+#[derive(Deserialize)]
+struct MeshEnroll {
+    control: String,
+    credential: String,
+    /// Milliseconds by region code, for a credential without a region.
+    #[serde(default)]
+    latencies: std::collections::BTreeMap<String, f64>,
 }
 
 #[derive(Deserialize)]

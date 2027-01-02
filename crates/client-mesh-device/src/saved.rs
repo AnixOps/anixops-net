@@ -8,6 +8,7 @@ use outbound_mesh::control_device::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::native::Member;
 use crate::{control_origin, Error};
 
 const VERSION: u32 = 1;
@@ -26,6 +27,8 @@ pub(crate) struct Identity {
     pub config: Option<Config>,
     /// The device keys at other Controls, by origin: one wrong address must not cost the device its earlier identity.
     pub other_keys: BTreeMap<String, String>,
+    /// Native protocol consent and progress, by region code.
+    pub native: BTreeMap<String, Member>,
 }
 
 impl Identity {
@@ -60,6 +63,8 @@ struct File {
     /// The accepted configuration, in the shape of Control's answer.
     config: Option<String>,
     other_keys: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    native: BTreeMap<String, Member>,
 }
 
 pub(crate) fn encode(identity: &Identity) -> Vec<u8> {
@@ -75,6 +80,7 @@ pub(crate) fn encode(identity: &Identity) -> Vec<u8> {
             .as_ref()
             .map(|config| String::from_utf8_lossy(&config_file(config)).into_owned()),
         other_keys: identity.other_keys.clone(),
+        native: identity.native.clone(),
     };
     serde_json::to_vec(&file).unwrap_or_default()
 }
@@ -108,5 +114,6 @@ pub(crate) fn decode(bytes: &[u8], sections: ReplySections) -> Result<Identity, 
         revoked: file.revoked,
         config,
         other_keys: file.other_keys,
+        native: file.native,
     })
 }

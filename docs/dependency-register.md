@@ -17,7 +17,7 @@
 | 生态 | 名称 | 使用方 | 许可证 | 理由 |
 | --- | --- | --- | --- | --- |
 | cargo | argon2 | crates/client-sync | MIT OR Apache-2.0 | 同步密码到包装密钥的 Argon2id 派生（RustCrypto）；已有依赖与标准库没有内存困难的口令派生 |
-| cargo | base64 | crates/client-core, crates/client-mcp, crates/client-sync-ffi, crates/desktop-mitm, crates/phone-link-ffi | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
+| cargo | base64 | crates/client-core, crates/client-mcp, crates/client-mesh-device, crates/client-sync-ffi, crates/desktop-mitm, crates/phone-link-ffi | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | chacha20poly1305 | crates/client-sync, crates/client-sync-ffi | Apache-2.0 OR MIT | XChaCha20-Poly1305 认证加密（RustCrypto）：192 位随机 nonce 可每次写入随机生成；`ring` 只有 96 位 nonce 的版本 |
 | cargo | getrandom | crates/client-core, crates/client-sync, crates/client-sync-ffi | MIT OR Apache-2.0 | 既有依赖（2026-12-09 前引入） |
 | cargo | gtk4 | apps/linux-native | MIT | 既有依赖（2026-12-09 前引入） |
