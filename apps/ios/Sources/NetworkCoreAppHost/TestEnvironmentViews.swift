@@ -24,14 +24,23 @@ final class TestEnvironmentsModel {
     /// The engine's `redirects` rows; nil without a running tunnel that counts.
     var counted: [RuntimeControl.RedirectCounts.Line]?
     var probing: Set<UUID> = []
-    var probes: [UUID: RuntimeControl.ProbeAnswer] = [:]
+    /// The tests that finished, by entry id; nil for one that got no answer.
+    var probes: [UUID: RuntimeControl.ProbeAnswer?] = [:]
+    /// Counts `clearProbes`, so that a test started before it says nothing.
+    private var probeGeneration = 0
+
+    func clearProbes() {
+        probeGeneration += 1
+        probing = []
+        probes = [:]
+    }
 
     /// Saves a change to the environments, and shows why when it is refused.
     func change(
         _ tunnel: TunnelController, reconnect: Bool = false,
         _ change: @escaping (TestEnvironments) throws -> TestEnvironments
     ) {
-        probes = [:]
+        clearProbes()
         Task {
             do {
                 try await tunnel.changeEnvironments(reconnect: reconnect, change)
@@ -47,9 +56,14 @@ final class TestEnvironmentsModel {
         }
         probing.insert(entry.id)
         probes[entry.id] = nil
+        let generation = probeGeneration
         Task {
             let answer = await tunnel.control(.probeTarget(host: target.host, port: target.port, direct: direct))
-            probes[entry.id] = RuntimeControl.decode(RuntimeControl.ProbeAnswer.self, from: answer)
+            guard generation == probeGeneration else {
+                return
+            }
+            let decoded = RuntimeControl.decode(RuntimeControl.ProbeAnswer.self, from: answer)
+            probes.updateValue(decoded, forKey: entry.id)
             probing.remove(entry.id)
         }
     }
@@ -188,7 +202,6 @@ struct TestEnvironmentsSection: View {
                         model.change(tunnel) { try $0.setting(entry.id, enabled: enabled, in: environment.id) }
                     }
                 ))
-                .labelsHidden()
                 .toggleStyle(.switch)
                 .accessibilityLabel("启用")
             }
@@ -276,13 +289,14 @@ struct TestEnvironmentsSection: View {
                 parts.append(String(localized: "最近一次成功"))
             }
         }
-        if let answer = model.probes[entry.id] {
-            if answer.ok {
+        if let result = model.probes[entry.id] {
+            if let answer = result, answer.ok {
                 let elapsed = Int(clamping: answer.elapsedMs ?? 0)
                 parts.append(String(localized: "连接测试成功（\(elapsed) 毫秒）"))
-            } else {
-                let error = answer.error ?? ""
+            } else if let error = result?.error {
                 parts.append(String(localized: "连接测试失败：\(error)"))
+            } else {
+                parts.append(String(localized: "连接测试失败"))
             }
         }
         if entry.probeTarget == nil {
@@ -309,7 +323,7 @@ private struct TestEnvironmentDialogs: ViewModifier {
                     try? await Task.sleep(for: .seconds(2))
                 }
                 model.counted = nil
-                model.probes = [:]
+                model.clearProbes()
             }
             .sheet(item: $model.editing) { edit in
                 entrySheet(edit)
@@ -372,7 +386,7 @@ private struct TestEnvironmentDialogs: ViewModifier {
                     )
                 }
                 // Refused input is said in the sheet, before anything is saved.
-                _ = try change(tunnel.environments)
+                try change(tunnel.environments).checkRoom(standalone: tunnel.redirects)
                 model.change(tunnel, change)
             }
             .formSheetFrame()

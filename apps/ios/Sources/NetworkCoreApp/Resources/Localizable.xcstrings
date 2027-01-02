@@ -32931,6 +32931,22 @@
         }
       }
     }
+  },
+  "连接测试失败": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection test failed"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線測試失敗"
+        }
+      }
+    }
   }
 },
   "version": "1.0"
