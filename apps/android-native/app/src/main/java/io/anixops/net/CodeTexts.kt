@@ -142,6 +142,8 @@ class CodeTexts(private val context: Context) : CoreTexts {
             "error.no_default_route" to R.string.code_error_no_default_route,
             "error.vpn_off" to R.string.code_error_vpn_off,
             "error.rules_rejected" to R.string.code_error_rules_rejected,
+            "error.rules_changed" to R.string.code_error_rules_changed,
+            "error.rules_line_unread" to R.string.code_error_rules_line_unread,
             "error.mesh_gated" to R.string.code_error_mesh_gated,
             "error.invalid_routing" to R.string.code_error_invalid_routing,
             "error.tun_on_failed" to R.string.code_error_tun_on_failed,

@@ -26,6 +26,7 @@
 | `crates/desktop-dns/src/lib.rs`（`DnsPreset::Split`、`adopt_legacy_split`、`LEGACY_SPLIT_*`）；`crates/client-core/src/backend/mod.rs` 的调用 | 公开版去掉了「国内外分流」预设；保存过它的状态首次读取时转成内容相同的「自定义」DNS | 待定（文档说明首次启动转换，没有写何时不再读取旧状态） | 待定 | `desktop-dns/src/lib.rs` 注释；`docs/no-presets.md` |
 | `crates/anx-license/src/lib.rs`（`migrate`）；`apps/ios/Sources/NetworkCoreBridge/AnxLicense.swift`（`Legacy`、`fromKeychainValue`） | 2026-11-19 之前所有来源共用一个设备密钥、许可证和状态；之后每个来源一把密钥，旧状态归给最新来源，没有来源的直接删除 | 待定（注释写明是 2026-11-19 前的客户端，没有写截止） | 待定 | 两处文档注释 |
 | `crates/client-core/src/backend/mesh_adapter_drive.rs`（`Drive::apply` 的 `extra_block`、`DriveHost::block`/`unblock`） | 内核的 `AdapterController::update` 在候选变更失败时回滚到上一个已确认的方案（例如首个方案失败时回到空方案），该方案不路由候选的范围，而控制器此时保持 `Ready` 且不加阻断，流向这些范围的流量会走默认路由；客户端在守护进程一侧自己加阻断，直到下一次变更成功 | 内核 `AdapterController` 在回滚后阻断未被覆盖的候选范围（after core AdapterController blocks uncovered candidate ranges on rollback）后，删除客户端自己的阻断及其测试 | 待办 | `docs/architecture/mesh-client.md`「Linux 共存」的失败一节 |
+| `crates/client-core/src/backend/my_rules.rs`（`edit_my_rules` 的 `version: None`） | 不带版本的 `save_my_rules` 调用方（旧版窗口连接新版服务）按原样覆盖保存 | 待定（没有写最低支持的窗口版本） | 待定 | `my_rules.rs` 注释 |
 | `crates/desktop-mitm/src/mappings.rs`（`Stored::migrate`） | 旧版映射文件只有 `hosts`，读取时转成域名列表 | 待定 | 待定 | `mappings.rs` 注释 |
 | `crates/desktop-mitm/src/capture.rs`（`remove_legacy_open_dir`） | 早期版本把打开的响应体写到 `<temp>/anixops-net-bodies`，权限宽松；新版本在属于本用户时清空并删除 | 待定 | 待定 | `capture.rs` 注释 |
 | `crates/client-health/src/crash.rs`（导出诊断时再脱敏一次） | 旧版本写的崩溃报告可能未脱敏，导出时再脱敏一次 | 待定 | 待定 | `crash.rs` 注释 |

@@ -262,7 +262,8 @@ public sealed class RulesTests
         string[] ids =
         [
             "rules.tabs", "rules.add", "rules.test", "rules.my_edit", "rules.hits_clear", "rules.inspector", "rules.rule_sets_update",
-            "rules.data_list_add", "rules.device_add", "rules.search", "rules.list", "rules.hits", "rules.my_rules", "rules.my_save",
+            "rules.data_list_add", "rules.col.enabled", "rules.row.enable", "rules.my_edit.disabled", "rules.save.changed",
+            "rules.save.line_unread", "rules.device_add", "rules.search", "rules.list", "rules.hits", "rules.my_rules", "rules.my_save",
             "rules.my_revert", "rules.test_input", "rules.test_run", "rules.test_result", "rules.dns_preset", "rules.fake_ip",
             "rules.saved", "rules.unavailable", "rules.value.empty", "rules.test.port_invalid", "rules.remove", "rules.row.remove",
         ];
@@ -284,6 +285,30 @@ public sealed class RulesTests
         Assert.Equal("sets", launch.RulesTab);
         Assert.Null(Launch.Parse(["--rules-tab", "nothing"]).RulesTab);
         Assert.False(Launch.Parse([]).DemoRules);
+    }
+
+    [Fact]
+    public void SwitchedOffRulesAreRowsWithoutHits()
+    {
+        const string text = "#~ DOMAIN,off.test,REJECT\n#~ not a rule\nDOMAIN,on.test,DIRECT\n";
+        var document = RuleDocument.Parse(text);
+        Assert.Equal(2, document.Count);
+        Assert.Single(document.EnabledRules);
+        Assert.Null(document.HitPlace(0));
+        Assert.Equal(0, document.HitPlace(1));
+        Assert.False(RuleCommands.Rows(document, null, "")[0].Enabled);
+        Assert.Equal(text, document.Text);
+        Assert.True(document.SetEnabled(0, true));
+        Assert.True(document.SetEnabled(1, false));
+        Assert.Equal("DOMAIN,off.test,REJECT\n#~ not a rule\n#~ DOMAIN,on.test,DIRECT\n", document.Text);
+    }
+
+    [Fact]
+    public void ABareCarriageReturnEndsALine()
+    {
+        var document = RuleDocument.Parse("# a\rDOMAIN,b.test,DIRECT");
+        Assert.Equal("b.test", Assert.Single(document.Rules).Value);
+        Assert.Equal("# a\nDOMAIN,b.test,DIRECT\n", document.Text);
     }
 }
 

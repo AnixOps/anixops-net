@@ -1102,6 +1102,12 @@ struct Text {
 }
 
 #[derive(Deserialize)]
+struct RulesText {
+    text: String,
+    version: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct DnsText {
     text: desktop_dns::custom::DnsText,
 }

@@ -3,9 +3,9 @@ package io.anixops.net.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The user's own rules (`my_rules`): the text as written and how many rules it holds. */
+/** The user's own rules (`my_rules`): the text as written, how many rules it holds and the version a save sends back. */
 @Serializable
-data class MyRules(val text: String = "", val count: Int = 0)
+data class MyRules(val text: String = "", val count: Int = 0, val version: String = "")
 
 /** A policy group of the profile (`list_native_groups`). */
 @Serializable

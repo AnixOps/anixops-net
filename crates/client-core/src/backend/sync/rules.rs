@@ -5,18 +5,14 @@
 use client_sync::{Base, Record, ORDER_FIELD};
 use client_sync_host::mapping::text;
 use client_sync_host::rules::{readable, RulesText};
-use config_core::routing::parse_rule_line;
 use serde_json::Value;
 
-use super::super::{engine, mesh, Backend, LogLevel};
+use super::super::{engine, mesh, my_rules, Backend, LogLevel};
 use super::snapshot;
 
 /// After this many are left out, the rest are too without asking: a list far over a limit is not searched to the
 /// end on every round.
 const MAX_SEARCHED: usize = 64;
-
-/// The longest rule list address the engine takes (its `RuleSetConfig::remote`).
-const MAX_RULE_SET_URL: usize = 2048;
 
 /// The order rules are tried in: theirs, so that devices with the same limits leave out the same ones.
 fn position(record: &Record) -> (u64, &str) {
@@ -24,22 +20,14 @@ fn position(record: &Record) -> (u64, &str) {
     (order.unwrap_or(u64::MAX), &record.id)
 }
 
-/// The address an engine line downloads its rule list from.
-fn rule_set_url(line: &str) -> Option<&str> {
-    line.strip_prefix("RULE-SET,")?.split(',').next()
-}
-
 /// The engine line of a record's rule.
 fn engine_line(record: &Record) -> Option<String> {
     desktop_dns::rules::parse(text(record, "line")?).ok()?.pop()
 }
 
-/// Whether the engine reads the rule of a record. Saving a list does not check values; starting the engine does.
+/// Whether the engine reads the rule of a record.
 fn engine_reads(record: &&Record) -> bool {
-    engine_line(record).is_some_and(|line| {
-        parse_rule_line(&line).is_ok()
-            && rule_set_url(&line).is_none_or(|url| url.len() <= MAX_RULE_SET_URL)
-    })
+    engine_line(record).is_some_and(|line| my_rules::engine_reads(&line))
 }
 
 /// Adds to `accepted` each of `candidates` that `takes` allows on top of it, halving a refused group until the

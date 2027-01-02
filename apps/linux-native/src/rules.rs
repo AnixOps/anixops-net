@@ -58,7 +58,12 @@ pub struct Rule {
     pub value: String,
     pub policy: String,
     pub no_resolve: bool,
+    /// `false` for a switched-off rule, which the text holds behind [`DISABLED_MARKER`].
+    pub enabled: bool,
 }
+
+/// Starts a line holding a switched-off rule: a comment to the core and the engine.
+pub const DISABLED_MARKER: &str = "#~";
 
 impl Rule {
     /// A rule the user is adding: the type and policy of the first choices, and what was typed.
@@ -68,7 +73,19 @@ impl Rule {
             value: value.trim().to_owned(),
             policy: policy.to_owned(),
             no_resolve: false,
+            enabled: true,
         }
+    }
+
+    /// The switched-off rule of a marked line; `None` when what follows the marker is not a whole rule, which
+    /// leaves the line a comment.
+    fn parse_disabled(line: &str) -> Option<Self> {
+        let rest = line.trim().strip_prefix(DISABLED_MARKER)?;
+        let mut rule = Self::parse(rest)?;
+        let kind = KINDS.contains(&rule.kind.as_str()) || rule.kind == "DEST-PORT";
+        let policy = POLICIES.contains(&rule.policy.as_str()) || rule.policy == "REJECT-IMG";
+        rule.enabled = false;
+        (kind && policy && !rule.value.is_empty()).then_some(rule)
     }
 
     /// Reads one line; `None` for a blank line or a comment (`#`, `;`, `//`), as the core skips them.
@@ -86,6 +103,7 @@ impl Rule {
                 value: parts[1..].join(","),
                 policy: String::new(),
                 no_resolve: false,
+                enabled: true,
             });
         }
         let mut rest: Vec<&str> = parts[1..].to_vec();
@@ -103,12 +121,16 @@ impl Rule {
             value: rest.join(","),
             policy,
             no_resolve,
+            enabled: true,
         })
     }
 
     /// The line the rule is saved as.
     pub fn line(&self) -> String {
         let mut line = format!("{},{},{}", self.kind, self.value, self.policy);
+        if !self.enabled {
+            line.insert_str(0, &format!("{DISABLED_MARKER} "));
+        }
         if self.no_resolve {
             line.push_str(",no-resolve");
         }
@@ -143,13 +165,15 @@ impl Document {
     pub fn parse(text: &str) -> Self {
         let lines = text
             .lines()
-            .map(|raw| match Rule::parse(raw) {
-                Some(rule) => Line::Rule {
-                    rule,
-                    raw: raw.to_owned(),
+            .map(
+                |raw| match Rule::parse(raw).or_else(|| Rule::parse_disabled(raw)) {
+                    Some(rule) => Line::Rule {
+                        rule,
+                        raw: raw.to_owned(),
+                    },
+                    None => Line::Kept(raw.to_owned()),
                 },
-                None => Line::Kept(raw.to_owned()),
-            })
+            )
             .collect();
         Self { lines }
     }
@@ -166,7 +190,7 @@ impl Document {
         text
     }
 
-    /// The rules in the order the core matches them: the place of a rule here is its place in `rule_hits`.
+    /// The rules in the order of the text, switched-off ones included.
     pub fn rules(&self) -> Vec<&Rule> {
         self.lines
             .iter()
@@ -179,6 +203,33 @@ impl Document {
 
     pub fn count(&self) -> usize {
         self.rules().len()
+    }
+
+    /// The rules the core matches, in its order.
+    pub fn enabled_rules(&self) -> Vec<&Rule> {
+        self.rules()
+            .into_iter()
+            .filter(|rule| rule.enabled)
+            .collect()
+    }
+
+    /// The place in `rule_hits` of the rule number `index`; `None` for a switched-off one.
+    pub fn hit_place(&self, index: usize) -> Option<usize> {
+        let rules = self.rules();
+        rules.get(index).filter(|rule| rule.enabled)?;
+        Some(rules[..index].iter().filter(|rule| rule.enabled).count())
+    }
+
+    /// Switches the rule number `index` on or off. `false` when there is no such rule or it is so already.
+    pub fn set_enabled(&mut self, index: usize, enabled: bool) -> bool {
+        let Some(mut rule) = self.rules().get(index).map(|rule| (*rule).clone()) else {
+            return false;
+        };
+        if rule.enabled == enabled {
+            return false;
+        }
+        rule.enabled = enabled;
+        self.replace(index, rule)
     }
 
     fn place(&self, index: usize) -> Option<usize> {
@@ -230,6 +281,7 @@ pub struct Row {
     pub kind: String,
     pub value: String,
     pub policy: String,
+    pub enabled: bool,
     pub hits: Option<u64>,
 }
 
@@ -250,7 +302,8 @@ pub fn rows(document: &Document, hits: Option<&Hits>, filter: &str) -> Vec<(usiz
         })
         .map(|(index, rule)| {
             let count = hits
-                .and_then(|hits| hits.rules.get(index))
+                .zip(document.hit_place(index))
+                .and_then(|(hits, place)| hits.rules.get(place))
                 .map(|hit| hit.hits);
             (
                 index,
@@ -258,6 +311,7 @@ pub fn rows(document: &Document, hits: Option<&Hits>, filter: &str) -> Vec<(usiz
                     kind: rule.kind.clone(),
                     value: rule.value.clone(),
                     policy: rule.policy.clone(),
+                    enabled: rule.enabled,
                     hits: count,
                 },
             )
@@ -281,8 +335,41 @@ pub const SAVE_MY_RULES: &str = "save_my_rules";
 /// The core's command that answers with what importing the subscription in use skipped.
 pub const ROUTING_WARNINGS: &str = "routing_warnings";
 
-pub fn save_args(text: &str) -> Value {
-    json!({ "text": text })
+/// `version` is the one of the text the change was made on; the core refuses the save when the saved text has
+/// another one by then.
+pub fn save_args(text: &str, version: Option<&str>) -> Value {
+    match version {
+        Some(version) => json!({ "text": text, "version": version }),
+        None => json!({ "text": text }),
+    }
+}
+
+/// `my_rules`: the version of the saved text.
+pub fn read_version(answer: &Value) -> Option<String> {
+    let version = answer.get("version")?.as_str()?;
+    Some(version.to_owned())
+}
+
+/// `save_my_rules`: the version of the text it saved.
+pub fn read_saved_version(answer: &Value) -> Option<String> {
+    read_version(answer.get("params")?)
+}
+
+/// The words for a refusal of saving the rules, as [`dns_failure_text`] words one of the DNS settings.
+pub fn save_failure_text(language: Language, refusal: &str) -> String {
+    let Some((code, rest)) = refusal.split_once(": ") else {
+        return refusal.to_owned();
+    };
+    let values: Vec<&str> = rest.split('\u{1f}').collect();
+    match (code, values.as_slice()) {
+        ("error.rules_changed", _) => {
+            client_strings::text(language, "rules.save.changed").to_owned()
+        }
+        ("error.rules_line_unread", [_, line]) => {
+            client_strings::format(language, "rules.save.line_unread", &[*line])
+        }
+        _ => refusal.to_owned(),
+    }
 }
 
 /// `routing_warnings`: sentences the core wrote, shown as they are.
@@ -374,7 +461,7 @@ impl Hits {
     /// Whether the core's list is the one the page shows: the same number of rules in the same order. A list of
     /// another length was made for other rules (the user saved since), and its counts do not belong to the rows.
     pub fn fits(&self, document: &Document) -> bool {
-        let rules = document.rules();
+        let rules = document.enabled_rules();
         self.rules.len() == rules.len()
             && self.rules.iter().zip(rules).all(|(hit, rule)| {
                 hit.rule
@@ -1026,8 +1113,45 @@ mod tests {
             RuleSets::update_request().1["request"]["cmd"],
             "update_rule_sets"
         );
-        assert_eq!(save_args("a"), json!({ "text": "a" }));
+        assert_eq!(save_args("a", None), json!({ "text": "a" }));
+        assert_eq!(
+            save_args("a", Some("v1")),
+            json!({ "text": "a", "version": "v1" })
+        );
+        let saved = json!({ "message": "", "params": { "version": "v2" } });
+        assert_eq!(read_saved_version(&saved).as_deref(), Some("v2"));
         assert_eq!(read_text(&json!({ "text": "x", "count": 1 })), "x");
+    }
+
+    #[test]
+    fn switched_off_rules_are_rows_without_hits() {
+        let text = "#~ DOMAIN,off.test,REJECT\n#~ not a rule\nDOMAIN,on.test,DIRECT\n";
+        let mut document = Document::parse(text);
+        assert_eq!(document.count(), 2);
+        assert_eq!(document.enabled_rules().len(), 1);
+        assert_eq!(document.hit_place(0), None);
+        assert_eq!(document.hit_place(1), Some(0));
+        assert_eq!(document.text(), text);
+        assert!(document.set_enabled(0, true));
+        assert!(document.set_enabled(1, false));
+        assert_eq!(
+            document.text(),
+            "DOMAIN,off.test,REJECT\n#~ not a rule\n#~ DOMAIN,on.test,DIRECT\n"
+        );
+    }
+
+    #[test]
+    fn refusals_of_saving_the_rules_are_worded() {
+        let l = Language::English;
+        assert_eq!(
+            save_failure_text(l, "error.rules_line_unread: line 3 x\u{1f}3"),
+            client_strings::format(l, "rules.save.line_unread", &["3"])
+        );
+        assert_eq!(
+            save_failure_text(l, "error.rules_changed: x"),
+            client_strings::text(l, "rules.save.changed")
+        );
+        assert_eq!(save_failure_text(l, "error.other: x"), "error.other: x");
     }
 
     #[test]
@@ -1190,6 +1314,11 @@ mod tests {
             "rules.my_edit",
             "rules.my_edit.title",
             "rules.my_edit.note",
+            "rules.my_edit.disabled",
+            "rules.col.enabled",
+            "rules.row.enable",
+            "rules.save.changed",
+            "rules.save.line_unread",
             "rules.my_rules",
             "rules.my_save",
             "rules.my_revert",

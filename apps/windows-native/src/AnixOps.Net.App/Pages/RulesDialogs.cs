@@ -161,8 +161,9 @@ internal static class RulesDialogs
         return dialog;
     }
 
-    /// <summary>The rule text as it is saved. 还原 puts back what is saved without closing the dialog.</summary>
-    public static ContentDialog EditText(Strings strings, string saved, Func<string, Task<string?>> send)
+    /// <summary>The rule text as it is saved. 还原 puts back what is saved now (<paramref name="latest"/>) without closing the
+    /// dialog.</summary>
+    public static ContentDialog EditText(Strings strings, string saved, Func<string> latest, Func<string, Task<string?>> send)
     {
         var dialog = Start(strings, strings["rules.my_edit.title"], "Rules.Edit.Dialog", strings["rules.my_save"]);
         dialog.SecondaryButtonText = strings["rules.my_revert"];
@@ -183,13 +184,14 @@ internal static class RulesDialogs
         var column = MeshDialogs.Column(560);
         MeshDialogs.WidenFor(dialog, 560);
         column.Children.Add(Note(strings["rules.my_edit.note"], "Rules.Edit.Note"));
+        column.Children.Add(Note(strings["rules.my_edit.disabled"], "Rules.Edit.DisabledNote"));
         column.Children.Add(text);
         column.Children.Add(bar);
         dialog.Content = column;
         dialog.SecondaryButtonClick += (_, args) =>
         {
             args.Cancel = true;
-            text.Text = saved;
+            text.Text = latest();
             MeshDialogs.Say(bar, null);
         };
         NameButtons(dialog, "Rules.MySave", "Rules.MyRevert");

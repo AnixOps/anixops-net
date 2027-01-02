@@ -207,17 +207,19 @@
                         Padding="{StaticResource MacTableCellPadding}"
                         ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38" />
                             <ColumnDefinition Width="136" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="80" />
                             <ColumnDefinition Width="52" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ColKind" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
-                        <TextBlock x:Name="ColValue" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
-                        <TextBlock x:Name="ColPolicy" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
+                        <TextBlock x:Name="ColEnabled" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
+                        <TextBlock x:Name="ColKind" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
+                        <TextBlock x:Name="ColValue" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
+                        <TextBlock x:Name="ColPolicy" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
                         <TextBlock
                             x:Name="ColHits"
-                            Grid.Column="3"
+                            Grid.Column="4"
                             VerticalAlignment="Center"
                             Style="{StaticResource MacColumnHeaderTextStyle}"
                             TextAlignment="Right" />
@@ -249,15 +251,35 @@
                             <DataTemplate x:DataType="p:RuleRow">
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="38" />
                                         <ColumnDefinition Width="136" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="80" />
                                         <ColumnDefinition Width="52" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Kind}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Value}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Policy}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Hits}" TextAlignment="Right" />
+                                    <!-- A rim of the content's colour keeps the switch's accent track apart from the chosen row's accent. -->
+                                    <Border
+                                        Grid.Column="0"
+                                        Margin="-1,0"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        BorderBrush="{ThemeResource MacContentBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{StaticResource MacSwitchRadius}">
+                                        <ToggleSwitch
+                                            MinWidth="0"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Rules.Enabled"
+                                            AutomationProperties.Name="{x:Bind SwitchName}"
+                                            IsOn="{x:Bind Enabled}"
+                                            OffContent=""
+                                            OnContent=""
+                                            Toggled="OnRuleToggled" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Kind}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Value}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Policy}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Hits}" TextAlignment="Right" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
