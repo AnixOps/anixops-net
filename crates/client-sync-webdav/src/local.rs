@@ -80,6 +80,12 @@ pub trait LocalStore {
     /// already equal, and tombstones whose item is gone. A record that failed is left out and tried again.
     fn apply(&mut self, records: &[&Record]) -> BTreeSet<String>;
 
+    /// The rule records the last [`LocalStore::apply`] left out because this device does not take them, for
+    /// telling the user. They are not among the identifiers it returned, so later rounds offer them again.
+    fn rejected(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     fn load_state(&mut self) -> Result<Option<SyncState>, HostError>;
 
     fn save_state(&mut self, state: &SyncState) -> Result<(), HostError>;

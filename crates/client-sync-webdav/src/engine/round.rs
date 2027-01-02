@@ -24,6 +24,7 @@ struct Merged {
     replica: Document,
     changes: Changes,
     applied: usize,
+    rejected: Vec<String>,
 }
 
 /// What a round has after the downloads.
@@ -263,12 +264,14 @@ impl Engine<'_> {
         self.persist(&mut held, &changes, &declined, &managed)?;
         let records: Vec<&Record> = changes.to_apply(&held.replica).collect();
         let applied = self.host.apply(&records);
+        let rejected = self.host.rejected();
         if let Some(base) = &held.base {
             let next = base.next(&held.replica, &applied, &managed);
             self.host.save_base(&next)?;
         }
         Ok(Ok(Merged {
             applied: applied.len(),
+            rejected,
             replica: held.replica,
             changes,
         }))
@@ -311,6 +314,10 @@ impl Engine<'_> {
             .extend(clocks.into_iter().map(Warning::Clock));
         report.lost_to_deletion = merged.changes.lost_to_deletion;
         report.applied = merged.applied;
+        if !merged.rejected.is_empty() {
+            let ids = merged.rejected;
+            report.warnings.push(Warning::RejectedRules { ids });
+        }
         // A file the server would not give is not written over: it may hold what is nowhere else.
         match gathered.own_refused {
             Some(error) => report.warnings.push(Warning::OwnFileRefused(error)),

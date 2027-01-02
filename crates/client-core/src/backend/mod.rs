@@ -776,10 +776,7 @@ impl Backend {
         // Without a profile there is nothing to check the lines against yet; they are kept for later.
         let envelope = match self.envelope_with_rules(&[]) {
             Ok(_) => {
-                let envelope = self.envelope_with_rules(&lines)?;
-                let envelope = desktop_dns::apply(&envelope, self.state.dns_preset)?;
-                let envelope = desktop_dns::apply_block_quic(&envelope, self.state.block_quic)?;
-                let envelope = desktop_dns::redirects::apply(&envelope)?;
+                let envelope = self.shaped_rules_envelope(&self.envelope_with_rules(&lines)?)?;
                 mesh::check_envelope(&envelope, |error| {
                     refusal::coded(
                         "error.rules_rejected",
@@ -826,6 +823,13 @@ impl Backend {
             ),
         )
         .with("count", lines.len()))
+    }
+
+    /// `envelope`, which holds the user's rule lines, with the settings that shape it; not yet checked.
+    fn shaped_rules_envelope(&self, envelope: &str) -> Result<String, String> {
+        let envelope = desktop_dns::apply(envelope, self.state.dns_preset)?;
+        let envelope = desktop_dns::apply_block_quic(&envelope, self.state.block_quic)?;
+        desktop_dns::redirects::apply(&envelope)
     }
 
     /// The profile (routed, or the chosen node) in the routing mode.

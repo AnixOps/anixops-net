@@ -98,6 +98,11 @@ fn line_of(record: &Record) -> Option<(String, String, bool)> {
     (record_id(kind::RULE, &[&key]) == record.id).then(|| (key, text.to_string(), disabled))
 }
 
+/// Whether this version reads the rule of a live record. One it does not changes nothing ([`RulesText::merged`]).
+pub fn readable(record: &Record) -> bool {
+    line_of(record).is_some()
+}
+
 /// A line to write and where it sorts: (position, identifier, unplaced).
 struct Placed {
     at: (u64, String, bool),
@@ -219,6 +224,28 @@ impl RulesText {
             line.before.retain_mut(settle);
         }
         self.after.retain_mut(settle);
+    }
+
+    /// Whether applying `record` would put a rule in effect that the list does not have in effect as written: a new
+    /// one, a changed one or one switched on. Only these can make the engine refuse the list.
+    pub fn adds(&self, record: &Record) -> bool {
+        let Some((key, text, false)) = line_of(record).filter(|_| !record.deleted) else {
+            return false;
+        };
+        let held = |line: &Line| !line.disabled && line.key == key && line.text == text;
+        !self.lines.iter().any(held)
+    }
+
+    /// Whether applying `record` would change a rule of the list, its position aside.
+    pub fn changes(&self, record: &Record) -> bool {
+        if record.deleted {
+            return self.lines.iter().any(|line| line.id() == record.id);
+        }
+        let Some((key, text, disabled)) = line_of(record) else {
+            return false;
+        };
+        let held = |line: &Line| line.disabled == disabled && line.key == key && line.text == text;
+        !self.lines.iter().any(held)
     }
 
     /// The rules as items. `base` gives the positions they held, so that only moved rules get new ones.

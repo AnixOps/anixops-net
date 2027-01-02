@@ -1,13 +1,14 @@
 //! What applying synced records does when the engine does not start with them: the settings go back, the engine is
 //! started again, and the same versions are not tried again in every round.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io;
 use std::time::{Duration, Instant};
 
-use client_sync::{Base, Record, Timestamp};
+use client_sync::{kind, Base, Record, Timestamp};
 use client_sync_host::mapping::Snapshot;
+use client_sync_host::rules::RulesText;
 use desktop_mitm::sessions::CaptureCarry;
 
 use super::super::{Backend, DnsPreset, LogLevel};
@@ -23,6 +24,8 @@ pub(in crate::backend) struct ApplyMemory {
     /// What capture was doing when a restart of the engine failed.
     pub(in crate::backend) interrupted: Option<CaptureCarry>,
     held_back: HashMap<String, (Timestamp, Instant)>,
+    /// The rule records the last apply left out, because the engine refuses them or stopped over them.
+    pub(super) rejected: BTreeSet<String>,
 }
 
 impl ApplyMemory {
@@ -35,6 +38,16 @@ impl ApplyMemory {
             version.is_some_and(|(clock, _)| *clock == record.clock)
         };
         records.iter().copied().filter(|r| !held(r)).collect()
+    }
+
+    /// Starts the rejected rules of an apply anew, with those of `offered` that are not tried now.
+    pub(super) fn reject_rules_missing_from(&mut self, offered: &[&Record], tried: &[&Record]) {
+        let tried: BTreeSet<&str> = tried.iter().map(|record| record.id.as_str()).collect();
+        self.rejected = offered
+            .iter()
+            .filter(|r| r.kind == kind::RULE && !tried.contains(r.id.as_str()))
+            .map(|r| r.id.clone())
+            .collect();
     }
 
     pub(super) fn hold_back(&mut self, records: &[&Record]) {
@@ -54,8 +67,8 @@ pub(super) struct EngineSettings {
 }
 
 impl Backend {
-    /// Applies the rule records. When the engine stopped over them, the earlier rules are put back and it is
-    /// started again. False when the records are not applied.
+    /// Applies the rule records. When the engine stopped over them, the earlier rules are put back, it is started
+    /// again and what was new to it is held back. False when the records are not applied.
     pub(super) fn apply_rules_keeping_engine(
         &mut self,
         records: &[&Record],
@@ -63,12 +76,15 @@ impl Backend {
     ) -> bool {
         let was_running = self.engine.is_running();
         let earlier = snapshot::read_optional(&self.my_rules_path());
+        let listed = self.saved_rules();
         let held = self.apply_rules(records, base);
         if !was_running || self.engine.is_running() {
             return held;
         }
         self.log(LogLevel::Error, "the synced rules could not be started");
-        self.sync_apply.hold_back(records);
+        if let Some(listed) = listed {
+            self.hold_back_rules(&listed, records);
+        }
         let restored = match earlier {
             Ok(Some(text)) => desktop_dns::rules::save(&self.my_rules_path(), &text).is_ok(),
             Ok(None) => remove_if_there(fs::remove_file(self.my_rules_path())),
@@ -83,6 +99,21 @@ impl Backend {
         }
         self.relaunch();
         false
+    }
+
+    /// Holds back the rules that were put in effect over `listed`; without any, those that changed it. The others
+    /// are not held: they did not stop the engine.
+    fn hold_back_rules(&mut self, listed: &RulesText, records: &[&Record]) {
+        let written = |record: &&&Record| !self.sync_apply.rejected.contains(&record.id);
+        let added = records.iter().filter(|r| listed.adds(r)).filter(written);
+        let mut suspects: Vec<&Record> = added.copied().collect();
+        if suspects.is_empty() {
+            let changed = records.iter().filter(|r| listed.changes(r)).filter(written);
+            suspects = changed.copied().collect();
+        }
+        self.sync_apply.hold_back(&suspects);
+        let ids = suspects.iter().map(|record| record.id.clone());
+        self.sync_apply.rejected.extend(ids);
     }
 
     pub(super) fn engine_settings(&self) -> EngineSettings {

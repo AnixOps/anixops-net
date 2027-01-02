@@ -68,6 +68,11 @@ pub enum Warning {
     /// [`Engine::enable`] turned sync on, but its first round did not finish: a later [`Engine::sync`] does.
     FirstRoundFailed(Error),
     Clock(ClockWarning),
+    /// Synced rules this device did not apply: it refuses them. The others are applied. They are tried again
+    /// every round, and stay as they are on the other devices.
+    RejectedRules {
+        ids: Vec<String>,
+    },
 }
 
 /// What a finished round did.
