@@ -7,12 +7,18 @@ import io.anixops.net.core.CoreException
 import io.anixops.net.core.MeshAddressPlan
 import io.anixops.net.core.MeshNetworkDraft
 import io.anixops.net.core.MeshGrant
+import io.anixops.net.core.MeshManagedView
 import io.anixops.net.core.MeshNetworkReview
 import io.anixops.net.core.MeshPage
 import io.anixops.net.core.MeshRefusal
 import io.anixops.net.core.MeshRouting
 import io.anixops.net.core.MeshSavedNetwork
 import io.anixops.net.core.MeshWaypointEdit
+import io.anixops.net.core.enrollMeshDevice
+import io.anixops.net.core.leaveMeshDevice
+import io.anixops.net.core.meshManaged
+import io.anixops.net.core.resetMeshDevice
+import io.anixops.net.core.setMeshNative
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -50,6 +56,10 @@ data class MeshState(
     val addPlan: MeshAddPlan? = null,
     /** The last grant removed from the waypoint setting and where it was, for 撤销 (T0); gone after 8 seconds. */
     val removedGrant: RemovedGrant? = null,
+    /** 受管接入; null where its entry is hidden. */
+    val managed: MeshManagedView? = null,
+    /** The code of why the last 受管接入 command was refused. */
+    val managedRefusal: String? = null,
 )
 
 /** The answer of `view.address_plan` with the fields it was asked about, so a stale answer is never taken for the form. */
@@ -117,6 +127,12 @@ data class MeshActions(
     val updateNetworkEdit: (MeshNetworkDraft) -> Unit = {},
     val saveNetworkEdit: () -> Unit = {},
     val closeNetworkEdit: () -> Unit = {},
+    /** 受管接入: read again, join with a credential, leave, reset, and the native protocol switch of a network. */
+    val refreshManaged: (suspend () -> Unit)? = null,
+    val enrollManaged: (control: String, credential: String) -> Unit = { _, _ -> },
+    val leaveManaged: () -> Unit = {},
+    val resetManaged: () -> Unit = {},
+    val setNative: (network: String, on: Boolean) -> Unit = { _, _ -> },
 )
 
 class MeshViewModel(private val core: Core) : ViewModel() {
@@ -131,6 +147,30 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         while (true) {
             refresh()
             delay(POLL_MILLIS)
+        }
+    }
+
+    suspend fun refreshManaged() {
+        val managed = core.meshManaged()
+        _state.update { it.copy(managed = managed) }
+    }
+
+    fun enrollManaged(control: String, credential: String) = managedCommand { core.enrollMeshDevice(control, credential) }
+
+    fun leaveManaged() = managedCommand { core.leaveMeshDevice() }
+
+    fun resetManaged() = managedCommand { core.resetMeshDevice() }
+
+    fun setNative(network: String, on: Boolean) = managedCommand { core.setMeshNative(network, on) }
+
+    private fun managedCommand(command: suspend () -> String?) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, managedRefusal = null) }
+        viewModelScope.launch {
+            val refusal = command()
+            _state.update { it.copy(managedRefusal = refusal, busy = false) }
+            refreshManaged()
+            refresh()
         }
     }
 

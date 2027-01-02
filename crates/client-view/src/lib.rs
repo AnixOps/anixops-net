@@ -214,6 +214,8 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         ),
         // 样例在 `fixtures/mesh_native.json`（由 `mesh::native` 的测试读取），不在 `cases.json`。
         "mesh_native" => mesh::native::view(args),
+        // 样例在 `fixtures/mesh_managed.json`（由 `mesh::managed` 的测试读取），不在 `cases.json`。
+        "mesh_managed" => mesh::managed::view(args),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
         "mesh_region" => mesh_relay::narrow_region(
             mesh::region_with_capabilities(

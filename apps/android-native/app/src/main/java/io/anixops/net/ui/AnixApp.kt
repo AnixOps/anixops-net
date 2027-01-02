@@ -525,6 +525,12 @@ fun AnixApp(
             updateNetworkEdit = mesh::updateNetworkEdit,
             saveNetworkEdit = mesh::saveNetworkEdit,
             closeNetworkEdit = mesh::closeNetworkEdit,
+            refreshManaged = mesh::refreshManaged,
+            // An enrolled device opens the VPN for its managed networks, which needs the same consent.
+            enrollManaged = { control, credential -> withVpn { mesh.enrollManaged(control, credential) } },
+            leaveManaged = mesh::leaveManaged,
+            resetManaged = mesh::resetManaged,
+            setNative = mesh::setNative,
         ),
         pollMesh = {
             lifecycle.pollWhileStarted { mesh.poll() }

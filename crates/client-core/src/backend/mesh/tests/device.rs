@@ -39,9 +39,8 @@ fn an_enrollment_is_saved_before_it_is_sent() {
     let credential = format!("mse_{}", "a".repeat(43));
     let latencies = BTreeMap::new();
     let plain = "http://control.example";
-    assert!(device
-        .enroll(&dir, &FEATURES, plain, &credential, &latencies)
-        .is_err());
+    let refused = device.enroll(&dir, &FEATURES, plain, &credential, &latencies);
+    assert!(matches!(refused, Ok(Some(_))));
     let url = "https://control.example";
     device
         .enroll(&dir, &FEATURES, url, &credential, &latencies)

@@ -60,6 +60,7 @@ public sealed partial class MeshPage
         MoreSeparator.Visibility = any;
         MoreRemove.Visibility = any;
         AddButton.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+        DrawManaged(kind);
     }
 
     // Sending.

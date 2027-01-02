@@ -1294,6 +1294,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
 mod acquiring;
 pub mod bidirectional;
 mod detail;
+pub mod managed;
 mod paths;
 mod scan;
 mod subnets;
