@@ -56,10 +56,10 @@ raise_reason = "native mesh managed-device driver (#878): measured 24432398 byte
 [[artifact]]
 name = "Linux window (anixops-net)"
 match = ["anixops-net"]
-max_bytes = 6656000
-baseline = 6590224
-source = "linux-native job of pull request #862 (run 53182064743), release build"
-raise_reason = "adjustable capture limit and plugin redirect approval (#857, #858) with the kernel update: measured 6590224 bytes; max set to the measured size plus a small margin, as the user chose on 2027-01-01"
+max_bytes = 6784000
+baseline = 6763552
+source = "linux-native job of pull request #879 (run 53352917533), release build"
+raise_reason = "managed access window for the native mesh (#879): measured 6763552 bytes; max raised from 6656000 to the measured size + 0.3% rounded up to 1 KiB; the user chose on 2027-01-02 to raise budgets this way while the mesh feature is developed"
 
 [[artifact]]
 name = "Linux daemon (anixops-netd)"
