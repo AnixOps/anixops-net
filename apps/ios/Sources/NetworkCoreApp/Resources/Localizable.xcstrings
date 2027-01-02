@@ -32948,18 +32948,18 @@
       }
     }
   },
-  "无法读取测试环境": {
+  "无法读取测试环境。请重新打开应用后重试。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Unable to read the test environments"
+          "value": "Unable to read the test environments. Reopen the app and try again."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "無法讀取測試環境"
+          "value": "無法讀取測試環境。請重新開啟應用程式後再試。"
         }
       }
     }

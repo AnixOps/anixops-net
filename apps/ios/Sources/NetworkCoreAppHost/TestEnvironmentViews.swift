@@ -124,7 +124,7 @@ struct TestEnvironmentsSection: View {
     var body: some View {
         Section {
             if model.unreadable {
-                Label("无法读取测试环境", systemImage: "exclamationmark.triangle.fill")
+                Label("无法读取测试环境。请重新打开应用后重试。", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(brand.danger)
                     .listRowBackground(brand.surface)
             } else {
