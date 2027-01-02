@@ -513,8 +513,12 @@ class Core(
 
     suspend fun myRules(): MyRules = call("my_rules", MyRules.serializer())
 
-    suspend fun saveMyRules(text: String): OperationResult =
-        call("save_my_rules", OperationResult.serializer(), args("text" to JsonPrimitive(text)))
+    suspend fun saveMyRules(text: String, version: String): OperationResult =
+        call(
+            "save_my_rules",
+            OperationResult.serializer(),
+            args("text" to JsonPrimitive(text), "version" to JsonPrimitive(version.ifEmpty { null })),
+        )
 
     /** What importing the subscription's rules left out, one line each; empty without a subscription. */
     suspend fun routingWarnings(): List<String> = call("routing_warnings", ListSerializer(String.serializer()))

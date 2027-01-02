@@ -22,25 +22,8 @@ impl Inner {
         };
         let filter_on = !self.state.borrow().filter.trim().is_empty();
         self.syncing.set(true);
-        self.table.remove_all();
-        let mut place_of_selected = None;
-        for (place, (index, row)) in rows.iter().enumerate() {
-            let name = format!("{} {} {}", row.kind, row.value, row.policy);
-            let cells: [gtk::Widget; 4] = [
-                cell(&row.kind, 14, false).upcast(),
-                cell(&row.value, 0, false).upcast(),
-                cell(&row.policy, 11, false).upcast(),
-                {
-                    let hits = cell(&rules::count(row.hits), 7, true);
-                    hits.add_css_class("numeric");
-                    hits.upcast()
-                },
-            ];
-            self.table.append(&table_row(&cells, place > 0, &name));
-            if Some(*index) == selected {
-                place_of_selected = Some(place);
-            }
-        }
+        self.draw_rows(&rows);
+        let place_of_selected = rows.iter().position(|(index, _)| Some(*index) == selected);
         self.state.borrow_mut().shown = rows.iter().map(|(index, _)| *index).collect();
         match place_of_selected.and_then(|place| i32::try_from(place).ok()) {
             Some(place) => self
@@ -76,6 +59,51 @@ impl Inner {
         say(&self.empty, empty.map(|id| self.text(id)));
         self.draw_inspector();
         self.draw_hits(hits.as_ref());
+    }
+
+    /// Puts the rows into the table, unless it holds them already: a switch keeps the focus between the polls.
+    fn draw_rows(self: &Rc<Self>, rows: &[(usize, Row)]) {
+        if self.state.borrow().drawn == rows && !rows.is_empty() {
+            return;
+        }
+        self.state.borrow_mut().drawn = rows.to_vec();
+        self.table.remove_all();
+        for (place, (index, row)) in rows.iter().enumerate() {
+            let name = format!("{} {} {}", row.kind, row.value, row.policy);
+            let texts = [
+                cell(&row.kind, 14, false),
+                cell(&row.value, 0, false),
+                cell(&row.policy, 11, false),
+                cell(&rules::count(row.hits), 7, true),
+            ];
+            texts[3].add_css_class("numeric");
+            let mut cells: Vec<gtk::Widget> = vec![self.rule_switch(*index, row).upcast()];
+            cells.extend(texts.into_iter().map(|text| text.upcast::<gtk::Widget>()));
+            self.table.append(&table_row(&cells, place > 0, &name));
+        }
+    }
+
+    /// The switch at the start of a rule's row; named for the rule it switches.
+    fn rule_switch(self: &Rc<Self>, index: usize, row: &Row) -> gtk::Switch {
+        let wording = client_strings::format(self.language, "rules.row.enable", &[&row.value]);
+        let switch = gtk::Switch::new();
+        switch.set_widget_name("rules-enabled");
+        switch.set_valign(gtk::Align::Center);
+        switch.set_halign(gtk::Align::Start);
+        // Centres the 22 px switch in the row's line, as `remove_button` does its button.
+        switch.set_margin_bottom(3);
+        switch.set_active(row.enabled);
+        switch.update_property(&[gtk::accessible::Property::Label(&wording)]);
+        switch.connect_active_notify({
+            let this = Rc::clone(self);
+            move |switch| {
+                // Off until the core answers; the table is drawn again then.
+                switch.set_sensitive(false);
+                this.switch_rule(index, switch.is_active());
+            }
+        });
+        switch_column(&switch);
+        switch
     }
 
     fn draw_hits(&self, hits: Option<&Hits>) {
@@ -132,13 +160,16 @@ impl Inner {
                     .get(index)
                     .map(|rule| (*rule).clone())
             });
-            let hit = state.selected.and_then(|index| {
-                state
-                    .hits
-                    .as_ref()
-                    .filter(|hits| hits.fits(&state.document))
-                    .and_then(|hits| hits.rules.get(index).cloned())
-            });
+            let hit = state
+                .selected
+                .and_then(|index| state.document.hit_place(index))
+                .and_then(|place| {
+                    state
+                        .hits
+                        .as_ref()
+                        .filter(|hits| hits.fits(&state.document))
+                        .and_then(|hits| hits.rules.get(place).cloned())
+                });
             (rule, hit)
         };
         self.inspector_hint.set_visible(rule.is_none());

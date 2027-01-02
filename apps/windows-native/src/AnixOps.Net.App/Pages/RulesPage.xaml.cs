@@ -35,7 +35,10 @@ public sealed partial class RulesPage : Page
     // While the page itself sets controls, what they report is not the user's change.
     private bool drawing;
     private bool refreshing;
-    private bool saving;
+    // The save that is out, and how many were begun. Changes are made one at a time: on the document and version the one
+    // before left behind.
+    private Task pendingSave = Task.CompletedTask;
+    private int saves;
 
     private RulesTab tab = RulesTab.Mine;
     private bool inspectorOpen = true;
@@ -47,6 +50,8 @@ public sealed partial class RulesPage : Page
     // What the core last said.
     private RuleDocument document = RuleDocument.Parse("");
     private bool haveRules;
+    // The version of the saved rules the document was read at, sent back with a change.
+    private string? version;
     private RuleHits? hits;
     private IReadOnlyList<string> warnings = Array.Empty<string>();
     private RuleSets sets = RuleSets.Empty;
@@ -85,6 +90,8 @@ public sealed partial class RulesPage : Page
     }
 
     private Strings S => strings ?? throw new InvalidOperationException("the page has no wording yet");
+
+    private bool Saving => !pendingSave.IsCompleted;
 
     private bool Connected => demo || core?.Status.State == LinkState.Connected;
 
@@ -172,6 +179,7 @@ public sealed partial class RulesPage : Page
         }
 
         // My rules.
+        ColEnabled.Text = s["rules.col.enabled"];
         ColKind.Text = s["rules.col.kind"];
         ColValue.Text = s["rules.col.value"];
         ColPolicy.Text = s["rules.col.policy"];
@@ -312,7 +320,7 @@ public sealed partial class RulesPage : Page
     /// <summary>Asks the core for what the shown tab needs and keeps the answers.</summary>
     private async Task RefreshAsync()
     {
-        if (!active || refreshing || saving)
+        if (!active || refreshing || Saving)
         {
             return;
         }
@@ -399,35 +407,53 @@ public sealed partial class RulesPage : Page
         }
     }
 
+    // The rules, their version, what importing left out and the hit counts are kept together, after the last answer: a
+    // change made while they are read must not meet a document of one time and a version of another.
     private async Task ReadMineAsync()
     {
+        var begun = saves;
+        RuleDocument read;
+        string? readVersion;
         try
         {
-            document = RuleDocument.Parse(RuleCommands.ReadText(await AskAsync(RuleCommands.MyRules)));
-            haveRules = true;
+            var mine = await AskAsync(RuleCommands.MyRules);
+            read = RuleDocument.Parse(RuleCommands.ReadText(mine));
+            readVersion = RuleCommands.ReadVersion(mine);
         }
         catch (Exception error) when (Failed(error))
         {
             trouble = ReadProblem(error);
             return;
         }
+        IReadOnlyList<string> readWarnings = Array.Empty<string>();
         try
         {
-            warnings = RuleCommands.ReadWarnings(await AskAsync(RuleCommands.RoutingWarnings));
+            readWarnings = RuleCommands.ReadWarnings(await AskAsync(RuleCommands.RoutingWarnings));
         }
         catch (Exception error) when (Failed(error))
         {
-            warnings = Array.Empty<string>();
+            // Nothing to warn of without an answer.
         }
+        RuleHits? readHits = null;
         try
         {
-            hits = RuleHits.Read(await AskAsync(RuleCommands.RuntimeControl, RuleHits.Request));
+            readHits = RuleHits.Read(await AskAsync(RuleCommands.RuntimeControl, RuleHits.Request));
         }
         catch (Exception error) when (Failed(error))
         {
             // Hit counts need a running engine.
-            hits = null;
         }
+        // A save begun meanwhile makes these answers old.
+        if (begun != saves)
+        {
+            return;
+        }
+        document = read;
+        version = readVersion;
+        haveRules = true;
+        warnings = readWarnings;
+        hits = readHits;
+        Draw();
     }
 
     // ---- Drawing ----
@@ -506,7 +532,7 @@ public sealed partial class RulesPage : Page
     private void DrawMine()
     {
         var s = S;
-        var rows = RuleCommands.Rows(document, hits, filter);
+        var rows = RuleCommands.Rows(document, hits, filter, s);
         CountText.Text = filter.Trim().Length == 0
             ? s.Format("rules.count", document.Count)
             : s.Format("rules.count.filtered", rows.Count, document.Count);
@@ -560,6 +586,7 @@ public sealed partial class RulesPage : Page
         }
         InspectorHint.Visibility = Visibility.Collapsed;
         InspectorForm.Visibility = Visibility.Visible;
+        EnableInspector(!Saving);
         var rule = document.Rules[index];
         var key = $"{index}|{rule.Line}";
         if (key != inspected)
@@ -571,9 +598,18 @@ public sealed partial class RulesPage : Page
             ValueBox.Text = rule.Value;
             NoResolveSwitch.IsOn = rule.NoResolve;
         }
-        var counted = hits is not null && hits.Fits(document) ? hits.Rules[index] : null;
+        var counted = hits is not null && hits.Fits(document) && document.HitPlace(index) is { } place ? hits.Rules[place] : null;
         StatHits.Text = RuleCommands.Count(counted?.Hits);
         StatLast.Text = counted?.LastMs is { } last ? RuleCommands.Ago(s, NowMs, last) : "—";
+    }
+
+    // No change of the chosen rule while a save is out: the answer draws the fields again.
+    private void EnableInspector(bool enabled)
+    {
+        foreach (var control in new Control[] { KindBox, ValueBox, PolicyBox, NoResolveSwitch, RemoveButton })
+        {
+            control.IsEnabled = enabled;
+        }
     }
 
     private static void ShowChoice(ComboBox box, string value, IReadOnlyList<string> known)
@@ -702,29 +738,55 @@ public sealed partial class RulesPage : Page
         Draw();
     }
 
-    /// <summary>Saves the rules; null when the core took them and they are what the page holds now, otherwise the core's reason.</summary>
-    private async Task<string?> SaveRulesAsync(RuleDocument next)
+    /// <summary>Waits until no save is out; the document and the version are then the ones to change.</summary>
+    private async Task SettleAsync()
     {
-        saving = true;
-        try
+        while (Saving)
         {
-            var problem = await SendAsync(RuleCommands.SaveMyRules, RuleCommands.SaveArgs(next.Text));
-            if (problem is null)
-            {
-                document = next;
-                haveRules = true;
-            }
-            return problem;
-        }
-        finally
-        {
-            saving = false;
+            await pendingSave;
         }
     }
 
-    private async Task ChangeRulesAsync(RuleDocument next)
+    /// <summary>Saves the rules made on the saved text of <paramref name="loaded"/>; null when the core took them and they are what
+    /// the page holds now, otherwise why not. After a refusal the page holds what the core does.</summary>
+    private async Task<string?> SaveRulesAsync(RuleDocument next, string? loaded)
     {
-        ruleError = await SaveRulesAsync(next);
+        var done = new TaskCompletionSource();
+        pendingSave = done.Task;
+        saves++;
+        // Disabling the focused field reports that it lost the focus, which is no change while a save is out.
+        EnableInspector(false);
+        try
+        {
+            version = RuleCommands.ReadSavedVersion(await AskAsync(RuleCommands.SaveMyRules, RuleCommands.SaveArgs(next.Text, loaded)));
+            document = next;
+            haveRules = true;
+            return null;
+        }
+        catch (RefusedException refused)
+        {
+            // The table and its switches are drawn again from what the core holds.
+            ruleRows = Array.Empty<RuleRow>();
+            await ReadMineAsync();
+            return RuleCommands.SaveFailureText(S, refused.Message);
+        }
+        catch (Exception error) when (Failed(error))
+        {
+            ruleRows = Array.Empty<RuleRow>();
+            return S["rules.unavailable"];
+        }
+        finally
+        {
+            done.SetResult();
+            EnableInspector(!Saving);
+            inspected = "";
+            Draw();
+        }
+    }
+
+    private async Task ChangeRulesAsync(RuleDocument next, string? loaded)
+    {
+        ruleError = await SaveRulesAsync(next, loaded);
         inspected = "";
         Draw();
         await RefreshAsync();
@@ -748,7 +810,7 @@ public sealed partial class RulesPage : Page
     /// <summary>Saves what the inspector says of the chosen rule, if it differs from the rule.</summary>
     private async Task ApplyEditAsync()
     {
-        if (drawing || !active || selected is not { } index || index >= document.Count)
+        if (drawing || Saving || !active || selected is not { } index || index >= document.Count)
         {
             return;
         }
@@ -756,7 +818,7 @@ public sealed partial class RulesPage : Page
         {
             return;
         }
-        var made = new Rule(kind, ValueBox.Text.Trim(), policy, NoResolveSwitch.IsOn);
+        var made = new Rule(kind, ValueBox.Text.Trim(), policy, NoResolveSwitch.IsOn, document.Rules[index].Enabled);
         if (made == document.Rules[index])
         {
             return;
@@ -770,26 +832,67 @@ public sealed partial class RulesPage : Page
         }
         var next = document.Copy();
         next.Replace(index, made);
-        await ChangeRulesAsync(next);
+        await ChangeRulesAsync(next, version);
+    }
+
+    /// <summary>The switch of a rule's row; setting it while a row is drawn reports what the rule is already.</summary>
+    private async void OnRuleToggled(object sender, RoutedEventArgs e)
+    {
+        if (drawing || !active || sender is not ToggleSwitch { DataContext: RuleRow row } toggle || toggle.IsOn == row.Enabled)
+        {
+            return;
+        }
+        var on = toggle.IsOn;
+        // Off until the core answers.
+        toggle.IsEnabled = false;
+        try
+        {
+            await SettleAsync();
+            if (!active)
+            {
+                return;
+            }
+            var next = document.Copy();
+            if (row.Index < document.Count
+                && document.Rules[row.Index] is var rule
+                && (rule.Kind, rule.Value, rule.Policy, rule.Enabled) == (row.Kind, row.Value, row.Policy, row.Enabled)
+                && next.SetEnabled(row.Index, on))
+            {
+                await ChangeRulesAsync(next, version);
+            }
+            else
+            {
+                // The row is no longer that rule: the table is drawn again from what the page holds.
+                ruleRows = Array.Empty<RuleRow>();
+                Draw();
+            }
+        }
+        finally
+        {
+            toggle.IsEnabled = true;
+        }
     }
 
     private async void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (selected is not { } index || index >= document.Count)
+        await SettleAsync();
+        if (!active || selected is not { } index || index >= document.Count)
         {
             return;
         }
-        var rule = document.Rules[index];
+        // The rules as the question names them: a change made elsewhere meanwhile refuses the removal.
+        var asked = document.Copy();
+        var loaded = version;
+        var rule = asked.Rules[index];
         var confirm = RulesDialogs.Confirm(S, S["rules.remove"], S.Format("rules.remove.confirm", rule.Label), S["action.remove"], "Rules.Remove.Dialog");
         if (await ShowAsync(confirm) != ContentDialogResult.Primary)
         {
             return;
         }
-        var next = document.Copy();
-        if (next.Remove(index))
+        if (asked.Remove(index))
         {
             selected = null;
-            await ChangeRulesAsync(next);
+            await ChangeRulesAsync(asked, loaded);
         }
     }
 
@@ -797,13 +900,13 @@ public sealed partial class RulesPage : Page
     {
         var dialog = RulesDialogs.AddRule(S, async rule =>
         {
+            await SettleAsync();
             var next = document.Copy();
             next.Insert(selected, rule);
-            var problem = await SaveRulesAsync(next);
+            var problem = await SaveRulesAsync(next, version);
             if (problem is null)
             {
                 ruleError = null;
-                inspected = "";
                 Draw();
             }
             return problem;
@@ -814,13 +917,20 @@ public sealed partial class RulesPage : Page
 
     private async void OnEdit(object sender, RoutedEventArgs e)
     {
-        var dialog = RulesDialogs.EditText(S, document.Text, async text =>
+        await SettleAsync();
+        var loaded = version;
+        string Latest()
         {
-            var problem = await SaveRulesAsync(RuleDocument.Parse(text));
+            loaded = version;
+            return document.Text;
+        }
+        var dialog = RulesDialogs.EditText(S, document.Text, Latest, async text =>
+        {
+            var problem = await SaveRulesAsync(RuleDocument.Parse(text), loaded);
             if (problem is null)
             {
                 ruleError = null;
-                inspected = "";
+                Draw();
             }
             return problem;
         });

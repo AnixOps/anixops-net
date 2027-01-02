@@ -167,6 +167,7 @@
     <string name="routing_global_hint">All traffic goes through the current node; rules are not used</string>
     <string name="rules_mine">My rules</string>
     <string name="rules_mine_note">One rule per line, matched top to bottom before the routing mode and subscription rules; # starts a comment. Types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, DOMAIN-WILDCARD, IP-CIDR, IP-CIDR6, DST-PORT, SRC-IP, IN-PORT, SRC-PORT, PROCESS-NAME, USER-AGENT, URL-REGEX, PROTOCOL, GEOIP, IP-ASN, GEOSITE, HOSTNAME-TYPE, SUBNET, DEVICE-NAME, CELLULAR-RADIO; policies: PROXY, DIRECT, REJECT, REJECT-DROP, REJECT-TINYGIF, REJECT-NO-DROP; RULE-SET,URL,policy imports a rule set.</string>
+    <string name="rules_disabled_note">Lines that start with #~ are disabled rules.</string>
     <string name="action_revert">Revert</string>
     <string name="rules_groups">Policy groups</string>
     <string name="rules_groups_note">Set the default outbound for manual policy groups.</string>
@@ -905,6 +906,8 @@
     <string name="code_error_no_default_route">No network is available: connect to a network, then turn on TUN mode.</string>
     <string name="code_error_vpn_off">The VPN is not on. Connect again.</string>
     <string name="code_error_rules_rejected">The rules were not accepted. Check them and save again.</string>
+    <string name="code_error_rules_changed">The rules were changed elsewhere and this change was not saved. Revert to load the latest rules, then make it again.</string>
+    <string name="code_error_rules_line_unread">Line {line} has a value that cannot be read. The rules were not saved.</string>
     <string name="code_error_invalid_routing">The paths must be a list and the policy must be latency or hops.</string>
     <string name="code_tun_on">TUN mode is on.</string>
     <string name="code_tun_off">TUN mode is off.</string>

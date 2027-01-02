@@ -74,7 +74,7 @@ class RulesViewModel(private val core: Core) : ViewModel() {
         }
     }
 
-    fun saveMyRules(text: String) = perform { message(core.saveMyRules(text)) }
+    fun saveMyRules(text: String, version: String) = perform { message(core.saveMyRules(text, version)) }
 
     fun selectGroupOutbound(group: String, outbound: String) =
         perform { message(core.selectGroupOutbound(group, outbound)) }

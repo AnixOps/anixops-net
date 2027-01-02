@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 use crate::network::{Network, Routing};
 use crate::overview_page::control_row_named;
 use crate::rules::{
-    self, dns_failure_text, CustomDns, DataList, Device, Document, Hits, Preset, Rule, RuleSets,
-    Tab, TestDraft, KINDS, POLICIES,
+    self, dns_failure_text, CustomDns, DataList, Device, Document, Hits, Preset, Row, Rule,
+    RuleSets, Tab, TestDraft, KINDS, POLICIES,
 };
 use crate::Language;
 
@@ -35,6 +35,8 @@ const ROW_HEIGHT: i32 = 40;
 const REFRESH_SECONDS: u32 = 3;
 /// The width of the inspector at the side of the table.
 const INSPECTOR: i32 = 300;
+/// The column of switches among the columns by width ([`cell`] takes no negative one).
+const SWITCH_COLUMN: i32 = -1;
 /// How many of the busiest rules the hit counts list.
 const BUSIEST: usize = 8;
 
@@ -93,6 +95,17 @@ fn cell(text: &str, chars: i32, right: bool) -> gtk::Label {
         label.set_hexpand(true);
     }
     label
+}
+
+/// Gives a widget the width of the rules table's column of switches.
+fn switch_column(widget: &impl IsA<gtk::Widget>) {
+    COLUMNS.with(|columns| {
+        columns
+            .borrow_mut()
+            .entry(SWITCH_COLUMN)
+            .or_insert_with(|| gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal))
+            .add_widget(widget);
+    });
 }
 
 /// The names of the columns, above the rows of a table.
@@ -298,6 +311,10 @@ struct State {
     /// The rule text as the core saved it, and the rules of it as the table shows them.
     saved: String,
     document: Document,
+    /// The version of `saved`, sent back with a change.
+    version: Option<String>,
+    /// The rows the table was last drawn with.
+    drawn: Vec<(usize, Row)>,
     /// Whether the core answered the question for the rule text.
     known: bool,
     hits: Option<Hits>,
@@ -531,7 +548,14 @@ impl RulesPage {
         let empty = quiet("");
         empty.set_margin_top(12);
         let table_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        table_box.append(&header(&columns));
+        let names = header(&columns);
+        let switches = cell(text("rules.col.enabled"), 0, false);
+        switches.set_hexpand(false);
+        switches.add_css_class("caption");
+        switches.add_css_class("mesh-quiet");
+        switch_column(&switches);
+        names.prepend(&switches);
+        table_box.append(&names);
         table_box.append(&table);
         table_box.append(&empty);
 
@@ -813,6 +837,8 @@ impl RulesPage {
                 tab,
                 saved: String::new(),
                 document: Document::default(),
+                version: None,
+                drawn: Vec::new(),
                 known: false,
                 hits: None,
                 selected: None,
@@ -1142,6 +1168,7 @@ impl Inner {
                             let mut state = this.state.borrow_mut();
                             state.document = Document::parse(&text);
                             state.saved = text;
+                            state.version = rules::read_version(&answer);
                             state.known = true;
                         }
                         say(&this.trouble, None);

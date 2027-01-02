@@ -622,8 +622,8 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
         },
         "my_rules" => |client, _| json(client.backend().my_rules()),
         "save_my_rules" => |client, args| {
-            let Text { text } = parse(args)?;
-            json(client.backend().save_my_rules(&text)?)
+            let RulesText { text, version } = parse(args)?;
+            json(client.backend().edit_my_rules(&text, version.as_deref())?)
         },
         "custom_dns" => |client, _| json(client.backend().custom_dns()?),
         "save_custom_dns" => |client, args| {

@@ -5,36 +5,51 @@ use super::*;
 impl Inner {
     // ---- Changes
 
-    /// Saves the rule text. `done` is told whether the core took it.
+    /// Saves the rule text made on the saved text of `version`. `done` is told whether the core took it, and why
+    /// not in the window's words. Until the answer the table and the inspector take no input, so that no second change
+    /// is made on the version this one replaces.
     pub(super) fn save(
         self: &Rc<Self>,
         text: String,
+        version: Option<String>,
         done: impl FnOnce(&Rc<Inner>, Result<(), String>) + 'static,
     ) {
+        self.set_editable(false);
         self.ask(
             rules::SAVE_MY_RULES,
-            rules::save_args(&text),
-            move |this, answer| match answer {
-                Ok(_) => {
-                    {
-                        let mut state = this.state.borrow_mut();
-                        state.document = Document::parse(&text);
-                        state.saved = text;
-                        state.known = true;
+            rules::save_args(&text, version.as_deref()),
+            move |this, answer| {
+                this.set_editable(true);
+                match answer {
+                    Ok(answer) => {
+                        {
+                            let mut state = this.state.borrow_mut();
+                            state.document = Document::parse(&text);
+                            state.saved = text;
+                            state.version = rules::read_saved_version(&answer);
+                            state.known = true;
+                        }
+                        say(&this.error, None);
+                        this.draw_mine();
+                        this.load_hits();
+                        done(this, Ok(()));
                     }
-                    say(&this.error, None);
-                    this.draw_mine();
-                    this.load_hits();
-                    done(this, Ok(()));
-                }
-                Err(reason) => {
-                    say(&this.error, Some(reason.as_str()));
-                    // What the core holds is what the table shows.
-                    this.load();
-                    done(this, Err(reason));
+                    Err(reason) => {
+                        let reason = rules::save_failure_text(this.language, &reason);
+                        say(&this.error, Some(reason.as_str()));
+                        // What the core holds is what the table shows, its switches too.
+                        this.state.borrow_mut().drawn.clear();
+                        this.load();
+                        done(this, Err(reason));
+                    }
                 }
             },
         );
+    }
+
+    fn set_editable(&self, editable: bool) {
+        self.table.set_sensitive(editable);
+        self.inspector_form.set_sensitive(editable);
     }
 
     /// The inspector's fields as a rule, for the selected rule.
@@ -55,23 +70,36 @@ impl Inner {
         }
         let mut rule = Rule::new(&kind, &value, &policy);
         rule.no_resolve = self.no_resolve.is_active();
-        let mut document = self.state.borrow().document.clone();
+        let (mut document, version) = self.editing();
+        rule.enabled = document.rules().get(index).is_none_or(|rule| rule.enabled);
         if !document.replace(index, rule) || document.text() == self.state.borrow().saved {
             return;
         }
-        self.save(document.text(), |_, _| {});
+        self.save(document.text(), version, |_, _| {});
+    }
+
+    /// A copy of the rules to change, and the version it was read at.
+    fn editing(&self) -> (Document, Option<String>) {
+        let state = self.state.borrow();
+        (state.document.clone(), state.version.clone())
+    }
+
+    /// The switch of a rule's row.
+    pub(super) fn switch_rule(self: &Rc<Self>, index: usize, enabled: bool) {
+        let (mut document, version) = self.editing();
+        if document.set_enabled(index, enabled) {
+            self.save(document.text(), version, |_, _| {});
+        }
     }
 
     pub(super) fn confirm_remove(self: &Rc<Self>, button: &gtk::Button) {
         let Some(index) = self.state.borrow().selected else {
             return;
         };
-        let label = {
-            let state = self.state.borrow();
-            let Some(rule) = state.document.rules().get(index).map(|rule| rule.label()) else {
-                return;
-            };
-            rule
+        // The rules as the question names them: a change made elsewhere meanwhile refuses the removal.
+        let (asked, version) = self.editing();
+        let Some(label) = asked.rules().get(index).map(|rule| rule.label()) else {
+            return;
         };
         let heading = client_strings::format(self.language, "rules.remove.confirm", &[&label]);
         let question = adw::AlertDialog::new(Some(&heading), None);
@@ -87,10 +115,10 @@ impl Inner {
                 if response != "confirm" {
                     return;
                 }
-                let mut document = this.state.borrow().document.clone();
+                let mut document = asked.clone();
                 if document.remove(index) {
                     this.state.borrow_mut().selected = None;
-                    this.save(document.text(), |_, _| {});
+                    this.save(document.text(), version.clone(), |_, _| {});
                 }
             }
         });
@@ -230,11 +258,11 @@ impl Inner {
                 ) else {
                     return;
                 };
-                let mut document = this.state.borrow().document.clone();
+                let (mut document, version) = this.editing();
                 let after = this.state.borrow().selected;
                 document.insert(after, Rule::new(kind, &text, policy));
                 let (dialog, problem) = (dialog.clone(), problem.clone());
-                this.save(document.text(), move |_, done| match done {
+                this.save(document.text(), version, move |_, done| match done {
                     Ok(()) => {
                         dialog.close();
                     }
@@ -252,6 +280,7 @@ impl Inner {
 
     pub(super) fn open_edit(self: &Rc<Self>, parent: &gtk::Button) {
         let saved = self.state.borrow().saved.clone();
+        let version = Rc::new(RefCell::new(self.state.borrow().version.clone()));
         let (scroller, view) = text_field("rules-my-rules", self.text("rules.my_rules"), 260);
         view.buffer().set_text(&saved);
         let note = quiet(self.text("rules.my_edit.note"));
@@ -269,6 +298,7 @@ impl Inner {
         buttons.append(&save);
         let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
         form.append(&note);
+        form.append(&quiet(self.text("rules.my_edit.disabled")));
         form.append(&scroller);
         form.append(&problem);
         form.append(&buttons);
@@ -285,9 +315,15 @@ impl Inner {
             }
         });
         revert.connect_clicked({
+            let this = Rc::clone(self);
             let (view, base, problem) = (view.clone(), Rc::clone(&base), problem.clone());
+            let version = Rc::clone(&version);
             move |_| {
-                view.buffer().set_text(&base.borrow());
+                // What the core holds now, which after a refused save is not what the dialog opened with.
+                let latest = this.state.borrow().saved.clone();
+                *version.borrow_mut() = this.state.borrow().version.clone();
+                *base.borrow_mut() = latest.clone();
+                view.buffer().set_text(&latest);
                 say(&problem, None);
             }
         });
@@ -297,8 +333,10 @@ impl Inner {
             move |_| {
                 let text = text_of(&view);
                 let (view, base, problem) = (view.clone(), Rc::clone(&base), problem.clone());
-                this.save(text.clone(), move |_, done| match done {
+                let (loaded, version) = (version.borrow().clone(), Rc::clone(&version));
+                this.save(text.clone(), loaded, move |this, done| match done {
                     Ok(()) => {
+                        *version.borrow_mut() = this.state.borrow().version.clone();
                         *base.borrow_mut() = text;
                         // Notifies the buffer's change handler, which turns the buttons off.
                         let again = text_of(&view);

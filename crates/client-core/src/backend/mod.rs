@@ -67,6 +67,7 @@ mod impl_snapshot;
 mod impl_subscriptions;
 mod impl_winhttp;
 mod mesh_log;
+mod my_rules;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -344,11 +345,12 @@ impl OperationResult {
     }
 }
 
-/// "我的规则" for the Rules page: the text as written and how many rules it holds.
+/// "我的规则" for the Rules page: the text as written, how many rules it holds and the version an editor sends back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MyRules {
     pub text: String,
     pub count: usize,
+    pub version: String,
 }
 
 /// Whether `source` is share links pasted into the client that the user gave no name.
@@ -766,7 +768,12 @@ impl Backend {
     pub fn my_rules(&self) -> MyRules {
         let text = desktop_dns::rules::load(&self.my_rules_path());
         let count = desktop_dns::rules::parse(&text).map_or(0, |lines| lines.len());
-        MyRules { text, count }
+        let version = my_rules::version_of(&text);
+        MyRules {
+            text,
+            count,
+            version,
+        }
     }
 
     /// Checks and saves the user's own rule lines. A running engine takes them in place (`reload_rules`), so open

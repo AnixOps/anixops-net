@@ -153,6 +153,7 @@
     <string name="routing_global_hint">所有流量都走当前节点，不看规则</string>
     <string name="rules_mine">我的规则</string>
     <string name="rules_mine_note">每行一条，从上到下匹配，优先于分流模式和订阅规则；# 开头为注释。类型：DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、DOMAIN-WILDCARD、IP-CIDR、IP-CIDR6、DST-PORT、SRC-IP、IN-PORT、SRC-PORT、PROCESS-NAME、USER-AGENT、URL-REGEX、PROTOCOL、GEOIP、IP-ASN、GEOSITE、HOSTNAME-TYPE、SUBNET、DEVICE-NAME、CELLULAR-RADIO；策略：PROXY、DIRECT、REJECT、REJECT-DROP、REJECT-TINYGIF、REJECT-NO-DROP；RULE-SET,规则列表地址,策略 导入规则集。</string>
+    <string name="rules_disabled_note">以 #~ 开头的行是停用的规则。</string>
     <string name="action_revert">还原</string>
     <string name="rules_groups">策略组</string>
     <string name="rules_groups_note">为手动选择的策略组设定默认出口。</string>
@@ -869,6 +870,8 @@
     <string name="code_error_no_default_route">没有可用的网络：先连上网络，再开启 TUN 模式</string>
     <string name="code_error_vpn_off">VPN 没有打开，请重新连接</string>
     <string name="code_error_rules_rejected">规则未被接受，请检查后保存</string>
+    <string name="code_error_rules_changed">规则已在其他位置更改，本次修改未保存。请还原为最新规则后重新修改。</string>
+    <string name="code_error_rules_line_unread">第 {line} 行的内容无法识别，规则未保存。</string>
     <string name="code_error_invalid_routing">路径必须是列表，选路策略必须是延迟最低或跳数最低。</string>
     <string name="code_tun_on">TUN 模式已开启</string>
     <string name="code_tun_off">TUN 模式已关闭</string>

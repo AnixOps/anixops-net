@@ -100,6 +100,16 @@ class CodeTextsTest {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
+    fun anUnreadRuleLineFillsItsNumber() {
+        val refusal = "error.rules_line_unread: line 3 has a value the engine cannot read\u001f3"
+        assertEquals(
+            "第 3 行的内容无法识别，规则未保存。",
+            texts().text("error.rules_line_unread", CoreTexts.params(refusal)),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "en")
     fun aRoutingWarningNamesItsKind() {
         val texts = texts()

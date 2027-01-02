@@ -4,8 +4,25 @@ using System.Text.Json;
 namespace AnixOps.Net.Presentation;
 
 /// <summary>One rule: <c>KIND,value,POLICY</c> with the option <c>no-resolve</c> after it for rules about addresses.</summary>
-public sealed record Rule(string Kind, string Value, string Policy, bool NoResolve = false)
+public sealed record Rule(string Kind, string Value, string Policy, bool NoResolve = false, bool Enabled = true)
 {
+    /// <summary>Starts a line holding a switched-off rule: a comment to the core and the engine.</summary>
+    public const string DisabledMarker = "#~";
+
+    /// <summary>The switched-off rule of a marked line; null when what follows the marker is not a whole rule, which leaves the
+    /// line a comment.</summary>
+    public static Rule? ParseDisabled(string line)
+    {
+        line = line.Trim();
+        if (!line.StartsWith(DisabledMarker, StringComparison.Ordinal) || Parse(line[DisabledMarker.Length..]) is not { } rule)
+        {
+            return null;
+        }
+        var kind = RuleCommands.Kinds.Contains(rule.Kind) || rule.Kind == "DEST-PORT";
+        var policy = RuleCommands.Policies.Contains(rule.Policy) || rule.Policy == "REJECT-IMG";
+        return kind && policy && rule.Value.Length > 0 ? rule with { Enabled = false } : null;
+    }
+
     /// <summary>Reads one line; null for a blank line or a comment (<c>#</c>, <c>;</c>, <c>//</c>), as the core skips them.</summary>
     public static Rule? Parse(string line)
     {
@@ -38,7 +55,7 @@ public sealed record Rule(string Kind, string Value, string Policy, bool NoResol
     }
 
     /// <summary>The line the rule is saved as.</summary>
-    public string Line => $"{Kind},{Value},{Policy}" + (NoResolve ? ",no-resolve" : "");
+    public string Line => (Enabled ? "" : DisabledMarker + " ") + $"{Kind},{Value},{Policy}" + (NoResolve ? ",no-resolve" : "");
 
     /// <summary>The rule as a sentence names it (a confirmation).</summary>
     public string Label => $"{Kind} {Value}";
@@ -61,9 +78,10 @@ public sealed class RuleDocument
     public static RuleDocument Parse(string text)
     {
         var document = new RuleDocument();
-        foreach (var raw in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        foreach (var raw in text.Split('\n'))
         {
-            document.lines.Add((raw, Rule.Parse(raw)));
+            document.lines.Add((raw, Rule.Parse(raw) ?? Rule.ParseDisabled(raw)));
         }
         // The text ends with a line break: the empty piece after it is not a line.
         if (document.lines.Count > 0 && document.lines[^1].Raw.Length == 0 && text.EndsWith('\n'))
@@ -88,10 +106,28 @@ public sealed class RuleDocument
     /// <summary>The text to save: one line each, and a line break at the end when there is anything.</summary>
     public string Text => string.Concat(lines.Select(line => line.Raw + "\n"));
 
-    /// <summary>The rules in the order the core matches them: the place of a rule here is its place in <c>rule_hits</c>.</summary>
+    /// <summary>The rules in the order of the text, switched-off ones included.</summary>
     public IReadOnlyList<Rule> Rules => lines.Where(line => line.Rule is not null).Select(line => line.Rule!).ToList();
 
     public int Count => lines.Count(line => line.Rule is not null);
+
+    /// <summary>The rules the core matches, in its order.</summary>
+    public IReadOnlyList<Rule> EnabledRules => Rules.Where(rule => rule.Enabled).ToList();
+
+    /// <summary>The place in <c>rule_hits</c> of the rule number <paramref name="index"/>; null for a switched-off one.</summary>
+    public int? HitPlace(int index)
+    {
+        var rules = Rules;
+        return index >= 0 && index < rules.Count && rules[index].Enabled ? rules.Take(index).Count(rule => rule.Enabled) : null;
+    }
+
+    /// <summary>Switches the rule number <paramref name="index"/> on or off; false when there is none or it is so already.</summary>
+    public bool SetEnabled(int index, bool enabled)
+    {
+        var rules = Rules;
+        return index >= 0 && index < rules.Count && rules[index].Enabled != enabled
+            && Replace(index, rules[index] with { Enabled = enabled });
+    }
 
     private int Place(int index)
     {
@@ -151,7 +187,8 @@ public sealed class RuleDocument
 /// <param name="Value">What it matches.</param>
 /// <param name="Policy">Where it sends traffic.</param>
 /// <param name="Hits">The hit count as the table writes it; a dash while the core does not count for this list.</param>
-public sealed record RuleRow(int Index, string Kind, string Value, string Policy, string Hits);
+public sealed record RuleRow(
+    int Index, string Kind, string Value, string Policy, string Hits, bool Enabled = true, string SwitchName = "");
 
 /// <summary>One rule's count of the connections it decided.</summary>
 public sealed record RuleHit(string Rule, string Target, ulong Hits, ulong? LastMs);
@@ -211,7 +248,7 @@ public sealed record RuleHits(IReadOnlyList<RuleHit> Rules, RuleHit? Final)
     /// </summary>
     public bool Fits(RuleDocument document)
     {
-        var rules = document.Rules;
+        var rules = document.EnabledRules;
         return Rules.Count == rules.Count
             && Rules.Zip(rules).All(pair => pair.First.Rule.StartsWith($"{pair.Second.Kind},{pair.Second.Value}", StringComparison.OrdinalIgnoreCase));
     }
@@ -501,8 +538,33 @@ public static class RuleCommands
 
     public static JsonElement NoArgs => JsonSerializer.SerializeToElement(new Dictionary<string, string>());
 
-    /// <summary>The arguments of <c>save_my_rules</c>.</summary>
-    public static JsonElement SaveArgs(string text) => Args(("text", text));
+    /// <summary>The arguments of <c>save_my_rules</c>. <paramref name="version"/> is the one of the text the change was made on;
+    /// the core refuses the save when the saved text has another one by then.</summary>
+    public static JsonElement SaveArgs(string text, string? version = null) =>
+        version is null ? Args(("text", text)) : Args(("text", text), ("version", version));
+
+    /// <summary>The version of the saved text in the <c>my_rules</c> answer; null when it has none.</summary>
+    public static string? ReadVersion(JsonElement answer) =>
+        answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
+            ? version.GetString()
+            : null;
+
+    /// <summary>The version of the text <c>save_my_rules</c> saved.</summary>
+    public static string? ReadSavedVersion(JsonElement answer) =>
+        answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("params", out var members) ? ReadVersion(members) : null;
+
+    /// <summary>The words for a refusal of saving the rules, as <see cref="DnsFailureText"/> words one of the DNS settings.</summary>
+    public static string SaveFailureText(Strings strings, string refusal)
+    {
+        var at = refusal.IndexOf(": ", StringComparison.Ordinal);
+        var values = at < 0 ? [] : refusal[(at + 2)..].Split(ParamSeparator);
+        return (at < 0 ? "" : refusal[..at]) switch
+        {
+            "error.rules_changed" => strings["rules.save.changed"],
+            "error.rules_line_unread" when values.Length == 2 => strings.Format("rules.save.line_unread", values[1]),
+            _ => refusal,
+        };
+    }
 
     /// <summary>The saved rule text of the <c>my_rules</c> answer.</summary>
     public static string ReadText(JsonElement answer) =>
@@ -577,7 +639,7 @@ public static class RuleCommands
 
     /// <summary>The rows of the table for the rules that match <paramref name="filter"/> (case-insensitive, in any of the three columns).
     /// <paramref name="hits"/> is the core's count for these rules, or null when it does not count for this list.</summary>
-    public static IReadOnlyList<RuleRow> Rows(RuleDocument document, RuleHits? hits, string filter)
+    public static IReadOnlyList<RuleRow> Rows(RuleDocument document, RuleHits? hits, string filter, Strings? strings = null)
     {
         var needle = filter.Trim();
         var fits = hits is not null && hits.Fits(document);
@@ -592,7 +654,9 @@ public static class RuleCommands
                 pair.rule.Kind,
                 pair.rule.Value,
                 pair.rule.Policy,
-                Count(fits ? hits!.Rules[pair.index].Hits : null)))
+                Count(fits && document.HitPlace(pair.index) is { } place ? hits!.Rules[place].Hits : null),
+                pair.rule.Enabled,
+                strings?.Format("rules.row.enable", pair.rule.Value) ?? ""))
             .ToList();
     }
 

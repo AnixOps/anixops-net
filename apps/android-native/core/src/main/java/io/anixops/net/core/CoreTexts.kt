@@ -37,7 +37,10 @@ interface CoreTexts {
         private const val PARAM_SEPARATOR = '\u001f'
 
         /** The names of the values after the English of the refusals that carry some, in order. */
-        private val paramNames = mapOf("error.dns_fake_ip_hostname" to listOf("line", "server"))
+        private val paramNames = mapOf(
+            "error.dns_fake_ip_hostname" to listOf("line", "server"),
+            "error.rules_line_unread" to listOf("line"),
+        )
 
         /** The code a refusal starts with and its English, or null for a plain one (as `refusal::split`). */
         fun split(refusal: String): Pair<String, String>? =

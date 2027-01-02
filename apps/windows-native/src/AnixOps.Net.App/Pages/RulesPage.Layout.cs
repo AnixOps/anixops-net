@@ -5,7 +5,7 @@ namespace AnixOps.Net.App.Pages;
 
 public sealed partial class RulesPage
 {
-    // The table of my rules needs its fixed columns (136 + 80 + 52 and the gaps) and a value column that can be read; the
+    // The table of my rules needs its fixed columns (38 + 136 + 80 + 52 and the gaps) and a value column that can be read; the
     // inspector (300) beside it only when the pane has both. Narrower (the window's least size is about 600 here), the
     // inspector lies under the table, full width, so that no column is pushed out of view (docs/ui-ux.md, 主窗口最小尺寸).
     private const double BesideLeast = 860;

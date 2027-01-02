@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,7 @@ import io.anixops.net.ui.theme.LocalBrandPalette
 /** What the rules page can ask for. */
 data class RulesActions(
     val setRoutingMode: (String) -> Unit = {},
-    val saveMyRules: (String) -> Unit = {},
+    val saveMyRules: (text: String, version: String) -> Unit = { _, _ -> },
     val selectGroupOutbound: (group: String, outbound: String) -> Unit = { _, _ -> },
     val updateRuleSets: () -> Unit = {},
     val setDnsPreset: (String) -> Unit = {},
@@ -159,9 +160,20 @@ private fun routingHint(mode: String): String = stringResource(
 )
 
 @Composable
-private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) -> Unit) {
-    var draft by rememberSaveable(saved.text) { mutableStateOf(saved.text) }
-    val changed = draft != saved.text
+private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (text: String, version: String) -> Unit) {
+    // The saved text the draft was started from. A draft the user changed stays on it, so that a save over rules
+    // changed meanwhile is refused and what was typed is kept; 还原 takes the latest.
+    var base by rememberSaveable { mutableStateOf(saved.text) }
+    var version by rememberSaveable { mutableStateOf(saved.version) }
+    var draft by rememberSaveable { mutableStateOf(saved.text) }
+    LaunchedEffect(saved) {
+        if (draft == base || draft == saved.text) {
+            base = saved.text
+            version = saved.version
+            draft = saved.text
+        }
+    }
+    val changed = draft != base
     val title = stringResource(R.string.rules_mine)
     Column {
         // An editor and its buttons are a form, not rows: it sits on the page, not on a card (alignment.md G7).
@@ -180,8 +192,12 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
             SaveRow(
                 changed,
                 enabled,
-                onRevert = { draft = saved.text },
-                onSave = { onSave(draft) },
+                onRevert = {
+                    base = saved.text
+                    version = saved.version
+                    draft = saved.text
+                },
+                onSave = { onSave(draft, version) },
                 revertTag = "rules.my_revert",
                 saveTag = "rules.my_save",
             )
@@ -190,6 +206,7 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
         if (hasRuleKind(saved.text, "DEVICE-NAME")) RuleWarning(stringResource(R.string.rules_device_not_effective))
         if (hasRuleKind(saved.text, "CELLULAR-RADIO")) RuleWarning(stringResource(R.string.rules_radio_not_effective))
         Note(stringResource(R.string.rules_mine_note))
+        Note(stringResource(R.string.rules_disabled_note))
     }
 }
 
