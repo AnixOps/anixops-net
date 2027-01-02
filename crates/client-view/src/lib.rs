@@ -218,6 +218,8 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             args.get("capabilities"),
             args.get("target").and_then(Value::as_str),
         ),
+        // 样例在 `fixtures/mesh_native.json`（由 `mesh::native` 的测试读取），不在 `cases.json`。
+        "mesh_native" => mesh::native::view(args),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
         "mesh_region" => mesh_relay::narrow_region(
             mesh::region_with_capabilities(

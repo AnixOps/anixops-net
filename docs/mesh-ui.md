@@ -324,6 +324,12 @@ Android 的双向路径（手机，目标内核 0.6）：添加自定义路径�
 - 通告子网：已通告的网段；自动发现的本机局域网网段列为建议，逐条「通告」；公网网段写明不可通告。
 - 运行：后台服务状态、监听端口、NAT 类型（内核给出时）、系统 IP 转发状态。
 
+### 原生协议
+
+只有受管网络有「原生协议」开关，且只在下发状态为 `preparing` 或 `active`、本机内核列出 `mesh_native_protocol_v1` 时显示；另一种协议称「兼容协议」。取值与判断在共享层 `view.mesh_native`（`crates/client-view/src/mesh/native.rs`），样例在 `fixtures/mesh_native.json`，文案为目录键 `mesh.native.*`。`active` 时关闭开关会使本设备退出该网络，须先经确认对话框；任何情况下都不回落到兼容协议。
+
+引擎已进入 `active` 而面板下发 `preparing`（从备份还原）时，仍按 `active` 显示。引擎未运行时，已切换的网络不显示状态（`state` 为 `null`）；未参加或已退出的设备不显示失败原因。
+
 ## 状态
 
 | 对象 | 状态 |

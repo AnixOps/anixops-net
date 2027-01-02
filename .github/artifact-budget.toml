@@ -41,7 +41,7 @@ match = ["anixops-net-android-arm64-*.apk"]
 max_bytes = 44012544
 baseline = 43554110
 source = "job log of ci.yml run 53297086442 (pull request #875, head b2e87e4d)"
-raise_reason = "multi-device sync (plugin records, sync page state, item names and account change, #874 and #875): measured 43554110 bytes; max raised from 43488256 by 512 KiB, as the user chose on 2027-01-02, to leave room for the sync settings page, not to baseline + 10%"
+raise_reason = "multi-device sync (plugin records, sync page state, item names and account change, #874 and #875): measured 43554110 bytes; max raised to 44012544 (43488256 + 512 KiB; main had meanwhile raised it to 43619328 for #871-#874), as the user chose on 2027-01-02, to leave room for the sync settings page, not to baseline + 10%"
 release_asset = "anixops-net-v*-android-arm64.apk"
 release_since = "1.2.0"
 
