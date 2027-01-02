@@ -456,6 +456,7 @@
 - 组网路由的范围（所有平台，`client-core` `mesh::too_wide`，Apple `MeshTunnel.tooWide`）：隧道不承载宽于 IPv4 /8、
   IPv6 /7 的组网路由，包括默认路由及其两半（`0.0.0.0/1`、`128.0.0.0/1`、`::/1`、`8000::/1`），无论引擎给出什么，
   与内核规范 intranet-mesh §15.4（U2）一致。被拒的路由写入日志。
+- 受管组网设备（Android、Windows、Linux；`backend::mesh::device_state`，尚无命令调用）：设备会话（设备令牌、设备密钥、已接受的网络）与原生协议每个网络的两把私钥（X25519 静态密钥、Ed25519 签名种子）、当前平面一起存在 `mesh-device-state`（Windows `.dpapi`、Android `.sealed`、Linux 仅所有者可读的 `.json`）；引擎的网络图与信任状态放在 `mesh-native/<随机名>/`，每个网络一个目录。文件读不出、写过之后缺失（`mesh-device-state.present` 或 `mesh-native/` 仍在）或网络图目录丢失都报错并保持原样，不重新生成身份或密钥、不回到兼容平面；只有用户明确重置才清空。这些文件不进同步和系统备份。
 - Android、Windows、Linux：`client-core` 把配置连同密钥存在数据目录的 `mesh-networks.json`（仅所有者可读），
   窗口经以下命令管理，任何回答都不含密钥：
 

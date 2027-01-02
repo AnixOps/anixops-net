@@ -21,6 +21,8 @@ use serde_json::{json, Map, Value};
 use super::mesh_only;
 
 mod bidirectional;
+#[cfg(not(target_vendor = "apple"))]
+pub mod device_state;
 mod dns;
 pub(crate) mod edit;
 mod listen;
