@@ -15,6 +15,7 @@ pub const ADD_ENTRY: &str = "add_redirect_environment_entry";
 pub const SAVE_ENTRIES: &str = "save_redirect_environment_entries";
 pub const ACTIVATE: &str = "activate_redirect_environment";
 pub const DRAFT: &str = "redirect_draft_from_connection";
+pub const REDIRECT: &str = "redirect_connection";
 pub const STATUS: &str = "redirect_environment_status";
 pub const PROBE: &str = "probe_redirect_target";
 
@@ -276,41 +277,22 @@ pub fn create_in_use(
     ask(ACTIVATE, activate(Some(&id))).map(drop)
 }
 
-/// Adds `matching` with `target` to the chosen environment and puts that environment in use. A new environment
-/// whose entry is refused is removed again.
-pub fn redirect_connection(
-    ask: impl Fn(&'static str, Value) -> Result<Value, String>,
-    choice: &Choice,
-    active: Option<&str>,
-    matching: &Matching,
-    target: &str,
-) -> Result<(), String> {
-    let id = match choice {
-        Choice::Saved(id) => id.clone(),
-        Choice::New(name) => created_id(&ask(CREATE, create(name))?)?,
-    };
-    let added = ask(
-        ADD_ENTRY,
-        add_entry(
-            &id,
-            &matching.source,
-            &matching.ports,
-            &matching.network,
-            target,
-            None,
-        ),
+/// The arguments of `redirect_connection`: the chosen environment or a new one's name, and what to redirect.
+pub fn redirect_connection(choice: &Choice, matching: &Matching, target: &str) -> Value {
+    let mut args = ext::add_redirect(
+        &matching.source,
+        &matching.ports,
+        &matching.network,
+        target,
+        None,
     );
-    if let Err(error) = added {
-        if matches!(choice, Choice::New(_)) {
-            // The refusal of the entry is what the person is told, whatever removing answers.
-            let _ = ask(DELETE, ext::id(&id));
-        }
-        return Err(error);
-    }
-    if active != Some(id.as_str()) {
-        ask(ACTIVATE, activate(Some(&id)))?;
-    }
-    Ok(())
+    let (environment, name) = match choice {
+        Choice::Saved(id) => (Some(id.as_str()), ""),
+        Choice::New(name) => (None, name.as_str()),
+    };
+    args["environment"] = json!(environment);
+    args["name"] = json!(name);
+    args
 }
 
 #[cfg(test)]
@@ -371,20 +353,14 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_entry_removes_the_environment_made_for_it() {
-        let asked = std::cell::RefCell::new(Vec::new());
-        let ask = |command: &'static str, _: Value| {
-            asked.borrow_mut().push(command);
-            match command {
-                CREATE => Ok(json!({ "params": { "id": "e9" } })),
-                ADD_ENTRY => Err("refused".to_owned()),
-                _ => Ok(Value::Null),
-            }
-        };
+    fn a_connection_is_redirected_by_one_command() {
         let matching =
             read_matching(&json!({ "source": "a.example", "ports": "443", "network": "tcp" }));
-        let choice = Choice::New("test".to_owned());
-        assert!(redirect_connection(ask, &choice, None, &matching, "bad target").is_err());
-        assert_eq!(*asked.borrow(), vec![CREATE, ADD_ENTRY, DELETE]);
+        let args = redirect_connection(&Choice::New("test".to_owned()), &matching, "10.0.0.5");
+        assert_eq!(args["environment"], Value::Null);
+        assert_eq!(args["name"], "test");
+        assert_eq!(args["draft"]["target"], "10.0.0.5");
+        let args = redirect_connection(&Choice::Saved("e1".to_owned()), &matching, "10.0.0.5");
+        assert_eq!(args["environment"], "e1");
     }
 }

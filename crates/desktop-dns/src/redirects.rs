@@ -8,11 +8,13 @@
 //! of the active test environment ([`crate::environments`], kept in a file of its own).
 
 use std::fs;
+use std::io::ErrorKind;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -368,9 +370,16 @@ pub fn use_file(path: PathBuf) {
     let _ = FILE.set(path);
 }
 
-/// The saved rewrites; none when nothing was saved or the file cannot be read.
+/// The saved rewrites; none when nothing was saved or the file cannot be read. A change starts from [`saved`], so
+/// that a file that cannot be read is never taken for an empty one and overwritten.
 pub fn current() -> Redirects {
-    FILE.get().map(|path| load(path)).unwrap_or_default()
+    saved().unwrap_or_default()
+}
+
+/// The saved rewrites; none when nothing was saved, an error when the file cannot be read or understood.
+pub fn saved() -> Result<Redirects, String> {
+    FILE.get()
+        .map_or_else(|| Ok(Redirects::default()), |path| read_saved(path))
 }
 
 /// [`apply_lines`] with the active environment's rewrites, then the saved ones.
@@ -378,11 +387,14 @@ pub fn apply(envelope: &str) -> Result<String, String> {
     apply_lines(envelope, &crate::environments::current().lines(&current()))
 }
 
-fn load(path: &Path) -> Redirects {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// What `path` holds; the default only when there is no such file.
+pub(crate) fn read_saved<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(T::default()),
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// Saves `redirects` once `check` (which builds envelopes with them, or restarts the engine) succeeds; when it
@@ -393,11 +405,21 @@ pub fn replace<T>(
 ) -> Result<T, String> {
     let path = FILE.get().ok_or("the redirects have no file yet")?;
     crate::environments::current().room(redirects)?;
-    replace_file(path, redirects, check)
+    replace_checked(path, redirects, check)
+}
+
+/// [`replace_file`], refused while what `path` holds cannot be read: writing would lose it.
+pub(crate) fn replace_checked<T, S: Serialize + DeserializeOwned + Default>(
+    path: &Path,
+    value: &S,
+    check: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    read_saved::<S>(path)?;
+    replace_file(path, value, check)
 }
 
 /// Writes `value` to `path` and keeps it only when `check` succeeds.
-pub(crate) fn replace_file<T>(
+fn replace_file<T>(
     path: &Path,
     value: &impl Serialize,
     check: impl FnOnce() -> Result<T, String>,

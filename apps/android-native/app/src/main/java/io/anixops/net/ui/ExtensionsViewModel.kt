@@ -343,8 +343,7 @@ class ExtensionsViewModel(private val core: Core, private val preferences: Share
     fun closeConnectionRedirect() = _state.update { it.copy(connectionRedirect = null) }
 
     fun saveConnectionRedirect(environment: String?, name: String, draft: RedirectDraft) {
-        val active = _state.value.environments.active
-        perform(onSuccess = { closeConnectionRedirect() }) { core.redirectConnection(environment, name, active, draft) }
+        perform(onSuccess = { closeConnectionRedirect() }) { core.redirectConnection(environment, name, draft) }
     }
 
     private suspend fun refreshEnvironments() {

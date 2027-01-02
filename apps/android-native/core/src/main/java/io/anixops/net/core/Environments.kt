@@ -176,23 +176,16 @@ suspend fun Core.createRedirectEnvironmentInUse(name: String): OperationResult =
 
 /**
  * Adds [draft] to the environment [environment], or to a new one called [name] when it is null, and puts that
- * environment in use. A new environment whose entry is refused is removed again.
+ * environment in use. One command: a refusal leaves the environments as they were.
  */
-suspend fun Core.redirectConnection(
-    environment: String?,
-    name: String,
-    active: String?,
-    draft: RedirectDraft,
-): OperationResult {
-    val id = environment ?: createRedirectEnvironment(name).createdId()
-    val added = try {
-        addRedirectEnvironmentEntry(id, draft, null)
-    } catch (error: CoreException) {
-        if (environment == null) {
-            // The refusal of the entry is what the user is told.
-            runCatching { deleteRedirectEnvironment(id) }
-        }
-        throw error
-    }
-    return if (active == id) added else activateRedirectEnvironment(id)
-}
+suspend fun Core.redirectConnection(environment: String?, name: String, draft: RedirectDraft): OperationResult = call(
+    "redirect_connection",
+    OperationResult.serializer(),
+    JsonObject(
+        mapOf(
+            "environment" to (environment?.let(::JsonPrimitive) ?: JsonNull),
+            "name" to JsonPrimitive(name),
+            "draft" to draftJson(draft),
+        ),
+    ),
+)

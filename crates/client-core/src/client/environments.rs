@@ -51,6 +51,16 @@ struct Activate {
 }
 
 #[derive(Deserialize)]
+struct Redirecting {
+    /// `None` makes a new environment called `name`.
+    #[serde(default)]
+    environment: Option<String>,
+    #[serde(default)]
+    name: String,
+    draft: desktop_dns::redirects::Draft,
+}
+
+#[derive(Deserialize)]
 struct Connection {
     host: String,
     #[serde(default)]
@@ -124,6 +134,18 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
                 client
                     .backend()
                     .activate_redirect_environment(id.as_deref())?,
+            )
+        },
+        "redirect_connection" => |client, args| {
+            let Redirecting {
+                environment,
+                name,
+                draft,
+            } = parse(args)?;
+            json(
+                client
+                    .backend()
+                    .redirect_connection(environment.as_deref(), &name, &draft)?,
             )
         },
         "redirect_draft_from_connection" => |_, args| {

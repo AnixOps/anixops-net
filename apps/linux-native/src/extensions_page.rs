@@ -1038,7 +1038,11 @@ impl Inner {
         let answered = move |answer: Result<Value, String>| {
             me.changing.set(me.changing.get().saturating_sub(1));
             match answer {
-                Err(problem) => me.say(Some(&problem)),
+                Err(problem) => {
+                    // The lists still show what was refused: draw them again from the core.
+                    me.signatures.borrow_mut().clear();
+                    me.say(Some(&problem));
+                }
                 Ok(_) => {
                     if let Some(done) = done {
                         me.done.set_label(&done);

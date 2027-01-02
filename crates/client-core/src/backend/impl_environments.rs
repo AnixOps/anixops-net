@@ -19,7 +19,7 @@ impl Backend {
         name: &str,
         direct: bool,
     ) -> Result<OperationResult, String> {
-        let (next, id) = desktop_dns::environments::current().creating(name, direct)?;
+        let (next, id) = desktop_dns::environments::saved()?.creating(name, direct)?;
         Ok(self.save_environments(&next, false)?.with("id", id))
     }
 
@@ -28,12 +28,12 @@ impl Backend {
         id: &str,
         name: &str,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().renaming(id, name)?;
+        let next = desktop_dns::environments::saved()?.renaming(id, name)?;
         self.save_environments(&next, false)
     }
 
     pub fn delete_redirect_environment(&mut self, id: &str) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().deleting(id)?;
+        let next = desktop_dns::environments::saved()?.deleting(id)?;
         self.save_environments(&next, false)
     }
 
@@ -42,7 +42,7 @@ impl Backend {
         id: &str,
         direct: bool,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().setting_direct(id, direct)?;
+        let next = desktop_dns::environments::saved()?.setting_direct(id, direct)?;
         self.save_environments(&next, false)
     }
 
@@ -53,7 +53,7 @@ impl Backend {
         draft: &Draft,
         replacing: Option<&str>,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().adding(id, draft, replacing)?;
+        let next = desktop_dns::environments::saved()?.adding(id, draft, replacing)?;
         self.save_environments(&next, false)
     }
 
@@ -63,8 +63,20 @@ impl Backend {
         id: &str,
         entries: Vec<Entry>,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().saving(id, entries)?;
+        let next = desktop_dns::environments::saved()?.saving(id, entries)?;
         self.save_environments(&next, false)
+    }
+
+    /// Sends what a connection goes to elsewhere: adds `draft` to the environment `id`, or to a new one called
+    /// `name`, and puts that environment in use, in one save. A refusal leaves the environments as they were.
+    pub fn redirect_connection(
+        &mut self,
+        id: Option<&str>,
+        name: &str,
+        draft: &Draft,
+    ) -> Result<OperationResult, String> {
+        let (next, id) = desktop_dns::environments::saved()?.redirecting(id, name, draft)?;
+        Ok(self.save_environments(&next, false)?.with("id", id))
     }
 
     /// Puts the environment `id` in use, or none. A running engine restarts, which closes the open connections.
@@ -72,7 +84,7 @@ impl Backend {
         &mut self,
         id: Option<&str>,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::environments::current().activating(id)?;
+        let next = desktop_dns::environments::saved()?.activating(id)?;
         self.save_environments(&next, true)
     }
 
@@ -146,6 +158,18 @@ mod tests {
         assert_eq!(status["environment"], id.as_str(), "{status}");
         backend.delete_redirect_environment(&id).unwrap();
         assert!(!backend.envelope().unwrap().contains(line));
+        // A refused connection redirect leaves no new environment behind; a taken one is in use.
+        let refused = Draft {
+            target: "bad target".to_string(),
+            ..draft.clone()
+        };
+        assert!(backend.redirect_connection(None, "联调", &refused).is_err());
+        assert!(backend.redirect_environments().environments.is_empty());
+        let made = backend.redirect_connection(None, "联调", &draft).unwrap();
+        assert!(backend.envelope().unwrap().contains(line));
+        backend
+            .delete_redirect_environment(&made.params["id"])
+            .unwrap();
         assert_eq!(backend.redirect_environments().active, None);
         let _ = std::fs::remove_dir_all(dir);
     }

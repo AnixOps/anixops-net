@@ -326,7 +326,7 @@ impl Backend {
         draft: &RedirectDraft,
         replacing: Option<&str>,
     ) -> Result<OperationResult, String> {
-        let next = desktop_dns::redirects::current().adding(draft, replacing)?;
+        let next = desktop_dns::redirects::saved()?.adding(draft, replacing)?;
         self.replace_redirects(true, |check| desktop_dns::redirects::replace(&next, check))
     }
 

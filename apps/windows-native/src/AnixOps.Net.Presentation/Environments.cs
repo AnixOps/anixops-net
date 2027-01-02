@@ -50,6 +50,7 @@ public static class Environments
     public const string SaveEntriesCommand = "save_redirect_environment_entries";
     public const string ActivateCommand = "activate_redirect_environment";
     public const string DraftCommand = "redirect_draft_from_connection";
+    public const string RedirectCommand = "redirect_connection";
     public const string StatusCommand = "redirect_environment_status";
     public const string ProbeCommand = "probe_redirect_target";
 
@@ -166,27 +167,14 @@ public static class Environments
     }
 
     /// <summary>
-    /// Adds <paramref name="matching"/> with <paramref name="target"/> to the environment <paramref name="id"/>, or to a new one
-    /// called <paramref name="name"/> when it is null, and puts that environment in use. A new environment whose entry is
-    /// refused is removed again.
+    /// The arguments of <c>redirect_connection</c>: the environment <paramref name="id"/>, or a new one called
+    /// <paramref name="name"/> when it is null, and what to redirect.
     /// </summary>
-    public static async Task RedirectConnectionAsync(
-        Func<string, JsonElement, Task<JsonElement>> ask, string? id, string name, string? active, EnvMatching matching, string target)
+    public static JsonElement RedirectConnection(string? id, string name, EnvMatching matching, string target)
     {
-        var made = id is null;
-        var into = id ?? CreatedId(await ask(CreateCommand, Create(name)));
-        try
-        {
-            await ask(AddEntryCommand, AddEntry(into, matching.Source, matching.Ports, matching.Network, target, null));
-        }
-        catch when (made)
-        {
-            await ask(DeleteCommand, Extensions.Id(into));
-            throw;
-        }
-        if (active != into)
-        {
-            await ask(ActivateCommand, Activate(into));
-        }
+        var args = JsonObject.Create(Extensions.AddRedirect(matching.Source, matching.Ports, matching.Network, target, null))!;
+        args["environment"] = id;
+        args["name"] = name;
+        return Element(args);
     }
 }

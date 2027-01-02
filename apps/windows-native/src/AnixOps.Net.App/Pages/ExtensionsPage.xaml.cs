@@ -173,6 +173,11 @@ public sealed partial class ExtensionsPage : Page
         {
             changing = false;
         }
+        if (problem is not null)
+        {
+            // Controls still show what was refused: draw the cards again from the core.
+            drawn.Clear();
+        }
         await RefreshAsync();
         return problem;
     }

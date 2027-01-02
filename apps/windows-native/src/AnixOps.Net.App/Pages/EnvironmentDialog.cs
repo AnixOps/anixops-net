@@ -68,9 +68,8 @@ internal static class EnvironmentDialog
             {
                 try
                 {
-                    await Environments.RedirectConnectionAsync(
-                        (command, args) => core.AskAsync(command, args, ChangePatience),
-                        Chosen(), name.Text.Trim(), environments.Active, matching, target.Text.Trim());
+                    await core.AskAsync(Environments.RedirectCommand,
+                        Environments.RedirectConnection(Chosen(), name.Text.Trim(), matching, target.Text.Trim()), ChangePatience);
                     return null;
                 }
                 catch (Exception error) when (CoreCompat.Caught(error))

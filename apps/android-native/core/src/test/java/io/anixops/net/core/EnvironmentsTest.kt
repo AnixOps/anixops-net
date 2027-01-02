@@ -20,27 +20,22 @@ class EnvironmentsTest {
     private val created = """{"ok":{"message":"saved","params":{"id":"e9"}}}"""
 
     @Test
-    fun aConnectionSentToANewEnvironmentPutsItInUse() = runTest {
+    fun aConnectionIsRedirectedByOneCommand() = runTest {
         val transport = Answers { created }
         Core(transport, StandardTestDispatcher(testScheduler))
-            .redirectConnection(null, "test", null, RedirectDraft(source = "a.example", target = "10.0.0.5"))
-        assertEquals(
-            listOf("create_redirect_environment", "add_redirect_environment_entry", "activate_redirect_environment"),
-            transport.calls,
-        )
+            .redirectConnection(null, "test", RedirectDraft(source = "a.example", target = "10.0.0.5"))
+        assertEquals(listOf("redirect_connection"), transport.calls)
     }
 
     @Test
-    fun aRefusedEntryRemovesTheEnvironmentMadeForIt() {
-        val transport = Answers { command ->
-            if (command == "add_redirect_environment_entry") """{"error":"refused"}""" else created
-        }
+    fun aRefusedRedirectIsReportedWithNothingElseAsked() {
+        val transport = Answers { """{"error":"refused"}""" }
         assertThrows(CoreException::class.java) {
             runTest {
                 Core(transport, StandardTestDispatcher(testScheduler))
-                    .redirectConnection(null, "test", null, RedirectDraft(source = "a.example", target = "bad target"))
+                    .redirectConnection(null, "test", RedirectDraft(source = "a.example", target = "bad target"))
             }
         }
-        assertEquals("delete_redirect_environment", transport.calls.last())
+        assertEquals(listOf("redirect_connection"), transport.calls)
     }
 }

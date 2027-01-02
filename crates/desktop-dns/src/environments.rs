@@ -209,6 +209,24 @@ impl Environments {
         })
     }
 
+    /// With `draft` added to the environment `id`, or to a new one called `name` when `id` is `None`, and that
+    /// environment in use; also its id. One value to save, so that a refusal leaves nothing half done.
+    pub fn redirecting(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        draft: &Draft,
+    ) -> Result<(Self, String), String> {
+        let (environments, id) = match id {
+            Some(id) => (self.clone(), id.to_string()),
+            None => self.creating(name, direct_by_default())?,
+        };
+        let next = environments
+            .adding(&id, draft, None)?
+            .activating(Some(&id))?;
+        Ok((next, id))
+    }
+
     /// With `id` in use, or none.
     pub fn activating(&self, id: Option<&str>) -> Result<Self, String> {
         if let Some(id) = id {
@@ -355,16 +373,18 @@ pub fn use_file(path: PathBuf) {
     let _ = FILE.set(path);
 }
 
-/// The saved environments; none when nothing was saved or the file cannot be read.
+/// The saved environments; none when nothing was saved or the file cannot be read. A change starts from [`saved`],
+/// so that a file that cannot be read is never taken for an empty one and overwritten.
 pub fn current() -> Environments {
-    FILE.get().map(|path| load(path)).unwrap_or_default()
+    saved().unwrap_or_default()
 }
 
-fn load(path: &Path) -> Environments {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// The saved environments; none when nothing was saved, an error when the file cannot be read or understood.
+pub fn saved() -> Result<Environments, String> {
+    FILE.get().map_or_else(
+        || Ok(Environments::default()),
+        |path| redirects::read_saved(path),
+    )
 }
 
 /// Saves `environments` once `check` succeeds, as [`redirects::replace`] does for the redirects.
@@ -374,7 +394,7 @@ pub fn replace<T>(
 ) -> Result<T, String> {
     let path = FILE.get().ok_or("the environments have no file yet")?;
     environments.room(&redirects::current())?;
-    redirects::replace_file(path, environments, check)
+    redirects::replace_checked(path, environments, check)
 }
 
 #[cfg(test)]
@@ -531,6 +551,43 @@ mod tests {
         for host in ["", "DOMAIN,a.com", "10.0.0.0/8", "bad host"] {
             assert!(draft_from_connection(host, None, "tcp").is_err(), "{host}");
         }
+    }
+
+    #[test]
+    fn a_connection_is_redirected_in_one_value() {
+        let (environments, id) = one(true);
+        let to = draft("198.51.100.1", "10.0.0.9");
+        let (next, made) = environments.redirecting(None, "联调二", &to).unwrap();
+        assert_eq!(next.active.as_deref(), Some(made.as_str()));
+        assert_eq!(next.active_environment().unwrap().entries.len(), 1);
+        let (next, same) = environments.redirecting(Some(&id), "", &to).unwrap();
+        assert_eq!(same, id);
+        assert_eq!(next.environments.len(), 1);
+        assert_eq!(next.active_environment().unwrap().entries.len(), 3);
+        let bad = draft("198.51.100.1", "bad target");
+        assert!(environments.redirecting(None, "a", &bad).is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("environments-bad-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("redirect-environments.json");
+        assert_eq!(
+            redirects::read_saved::<Environments>(&path).unwrap(),
+            Environments::default()
+        );
+        fs::write(&path, b"{ not json").unwrap();
+        assert!(redirects::read_saved::<Environments>(&path).is_err());
+        let (next, _) = one(true);
+        assert!(redirects::replace_checked(&path, &next, || Ok(())).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"{ not json");
+        // A folder in the file's place is a read error too.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(redirects::replace_checked(&path, &next, || Ok(())).is_err());
+        assert!(path.is_dir());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

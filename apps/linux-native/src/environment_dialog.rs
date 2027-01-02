@@ -42,7 +42,7 @@ pub fn open(
     let answered = move |answer: Result<Value, String>| match answer {
         Ok(both) => {
             let (matching, environments) = (env::read_matching(&both[0]), env::read(&both[1]));
-            show(&window, language, link, matching, &environments);
+            show(&window, language, link, matching, environments, None);
         }
         Err(problem) => refused(&window, language, &problem),
     };
@@ -84,12 +84,21 @@ fn note(value: &str) -> gtk::Label {
     label
 }
 
+/// What was typed when the core refused, shown again with its words.
+struct Refused {
+    selected: u32,
+    name: String,
+    target: String,
+    problem: String,
+}
+
 fn show(
     window: &gtk::Window,
     language: Language,
     link: Arc<CoreLink>,
     matching: env::Matching,
-    environments: &env::Environments,
+    environments: env::Environments,
+    refused_with: Option<Refused>,
 ) {
     let text = |id: &str| client_strings::text(language, id);
     let ids: Vec<String> = environments.list.iter().map(|one| one.id.clone()).collect();
@@ -121,6 +130,18 @@ fn show(
     body.append(&name_box);
     body.append(&target_box);
     body.append(&note(text("environment.go_note")));
+    if let Some(kept) = &refused_with {
+        picker.set_selected(kept.selected);
+        name.set_text(&kept.name);
+        target.set_text(&kept.target);
+        let problem = note(&client_strings::format(
+            language,
+            "extensions.failed",
+            &[&kept.problem],
+        ));
+        problem.add_css_class("error");
+        body.append(&problem);
+    }
 
     let dialog = adw::AlertDialog::new(Some(text("environment.go_title")), None);
     dialog.set_extra_child(Some(&body));
@@ -159,32 +180,37 @@ fn show(
     });
     target.connect_changed(move |_| check());
 
-    let active = environments.active.clone();
     dialog.connect_response(None, {
         let window = window.clone();
         move |_, response| {
             if response != CONFIRM {
                 return;
             }
-            let choice = match ids.get(picker.selected() as usize) {
+            let selected = picker.selected();
+            let choice = match ids.get(selected as usize) {
                 Some(id) => env::Choice::Saved(id.clone()),
                 None => env::Choice::New(name.text().trim().to_owned()),
             };
-            let to = target.text().trim().to_owned();
-            let (link, matching, active) = (Arc::clone(&link), matching.clone(), active.clone());
-            let job = move || {
-                let ask =
-                    |command: &'static str, args: Value| link.ask(command, args, CHANGE_PATIENCE);
-                env::redirect_connection(ask, &choice, active.as_deref(), &matching, &to)
-                    .map(|()| Value::Null)
-            };
-            let window = window.clone();
-            let answered = move |answer: Result<Value, String>| {
-                if let Err(problem) = answer {
-                    refused(&window, language, &problem);
-                }
-            };
-            in_background(Box::new(job), LOST, Box::new(answered));
+            let (typed_name, typed_target) = (name.text().to_string(), target.text().to_string());
+            let args = env::redirect_connection(&choice, &matching, typed_target.trim());
+            let asked = Arc::clone(&link);
+            let task = gio::spawn_blocking(move || asked.ask(env::REDIRECT, args, CHANGE_PATIENCE));
+            let (window, link) = (window.clone(), Arc::clone(&link));
+            let (matching, environments) = (matching.clone(), environments.clone());
+            glib::spawn_future_local(async move {
+                let problem = match task.await {
+                    Ok(Ok(_)) => return,
+                    Ok(Err(problem)) => problem,
+                    Err(_) => "the question did not finish".to_owned(),
+                };
+                let kept = Refused {
+                    selected,
+                    name: typed_name,
+                    target: typed_target,
+                    problem,
+                };
+                show(&window, language, link, matching, environments, Some(kept));
+            });
         }
     });
     dialog.present(Some(window));

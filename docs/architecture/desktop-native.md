@@ -482,7 +482,7 @@ Linux 窗口接上守护进程（PR 5b）：
 - 测试环境（重定向的命名分组，最多启用一个）：`redirect_environments`、`create_redirect_environment`、
   `rename_redirect_environment`、`delete_redirect_environment`、`set_redirect_environment_direct`、
   `add_redirect_environment_entry`、`save_redirect_environment_entries`、`activate_redirect_environment`（`id` 为
-  `null` 时停用）、`redirect_draft_from_connection`、`redirect_environment_status`、`probe_redirect_target`。启用环境
+  `null` 时停用）、`redirect_draft_from_connection`、`redirect_connection`（把连接转到新目标：加条目并启用，一次保存，失败不留下半成品）、`redirect_environment_status`、`probe_redirect_target`。启用环境
   的行排在单独的重定向之前，两者合计最多 256 行；引擎没在运行时，状态与探测回答 `supported: false`。
 - 连接列表（概览页"活跃连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成

@@ -39,18 +39,14 @@ public sealed class EnvironmentsTests
     }
 
     [Fact]
-    public async Task ARefusedEntryRemovesTheEnvironmentMadeForIt()
+    public void AConnectionIsRedirectedByOneCommand()
     {
-        var asked = new List<string>();
-        Task<JsonElement> Ask(string command, JsonElement args)
-        {
-            asked.Add(command);
-            return command == Environments.AddEntryCommand
-                ? throw new InvalidOperationException("refused")
-                : Task.FromResult(Json("""{ "params": { "id": "e9" } }"""));
-        }
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Environments.RedirectConnectionAsync(Ask, null, "test", null, new EnvMatching("a.example", "443", "tcp"), "bad target"));
-        Assert.Equal(new[] { Environments.CreateCommand, Environments.AddEntryCommand, Environments.DeleteCommand }, asked);
+        var matching = new EnvMatching("a.example", "443", "tcp");
+        var made = Environments.RedirectConnection(null, "test", matching, "10.0.0.5");
+        Assert.Equal(JsonValueKind.Null, made.GetProperty("environment").ValueKind);
+        Assert.Equal("test", made.GetProperty("name").GetString());
+        Assert.Equal("10.0.0.5", made.GetProperty("draft").GetProperty("target").GetString());
+        var saved = Environments.RedirectConnection("e1", "", matching, "10.0.0.5");
+        Assert.Equal("e1", saved.GetProperty("environment").GetString());
     }
 }
