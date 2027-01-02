@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import io.anixops.net.core.Envelope
 import io.anixops.net.core.MeshAcquiring
 import io.anixops.net.core.MeshAdvertiser
 import io.anixops.net.core.MeshContains
@@ -7,6 +8,7 @@ import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
 import io.anixops.net.core.MeshGroup
 import io.anixops.net.core.MeshHostGroup
+import io.anixops.net.core.MeshManagedView
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshMembers
 import io.anixops.net.core.MeshMonitors
@@ -30,12 +32,39 @@ import io.anixops.net.core.MeshSubnetVm
 import io.anixops.net.core.MeshSubnets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import java.io.File
 
 /**
  * The 组网 page of the screenshots: a joined network with members in two regions, the same made-up network as the
  * iPhone demo (MeshDemo in apps/ios), as the client-view commands answer it.
  */
 internal object MeshFixtures {
+    /**
+     * 受管接入 as the shared samples answer it (crates/client-view/fixtures/mesh_managed.json): [state] is `join` (not
+     * enrolled) or what the native protocol switch of the network shows: `off`, `pending`, `active` or `failed`.
+     */
+    fun managed(state: String): MeshManagedView {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "crates/client-view/fixtures/mesh_managed.json") }
+            .first { it.isFile }
+        val line = "mesh.native.state." + when (state) {
+            "off" -> "not_joined"
+            "pending" -> "preparing"
+            else -> state
+        }
+        return Envelope.json.parseToJsonElement(file.readText()).jsonArray
+            .map { Envelope.json.decodeFromJsonElement(MeshManagedView.serializer(), it.jsonObject.getValue("answer")) }
+            .first { view ->
+                if (state == "join") {
+                    view.visible && view.canJoin && view.control == null
+                } else {
+                    view.networks.firstOrNull()?.lines?.contains(line) == true
+                }
+            }
+    }
+
     private val status = Json.parseToJsonElement(
         """{"statusVersion":1,"available":true,"members":[""" +
             """{"id":"m-1","name":"fra-border"},{"id":"m-2","name":"ams-gw"},""" +

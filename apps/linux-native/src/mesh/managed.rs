@@ -124,6 +124,19 @@ mod tests {
         }
     }
 
+    /// Every `managed-*` variant of the screenshots finds its sample.
+    #[test]
+    fn every_demo_variant_is_shown() {
+        let words = Words(Language::English);
+        let demo = crate::mesh::demo::VARIANTS
+            .iter()
+            .filter(|variant| variant.starts_with("managed-"));
+        for variant in demo {
+            let view = crate::mesh::demo::form_answer("view.mesh_managed", Some(variant));
+            assert!(managed(&words, &view).is_some(), "{variant}");
+        }
+    }
+
     #[test]
     fn an_unknown_refusal_is_the_plain_sentence() {
         let words = Words(Language::English);

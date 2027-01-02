@@ -142,6 +142,13 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-grant-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant bidirectional --mesh-view own --mesh-dialog grant --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
+  # 受管接入 in the states of the shared samples: not enrolled (the form), enrolled with the native protocol switch off,
+  # pending, on, and failed (`mesh-managed-<state>-<theme>`).
+  for theme in "${themes[@]}"; do
+    for state in join off pending active failed; do
+      shoot "${out}/mesh-managed-${state}-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant "managed-${state}" --mesh-dialog managed --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+    done
+  done
   # 英文标准模式不显示端口，窄窗显示端口错误和保存按钮。
   shoot "${out}/mesh-edit-hidden-en-light.png" --language en --theme light --page mesh --demo-mesh --mesh-variant edit-hidden --mesh-dialog edit --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
   shoot "${out}/narrow-mesh-edit-error-zh-dark.png" --language zh --theme dark --page mesh --demo-mesh --mesh-variant edit-error --mesh-dialog edit --size 420x720 --socket "${core}/run/core.sock"
@@ -197,13 +204,14 @@ files = sorted(out.glob("*.png"))
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
 # the five forms over the page, and the page while no engine runs, and the bidirectional paths, the waypoint setting and
-# the empty list of grants and the form of a grant (each in two themes).
+# the empty list of grants and the form of a grant, and the states of 受管接入 (each in two themes).
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "monitors", "monitors-open", "subnets", "paths", "detail",
         "own", "own-rejected", "own-pending", "settings", "add", "edit", "path-edit", "remove", "acquiring", "offline",
         "bidirectional-paths", "bidirectional-own", "bidirectional-empty", "grant",
+        "managed-join", "managed-off", "managed-pending", "managed-active", "managed-failed",
     )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
@@ -226,7 +234,7 @@ for name in connected:
         sys.exit(f"missing {name}")
 # The rules page in demo mode: four tabs in two themes, and the table in English.
 expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings) + len(connected)
-if len(files) != expected or len(mesh) not in (0, 44) or len(settings) not in (0, 6 * 3 * 2):
+if len(files) != expected or len(mesh) not in (0, 54) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 if mesh:
     required = [
@@ -278,6 +286,7 @@ asked = {
     "mesh-bidirectional-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-bidirectional-empty-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
+    "mesh-managed-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-edit-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
     "rules-demo-mine-": (1080, int(os.environ["RULES_HEIGHT"])),

@@ -340,6 +340,8 @@ Android 的双向路径（手机，目标内核 0.6）：添加自定义路径�
 取值与判断在共享层 `view.mesh_managed`（`crates/client-view/src/mesh/managed.rs`，样例 `fixtures/mesh_managed.json`），文案键为 `mesh.managed.*` 与 `mesh.native.*`。
 命令出错（含旧服务不认识命令）或引擎没有受管能力时不显示入口；`mesh_native` 出错或 `view.mesh_native` 的 `visible` 为 false 时不显示开关。
 Windows、Linux 与 Android 已有界面；iOS、macOS 尚缺。界面不测量各地区时延，凭据须在面板指定地区。
+截图取共享样例：Windows、Linux 的演示模式用 `--mesh-variant managed-join|managed-off|managed-pending|managed-active|managed-failed`
+（Linux 另加 `--mesh-dialog managed`），Android 由 `ScreenshotTest` 直接绘制该页。
 
 ## 状态
 

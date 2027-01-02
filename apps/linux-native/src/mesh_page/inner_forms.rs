@@ -603,6 +603,7 @@ impl Inner {
                 "region" => page.open_region(),
                 "grant" => page.open_grant(),
                 "remove" => page.open_remove(),
+                "managed" => page.open_managed(),
                 _ => {
                     let first = page
                         .forms()

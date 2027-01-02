@@ -1,8 +1,8 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
 //! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections|connection-decision|path-latency`, `--demo-mesh` (a switch that takes no
-//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|bidirectional|bidirectional-empty|offline|edit|edit-hidden|edit-error|acquiring|monitors|monitors-open`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>`, `--mesh-scroll <widget name>` and
-//! `--mesh-dialog settings|add|edit|region|path-edit|grant|remove`. What is not understood is ignored.
+//! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|bidirectional|bidirectional-empty|offline|edit|edit-hidden|edit-error|acquiring|monitors|monitors-open|managed-join|managed-off|managed-pending|managed-active|managed-failed`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>`, `--mesh-scroll <widget name>` and
+//! `--mesh-dialog settings|add|edit|region|path-edit|grant|remove|managed`. What is not understood is ignored.
 
 use std::path::PathBuf;
 
@@ -68,7 +68,7 @@ pub struct Launch {
     /// the window, so that a picture of a long page shows it at the standard height (`--mesh-scroll`).
     pub mesh_scroll: Option<String>,
     /// The form of the mesh page that opens as soon as the page has what it needs: `settings`, `add`, `edit`, `region`,
-    /// `path-edit` (the first custom path), `grant` (adding a waypoint grant) or `remove` (`--mesh-dialog`). For the screenshots.
+    /// `path-edit` (the first custom path), `grant` (adding a waypoint grant), `remove` or `managed` (受管接入) (`--mesh-dialog`). For the screenshots.
     pub mesh_dialog: Option<&'static str>,
     /// Show made-up rules, hits and rule sets and send nothing that changes state (`--demo-rules`): the screenshots of
     /// the rules page, since the CI core has no engine running.
@@ -229,6 +229,7 @@ impl Launch {
                         "path-edit",
                         "grant",
                         "remove",
+                        "managed",
                     ]
                     .into_iter()
                     .find(|dialog| *dialog == value)

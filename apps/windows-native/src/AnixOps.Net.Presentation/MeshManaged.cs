@@ -87,3 +87,45 @@ public sealed record MeshManaged(
     private static IEnumerable<JsonElement> Items(JsonElement value, string name) =>
         value.TryGetProperty(name, out var member) && member.ValueKind == JsonValueKind.Array ? member.EnumerateArray() : [];
 }
+
+/// <summary>
+/// 受管接入 in the demo mode (<c>--mesh-variant managed-*</c>): what <c>view.mesh_managed</c> answers, taken from the shared
+/// samples that are built in. Nothing is asked or sent.
+/// </summary>
+public static class MeshManagedDemo
+{
+    // The state a variant shows, as the line of its network; null is the device that has not joined.
+    private static readonly Dictionary<string, string?> States = new()
+    {
+        ["managed-join"] = null,
+        ["managed-off"] = "mesh.native.state.not_joined",
+        ["managed-pending"] = "mesh.native.state.preparing",
+        ["managed-active"] = "mesh.native.state.active",
+        ["managed-failed"] = "mesh.native.state.failed",
+    };
+
+    private static readonly Lazy<IReadOnlyList<JsonElement>> Samples = new(Load);
+
+    public static IReadOnlyList<string> Variants { get; } = [.. States.Keys];
+
+    /// <summary>Null for any other variant.</summary>
+    public static JsonElement? Answer(string? variant)
+    {
+        if (variant is null || !States.TryGetValue(variant, out var state))
+        {
+            return null;
+        }
+        return Samples.Value.First(answer => state is null
+            ? answer.GetProperty("phase").ValueEquals("idle")
+            : answer.GetProperty("networks").EnumerateArray().Take(1)
+                .Any(network => network.GetProperty("lines").EnumerateArray().Any(line => line.ValueEquals(state))));
+    }
+
+    private static IReadOnlyList<JsonElement> Load()
+    {
+        using var stream = typeof(MeshManagedDemo).Assembly.GetManifestResourceStream("mesh_managed.json")
+            ?? throw new InvalidDataException("the samples of managed access are not built into this library");
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.EnumerateArray().Select(sample => sample.GetProperty("answer").Clone()).ToList();
+    }
+}

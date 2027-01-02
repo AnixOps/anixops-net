@@ -18,13 +18,16 @@ public sealed partial class MeshPage
     private void DrawManaged(MeshPageKind kind)
     {
         managedKind = kind;
-        var on = managedShown && !demo && kind is MeshPageKind.Network or MeshPageKind.NoNetwork;
+        var on = (demo ? DemoManaged is not null : managedShown) && kind is MeshPageKind.Network or MeshPageKind.NoNetwork;
         MoreManaged.Text = strings!["mesh.managed.title"];
         MoreManaged.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         ManagedButton.Content = strings["mesh.managed.title"];
         ManagedButton.Visibility = on && kind == MeshPageKind.NoNetwork ? Visibility.Visible : Visibility.Collapsed;
         _ = LookForManagedAsync();
     }
+
+    // The demo shows the entry only for its managed-* variants, which the pictures are taken with.
+    private JsonElement? DemoManaged => demo ? MeshManagedDemo.Answer(variant) : null;
 
     private async Task LookForManagedAsync()
     {
@@ -47,7 +50,11 @@ public sealed partial class MeshPage
     // What the dialog shows, with a text that changes whenever it does. Any error is no entry.
     private async Task<(string Key, MeshManaged? Shown)> AskManagedAsync()
     {
-        if (core is null || strings is null || !Connected)
+        if (strings is not null && DemoManaged is { } sample)
+        {
+            return (sample.GetRawText(), MeshManaged.Read(strings, sample));
+        }
+        if (demo || core is null || strings is null || !Connected)
         {
             return ("", null);
         }
@@ -75,7 +82,7 @@ public sealed partial class MeshPage
 
     private async void OnManagedAccess(object sender, RoutedEventArgs e)
     {
-        if (strings is null || demo)
+        if (strings is null || (demo && DemoManaged is null))
         {
             return;
         }

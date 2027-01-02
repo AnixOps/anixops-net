@@ -34,6 +34,17 @@ public sealed class MeshManagedTests
     }
 
     [Fact]
+    public void EveryDemoVariantFindsItsSample()
+    {
+        var strings = Strings.For(Strings.English);
+        Assert.All(MeshManagedDemo.Variants, variant =>
+        {
+            Assert.Contains(variant, MeshDemo.Variants);
+            Assert.NotNull(MeshManaged.Read(strings, MeshManagedDemo.Answer(variant)!.Value));
+        });
+    }
+
+    [Fact]
     public void AnUnknownRefusalIsThePlainSentence()
     {
         var strings = Strings.For(Strings.English);

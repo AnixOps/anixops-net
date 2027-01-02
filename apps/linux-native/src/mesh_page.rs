@@ -916,7 +916,7 @@ impl MeshPage {
             .insert(format!("g:{}", crate::mesh::MONITORS_KEY), true);
     }
 
-    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`) as soon as the page has
+    /// Opens the form with this name (`settings`, `add`, `edit`, `region`, `path-edit`, `remove`, `managed`) as soon as the page has
     /// what it needs. For the screenshots (`--mesh-dialog`).
     pub fn open_dialog_on_show(&self, name: &'static str) {
         self.inner.dialog_wanted.set(Some(name));

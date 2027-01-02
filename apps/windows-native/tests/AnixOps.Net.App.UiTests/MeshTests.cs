@@ -249,6 +249,38 @@ public sealed class MeshTests
         app.Screenshot($"mesh-grant-{theme}-{language}", form: true);
     }
 
+    // 受管接入 in the states of the shared samples: not enrolled (the form), enrolled with the native protocol switch off,
+    // pending, on, and failed.
+    [Theory]
+    [InlineData("join", "zh", "light")]
+    [InlineData("join", "zh", "dark")]
+    [InlineData("join", "en", "light")]
+    [InlineData("off", "zh", "light")]
+    [InlineData("off", "zh", "dark")]
+    [InlineData("pending", "zh", "light")]
+    [InlineData("pending", "zh", "dark")]
+    [InlineData("active", "zh", "light")]
+    [InlineData("active", "zh", "dark")]
+    [InlineData("active", "en", "light")]
+    [InlineData("failed", "zh", "light")]
+    [InlineData("failed", "zh", "dark")]
+    public void TheManagedAccessDialogIsPictured(string state, string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", $"managed-{state}",
+            "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Managed");
+        app.Find("Mesh.Managed.Dialog");
+        var phase = state == "join" ? "idle" : "enrolled";
+        app.WaitForName("Mesh.Managed.Status", strings[$"mesh.managed.phase.{phase}"]);
+        app.Find(state == "join" ? "Mesh.Managed.Credential" : "Mesh.Managed.Native.eu");
+        app.Screenshot($"mesh-managed-{state}-{theme}-{language}", form: true);
+    }
+
     private static void AssertCustomPathRows(JsonElement nodes, Strings strings)
     {
         var advertiser = strings.Format("mesh.path.advertiser", "ams-gw");
