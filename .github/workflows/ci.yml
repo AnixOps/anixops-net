@@ -2491,6 +2491,29 @@ jobs:
           cargo build --locked -p anixops-net-native --features gui --release
           test -x target/release/anixops-net
 
+      # TEMPORARY (PR #865, window size attribution): the window of this commit and of main before it, for nm and
+      # readelf. Remove both steps before merging.
+      - name: TEMPORARY window size diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/window-size"
+          mkdir -p "${out}"
+          cp target/release/anixops-net "${out}/anixops-net.head"
+          git fetch --depth 1 origin d1dc478114e5298305cb66e114506baee291f62a
+          git worktree add "${RUNNER_TEMP}/size-base" d1dc478114e5298305cb66e114506baee291f62a
+          (cd "${RUNNER_TEMP}/size-base" && CARGO_TARGET_DIR="${RUNNER_TEMP}/size-base-target" \
+            cargo build --locked -p anixops-net-native --features gui --release)
+          cp "${RUNNER_TEMP}/size-base-target/release/anixops-net" "${out}/anixops-net.base"
+          ls -l "${out}"
+
+      - name: TEMPORARY upload window binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-size-${{ github.sha }}
+          path: ${{ runner.temp }}/window-size
+          retention-days: 1
+
       # The window links no engine: it talks to the daemon. Keeps that from slipping back in.
       - name: The window has no engine in it
         shell: bash
