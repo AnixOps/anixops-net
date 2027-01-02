@@ -1,3 +1,4 @@
+import Accessibility
 import NetworkCoreBridge
 import Observation
 import SwiftUI
@@ -550,6 +551,7 @@ private struct FormSubmit: ViewModifier {
 
 extension View {
     /// At least the 44 pt a finger needs; the Mac keeps the control's own height.
+    @ViewBuilder
     fileprivate func touchHeight() -> some View {
         #if os(iOS)
         frame(minHeight: 44).contentShape(Rectangle())
