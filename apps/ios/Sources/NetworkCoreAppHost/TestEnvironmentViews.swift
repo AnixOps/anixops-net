@@ -35,6 +35,8 @@ final class TestEnvironmentsModel {
     /// The engine's `redirects` rows; nil without a running tunnel that counts.
     var counted: [RuntimeControl.RedirectCounts.Line]?
     var probing: Set<UUID> = []
+    /// The tests that have run long enough to say so, with when they first said it.
+    var probingShown: [UUID: ContinuousClock.Instant] = [:]
     /// The tests that finished, by entry id; nil for one that got no answer.
     var probes: [UUID: RuntimeControl.ProbeAnswer?] = [:]
     /// Counts `clearProbes`, so that a test started before it says nothing.
@@ -43,6 +45,7 @@ final class TestEnvironmentsModel {
     func clearProbes() {
         probeGeneration += 1
         probing = []
+        probingShown = [:]
         probes = [:]
     }
 
@@ -85,13 +88,25 @@ final class TestEnvironmentsModel {
         probes[entry.id] = nil
         let generation = probeGeneration
         Task {
+            // 正在测试 shows only after 300 ms and then stays at least 400 ms (motion.md M15).
+            let showing = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled, generation == probeGeneration {
+                    probingShown[entry.id] = .now
+                }
+            }
             let answer = await tunnel.control(.probeTarget(host: target.host, port: target.port, direct: direct))
+            showing.cancel()
+            if let since = probingShown[entry.id] {
+                try? await Task.sleep(until: since + .milliseconds(400), clock: .continuous)
+            }
             guard generation == probeGeneration else {
                 return
             }
             let decoded = RuntimeControl.decode(RuntimeControl.ProbeAnswer.self, from: answer)
             probes.updateValue(decoded, forKey: entry.id)
             probing.remove(entry.id)
+            probingShown[entry.id] = nil
         }
     }
 }
@@ -270,6 +285,10 @@ struct TestEnvironmentsSection: View {
             }
         }
         #else
+        // The Delete key on the focused row, as the menu's 删除: both can be undone.
+        .onDeleteCommand {
+            model.remove(entry, from: environment, tunnel: tunnel)
+        }
         .contextMenu {
             Button("编辑…") {
                 model.editing = RedirectEdit(original: entry)
@@ -293,8 +312,11 @@ struct TestEnvironmentsSection: View {
                 Text(verbatim: entry.match)
                     .font(.footnote.monospaced())
                     .lineLimit(2)
+                    .truncationMode(.middle)
             }
             Text(verbatim: "→ \(entry.target)")
+                .lineLimit(2)
+                .truncationMode(.middle)
                 .font(.footnote.monospaced())
                 .foregroundStyle(brand.text2)
         }
@@ -315,7 +337,7 @@ struct TestEnvironmentsSection: View {
                     model.probe(entry, direct: direct, tunnel: tunnel)
                 } label: {
                     Group {
-                        if testing {
+                        if model.probingShown[entry.id] != nil {
                             Text("正在测试…")
                         } else {
                             Text("测试连接")
