@@ -80,6 +80,10 @@ fn nothing_is_sent_without_consent() {
 fn consent_leads_to_a_request_and_leaving_preparing_withdraws_it() {
     let now = Instant::now();
     let (mut session, _) = joined("preparing", now);
+    assert_eq!(
+        session.native_configured(),
+        [("eu".to_owned(), "preparing".to_owned())]
+    );
     let effects = session.set_native_choice("eu", true).expect("offered");
     assert!(matches!(
         effects.as_slice(),

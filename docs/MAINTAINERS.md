@@ -34,7 +34,7 @@
 处理状态、回执和重试。其内部模块 `replay` 负责重放加入命令、记录可能已激活的候选并确认清理结果，由共享层测试覆盖。
 `client-view` 的 `mesh_adapter` 维护固定原因码和 `view.mesh_adapter` 显示规则，样例随接口更新。
 
-受管网络的原生协议开关：`client-view` 的 `mesh/native.rs`（`view.mesh_native`）决定可见、可用、原因、状态、确认与路径标签的编号，文案在 `client-strings` 目录的 `mesh.native.*`；尚无窗口调用它。
+受管网络的原生协议开关：`client-view` 的 `mesh/native.rs`（`view.mesh_native`）决定可见、可用、原因、状态、确认与路径标签的编号，文案在 `client-strings` 目录的 `mesh.native.*`。窗口经 `client-core` 的 `mesh_native`、`set_mesh_native`（`backend/mesh/managed.rs`，Apple 除外）读取和切换；尚无窗口调用。受管设备的驱动在 `client-core` 的 `backend/mesh/device.rs`（唯一的活动会话、HTTPS 传输、效果执行、把网络交给引擎，命令 `mesh_device`、`mesh_device_enroll`、`mesh_device_leave`、`mesh_device_reset`）与 `client/impl_mesh_device.rs`（轮询线程、仅组网引擎的启停）。
 Windows 与 Linux 的本地代理共存在 `client-core` 的 `backend` 内：`mesh_adapter_drive`（平台无关的驱动器与状态快照）、`mesh_adapter_linux` / `mesh_adapter_windows`（各自的适配器宿主）、
 `mesh_adapter_drive_windows`（Windows 控制器与服务共用的宿主，新增，无新的外部依赖）、`mesh_block` / `mesh_block_windows`（范围阻断）、`mesh_sockets`（套接字保护器的令牌与归属，新增，无新的外部依赖）；窗口层不接触这些模块，
 `apps/windows-service` 的卸载清理只调用 `mesh_block_windows::remove_leftover`。

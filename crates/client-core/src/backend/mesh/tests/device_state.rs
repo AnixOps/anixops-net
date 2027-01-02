@@ -104,3 +104,14 @@ fn a_session_that_cannot_be_restored_is_not_replaced() {
     assert!(state.open_session(&FEATURES).is_err());
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_compatibility_key_is_made_once_and_kept() {
+    let (dir, mut state) = saved("compat");
+    let key = state.compat_key(CONTROL, "eu").unwrap();
+    assert_ne!(key, state.compat_key(CONTROL, "us").unwrap());
+    state.save_session(&session_bytes()).unwrap();
+    state.replace_keys(CONTROL, None).unwrap();
+    let mut again = DeviceState::new(dir);
+    assert_eq!(again.compat_key(CONTROL, "eu").unwrap(), key);
+}

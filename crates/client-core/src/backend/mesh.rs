@@ -22,10 +22,14 @@ use super::mesh_only;
 
 mod bidirectional;
 #[cfg(not(target_vendor = "apple"))]
+pub(crate) mod device;
+#[cfg(not(target_vendor = "apple"))]
 pub mod device_state;
 mod dns;
 pub(crate) mod edit;
 mod listen;
+#[cfg(not(target_vendor = "apple"))]
+mod managed;
 #[cfg(test)]
 #[path = "mesh_listen_tests.rs"]
 mod mesh_listen_tests;
@@ -1110,17 +1114,23 @@ pub fn refuse_gated_envelope(envelope: &str) -> Result<(), String> {
 /// the gate is closed and it names mesh.
 ///
 /// `mesh_state_dir` is where the engine keeps the address it chose for itself (an automatic address survives a restart
-/// there): written as `mesh_state_dir` only while the engine lists [`AUTO_ADDRESS_FEATURE`] in its `mesh_features`
-/// ([`engine_lists_auto_address`]), because an engine without it refuses any key it does not know and would not
-/// start; and only when it is an absolute, readable path ([`with_mesh_state_dir`]). `None` where a platform has no
+/// there) and the native protocol's trust state: written as `mesh_state_dir` only while the engine lists
+/// [`AUTO_ADDRESS_FEATURE`] or the native protocol in its `mesh_features` ([`engine_takes_state_dir`]), because an
+/// engine without them refuses any key it does not know and would not start; and only when it is an absolute, readable path ([`with_mesh_state_dir`]). `None` where a platform has no
 /// private directory for it yet.
 pub fn start_envelope(envelope: &str, mesh_state_dir: Option<&Path>) -> Result<String, String> {
     let text = prepared_start(envelope, ENABLED)?;
     Ok(with_mesh_state_dir_text(
         text,
         mesh_state_dir,
-        engine_lists_auto_address(),
+        engine_takes_state_dir(engine_embedded::MESH_CONFIG_FEATURES),
     ))
+}
+
+/// Whether an engine with these `mesh_features` takes `mesh_state_dir`.
+pub(crate) fn engine_takes_state_dir(features: &[&str]) -> bool {
+    features.contains(&AUTO_ADDRESS_FEATURE)
+        || features.contains(&client_view::mesh::native::CAPABILITY)
 }
 
 /// The `mesh_features` name of an engine that takes a `legacy` network without an address and chooses one itself.
@@ -1165,7 +1175,7 @@ pub(crate) fn prepared_start_with(
 const MESH_STATE_DIR_MAX: usize = 4096;
 
 /// Sets the engine's `mesh_state_dir` in `config`, a final engine envelope: the directory when `listed` (the engine
-/// lists [`AUTO_ADDRESS_FEATURE`]) and it is an absolute path of valid text without a NUL, at most 4096 bytes; the key
+/// takes it, [`engine_takes_state_dir`]) and it is an absolute path of valid text without a NUL, at most 4096 bytes; the key
 /// is removed otherwise, so that no profile can name a directory of its own. The only place the client writes it.
 pub fn with_mesh_state_dir(config: &mut Value, dir: Option<&Path>, listed: bool) {
     let Some(object) = config.as_object_mut() else {
