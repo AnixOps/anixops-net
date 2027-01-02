@@ -100,7 +100,7 @@ struct MacPhoneCaptureSection: View {
                             .accessibilityIdentifier("extensions.lan_auth_regenerate")
                         }
                     }
-                    Text("用随机数生成，只保存在这台 Mac 的钥匙串里。重新生成后，已经设置过的手机要重新填写。")
+                    Text("随机生成，仅保存在这台 Mac 的钥匙串中。重新生成后，已设置的手机需重新填写。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -125,7 +125,7 @@ struct MacPhoneCaptureSection: View {
 
             if let share, running {
                 if share.addresses.isEmpty {
-                    Text("没有找到局域网地址，确认 Mac 连着 Wi-Fi 或有线局域网。")
+                    Text("未找到局域网地址。请确认 Mac 已连接 Wi-Fi 或有线局域网。")
                         .font(.footnote)
                         .foregroundStyle(brand.warning)
                 } else {
@@ -160,7 +160,7 @@ struct MacPhoneCaptureSection: View {
                                 Text(url)
                                     .font(.callout.monospaced())
                                     .textSelection(.enabled)
-                                Text("设置页提供 iPhone 和 Android 的步骤及根证书下载。设好代理后，在手机上打开 http://\(share.pageHost) 检查。")
+                                Text("设置页提供 iPhone 和 Android 的步骤及根证书下载。设置代理后，在手机上打开 http://\(share.pageHost) 检查。")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 if share.credentials == true {
@@ -251,7 +251,7 @@ struct MacPhoneCaptureSection: View {
         }
         guard let answer = RuntimeControl.decode(RuntimeControl.LanShare.self, from: await tunnel.control(request)) else {
             error = on
-                ? String(localized: "手机抓包未开启：端口可能被占用，或网络扩展版本过旧。")
+                ? String(localized: "手机抓包未开启：端口可能被占用，或 VPN 组件版本过旧。")
                 : String(localized: "手机抓包未关闭，请重试。")
             return
         }
@@ -327,7 +327,7 @@ struct MacPhoneCaptureSection: View {
             from: await tunnel.control(.startLanShare(port: port, auth: changed))
         ) else {
             share = nil
-            self.error = String(localized: "手机抓包没有用新的设置重新开启，请关闭后再打开。")
+            self.error = String(localized: "手机抓包未按新设置重新开启，请关闭后重新打开。")
             return
         }
         share = answer

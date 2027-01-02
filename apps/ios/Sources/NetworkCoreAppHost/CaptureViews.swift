@@ -444,7 +444,7 @@ struct CaptureDetailView: View {
 
     private var emptyText: LocalizedStringKey {
         if unreachable {
-            return "隧道已断开。断开前的抓包会自动保存，可以在请求页右上角 ⋯ › 已保存的会话 查看和导出。"
+            return "连接已断开。断开前的抓包已自动保存，可在请求页右上角 ⋯ › 已保存的会话 查看和导出。"
         }
         if !loaded {
             return "正在读取…"
@@ -452,7 +452,7 @@ struct CaptureDetailView: View {
         if tunnel.viewedCapture != nil {
             return "已保存的抓包中没有此连接：它出现在最后一次保存之后，或已被较新的连接挤出。"
         }
-        return "这个连接的抓包内容已被更新的连接挤出（抓包内存有上限），或抓包已清空。"
+        return "此连接已不在抓包中：抓包已清空或已被新连接覆盖。"
     }
 
     private func load() async {
@@ -628,7 +628,7 @@ struct CapturedRequestView: View {
                 HttpExchangeView(tunnel: tunnel, exchange: exchange, connectionID: row.connectionID, index: row.index, hasFrames: hasFrames, siblings: siblings)
             } else {
                 List {
-                    Text(loaded ? "这个请求已被更新的抓包挤出（抓包内存有上限），或抓包已清空。" : "正在读取…")
+                    Text(loaded ? "此请求已不在抓包中：抓包已清空或已被新请求覆盖。" : "正在读取…")
                         .foregroundStyle(brand.text2)
                         .listRowBackground(brand.surface)
                 }
@@ -738,7 +738,7 @@ struct CaptureHostGroupRows: View {
         if domains.covers(group.name) {
             // Listed, yet nothing decrypted: the connections began before the domain was added, the app pins its
             // certificate, the traffic is not HTTPS on port 443, or capture memory pushed the requests out.
-            return "已在解密列表，但没有解密出请求：可能是加入前建立的连接、App 固定了证书，或不是 443 端口的 HTTPS"
+            return "已在解密列表，但未解密出请求。可能原因：连接在加入前建立、应用固定了证书，或并非 443 端口的 HTTPS。"
         }
         return "未解密，只抓到加密数据"
     }
@@ -764,7 +764,7 @@ struct CaptureHostGroupsView: View {
                 }
                 CaptureHostGroupRows(tunnel: tunnel, groups: groups, domains: domains, results: results, decrypt: decrypt)
             } footer: {
-                Text("这些连接未解密，仅抓到加密的 TLS 数据，点进去可看原始字节。点“解密”将域名加入解密列表，隧道重新连接，新连接会被解密并列在请求中。")
+                Text("这些连接未解密，仅有加密的 TLS 数据，可打开查看原始字节。点“解密”将域名加入解密列表并重新连接，新连接解密后列在请求中。")
                     .brandChromeText()
             }
         }

@@ -46,7 +46,7 @@ struct RedirectsView: View {
             // never reach the tunnel.
             if !redirects.invalidEntries.isEmpty {
                 Section {
-                    Text("有 \(redirects.invalidEntries.count) 条重定向内核无法使用，不会生效。请编辑或删除标出的条目。")
+                    Text("有 \(redirects.invalidEntries.count) 条重定向不受支持，不会生效。请编辑或删除标出的条目。")
                         .font(.footnote)
                         .foregroundStyle(brand.warning)
                         .listRowBackground(brand.surface)
@@ -71,7 +71,7 @@ struct RedirectsView: View {
                     .listRowBackground(brand.surface)
                 }
             } footer: {
-                Text("命中的 TCP 连接和 UDP 流改发到新地址，App 看到的仍是原地址。从上到下第一条命中的生效；域名只能匹配 TCP（按 TLS 名称或 HTTP Host）。")
+                Text("命中的 TCP 连接和 UDP 流改发到新地址，应用看到的仍是原地址。从上到下首条命中生效，域名仅匹配 TCP（按 TLS 名称或 HTTP Host）。")
                     .brandChromeText()
             }
             pluginSection

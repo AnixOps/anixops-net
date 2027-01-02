@@ -22,7 +22,7 @@ struct BlockQuicSection: View {
 struct BlockQuicRows: View {
     var tunnel: TunnelController
 
-    static let footer: LocalizedStringKey = "开启后拒绝 UDP 443 端口的 QUIC（HTTP/3）流量，浏览器和应用改用 TCP；直连和全局模式下同样生效。"
+    static let footer: LocalizedStringKey = "拒绝 UDP 443 端口的 QUIC（HTTP/3）流量，浏览器和应用改用 TCP。直连和全局模式下同样生效。"
 
     var body: some View {
         Toggle(

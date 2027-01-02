@@ -21,7 +21,7 @@ struct StreamMessagesView: View {
         List {
             Section {
                 if log.messages.isEmpty {
-                    Text(gone ? "这个请求已被更新的抓包挤出（抓包内存有上限），或抓包已清空。" : (inProgress ? "等待消息…" : "没有消息"))
+                    Text(gone ? "此请求已不在抓包中：抓包已清空或已被新请求覆盖。" : (inProgress ? "等待消息…" : "没有消息"))
                         .foregroundStyle(brand.text2)
                 }
                 ForEach(log.messages) { message in
@@ -37,8 +37,8 @@ struct StreamMessagesView: View {
                     .brandChromeText()
             } footer: {
                 Text(isWebSocket
-                    ? "只读查看：消息原样转发，不能改写。每个请求保留最近 512 条、每条前 4 KiB。"
-                    : "事件原样逐条转发给 App。每个请求保留最近 512 条、每条前 4 KiB。")
+                    ? "只读查看，消息原样转发，不能改写。每个请求保留最近 512 条，每条保留前 4 KiB。"
+                    : "事件原样逐条转发给应用。每个请求保留最近 512 条，每条保留前 4 KiB。")
                     .brandChromeText()
             }
             .listRowBackground(brand.surface)
@@ -239,7 +239,7 @@ struct H2FramesView: View {
 
     private var emptyText: LocalizedStringKey {
         if gone {
-            return "这个连接的抓包内容已被更新的连接挤出（抓包内存有上限），或抓包已清空。"
+            return "此连接已不在抓包中：抓包已清空或已被新连接覆盖。"
         }
         return loaded ? "没有符合条件的帧" : "正在读取…"
     }

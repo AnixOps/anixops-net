@@ -644,9 +644,9 @@ private struct BodyPane: View {
     private nonisolated static var labels: CaptureBinary.Labels {
         CaptureBinary.Labels(
             message: { index, size in String(localized: "消息 \(index) · \(TrafficFormat.bytes(UInt64(clamping: size)))") },
-            compressed: String(localized: "这条消息是压缩的，导出正文后用其他工具解开。"),
+            compressed: String(localized: "此消息已压缩，可导出正文后用其他工具解压。"),
             trailers: String(localized: "尾部"),
-            undecoded: String(localized: "这条消息不是 Protobuf，见十六进制。"),
+            undecoded: String(localized: "此消息不是 Protobuf，请查看十六进制。"),
             more: String(localized: "…（只解析了开头部分）")
         )
     }
@@ -797,10 +797,10 @@ private struct BodyPane: View {
                         .frame(maxWidth: .infinity)
                 }
             case let .tooLarge(width, height):
-                CodeText(chunks: loaded.hexChunks, note: "图片太大（\(width) × \(height)），不在这里画出；可以导出后用其他应用查看。")
+                CodeText(chunks: loaded.hexChunks, note: "图片过大（\(width) × \(height)），无法显示。可导出后用其他应用查看。")
             case .unreadable, nil:
                 // A picture cut at 64 KiB, or a format the system does not draw.
-                CodeText(chunks: loaded.hexChunks, note: "这张图片画不出来，下面是它的十六进制。")
+                CodeText(chunks: loaded.hexChunks, note: "图片无法显示，以下为十六进制内容。")
             }
         case .table:
             if case let .form(pairs) = loaded.kind {

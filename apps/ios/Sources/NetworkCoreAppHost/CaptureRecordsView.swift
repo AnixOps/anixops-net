@@ -244,7 +244,7 @@ struct CaptureRecordsView: View {
                 runningRow
             }
             if !live.recording, live.records.isEmpty {
-                Text(loaded ? LocalizedStringKey("暂无已保存的会话。隧道断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。") : LocalizedStringKey("正在读取…"))
+                Text(loaded ? LocalizedStringKey("暂无已保存的会话。断开时自动保存当次抓包，也可在请求列表右上角“更多”中保存。") : LocalizedStringKey("正在读取…"))
                     .font(.subheadline)
                     .foregroundStyle(brand.text2)
                     .listRowBackground(brand.surface)
@@ -258,7 +258,7 @@ struct CaptureRecordsView: View {
                     .foregroundStyle(brand.danger)
             }
         } footer: {
-            Text("会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。隧道断开时自动保存当次抓包；打开会话后请求列表显示其内容，长按可打包导出。")
+            Text("会话用仅保存在本机钥匙串中的密钥加密，保留 7 天后自动删除。断开时自动保存当次抓包，打开会话后请求列表显示其内容，长按可打包导出。")
                 .brandChromeText()
         }
     }

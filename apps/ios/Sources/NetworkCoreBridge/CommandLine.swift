@@ -147,7 +147,7 @@ public enum CommandLineParser {
 
     命令:
       status                        连接状态、节点和代理模式
-      connect                       连接，等隧道连上或失败后返回
+      connect                       连接，隧道建立或失败后返回
       disconnect                    断开
       mode [rule|global|direct]     查看或切换代理模式（规则 / 全局 / 直连）
       nodes [--group 订阅]          列出订阅组和节点，* 为当前节点
@@ -159,16 +159,16 @@ public enum CommandLineParser {
     选项:
       --json            输出 JSON
       -q, --quiet       不输出；status 只用退出码表示连接状态
-      --timeout <秒>    等待 App 的时间
+      --timeout <秒>    等待应用的秒数
       -h, --help        显示本说明
 
     退出码:
       0 成功          1 操作失败          3 未连接（status -q）
       64 用法错误     65 找不到订阅或节点，或导入内容无效
-      66 读不到文件   69 App 没有运行     71 系统错误
-      75 超时         76 App 与工具版本不符
+      66 读不到文件   69 应用未运行       71 系统错误
+      75 超时         76 应用与工具版本不符
 
-    AnixOps Net 要在运行；命令行只控制当前用户的 App。
+    命令行控制当前用户的应用，需 AnixOps Net 处于运行状态。
     """
 
     public static func parse(_ arguments: [String]) -> Result<CommandLineInvocation, CommandLineUsageError> {
@@ -206,7 +206,7 @@ public enum CommandLineParser {
                         group = try value(argument)
                     case "--timeout":
                         guard let seconds = TimeInterval(try value(argument)), seconds > 0, seconds <= 3600 else {
-                            throw CommandLineUsageError(message: "--timeout 要 1 到 3600 秒")
+                            throw CommandLineUsageError(message: "--timeout 须为 1 到 3600 秒")
                         }
                         timeout = seconds
                     case "--socket":
@@ -314,7 +314,7 @@ public enum CommandLineOutput {
                 }
             }
             if lines.isEmpty {
-                lines.append("还没有导入节点")
+                lines.append("未导入节点")
             }
         case .connect, .disconnect, .select, .importNodes, .agent:
             if let message = response.message {

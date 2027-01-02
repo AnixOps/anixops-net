@@ -122,7 +122,7 @@ private struct MacPluginsPage: View {
                 }
             }
         } message: {
-            Text("只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。")
+            Text("仅支持 https 地址。插件脚本需逐个允许后运行。")
         }
         .confirmationDialog(
             deletionTitle,
@@ -516,7 +516,7 @@ private struct MacDecryptionPage: View {
                         plugins.refreshTrust()
                     }
                     .geometryButton()
-                    .help("撤销这台 Mac 对根证书的信任并从登录钥匙串删除，系统会要求输入登录密码；根证书本身保留，之后可以再次信任。")
+                    .help("撤销这台 Mac 对根证书的信任并将其从登录钥匙串删除，需输入登录密码。根证书本身保留，可再次信任。")
                     .accessibilityIdentifier("extensions.root_remove")
                 }
             }
@@ -698,10 +698,10 @@ final class MacCertificateModel: ObservableObject {
             let code = "OSStatus \(status)"
             return String(localized: "无法撤销对根证书的信任（\(code)）。请在“钥匙串访问”中把它的信任改回“使用系统默认”。")
         case .stillTrusted:
-            return String(localized: "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。")
+            return String(localized: "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，应用无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。")
         case let .itemKept(status):
             let code = "OSStatus \(status)"
-            return String(localized: "已撤销对根证书的信任，但没能把它从登录钥匙串删除（\(code)），可以在“钥匙串访问”中手动删除。")
+            return String(localized: "已撤销对根证书的信任，但无法将其从登录钥匙串删除（\(code)）。请在“钥匙串访问”中手动删除。")
         }
     }
 
@@ -715,10 +715,10 @@ final class MacCertificateModel: ObservableObject {
             let code = "OSStatus \(status)"
             return String(localized: "无法撤销对旧证书“\(name)”的信任（\(code)）。请在“钥匙串访问”中删除这张证书。")
         case .stillTrusted:
-            return String(localized: "旧证书“\(name)”仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。")
+            return String(localized: "旧证书“\(name)”仍受这台 Mac 信任，信任设置不在当前用户名下，应用无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。")
         case let .itemKept(status):
             let code = "OSStatus \(status)"
-            return String(localized: "已撤销对旧证书“\(name)”的信任，但没能把它从钥匙串删除（\(code)），可以在“钥匙串访问”中手动删除。")
+            return String(localized: "已撤销对旧证书“\(name)”的信任，但无法将其从钥匙串删除（\(code)）。请在“钥匙串访问”中手动删除。")
         }
     }
 

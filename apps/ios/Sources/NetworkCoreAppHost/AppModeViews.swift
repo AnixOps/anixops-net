@@ -75,7 +75,7 @@ struct ModeChoiceView: View {
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.brandPrimary)
-            Text("可在设置中切换，不会删除订阅、节点和插件。")
+            Text("可在设置中切换，订阅、节点和插件保留。")
                 .font(.footnote)
                 .foregroundStyle(brand.text2)
                 .frame(maxWidth: .infinity)
@@ -192,8 +192,8 @@ struct AppModeRows: View {
 
     static func footer(_ tunnel: TunnelController) -> LocalizedStringKey {
         tunnel.appMode == .debug
-            ? "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。"
-            : "代理模式按订阅规则分流。切换不会删除任何数据，连接中会自动重连。"
+            ? "调试模式以请求为主，订阅和节点位于“出口”。连接中切换会自动重连。"
+            : "代理模式按订阅规则分流。连接中切换会自动重连。"
     }
 }
 
@@ -227,7 +227,7 @@ struct DebugExitPicker: View {
             if tunnel.hasNoNodes {
                 return "暂无节点，当前直连。导入后请求经所选节点发出。"
             }
-            return "请求经过选中的节点发出，按订阅规则分流；可以切换节点对比不同地区的出口。"
+            return "请求经所选节点发出，按订阅规则分流。切换节点可比较不同地区的出口。"
         }
     }
 }
