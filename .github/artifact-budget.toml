@@ -38,10 +38,10 @@ release_since = "1.2.0"
 [[artifact]]
 name = "Android APK (arm64)"
 match = ["anixops-net-android-arm64-*.apk"]
-max_bytes = 43488256
-baseline = 43357502
-source = "job log of Android native app, ci.yml run 53207774231 (pull request #865, head 3c260beb)"
-raise_reason = "test environments for traffic redirects (#860, PR #865) and the kernel bump to 9d58a859 (per-line redirect statistics and connection test): measured 43357502 bytes; max raised from 43214848 to the measured size + 0.3% rounded up to 1 KiB, as the user chose on 2027-01-02, not to baseline + 10%"
+max_bytes = 43619328
+baseline = 43488574
+source = "job log of Android native app, ci.yml run 53293169505 (merge queue of PR #873 on top of #874)"
+raise_reason = "features added to main (#871, #872, #874) and the native mesh switch logic (#873): measured 43488574 bytes; max raised from 43488256 to the measured size + 0.3% rounded up to 1 KiB, as the user chose on 2027-01-02, not to baseline + 10%"
 release_asset = "anixops-net-v*-android-arm64.apk"
 release_since = "1.2.0"
 
