@@ -11,9 +11,13 @@
 //!    [`Session::leave`] instead of sending the credential;
 //! 4. tells [`Session::set_report`] what its engine runs.
 //!
+//! The native mesh protocol adds two effects, [`Effect::Native`] (an engine command, answered with
+//! [`Session::native_engine_answered`]) and [`Effect::ReplaceKeys`], and the switch [`Session::set_native_choice`].
+//!
 //! Leaving is local: Control has no call for a device to remove itself, so its record stays until an administrator
 //! removes it.
 
+mod native;
 mod saved;
 mod types;
 
@@ -24,15 +28,15 @@ use outbound_mesh::config::encode_key;
 use outbound_mesh::control_device::{
     enroll_request, enroll_token, kernel_config, native_report_body, parse_config, parse_enrolled,
     valid_region_code, Config, NativeDeviceReport, NativeDeviceReportFeature, Reply, ReplySections,
-    Sections, CONFIG, ENROLL, REPORT,
+    Sections, CONFIG, ENROLL, NATIVE_PROTOCOL_FEATURE, REPORT,
 };
-pub use outbound_mesh::control_device::{NativeDeviceReportNetwork, MAX_ANSWER};
+pub use outbound_mesh::control_device::{NativeDeviceReportNetwork, NativeStatus, MAX_ANSWER};
 
 use saved::Identity;
 use types::Call;
 pub use types::{
-    Effect, EnrollFailure, Error, Link, Phase, Request, Response, Row, Secret, Status, Ticket,
-    Unreachable,
+    Effect, EngineRefused, EnrollFailure, Error, Link, NativeCall, Phase, Request, Response, Row,
+    Secret, Status, Ticket, Unreachable,
 };
 
 /// Between two configuration reads, and between two reports (contract §4 item 3).
@@ -48,12 +52,13 @@ const CHANGE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// The kernel capabilities this client asks Control for. Region measurement and region change requests are not
 /// implemented here, so they are never negotiated and Control leaves their fields out.
-const FEATURES: [&str; 5] = [
+const FEATURES: [&str; 6] = [
     "mesh_native_keys",
     "mesh_address_allocations",
     "mesh_region_info",
     "mesh_dns",
     "mesh_resolver_address",
+    NATIVE_PROTOCOL_FEATURE,
 ];
 const REQUIRED: &str = "mesh_native_keys";
 
@@ -111,6 +116,7 @@ pub struct Session {
     config_schedule: Schedule,
     report_schedule: Schedule,
     enroll_schedule: Schedule,
+    native: native::Flows,
     /// Changes with every enrollment, revocation and leaving.
     epoch: u64,
 }
@@ -136,6 +142,7 @@ impl Session {
             config_schedule: Schedule::default(),
             report_schedule: Schedule::default(),
             enroll_schedule: Schedule::default(),
+            native: native::Flows::default(),
             epoch: 0,
         }
     }
@@ -148,7 +155,7 @@ impl Session {
         // A file written while the engine had region information may hold it.
         session.identity = Some(saved::decode(
             bytes,
-            ReplySections::from_features(&["mesh_region_info"]),
+            ReplySections::from_features(&["mesh_region_info", NATIVE_PROTOCOL_FEATURE]),
         )?);
         let effects = session.apply_accepted().into_iter().collect();
         Ok((session, effects))
@@ -242,10 +249,10 @@ impl Session {
             return Some(self.request(Call::Config, CONFIG.method, url, Some(token), None));
         }
         // Nothing is reported before a configuration is accepted.
-        let report = self.report.as_ref().filter(|_| identity.config.is_some())?;
-        if !self.report_schedule.due(now) {
-            return None;
-        }
+        let report = self.report.as_ref().filter(|_| identity.config.is_some());
+        let Some(report) = report.filter(|_| self.report_schedule.due(now)) else {
+            return self.native_poll(now);
+        };
         let body = serde_json::to_vec(&native_report_body(report).ok()?).ok()?;
         self.report_schedule.in_flight = true;
         self.report_schedule.sent = Some(now);
@@ -267,6 +274,7 @@ impl Session {
             Call::Enroll => self.enrolled(answer, now),
             Call::Config => self.configured(answer, now),
             Call::Report => self.reported(answer, now),
+            Call::Native(slot, step) => self.native_answered(slot, step, answer, now),
         }
     }
 
@@ -278,38 +286,33 @@ impl Session {
             self.link = Link::ApplyFailed;
             return Vec::new();
         }
-        let (Some(config), Some(identity)) = (offered, &mut self.identity) else {
-            return Vec::new();
-        };
-        // Control renews the address evidence of a network every minute, and it is not part of the saved state.
-        let before = saved::encode(identity);
-        identity.config = Some(config);
-        if saved::encode(identity) == before {
-            return Vec::new();
+        let mut effects = Vec::new();
+        if let (Some(config), Some(identity)) = (offered, &mut self.identity) {
+            // Control renews the address evidence of a network every minute, and it is not part of the saved state.
+            let before = saved::encode(identity);
+            identity.config = Some(config);
+            if saved::encode(identity) != before {
+                effects.push(save(identity));
+            }
         }
-        vec![save(identity)]
+        effects.extend(self.native_applied());
+        effects
     }
 
-    /// What the engine runs now: the instance id and, per accepted network, its state and public key. A change is
-    /// reported early. Only these typed fields leave the device.
+    /// What the engine runs now: the instance id and, per accepted network, its state, public key and native status.
+    /// A change is reported early. Only these typed fields leave the device. `unix` is the wall clock in seconds, by
+    /// which certificates are renewed; call this at least every minute, also when nothing changed.
     pub fn set_report(
         &mut self,
         instance_id: Option<String>,
-        networks: Vec<NativeDeviceReportNetwork>,
-    ) -> Result<(), Error> {
-        use NativeDeviceReportFeature as Feature;
-        let mut features = vec![Feature::Mesh];
-        for name in &self.features {
-            match name.as_str() {
-                "mesh_native_keys" => features.push(Feature::MeshNativeKeys),
-                "mesh_address_allocations" => features.push(Feature::MeshAddressAllocations),
-                "mesh_region_info" => features.push(Feature::MeshRegionInfo),
-                _ => {}
-            }
-        }
+        mut networks: Vec<NativeDeviceReportNetwork>,
+        now: Instant,
+        unix: u64,
+    ) -> Result<Vec<Effect>, Error> {
+        let effects = self.observe(&mut networks, now, unix);
         let report = NativeDeviceReport {
             instance_id,
-            features,
+            features: self.report_features(),
             networks,
         };
         let body = native_report_body(&report).map_err(|_| Error::Report)?;
@@ -325,7 +328,56 @@ impl Session {
         } else if changed && schedule.failures == 0 {
             schedule.next = schedule.sent.map(|sent| sent + CHANGE_INTERVAL);
         }
-        Ok(())
+        Ok(effects)
+    }
+
+    /// Takes the native statuses for renewal, names refused requests in them and adds the networks this device left.
+    fn observe(
+        &mut self,
+        networks: &mut Vec<NativeDeviceReportNetwork>,
+        now: Instant,
+        unix: u64,
+    ) -> Vec<Effect> {
+        if !self.native_supported() {
+            return Vec::new();
+        }
+        let statuses = networks
+            .iter()
+            .filter_map(|network| Some((network.id.clone(), network.native.clone()?)))
+            .collect();
+        let effects = self.native_observed(statuses, now, unix);
+        for network in networks.iter_mut() {
+            network.native = network
+                .native
+                .take()
+                .map(|status| self.native_reported(&network.id, status));
+        }
+        for (id, status) in self.native_left() {
+            networks.retain(|network| network.id != id);
+            networks.push(NativeDeviceReportNetwork {
+                id,
+                running: false,
+                address: None,
+                static_key: None,
+                native: Some(status),
+            });
+        }
+        effects
+    }
+
+    fn report_features(&self) -> Vec<NativeDeviceReportFeature> {
+        use NativeDeviceReportFeature as Feature;
+        let mut features = vec![Feature::Mesh];
+        for name in &self.features {
+            match name.as_str() {
+                "mesh_native_keys" => features.push(Feature::MeshNativeKeys),
+                "mesh_address_allocations" => features.push(Feature::MeshAddressAllocations),
+                "mesh_region_info" => features.push(Feature::MeshRegionInfo),
+                NATIVE_PROTOCOL_FEATURE => features.push(Feature::MeshNativeProtocolV1),
+                _ => {}
+            }
+        }
+        features
     }
 
     pub fn status(&self) -> Status {
@@ -373,6 +425,7 @@ impl Session {
         self.config_schedule = Schedule::default();
         self.report_schedule = Schedule::default();
         self.enroll_schedule = Schedule::default();
+        self.native = native::Flows::default();
     }
 
     fn request(
@@ -392,6 +445,8 @@ impl Session {
             url,
             bearer,
             body,
+            content_type: None,
+            if_none_match: None,
         }
     }
 
@@ -454,12 +509,19 @@ impl Session {
         identity.device_id = Some(enrolled.device_id);
         identity.token = Some(enrolled.device_token);
         identity.revoked = false;
+        for member in identity.native.values_mut() {
+            member.enrolled_anew();
+        }
         // The credential is used up: the token is kept before the engine is asked.
         let mut effects = vec![save(&identity)];
         self.identity = Some(identity);
         self.restart();
         self.config_schedule.succeeded(now);
         self.link = Link::Ok;
+        // A device enrolled with a credential starts with new native keys (contract §7.6).
+        if self.native_supported() {
+            effects.push(Effect::ReplaceKeys(None));
+        }
         effects.extend(self.offer(enrolled.config));
         effects
     }
@@ -489,6 +551,7 @@ impl Session {
         match parse_config(&response.body, sections) {
             Ok(config) => {
                 self.link = Link::Ok;
+                self.native_notice(response.graph_notice.as_deref());
                 self.offer(config).into_iter().collect()
             }
             Err(_) => {
@@ -543,7 +606,13 @@ impl Session {
         Some(Effect::Apply(rows))
     }
 
+    /// The rows the engine gets: [`Session::kernel_rows`] after the user's native switches.
     fn rows(&self, config: &Config) -> Option<Vec<Row>> {
+        let rows = self.kernel_rows(config)?.into_iter();
+        Some(rows.filter_map(|row| self.native_row(row)).collect())
+    }
+
+    fn kernel_rows(&self, config: &Config) -> Option<Vec<Row>> {
         let sections = Sections::from_features(&self.names());
         config
             .networks

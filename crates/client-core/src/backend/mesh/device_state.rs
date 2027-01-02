@@ -162,6 +162,29 @@ impl DeviceState {
         Ok(keys)
     }
 
+    /// Performs [`Effect::ReplaceKeys`]: new keys for the network `id` of `control`, or for all its networks, durable
+    /// before the next request. Only where Control revoked or refuses the old ones; the graph directory and the plane
+    /// stay. A network that has no keys yet needs nothing.
+    pub fn replace_keys(&mut self, control: &str, id: Option<&str>) -> Result<(), String> {
+        let Some(mut record) = self.load()? else {
+            return Ok(());
+        };
+        let mut changed = false;
+        for network in &mut record.networks {
+            if network.control != control || id.is_some_and(|id| network.id != id) {
+                continue;
+            }
+            let fresh = new_network(control, &network.id)?;
+            network.static_key = fresh.static_key;
+            network.sign_seed = fresh.sign_seed;
+            changed = true;
+        }
+        if changed {
+            self.store(&record)?;
+        }
+        Ok(())
+    }
+
     /// Whether the network runs on the native plane. An error is not "no": the caller starts neither plane.
     pub fn is_native(&self, control: &str, id: &str) -> Result<bool, String> {
         Ok(self.load()?.is_some_and(|record| {
