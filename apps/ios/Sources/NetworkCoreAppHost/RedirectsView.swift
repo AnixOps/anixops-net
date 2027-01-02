@@ -297,18 +297,15 @@ struct RedirectSheet: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        do {
-                            try save(source, ports, network, target)
-                            dismiss()
-                        } catch let error as TrafficRedirectsError {
-                            failure = error.message
-                        } catch {
-                            failure = String(localized: "无法保存重定向")
-                        }
-                    }
-                    .disabled(target.isEmpty)
+            }
+            .formSubmit("保存", disabled: target.isEmpty) {
+                do {
+                    try save(source, ports, network, target)
+                    dismiss()
+                } catch let error as TrafficRedirectsError {
+                    failure = error.message
+                } catch {
+                    failure = String(localized: "无法保存重定向")
                 }
             }
             .onAppear {

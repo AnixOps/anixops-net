@@ -239,6 +239,10 @@ struct RouteDecisionSection: View {
                 redirecting = true
             }
             .buttonStyle(.bordered)
+            #if os(iOS)
+            // 44 pt for a finger (platforms.md P3).
+            .controlSize(.large)
+            #endif
             .geometryButton()
             .accessibilityIdentifier("connections.redirect")
             .sheet(isPresented: $redirecting) {

@@ -29,6 +29,8 @@ final class TestEnvironmentsModel {
     /// Changes still being saved; the section's controls wait for them.
     var saving = 0
     var failure: String?
+    /// The saved file is there and cannot be read: said in place of an empty list.
+    var unreadable = false
     var showsAllEntries = false
     /// The engine's `redirects` rows; nil without a running tunnel that counts.
     var counted: [RuntimeControl.RedirectCounts.Line]?
@@ -106,7 +108,13 @@ struct TestEnvironmentsSection: View {
 
     var body: some View {
         Section {
-            picker
+            if model.unreadable {
+                Label("无法读取测试环境", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(brand.danger)
+                    .listRowBackground(brand.surface)
+            } else {
+                picker
+            }
             if let active = tunnel.environments.activeEnvironment {
                 directToggle(active)
                 Button("重命名环境") {
@@ -122,14 +130,16 @@ struct TestEnvironmentsSection: View {
                 .disabled(model.saving > 0)
                 .listRowBackground(brand.surface)
             }
-            Button("新建环境") {
-                model.name = ""
-                model.naming = .new
-                model.isNaming = true
+            if !model.unreadable {
+                Button("新建环境") {
+                    model.name = ""
+                    model.naming = .new
+                    model.isNaming = true
+                }
+                .disabled(model.saving > 0)
+                .accessibilityIdentifier("environments.new")
+                .listRowBackground(brand.surface)
             }
-            .disabled(model.saving > 0)
-            .accessibilityIdentifier("environments.new")
-            .listRowBackground(brand.surface)
         } header: {
             Text("测试环境")
                 .brandChromeText()
@@ -360,6 +370,9 @@ private struct TestEnvironmentDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .task {
+                model.unreadable = (try? TestEnvironments.load(from: TestEnvironments.defaultURL)) == nil
+            }
             .task(id: tunnel.connection) {
                 while !Task.isCancelled, tunnel.connection == .connected {
                     let answer = await tunnel.control(.redirects)
@@ -482,6 +495,37 @@ private struct TestEnvironmentDialogs: ViewModifier {
     }
 }
 
+private struct FormSubmit: ViewModifier {
+    let title: LocalizedStringKey
+    let disabled: Bool
+    let action: () -> Void
+    @Environment(\.brand) private var brand
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(action: action) {
+                Text(title)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(BrandButtonStyle())
+            .disabled(disabled)
+            .keyboardShortcut(.defaultAction)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(brand.bg)
+        }
+        #else
+        content.toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(title, action: action)
+                    .disabled(disabled)
+            }
+        }
+        #endif
+    }
+}
+
 extension View {
     /// At least the 44 pt a finger needs; the Mac keeps the control's own height.
     fileprivate func touchHeight() -> some View {
@@ -490,6 +534,11 @@ extension View {
         #else
         self
         #endif
+    }
+
+    /// A form's submit: across the bottom on iOS, in thumb reach; in the toolbar on the Mac (platforms.md P3).
+    func formSubmit(_ title: LocalizedStringKey, disabled: Bool, action: @escaping () -> Void) -> some View {
+        modifier(FormSubmit(title: title, disabled: disabled, action: action))
     }
 
     /// The dialogs of `TestEnvironmentsSection`.
@@ -560,12 +609,9 @@ struct ConnectionRedirectSheet: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        save()
-                    }
-                    .disabled(saving || target.isEmpty || (chosen == nil && name.isEmpty))
-                }
+            }
+            .formSubmit("保存", disabled: saving || target.isEmpty || (chosen == nil && name.isEmpty)) {
+                save()
             }
             .interactiveDismissDisabled(dirty || saving)
             .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {

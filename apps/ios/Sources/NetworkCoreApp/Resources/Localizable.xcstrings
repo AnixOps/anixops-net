@@ -32947,6 +32947,22 @@
         }
       }
     }
+  },
+  "无法读取测试环境": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unable to read the test environments"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法讀取測試環境"
+        }
+      }
+    }
   }
 },
   "version": "1.0"
