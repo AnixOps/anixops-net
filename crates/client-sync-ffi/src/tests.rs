@@ -76,6 +76,10 @@ struct Fake {
     /// The user changes a switch just before the next `apply` arrives.
     edit_before_apply: bool,
     applies: Vec<Value>,
+    /// The other parts of the snapshot, as the app keeps them.
+    parts: Value,
+    /// Rule values the app's own check refuses.
+    refuses: Vec<String>,
 }
 
 impl Default for Fake {
@@ -90,6 +94,8 @@ impl Default for Fake {
             locked: false,
             edit_before_apply: false,
             applies: Vec::new(),
+            parts: mapping::empty_parts(),
+            refuses: Vec::new(),
         }
     }
 }
@@ -100,6 +106,7 @@ impl Fake {
         match kind {
             "snapshot" => json!({ "ok": self.snapshot() }),
             "apply" => self.apply(request),
+            "check" => self.check(request),
             _ if self.locked => json!({ "error": "locked" }),
             _ => {
                 let name = request["name"].as_str().unwrap().to_string();
@@ -125,15 +132,14 @@ impl Fake {
         if self.unreadable {
             return json!({ "revision": self.revision, "notLoaded": ["setting"] });
         }
-        json!({
-            "revision": self.revision,
-            "switches": {
-                "blockQuic": self.block_quic,
-                "autoUpdate": self.auto_update,
-                "autoSelectFastest": self.auto_select,
-            },
-            "notLoaded": [],
-        })
+        let mut snapshot = self.parts.clone();
+        snapshot["revision"] = json!(self.revision);
+        snapshot["switches"] = json!({
+            "blockQuic": self.block_quic,
+            "autoUpdate": self.auto_update,
+            "autoSelectFastest": self.auto_select,
+        });
+        snapshot
     }
 
     fn apply(&mut self, request: &Value) -> Value {
@@ -154,6 +160,7 @@ impl Fake {
         set("blockQuic", &mut self.block_quic);
         set("autoUpdate", &mut self.auto_update);
         set("autoSelectFastest", &mut self.auto_select);
+        self.apply_parts(request);
         self.revision += 1;
         json!({ "ok": null })
     }
@@ -248,6 +255,8 @@ impl Drop for Device {
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
+
+mod mapping;
 
 #[test]
 fn the_header_declares_exactly_the_exported_functions() {

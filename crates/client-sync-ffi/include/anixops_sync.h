@@ -41,16 +41,51 @@ char *anixops_sync_command(uint64_t handle, const char *name, const char *args_j
 
 /* The next request, waiting at most timeout_ms. ok: null when none came, else one of
  *   {"id": n, "type": "snapshot"}
- *       reply: {"revision": n, "switches": {"blockQuic": bool, "autoUpdate": bool, "autoSelectFastest": bool},
- *               "notLoaded": []}
+ *       reply: {"revision": n,
+ *               "switches": {"blockQuic": bool, "autoUpdate": bool, "autoSelectFastest": bool},
+ *               "dns": {"preset": "system"|"encrypted"|"custom"|null, "settings": DnsSettings,
+ *                       "texts": {"servers": "", "rules": "", "hosts": ""}|null},
+ *               "sources": [{"id": "", "url": "", "name": null, "intervalHours": null}],
+ *               "pastedSources": [{"id": "", "content": "", "name": null, "replaces": []}],
+ *               "rules": {"kinds": ["DOMAIN", ...], "list": [rule]},
+ *               "plugins": ["https://..."],
+ *               "notLoaded": [], "unsaved": []}
+ *       rule: {"id": "", "kind": "", "value": "", "policy": "", "noResolve": bool, "enabled": bool,
+ *              "text": null}
  *       revision goes up with every change of the synced configuration while the handle is open. A part that
- *       cannot be read is named in notLoaded ("setting") and left out, never sent as a default.
+ *       cannot be read is left out or named in notLoaded ("source", "pasted-source", "rule", "setting",
+ *       "plugin"), never sent as empty or as a default. A part whose store was never saved, or is gone, is sent
+ *       empty and named in unsaved until it is saved: what was synced of it is then put back by an apply, never
+ *       taken for deleted. "setting" there means the DNS store; the switches have the marker below.
  *       A preference store that was reset reads as defaults without an error, which would be synced as the user's
  *       choice. So the app keeps a "configuration initialised" marker in the same store as the switches, and names
  *       "setting" in notLoaded while the marker is missing. It writes the marker with the configuration while sync
  *       is off, and never makes a missing one again while sync_status says enabled.
- *   {"id": n, "type": "apply", "revision": n, "switches": {only those to change}}
+ *       id: the app's own name for a row. name, intervalHours: only what the user set. texts: as an apply gave
+ *       them. DnsSettings: as Swift's DnsSettings encodes it. kinds: the rule types this platform takes. list:
+ *       local rules and then rule lists (kind "RULE-SET", value the address), in the order they match.
+ *       plugins: the addresses of those imported from one; nothing else of a plugin is synced.
+ *       pastedSources: only the groups whose original text was kept. Leave out older ones without it: an empty
+ *       content leaves all pasted links unread.
+ *       Store every value an apply gives verbatim (rows, names, texts, addresses) and hand it back as stored: a
+ *       normalised one reads as not applied, or as the user's change.
+ *   {"id": n, "type": "check", "rules": [rule]}
+ *       Which of these the app would not store. reply: {"refused": [index, ...]}. Change nothing.
+ *   {"id": n, "type": "apply", "revision": n, only the parts to change:
+ *        "switches": {only those to change},
+ *        "dns": {"preset"?, "settings"?, "texts"?, "encrypted"?},
+ *        "sources": {"add": [source], "update": [source], "remove": [id]},
+ *        "pastedSources": {"add": [pasted], "update": [pasted], "remove": [id]},
+ *        "rules": [rule], "plugins": {"add": [url], "remove": [url]}}
  *       Change nothing and reply an error when revision is not the current one. reply: anything.
+ *       Each part is stored whole or left as it was; what was stored is told by the next snapshot. "dns" is one
+ *       part: when its settings cannot be stored, neither is its preset.
+ *       Refuse it so when the app's own check rejects a DNS server URL or any other value in it.
+ *       dns: store preset, settings and texts as given, keeping Fake-IP as it is; "encrypted" is the
+ *       configuration the preset "encrypted" stands for. A new pasted source's takesOver names rows removed by
+ *       the same apply: one of them in use passes that on. "rules" is the whole new list, in order; keep each
+ *       row's text, and the local data of the rows that carry an id. A plugin to add is stored switched off with
+ *       no content and nothing is downloaded: the user imports and reviews it before it can be switched on.
  *   {"id": n, "type": "secret.load", "name": "..."}      reply: the value, or null only when there is none
  *   {"id": n, "type": "secret.store", "name": "...", "value": "..."}   reply: anything
  *   {"id": n, "type": "secret.delete", "name": "..."}    reply: anything, also when there was none
