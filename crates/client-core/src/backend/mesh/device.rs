@@ -30,8 +30,11 @@ use app_log::Level as LogLevel;
 const REREAD: Duration = Duration::from_secs(60);
 /// Between two status reports handed to the session (it wants one at least every minute).
 const REPORT: Duration = Duration::from_secs(10);
-/// One request to Control, connection to last byte.
+/// How long a request to Control waits for its answer, and how long the answer may take to come in.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// An engine that stopped leaves its managed inventory to one that starts within the kernel's grace period (5 s); this
+/// is longer, so that networks this device left are also withdrawn from that one.
+const GRACE: Duration = Duration::from_secs(10);
 /// The owner of the managed inventory in the engine.
 const OWNER: &str = "anixops-net";
 
@@ -46,6 +49,8 @@ pub(crate) struct Device {
     /// Rows the engine has not been given yet; the session waits for `applied`.
     pending: Option<Vec<Row>>,
     retire: bool,
+    /// Since when no engine runs, as far as it was looked at.
+    stopped: Option<Instant>,
     native: Vec<NativeCall>,
     /// The engine instance (its generation's epoch) the rows were last offered to.
     epoch: Option<String>,
@@ -76,6 +81,7 @@ impl Device {
                 Ok((session, effects)) => {
                     self.session = Some(session);
                     self.unreadable = None;
+                    self.fault = None;
                     self.perform(dir, effects)?;
                 }
                 Err(error) => {
@@ -92,12 +98,17 @@ impl Device {
     /// Performs the effects in order. The ones for the engine are kept for [`Backend::device_engine`]. A failure does
     /// not stop the ones after it; the first is answered and kept for the status.
     fn perform(&mut self, dir: &Path, effects: Vec<Effect>) -> Result<(), String> {
+        if effects.is_empty() {
+            return Ok(());
+        }
         let mut state = DeviceState::new(dir.to_path_buf());
         let mut outcome = Ok(());
         for effect in effects {
             let done = match effect {
                 Effect::Save(bytes) => state.save_session(bytes.expose()),
                 Effect::Apply(rows) => {
+                    // Also where no engine runs now: the next one may take the earlier inventory over.
+                    self.retire |= rows.is_empty() && !self.rows.is_empty();
                     self.rows.clone_from(&rows);
                     self.pending = Some(rows);
                     Ok(())
@@ -213,7 +224,7 @@ pub(crate) fn send(
         let kind = request.content_type.unwrap_or("application/json");
         builder = builder.header("Content-Type", kind).body(body);
     }
-    let response = builder.send().map_err(|_| Unreachable)?;
+    let mut response = builder.send().map_err(|_| Unreachable)?;
     let header = |name: &str| {
         response
             .headers()
@@ -224,14 +235,19 @@ pub(crate) fn send(
     let status = response.status().as_u16();
     let retry_after = header("Retry-After").and_then(|value| value.trim().parse().ok());
     let graph_notice = header(outbound_mesh::control_device::NATIVE_GRAPH_HEADER);
+    // The client's timeout holds for each read alone: an answer that trickles in must not hold the driver up.
+    let started = Instant::now();
     let mut body = Vec::new();
-    let limit = MAX_ANSWER as u64;
-    response
-        .take(limit + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| Unreachable)?;
-    if body.len() as u64 > limit {
-        return Err(Unreachable);
+    let mut chunk = [0u8; 8 * 1024];
+    loop {
+        let read = response.read(&mut chunk).map_err(|_| Unreachable)?;
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..read]);
+        if body.len() > MAX_ANSWER || started.elapsed() > TIMEOUT {
+            return Err(Unreachable);
+        }
     }
     Ok(Response {
         status,
@@ -246,6 +262,24 @@ pub(crate) fn idle_outbounds() -> Map<String, Value> {
     let mut outbounds = Map::new();
     outbounds.insert("mesh-idle".to_string(), json!({ "type": "direct" }));
     outbounds
+}
+
+/// `envelope` with its one outbound as a routing section, which the engine needs to carry managed networks on a TUN
+/// device; one that has a routing section, or that the engine would refuse, stays as it is.
+pub(crate) fn with_routing(envelope: String) -> String {
+    let routed = serde_json::from_str::<Value>(&envelope)
+        .ok()
+        .filter(|profile| profile.get("routing").is_none())
+        .and_then(|profile| super::with_outbounds(&profile, &idle_outbounds()))
+        .map(|profile| profile.to_string());
+    match routed {
+        Some(routed)
+            if engine_embedded::config::RuntimeConfig::from_json(routed.as_bytes()).is_ok() =>
+        {
+            routed
+        }
+        _ => envelope,
+    }
 }
 
 /// The engine's answer when it did what was asked; else its error code, never the detail.
@@ -275,8 +309,23 @@ fn reported_address(row: &Row) -> Option<String> {
 }
 
 impl Backend {
+    /// Restores the saved session before anything starts, so that the first profile, the adapter's controller and the
+    /// first decision about the engine know of the managed networks. Reads nothing more than whether the files are
+    /// there when this device never enrolled.
+    pub(crate) fn with_mesh_device(mut self) -> Self {
+        let dir = self.data_dir();
+        let loaded = self
+            .mesh_device
+            .load(&dir, engine_embedded::MESH_CONFIG_FEATURES)
+            .map(|_| ());
+        if let Err(error) = loaded {
+            self.device_log_once(&error);
+        }
+        self
+    }
+
     /// The engine that takes the managed networks: the proxy's TUN device, else the one for the mesh alone.
-    fn device_request(&self, request: &Value) -> Option<Result<Value, String>> {
+    pub(super) fn device_request(&self, request: &Value) -> Option<Result<Value, String>> {
         if self.engine.carries_mesh() {
             Some(self.engine.request(request))
         } else if self.mesh_only.is_running() {
@@ -310,17 +359,24 @@ impl Backend {
             }
         }
         if self.device_engine_runs() {
+            self.mesh_device.stopped = None;
             self.device_update_engine(&dir);
         } else {
-            // The inventory went with the engine.
-            self.mesh_device.retire = false;
+            // The inventory goes with the engine, after the grace period.
+            let stopped = *self.mesh_device.stopped.get_or_insert_with(Instant::now);
+            if stopped.elapsed() >= GRACE {
+                self.mesh_device.retire = false;
+            }
             self.mesh_device.epoch = None;
             if self.mesh_device.pending.is_some() {
                 let ok = !self.mesh_device.wants();
                 self.device_applied(&dir, ok);
             }
+            // Refused, or the requests to Control would wait for an engine.
+            self.device_native(&dir);
         }
-        if !wants && self.mesh_device.announced && !self.mesh_device.retire {
+        // Also when the engine did not withdraw them: one that runs for them alone is stopped.
+        if !wants && self.mesh_device.announced {
             self.mesh_device.announced = false;
             return true;
         }
@@ -330,13 +386,19 @@ impl Backend {
     fn device_update_engine(&mut self, dir: &Path) {
         if self.mesh_device.retire {
             match self.device_apply(&[], true) {
-                Ok(_) => {
+                Err(error) if error != "unsupported" => {
+                    self.device_log_once(&format!("the networks were not withdrawn: {error}"));
+                    // Nothing new on top of them; tried again, and Control is still asked.
+                    if self.mesh_device.pending.is_some() {
+                        self.device_applied(dir, false);
+                    }
+                    return;
+                }
+                // `unsupported`: this engine routes no mesh, so it runs none of them.
+                _ => {
                     self.mesh_device.retire = false;
                     self.mesh_device.epoch = None;
-                }
-                Err(error) => {
-                    self.device_log_once(&format!("the networks were not withdrawn: {error}"));
-                    return;
+                    self.mesh_device.fault = None;
                 }
             }
         }

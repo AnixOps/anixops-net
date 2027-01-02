@@ -228,6 +228,8 @@ impl Session {
         self.native.networks.remove(network);
         self.native.withdrawals.remove(network);
         self.native.refusals.remove(network);
+        // The accepted rows replace an offer the engine has not answered: its answer is no longer about that one.
+        self.offered = None;
         effects.extend(self.apply_accepted());
         Ok(effects)
     }

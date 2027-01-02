@@ -403,18 +403,18 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             // The parser's message could quote the credential.
             let args: MeshEnroll =
                 parse(args).map_err(|_| "invalid arguments: control, credential".to_string())?;
-            client
-                .backend()
-                .enroll_mesh_device(&args.control, &args.credential, &args.latencies)
+            client.mesh_device_command(|backend| {
+                backend.enroll_mesh_device(&args.control, &args.credential, &args.latencies)
+            })
         },
         #[cfg(not(target_vendor = "apple"))]
-        "mesh_device_leave" => |client, _| client.backend().leave_mesh_device(),
+        "mesh_device_leave" => |client, _| client.mesh_device_command(Backend::leave_mesh_device),
         #[cfg(not(target_vendor = "apple"))]
-        "mesh_device_reset" => |client, _| client.backend().reset_mesh_device(),
+        "mesh_device_reset" => |client, _| client.mesh_device_command(Backend::reset_mesh_device),
         #[cfg(not(target_vendor = "apple"))]
         "set_mesh_native" => |client, args| {
             let MeshNative { network, on } = parse(args)?;
-            client.backend().set_mesh_native(&network, on)
+            client.mesh_device_command(|backend| backend.set_mesh_native(&network, on))
         },
         "remove_mesh_network" => |client, args| {
             let MeshNetworkName { network } = parse(args)?;

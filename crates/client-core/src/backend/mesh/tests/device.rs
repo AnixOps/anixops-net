@@ -48,3 +48,36 @@ fn an_enrollment_is_saved_before_it_is_sent() {
         .unwrap();
     assert!(dir.join(super::super::device_state::FILE).exists());
 }
+
+#[test]
+fn networks_that_are_gone_are_withdrawn_also_from_the_next_engine() {
+    let dir = dir("gone");
+    let mut device = Device::default();
+    let row = Row {
+        id: "eu".into(),
+        config: Map::new(),
+    };
+    device
+        .perform(&dir, vec![Effect::Apply(vec![row])])
+        .unwrap();
+    assert!(device.wants() && !device.retire);
+    device
+        .perform(&dir, vec![Effect::Apply(Vec::new())])
+        .unwrap();
+    assert!(!device.wants() && device.retire);
+}
+
+#[test]
+fn a_single_outbound_gets_a_routing_section_for_the_managed_networks() {
+    let single = json!({
+        "schema_version": 1,
+        "profile_id": "p",
+        "outbound": { "type": "direct" },
+    });
+    let routed = with_routing(single.to_string());
+    let value: Value = serde_json::from_str(&routed).unwrap();
+    assert!(value.get("outbound").is_none());
+    assert_eq!(value["routing"]["rules"], json!(["FINAL,node"]));
+    assert_eq!(with_routing(routed.clone()), routed);
+    assert_eq!(with_routing("{".to_string()), "{");
+}

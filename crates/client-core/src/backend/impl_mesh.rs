@@ -11,6 +11,10 @@ impl Backend {
         if let Some(why) = left_out {
             self.log(LogLevel::Warn, &why);
         }
+        #[cfg(not(target_vendor = "apple"))]
+        if self.mesh_device.wants() {
+            return mesh::device::with_routing(envelope);
+        }
         envelope
     }
 

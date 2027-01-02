@@ -2,6 +2,8 @@
 //! the requests that are due to Control and gives the engine its managed networks, starting and stopping the engine for
 //! the mesh alone as for the saved networks. The backend is never held while a request is on its way.
 
+use client_mesh_device::Unreachable;
+
 use super::*;
 use crate::backend::mesh::device;
 
@@ -16,22 +18,17 @@ impl Client {
         if !mesh::ENABLED || self.platform.mesh_only_host() == MeshOnlyHost::None {
             return;
         }
-        let transport = match device::transport() {
-            Ok(transport) => transport,
-            Err(error) => {
-                self.backend().log(app_log::Level::Error, &error);
-                return;
-            }
-        };
         let client = Arc::downgrade(self);
         let spawned = thread::Builder::new()
             .name("mesh-device".into())
             .spawn(move || {
+                // Set up with the first request, so never for a device that does not enroll.
+                let mut transport = None;
                 while let Some(client) = client.upgrade() {
                     if client.mesh_device_ending() {
                         return;
                     }
-                    client.mesh_device_tick(&transport);
+                    client.mesh_device_tick(&mut transport);
                     drop(client);
                     thread::sleep(TICK);
                 }
@@ -54,8 +51,21 @@ impl Client {
         false
     }
 
-    /// Brings the engine in line with the session.
+    /// A command that changes the session; the engine follows at once, also while the thread waits for Control, and
+    /// also when the change could not be saved.
+    pub(super) fn mesh_device_command(
+        &self,
+        run: impl FnOnce(&mut Backend) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        let answer = run(&mut self.backend());
+        self.mesh_device_engine();
+        answer
+    }
+
+    /// Brings the engine in line with the session. One caller at a time: another must not take an engine that is being
+    /// started for one that is not there.
     fn mesh_device_engine(&self) {
+        let _turn = lock(&self.mesh_device_turn);
         let change = self.backend().device_engine();
         if change {
             self.mesh_changed(Value::Null);
@@ -63,7 +73,7 @@ impl Client {
         }
     }
 
-    fn mesh_device_tick(&self, transport: &reqwest::blocking::Client) {
+    fn mesh_device_tick(&self, transport: &mut Option<reqwest::blocking::Client>) {
         self.mesh_device_engine();
         self.backend().device_report();
         for _ in 0..BURST {
@@ -71,7 +81,16 @@ impl Client {
                 return;
             };
             let ticket = request.ticket;
-            let answer = device::send(transport, request);
+            if transport.is_none() {
+                match device::transport() {
+                    Ok(ready) => *transport = Some(ready),
+                    Err(error) => self.backend().log(app_log::Level::Error, &error),
+                }
+            }
+            let answer = match transport.as_ref() {
+                Some(transport) => device::send(transport, request),
+                None => Err(Unreachable),
+            };
             self.backend().device_answered(generation, ticket, answer);
             self.mesh_device_engine();
         }

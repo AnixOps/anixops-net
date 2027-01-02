@@ -5,7 +5,10 @@
 //! They act on the live session of the device driver ([`super::device`]), which gives the engine what a switch
 //! changes.
 
+use std::collections::BTreeMap;
+
 use client_mesh_device::{Link, Phase, Session};
+use outbound_mesh::control_device::TAG_PREFIX;
 use serde_json::{json, Value};
 
 use super::super::Backend;
@@ -16,13 +19,21 @@ impl Backend {
     /// lacks the capability; a saved state that cannot be read is an error.
     pub(crate) fn mesh_native(&mut self) -> Result<Value, String> {
         let features = engine_embedded::MESH_CONFIG_FEATURES;
-        // An engine that does not run answers nothing: the view then says what is configured and chosen.
-        let status = self
-            .runtime_control(&json!({ "cmd": "mesh_status" }))
-            .unwrap_or(Value::Null);
         let dir = self.data_dir();
+        let configured = self.mesh_device.load(&dir, features)?.native_configured();
+        // `mesh_status` describes one network, by the name the kernel gives it. An engine that does not run answers
+        // nothing: the view then says what is configured and chosen.
+        let mut engine = BTreeMap::new();
+        for (id, _) in configured {
+            let name = format!("{TAG_PREFIX}{id}");
+            let status = self
+                .device_request(&json!({ "cmd": "mesh_status", "network": &name }))
+                .and_then(Result::ok)
+                .unwrap_or(Value::Null);
+            engine.insert(id, engine_native(&status, &name));
+        }
         let session = self.mesh_device.load(&dir, features)?;
-        Ok(answer(session, features, &status))
+        Ok(answer(session, features, &engine))
     }
 
     /// Turns this device's switch of `network` and answers as [`Backend::mesh_native`]. Where `view.confirm` is set,
@@ -35,7 +46,8 @@ impl Backend {
     }
 }
 
-fn answer(session: &Session, features: &[&str], status: &Value) -> Value {
+/// `engine` holds the engine's `native` section by network ID.
+fn answer(session: &Session, features: &[&str], engine: &BTreeMap<String, Value>) -> Value {
     let device = session.status();
     let control = match (device.phase, device.link) {
         (Phase::Revoked, _) => "revoked",
@@ -49,7 +61,7 @@ fn answer(session: &Session, features: &[&str], status: &Value) -> Value {
             let args = json!({
                 "kind": "managed",
                 "configured": configured,
-                "status": engine_native(status, &id),
+                "status": engine.get(&id),
                 "features": features,
                 "choice": session.native_choice(&id),
                 "control": control,
@@ -60,13 +72,14 @@ fn answer(session: &Session, features: &[&str], status: &Value) -> Value {
     json!({ "ok": true, "networks": networks })
 }
 
-/// The `native` section the engine's `mesh_status` gives the network `id` (contract §7.8), `null` without one.
-fn engine_native(status: &Value, id: &str) -> Value {
-    let listed = status["networks"].as_array().into_iter().flatten();
-    listed
-        .chain(std::iter::once(&status["network"]))
-        .find(|network| network["id"] == id)
-        .map_or(Value::Null, |network| network["native"].clone())
+/// The `native` section (contract §7.8) of an answer about the network the kernel calls `name`, `null` without one.
+fn engine_native(status: &Value, name: &str) -> Value {
+    let network = &status["network"];
+    if network["id"] == name {
+        network["native"].clone()
+    } else {
+        Value::Null
+    }
 }
 
 #[cfg(test)]
