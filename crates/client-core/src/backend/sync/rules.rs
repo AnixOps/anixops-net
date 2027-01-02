@@ -2,17 +2,18 @@
 //! when the merged list is refused as a whole (too many rules or rule lists), the ones that make it so. What is
 //! left out is not in the file, so it does not read back as applied and is offered again by every round.
 
-use std::collections::BTreeSet;
-
 use client_sync::{Base, Record, ORDER_FIELD};
 use client_sync_host::mapping::text;
 use client_sync_host::rules::{readable, RulesText};
 use config_core::routing::parse_rule_line;
-use desktop_dns::rules::{MAX_RULES, MAX_RULE_SETS};
 use serde_json::Value;
 
 use super::super::{engine, mesh, Backend, LogLevel};
 use super::snapshot;
+
+/// After this many are left out, the rest are too without asking: a list far over a limit is not searched to the
+/// end on every round.
+const MAX_SEARCHED: usize = 64;
 
 /// The longest rule list address the engine takes (its `RuleSetConfig::remote`).
 const MAX_RULE_SET_URL: usize = 2048;
@@ -41,37 +42,6 @@ fn engine_reads(record: &&Record) -> bool {
     })
 }
 
-/// Splits `added`, which is in position order, into what stays within the limits on rules and rule lists on top of
-/// `text` and what does not. Counted here, so that a list far over them is not searched by asking the engine.
-fn fitting<'a>(text: &str, added: Vec<&'a Record>) -> (Vec<&'a Record>, Vec<&'a Record>) {
-    let Ok(held) = desktop_dns::rules::parse(text) else {
-        return (added, Vec::new());
-    };
-    let mut count = held.len();
-    // What a rule is known by: a rule list's address, else its line.
-    let key = |line: &str| rule_set_url(line).unwrap_or(line).to_string();
-    let mut keys: BTreeSet<String> = held.iter().map(|line| key(line)).collect();
-    let lists = held.iter().filter_map(|line| rule_set_url(line));
-    let mut urls: BTreeSet<String> = lists.map(str::to_string).collect();
-    added.into_iter().partition(|record| {
-        let Some(line) = engine_line(record) else {
-            return true;
-        };
-        // One that replaces a rule in effect takes no room.
-        if keys.contains(&key(&line)) {
-            return true;
-        }
-        let url = rule_set_url(&line);
-        if count >= MAX_RULES || (url.is_some() && urls.len() >= MAX_RULE_SETS) {
-            return false;
-        }
-        count += 1;
-        keys.insert(key(&line));
-        urls.extend(url.map(str::to_string));
-        true
-    })
-}
-
 /// Adds to `accepted` each of `candidates` that `takes` allows on top of it, halving a refused group until the
 /// refused ones are alone; those go to `refused`.
 fn accept<'a>(
@@ -81,6 +51,10 @@ fn accept<'a>(
     refused: &mut Vec<String>,
 ) {
     if candidates.is_empty() {
+        return;
+    }
+    if refused.len() >= MAX_SEARCHED {
+        refused.extend(candidates.iter().map(|record| record.id.clone()));
         return;
     }
     let before = accepted.len();
@@ -148,8 +122,6 @@ impl Backend {
             held.map_or_else(|| before.to_string(), |held| held.merged(set, base).text())
         };
         added.sort_by(|a, b| position(a).cmp(&position(b)));
-        let (added, over) = fitting(&merged(&accepted), added);
-        refused.extend(over.iter().map(|record| record.id.clone()));
         let all = merged(&[accepted.as_slice(), added.as_slice()].concat());
         let after = if all == before || self.engine_takes(&all) {
             Some(all)
