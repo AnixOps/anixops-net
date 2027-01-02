@@ -978,6 +978,13 @@ struct MeshJoined {
     joined: bool,
 }
 
+#[cfg(not(target_vendor = "apple"))]
+#[derive(Deserialize)]
+struct MeshNative {
+    network: String,
+    on: bool,
+}
+
 #[derive(Deserialize)]
 struct MeshNetworkName {
     network: String,

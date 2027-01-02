@@ -390,6 +390,15 @@ pub(super) fn handler(name: &str) -> Option<Handler> {
             let answer = client.backend().set_mesh_joined(&network, joined)?;
             Ok(client.mesh_changed(answer))
         },
+        // The native protocol switch of the managed networks (`backend::mesh::managed`). Apple keeps its own device
+        // state, so its build does not answer these.
+        #[cfg(not(target_vendor = "apple"))]
+        "mesh_native" => |client, _| client.backend().mesh_native(),
+        #[cfg(not(target_vendor = "apple"))]
+        "set_mesh_native" => |client, args| {
+            let MeshNative { network, on } = parse(args)?;
+            client.backend().set_mesh_native(&network, on)
+        },
         "remove_mesh_network" => |client, args| {
             let MeshNetworkName { network } = parse(args)?;
             let answer = client.backend().remove_mesh_network(&network)?;

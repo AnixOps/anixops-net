@@ -232,6 +232,20 @@ impl Session {
         Ok(effects)
     }
 
+    /// The accepted networks that name a `native.state`, before the user's switch: what `view.mesh_native` calls
+    /// `configured`. Empty while the engine lacks the capability.
+    pub fn native_configured(&self) -> Vec<(String, String)> {
+        if !self.native_supported() {
+            return Vec::new();
+        }
+        let rows = self.accepted_rows().into_iter();
+        rows.filter_map(|row| {
+            let state = section(&row.config)?.0.to_owned();
+            Some((row.id, state))
+        })
+        .collect()
+    }
+
     /// The user's saved switch of `network`, for `view.mesh_native`.
     pub fn native_choice(&self, network: &str) -> Option<bool> {
         self.identity.as_ref()?.native.get(network)?.choice

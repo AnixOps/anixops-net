@@ -795,3 +795,10 @@ fn a_blank_address_is_missing_unless_the_engine_gives_a_legacy_network_an_automa
         "10.0.0.2/24"
     )));
 }
+
+#[test]
+fn the_state_directory_goes_to_an_engine_that_lists_either_capability() {
+    assert!(engine_takes_state_dir(&["mesh_auto_address"]));
+    assert!(engine_takes_state_dir(&["mesh_native_protocol_v1"]));
+    assert!(!engine_takes_state_dir(&["mesh_native_keys"]));
+}
