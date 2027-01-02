@@ -208,7 +208,7 @@ struct TestEnvironmentsSection: View {
                 model.change(tunnel) { try $0.settingDirect(environment.id, direct) }
             }
         )) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("直连")
                 Text("匹配的连接不经节点与规则")
                     .font(.footnote)
@@ -251,7 +251,7 @@ struct TestEnvironmentsSection: View {
         _ entry: TrafficRedirects.Entry, in environment: TestEnvironment,
         counted: RuntimeControl.RedirectCounts.Line?
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Button {
                     model.editing = RedirectEdit(original: entry)
@@ -302,7 +302,7 @@ struct TestEnvironmentsSection: View {
     }
 
     private func label(_ entry: TrafficRedirects.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 if !entry.isValid {
                     Image(systemName: "exclamationmark.triangle.fill")
